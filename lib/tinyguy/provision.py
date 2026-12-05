@@ -1,0 +1,2511 @@
+"""The root helper: tinyguy-provision.service.
+
+The dashboard runs as the admin account and never as root. What needs root
+(creating someone's Linux account, writing the user list, setting up a person's
+git identity and GitHub login inside their own account) goes through this
+helper, over /run/tinyguy/provision.sock: one JSON request per connection, one
+JSON answer. Only the dashboard's account can connect (socket mode 0660, group =
+that account; the peer's uid is checked too).
+
+Every operation is fixed and validated here; nothing passes a command through.
+The dashboard says who is asking (their Tailscale login and role, from /auth);
+the admin operations also require role == "admin". Each change is logged to the
+journal (tag tinyguy-users) with who asked. Secrets (a GitHub token) are passed
+to `gh` on stdin and never logged.
+
+Operations
+  status        {login}                        -> the wizard's progress for that login
+  welcome       {login, code}                  -> create their account from a valid invite
+  git           {login, name, email}           -> git user.name / user.email in their account
+  github        {login, token}                 -> the wizard's step: add their first GitHub token (github_add)
+  group_create  {login, label, projects}       -> a group (meta-repository) of projects, groups.d/<name>.toml
+  group_update  {login, role, name, label?, add?, remove?} -> rename it, or add / take out a member
+  group_remove  {login, name}                  -> ungroup: everyone's copies move back out
+                (group_create, group_update and group_remove: admins only)
+  github_list   {login}                        -> their GitHub tokens and what each covers
+  github_add    {login, token, name}           -> check a token, apply it to the repositories it can push to
+  github_remove {login, id}                    -> forget one of their tokens
+  github_recheck {login, id?}                  -> test their token(s) against the server's repositories again
+  upgrade_check {actor, role}                  -> compare this machine with the repository's releases now (admins)
+  upgrade_start {actor, role, to?}             -> install the newest release (or `to`) in the background (admins)
+  doppler_list  {login, role}                   -> Doppler tokens they can see (theirs, shared; admins: all names)
+  doppler_add   {login, name, token, shared, repos} -> a new token, checked against what each repository reads
+  doppler_update {login, id, name?, shared?, repos?} -> its owner changes it
+  doppler_delete {login, role, id}             -> its owner or an admin deletes it
+  list          {actor, role=admin}            -> everyone (no invite hashes)
+  invite        {actor, role=admin, login, admin?, account?, email?} -> new invite + the text to send
+                (email: also e-mail it to the login, when this machine sends mail)
+  set_role      {actor, role=admin, login, new_role}
+  revoke        {actor, role=admin, login}
+
+Projects (any active person; each uses their *own* GitHub login, from the wizard)
+  repos         {login}                        -> private repos their token was given, + public ones to check
+  repo_check    {login, repo}                  -> was this public repo given to their token? (push check)
+  branches      {login, repo}                  -> its branches, newest commit first, and which are projects
+  project_add   {login, repo, branch?, name?, label?} -> /etc/tinyguy/projects.d/<name>.toml (each
+                                                  person's copy is served as its .tinyguy.toml says)
+  project_remove {login, role, name}           -> off the list (admins, or whoever added it);
+                                                  nobody's copy is touched
+  copies        {login}                        -> their copy of each project: branch, changes
+  clone         {login, name}                  -> gh repo clone into their ~/projects/<name>
+                                                  (then Remote Control for it, if they're logged in to Claude)
+  rc            {login, name, on}              -> Remote Control for their copy on / off / (on=restart) restart
+  serve         {login, name, on}              -> their copy's dev site on / off / restart (ports, route, service)
+  watch_sessions {actor, role=admin, unix}     -> that person's tmux sessions (to watch)
+  watch_notice  {actor, role=admin, unix, session, text} -> a short note on their terminal's status line
+  watch_keys    {actor, role=admin, unix, session, data, quiet} -> type into their session (help mode),
+                                                  unless they typed in the last `quiet` seconds
+  options_get   {login, name}                  -> their copy's options: declared, values per level, effective
+  options_set   {login, name, level, key, value|null} -> set (or clear) one at repo / branch / copy level
+  migrate       {login, name}                  -> run their copy's migrate script now
+  printers      {actor, role, action, ...}     -> add / remove / default / test a print queue (admins);
+                                                  cancel a job (admins, or the job's own person) (its site's environment)
+  recipe        {login, repo}                  -> how that repository runs (detected, or its .tinyguy.toml),
+                                                  from their copy of it
+  docker        {login}                        -> their own rootless Docker (made at account creation; this
+                                                  repairs it, and sets it up for accounts made before it existed)
+"""
+
+from __future__ import annotations
+
+import grp
+import hashlib
+import json
+import logging
+import os
+import pwd
+import secrets
+import shutil
+import re
+import socket
+import socketserver
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+from . import config as cfg
+from . import mail
+from . import serve as srv
+from . import users as usr
+
+SOCKET = Path(os.environ.get("TINYGUY_PROVISION_SOCKET", "/run/tinyguy/provision.sock"))
+# Served copies: each person's port slots, and the sites that are on (the edge routes).
+SERVE_DB = Path(os.environ.get("TINYGUY_SERVE_DB", "/var/lib/tinyguy/serve.json"))
+# Option values (settings, not secrets): per repository, per repository branch, per copy.
+OPTIONS_DB = Path(os.environ.get("TINYGUY_OPTIONS_DB", "/var/lib/tinyguy/options.json"))
+DEV_GROUP = "dev"            # everyone with an account; shared project history later
+MAX_REQUEST = 64 * 1024
+EMAIL_RE = re.compile(r"^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$")
+NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,80}$")
+REPO_RE = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
+# Doppler tokens: personal (dp.pt.), CLI (dp.ct.), service (dp.st.), service account (dp.sa.)
+# A service token names its config too: dp.st.dev.xxxx (or dp.st.dev_personal.xxxx).
+DOPPLER_TOKEN_RE = re.compile(r"^dp\.(pt|ct|st|sa)\.(?:[A-Za-z0-9_-]{1,80}\.)?[A-Za-z0-9_-]{20,200}$")
+TOKEN_RE = re.compile(r"^(github_pat_[A-Za-z0-9_]{20,255}|gh[pousr]_[A-Za-z0-9]{20,255})$")
+GH_TID_RE = re.compile(r"^[0-9a-f]{12}$")        # a GitHub token's id: the first 12 of its SHA-256
+
+log = logging.getLogger("tinyguy-provision")
+
+
+class Refused(Exception):
+    """A request we won't do; the message goes back to the person."""
+
+
+def audit(action: str, detail: str, actor: str) -> None:
+    log.info("%s %s by=%s", action, detail, actor or "?")
+    subprocess.run(["logger", "-t", "tinyguy-users", "--", f"{action} {detail} by={actor or '?'}"],
+                   check=False, timeout=5)
+
+
+def user_path(home: str) -> str:
+    """PATH for commands the helper runs as a person: the system's folders first, their
+    ~/.local/bin (where Claude Code installs) last, so a program of theirs never stands in
+    for gh, git, curl or doppler."""
+    return f"/usr/local/bin:/usr/bin:/bin:{home}/.local/bin"
+
+
+def as_user(unix: str, args: list[str], stdin: str | None = None, timeout: float = 120,
+            extra_env: dict | None = None) -> subprocess.CompletedProcess:
+    """Run a command as that person: their uid, groups and home. Directly (subprocess
+    user=/group=), not through runuser/su: their PAM session modules (pam_keyinit)
+    refuse to run inside this service.
+
+    The shell is `bash --noprofile --norc`: their .bash_profile and .bashrc don't run,
+    so a token passed on stdin or in extra_env reaches only the command named here. What
+    remains theirs: ~/.local/bin is on PATH (last), and the commands read their own
+    config files (~/.gitconfig, ~/.config/gh). Both run as them, with data that is theirs
+    (their own token, their own copy), never data only root may read."""
+    pw = pwd.getpwnam(unix)
+    groups = [g.gr_gid for g in grp.getgrall() if unix in g.gr_mem]
+    env = {"HOME": pw.pw_dir, "USER": unix, "LOGNAME": unix, "SHELL": pw.pw_shell or "/bin/bash",
+           "PATH": user_path(pw.pw_dir), "LANG": "C.UTF-8",
+           # their own systemd (systemctl --user), for Remote Control per copy
+           "XDG_RUNTIME_DIR": f"/run/user/{pw.pw_uid}",
+           "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{pw.pw_uid}/bus",
+           "DOCKER_HOST": f"unix:///run/user/{pw.pw_uid}/docker.sock", **(extra_env or {})}
+    return subprocess.run(["bash", "--noprofile", "--norc", "-c", " ".join(_q(a) for a in args)], input=stdin,
+                          capture_output=True, text=True, timeout=timeout, check=False, cwd=pw.pw_dir, env=env,
+                          user=pw.pw_uid, group=pw.pw_gid, extra_groups=groups)
+
+
+def _q(s: str) -> str:
+    import shlex
+    return shlex.quote(s)
+
+
+def clean_label(value, limit: int = 60) -> str:
+    """A display name: printable characters only (no control characters, no lone surrogate
+    halves), trimmed, at most `limit` characters."""
+    text = "".join(ch for ch in str(value) if ch.isprintable() and not 0xD800 <= ord(ch) <= 0xDFFF)
+    return text.strip()[:limit].strip()
+
+
+def toml_str(value: str) -> str:
+    """A TOML basic string. json.dumps with ensure_ascii writes characters outside the BMP
+    (an emoji) as surrogate pairs, which TOML rejects; this writes them as themselves."""
+    return json.dumps(clean_label(value, 500) if value else "", ensure_ascii=False)
+
+
+# ------------------------------------------------------------------ run_as ---
+# Root never opens, reads, writes, lists or links anything inside a person's home: a
+# person can replace any path there with a symlink (to /etc/sudoers.d, /etc/shadow,
+# another person's token) between a check and its use. Every such operation is one of
+# the u_* functions below, run by run_as() in a new Python process with that person's
+# uid, gid and groups, so the kernel applies their permissions to every path it touches.
+
+class AsUserError(Exception):
+    """run_as couldn't complete (the child failed to start, timed out, or raised)."""
+
+
+LIB_DIR = Path(__file__).resolve().parents[1]
+
+# The child: `python3 -I` (no PYTHON* variables, no user site-packages, no current folder
+# on sys.path), so nothing in the person's environment or home is imported. It reads the
+# arguments as JSON on stdin and writes {"ok": ..., "value"/"error"} on its original
+# stdout; anything the function or its subprocesses print goes to stderr.
+RUN_AS_CHILD = r"""
+import importlib, json, os, sys
+out = os.dup(1)
+os.dup2(2, 1)
+sys.path.insert(0, sys.argv[1])
+try:
+    fn = getattr(importlib.import_module(sys.argv[2]), sys.argv[3])
+    res = {"ok": True, "value": fn(*json.load(sys.stdin))}
+except BaseException as e:
+    res = {"ok": False, "type": type(e).__name__, "error": str(e)}
+os.write(out, json.dumps(res).encode())
+"""
+
+
+def _fn_ref(fn) -> tuple[str, str]:
+    mod = fn.__module__
+    if mod == "__main__":           # this file run as `python3 -m tinyguy.provision`
+        spec = getattr(sys.modules["__main__"], "__spec__", None)
+        mod = spec.name if spec else mod
+    if "." in fn.__qualname__ or "<" in fn.__qualname__:
+        raise ValueError(f"run_as needs a module-level function, not {fn.__qualname__}")
+    return mod, fn.__qualname__
+
+
+def run_as(unix: str, fn, *args, timeout: float = 120):
+    """fn(*args) as that person; returns its JSON-able result. fn is a module-level
+    function (the child imports it by name); args and result go through JSON.
+
+    The child process gets (from subprocess, before python starts, in this order):
+    setgroups(their groups), setregid(gid, gid), setreuid(uid, uid); setting the real ID
+    sets the saved ID too, so no root ID remains. Then umask 077, cwd /, and an
+    environment of HOME/USER/LOGNAME/LANG and a system PATH. A Refused raised in the
+    child is raised here as Refused; any other failure as AsUserError."""
+    pw = pwd.getpwnam(unix)
+    mod, name = _fn_ref(fn)
+    ids: dict = {}
+    if os.geteuid() == 0:
+        ids = {"user": pw.pw_uid, "group": pw.pw_gid, "extra_groups": os.getgrouplist(unix, pw.pw_gid)}
+    elif os.geteuid() != pw.pw_uid:
+        raise AsUserError(f"only root can run as {unix}")
+    env = {"HOME": pw.pw_dir, "USER": unix, "LOGNAME": unix, "LANG": "C.UTF-8", "PATH": "/usr/local/bin:/usr/bin:/bin"}
+    try:
+        r = subprocess.run([sys.executable, "-I", "-c", RUN_AS_CHILD, str(LIB_DIR), mod, name],
+                           input=json.dumps(list(args)), capture_output=True, text=True, timeout=timeout,
+                           check=False, cwd="/", env=env, umask=0o077, **ids)
+    except subprocess.TimeoutExpired:
+        raise AsUserError(f"{name} as {unix} took longer than {timeout:g}s") from None
+    try:
+        res = json.loads(r.stdout)
+    except ValueError:
+        raise AsUserError(f"{name} as {unix} failed: " + (r.stderr.strip().splitlines() or ["no answer"])[-1][:300]) from None
+    if res.get("ok"):
+        return res.get("value")
+    if res.get("type") == "Refused":
+        raise Refused(res.get("error", ""))
+    raise AsUserError(f"{name} as {unix}: {res.get('type')}: {res.get('error', '')}"[:400])
+
+
+# The u_* functions: what run_as runs as the person. Paths are strings (JSON).
+
+def u_kinds(paths: list[str]) -> list[str]:
+    """Each path: "dir", "file", "other" or "" (missing), following links as the person."""
+    import stat
+    out = []
+    for p in paths:
+        try:
+            mode = os.stat(p).st_mode
+        except OSError:
+            out.append("")
+            continue
+        out.append("dir" if stat.S_ISDIR(mode) else "file" if stat.S_ISREG(mode) else "other")
+    return out
+
+
+def u_read_json(path: str):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def u_read_text(path: str):
+    try:
+        return Path(path).read_text()
+    except OSError:
+        return None
+
+
+def u_write(path: str, data: str, mode: int = 0o600, dir_mode: int = 0o700) -> None:
+    """Write a file atomically (a temporary file beside it, then rename), making missing
+    folders above it with dir_mode."""
+    f = Path(path)
+    f.parent.mkdir(mode=dir_mode, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=f.parent, prefix=f".{f.name}.")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(data)
+        os.chmod(tmp, mode)
+        os.replace(tmp, f)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def u_unlink(path: str) -> None:
+    Path(path).unlink(missing_ok=True)
+
+
+def u_relink(d: str, want: dict, prefix: str) -> None:
+    """Make folder d hold exactly the links in want ({name: target}) among its links whose
+    target starts with prefix: others with that prefix are removed, real files are left."""
+    folder = Path(d)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for f in folder.iterdir():
+        if f.is_symlink() and os.readlink(f).startswith(prefix) and want.get(f.name) != os.readlink(f):
+            f.unlink()
+    for name, target in want.items():
+        if "/" in name or name in ("", ".", ".."):
+            continue
+        link = folder / name
+        if link.is_symlink() and os.readlink(link) == target:
+            continue
+        if link.exists() and not link.is_symlink():
+            continue                    # a file of theirs: left alone
+        link.unlink(missing_ok=True)
+        os.symlink(target, link)
+
+
+def u_read_files(d: str, pattern: str) -> list[list]:
+    """The regular files (not links) in folder d matching pattern: [name, text, mtime] each."""
+    folder = Path(d)
+    out = []
+    for f in sorted(folder.glob(pattern)) if folder.is_dir() else []:
+        if f.is_symlink() or not f.is_file():
+            continue
+        out.append([f.name, f.read_text(errors="replace")[:10_000], int(f.stat().st_mtime)])
+    return out
+
+
+def u_copies(home: str, names: list[str]) -> dict:
+    """For op_copies: each copy's serve recipe (for those with a .git folder) and the
+    tail of its clone log (for those being cloned)."""
+    out = {}
+    for n in names:
+        copy = Path(home) / "projects" / n
+        x: dict = {}
+        if (copy / ".git").is_dir():
+            r = srv.detect(copy)
+            x["recipe"] = {"kind": r.kind, "migrate": r.migrate, "links": r.links, "health": r.health}
+        log_file = Path(home) / "projects" / f".cloning-{n}.log"
+        if log_file.is_file():
+            with open(log_file, "rb") as f:
+                f.seek(max(0, os.fstat(f.fileno()).st_size - 8192))
+                x["clone_log"] = f.read().decode(errors="replace")
+        out[n] = x
+    return out
+
+
+def u_recipe(copy: str) -> dict:
+    """detect() of one copy: what op_serve needs."""
+    r = srv.detect(Path(copy))
+    return {"kind": r.kind, "source": r.source, "proxy_host": r.proxy_host}
+
+
+def u_copy_facts(copy: str) -> dict:
+    """A copy's facts for options: is it a clone, of which repository, on which branch,
+    and the options its .tinyguy.toml declares."""
+    c = Path(copy)
+    if not (c / ".git").is_dir():
+        return {"git": False}
+    declared, err = srv.declared_options(c)
+    return {"git": True, "repo": srv.repo_of(c), "branch": srv.read_branch(c), "declared": declared, "error": err}
+
+
+def u_doppler_refs(home: str, names: list[str]) -> dict:
+    """{copy: the Doppler project/configs it reads} for each of these copies that exists."""
+    out = {}
+    for n in names:
+        copy = Path(home) / "projects" / n
+        if (copy / ".git").is_dir():
+            out[n] = srv.detect(copy).doppler
+    return out
+
+
+def u_grant_containers(copy: str, unix: str, uid: int) -> bool:
+    return srv.grant_containers(Path(copy), unix, uid)
+
+
+def site_health(port: int, path: str, timeout: float = 1.5) -> str:
+    """ok / bad: does the copy's site answer? With a health path, it must answer 2xx/3xx;
+    without one, any answer below 500 counts (the site is up, whatever its home page)."""
+    import http.client
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+        conn.request("GET", path or "/", headers={"Host": f"127.0.0.1:{port}", "User-Agent": "tinyguy-health"})
+        status = conn.getresponse().status
+        conn.close()
+    except (OSError, http.client.HTTPException):
+        return "bad"
+    return "ok" if (status < 400 if path else status < 500) else "bad"
+
+
+def port_listeners(port: int, tables: tuple[str, ...] = ("/proc/net/tcp", "/proc/net/tcp6")) -> list[int]:
+    """The uids of the sockets listening on this TCP port (any local address), from the
+    kernel's socket tables. A rootless Docker container's published port is a socket of
+    its person's own rootlesskit, so it shows their uid."""
+    uids = []
+    for t in tables:
+        try:
+            text = Path(t).read_text()
+        except OSError:
+            continue
+        uids += listeners_in(text, port)
+    return uids
+
+
+def listeners_in(table: str, port: int) -> list[int]:
+    """/proc/net/tcp text -> uids listening (state 0A) on port."""
+    out = []
+    for line in table.splitlines()[1:]:
+        f = line.split()
+        if len(f) > 7 and f[3] == "0A" and ":" in f[1]:
+            try:
+                if int(f[1].rsplit(":", 1)[1], 16) == port:
+                    out.append(int(f[7]))
+            except ValueError:
+                continue
+    return out
+
+
+def account_exists(unix: str) -> bool:
+    try:
+        pwd.getpwnam(unix)
+        return True
+    except KeyError:
+        return False
+
+
+class Helper:
+    def __init__(self, load_config=None, registry_path: Path | None = None, dry_run: bool = False,
+                 projects_d: Path | None = None):
+        self._load_config = load_config or cfg.load
+        self.registry_path = registry_path
+        self.projects_d = projects_d or cfg.PROJECTS_D
+        self.dry_run = dry_run      # tests: decide everything, run nothing
+
+    # ----------------------------------------------------------- plumbing
+    def config(self) -> cfg.Config:
+        return self._load_config()
+
+    def registry(self) -> usr.Registry:
+        return usr.Registry.load(self.registry_path)
+
+    # Operations that only read, and run often (the dashboard polls them); every other one
+    # changes users.json, serve.json, options.json, tokens or groups, and runs one at a time
+    # (the helper answers several connections at once), so two changes can't overwrite each
+    # other's file (a revoke undone by an invite saved at the same moment).
+    READ_ONLY_OPS = {"status", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
+                     "watch_sessions", "list", "recipe", "upgrade_check"}
+    _change_lock = threading.Lock()
+
+    def handle(self, req: dict) -> dict:
+        op = req.get("op", "")
+        fn = getattr(self, f"op_{op}", None)
+        if not callable(fn):
+            raise Refused(f"unknown operation {op!r}")
+        if op in self.READ_ONLY_OPS:
+            return fn(req)
+        with self._change_lock:
+            return fn(req)
+
+    def _admin(self, req: dict) -> str:
+        if req.get("role") != "admin" or not req.get("actor"):
+            raise Refused("admins only")
+        return req["actor"]
+
+    def _active(self, req: dict) -> usr.User:
+        u = self.registry().by_login(str(req.get("login", "")))
+        if u is None or u.status != "active":
+            raise Refused("finish the account step first")
+        return u
+
+    # ----------------------------------------------------------- inside a person's home (run_as)
+    @staticmethod
+    def _home(u: usr.User | str) -> Path:
+        return Path(pwd.getpwnam(u if isinstance(u, str) else u.unix).pw_dir)
+
+    def _kinds(self, u: usr.User, paths: list[Path]) -> list[str]:
+        """u_kinds as the person: "dir" / "file" / "other" / "" for each path."""
+        return run_as(u.unix, u_kinds, [str(p) for p in paths], timeout=30)
+
+    def _copies_present(self, u: usr.User, names: list[str]) -> list[str]:
+        """Which of these names are clones in their ~/projects (a .git folder), as they see it."""
+        if not names:
+            return []
+        home = self._home(u)
+        kinds = self._kinds(u, [home / "projects" / n / ".git" for n in names])
+        return [n for n, k in zip(names, kinds) if k == "dir"]
+
+    # ----------------------------------------------------------- wizard
+    def op_status(self, req: dict) -> dict:
+        c = self.config()
+        u = self.registry().by_login(str(req.get("login", "")))
+        if u is None:
+            raise Refused("not on this machine's user list")
+        out = {"login": u.login, "account": u.unix, "role": u.role, "status": u.status,
+               "dashboard": c.dashboard_fqdn, "repos": sorted({p.repo for p in c.projects}),
+               "steps": {"account": False, "git": False, "github": False, "claude": False}}
+        if u.status != "active" or not account_exists(u.unix) or self.dry_run:
+            return out
+        home = self._home(u)
+        out["steps"]["account"] = True
+        claude, creds = self._kinds(u, [home / ".local" / "bin" / "claude", home / ".claude" / ".credentials.json"])
+        if not claude:
+            out["claude_install"] = self.ensure_claude(u.unix, home)    # self-repair
+        r = as_user(u.unix, ["git", "config", "--global", "user.email"], timeout=10)
+        out["steps"]["git"] = r.returncode == 0 and bool(r.stdout.strip())
+        out["git_email"] = r.stdout.strip()
+        out["git_name"] = as_user(u.unix, ["git", "config", "--global", "user.name"], timeout=10).stdout.strip()
+        r = as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20)
+        out["steps"]["github"] = r.returncode == 0
+        if out["steps"]["github"] and not out.get("git_email"):
+            # For the next step: their name and private GitHub address, filled in for them.
+            r = as_user(u.unix, ["gh", "api", "user", "--jq", '[.login, (.id|tostring), (.name // "")] | @tsv'], timeout=20)
+            parts = r.stdout.strip().split("\t") if r.returncode == 0 else []
+            if len(parts) >= 2 and parts[1].isdigit():
+                out["github_login"], out["github_name"] = parts[0], (parts[2] if len(parts) > 2 else "")
+                out["github_noreply"] = f"{parts[1]}+{parts[0]}@users.noreply.github.com"
+        out["steps"]["claude"] = bool(creds)
+        return out
+
+    def op_welcome(self, req: dict) -> dict:
+        c = self.config()
+        reg = self.registry()
+        login = str(req.get("login", "")).lower()
+        u = reg.redeem(login, str(req.get("code", "")))
+        if u.unix == c.admin_account or u.unix in usr.RESERVED:
+            raise Refused(f"account name {u.unix} is reserved: the account name comes from the Tailscale login, so this login can't get one here (ask an admin)")
+        if account_exists(u.unix):
+            # Only adopt an account that this system made for this person before (a re-run
+            # after a failure, or someone revoked and invited again); never someone else's
+            # or a system account.
+            entry = pwd.getpwnam(u.unix)
+            if entry.pw_uid < 1001 or not entry.pw_gecos == f"tinyguy {u.login}":
+                raise Refused(f"an account called {u.unix} already exists: the account name comes from the Tailscale login, so this login can't get one here (ask an admin)")
+        steps = []
+        if not self.dry_run:
+            subprocess.run(["groupadd", "-f", DEV_GROUP], check=True)
+            if not account_exists(u.unix):
+                subprocess.run(["useradd", "--create-home", "--shell", "/bin/bash", "--groups", DEV_GROUP,
+                                "--comment", f"tinyguy {u.login}", u.unix], check=True)
+                steps.append(f"created account {u.unix}")
+            else:
+                # A revoked account (op_revoke locked it and set it to expired): its expiry
+                # date cleared (their systemd user manager starts through PAM, which checks
+                # it), then unlocked (usermod refuses this when there's no lock; harmless).
+                subprocess.run(["usermod", "--expiredate", "", u.unix], check=False)
+                subprocess.run(["usermod", "--unlock", u.unix], check=False, capture_output=True)
+            home = self._home(u)
+            os.chmod(home, 0o750)       # the home folder itself: root's /home holds its name
+            uid = pwd.getpwnam(u.unix).pw_uid
+            if not (1001 <= uid <= 1299):
+                raise Refused(f"account {u.unix} got uid {uid}, outside the web terminal range (1001-1299)")
+            steps.append(self.ensure_claude(u.unix, home))
+            steps.append(self.ensure_docker(u))
+            as_user(u.unix, ["bash", "-c", "grep -qs '.local/bin' ~/.bashrc || "
+                             "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.bashrc"])
+            subprocess.run(["systemctl", "enable", "--now", f"tinyguy-term@{u.unix}.service"], check=True)
+            steps.append("started their web terminal")
+        reg.activate(login)
+        if not self.dry_run:
+            reg.save()
+        audit("welcome", f"login={u.login} account={u.unix} role={u.role}", u.login)
+        return {"ok": True, "account": u.unix, "done": steps}
+
+    DOCKER_SCRIPT = r"""
+set -u
+# Like Docker on a laptop: host.docker.internal is this machine (its loopback, where
+# copies publish their ports), so one container can reach another copy's site, e.g. a
+# site's dev server proxying to its app. slirp4netns maps 10.0.2.2 to the host's loopback
+# once host loopback is allowed.
+changed=0
+dropin="$HOME/.config/systemd/user/docker.service.d/tinyguy.conf"
+want=$'[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=false\n'
+if [ "$(cat "$dropin" 2>/dev/null)"$'\n' != "$want" ]; then
+  mkdir -p "${dropin%/*}"; printf '%s' "$want" > "$dropin"; changed=1
+fi
+mkdir -p "$HOME/.config/docker"
+python3 - "$HOME/.config/docker/daemon.json" <<'PY' && changed=1
+import json, sys
+f = sys.argv[1]
+try:
+    d = json.load(open(f))
+except (OSError, ValueError):
+    d = {}
+if d.get("host-gateway-ip") == "10.0.2.2":
+    sys.exit(1)
+d["host-gateway-ip"] = "10.0.2.2"
+json.dump(d, open(f, "w"), indent=1)
+PY
+# (DOCKER_HOST is set by the helper, so `docker context show` would say "default": ask Docker itself)
+if systemctl --user is-active -q docker.service && docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then
+  if [ $changed = 1 ] || pgrep -u "$(id -u)" -f -- "rootlesskit.*--disable-host-loopback" >/dev/null; then
+    systemctl --user daemon-reload && systemctl --user restart docker.service && echo "updated" && exit 0
+  fi
+  echo "already"; exit 0
+fi
+dockerd-rootless-setuptool.sh install >/tmp/tinyguy-docker-setup.$$ 2>&1 || { tail -5 /tmp/tinyguy-docker-setup.$$; rm -f /tmp/tinyguy-docker-setup.$$; exit 1; }
+rm -f /tmp/tinyguy-docker-setup.$$
+systemctl --user enable -q docker.service
+docker context use rootless >/dev/null 2>&1 || true
+docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && echo "ok" || { echo "docker isn't answering"; exit 1; }
+"""
+
+    def ensure_docker(self, u: usr.User) -> str:
+        """Their own Docker (rootless): containers run as them, not as root, so it
+        grants nothing beyond their own account. Its published ports are ordinary
+        sockets of theirs, so the firewall applies (unlike the system Docker's)."""
+        if self.dry_run:
+            return "Docker ready"
+        self._linger(u)
+        r = as_user(u.unix, ["bash", "-c", self.DOCKER_SCRIPT], timeout=300)
+        if r.returncode:
+            log.warning("rootless Docker for %s failed: %s", u.unix, r.stdout.strip()[-400:])
+            return "Docker didn't set up (an admin can retry: dev users docker <login>)"
+        out = r.stdout.strip().splitlines()[-1:] or [""]
+        return {"already": "Docker already set up", "updated": "Docker updated (restarted)"}.get(out[0], "set up your own Docker")
+
+    def op_docker(self, req: dict) -> dict:
+        """Admins for anyone; a person for themselves."""
+        login = str(req.get("login", ""))
+        if req.get("actor") and req.get("actor") != login:
+            self._admin(req)
+        u = self._active({"login": login})
+        msg = self.ensure_docker(u)
+        audit("docker", f"login={u.login} account={u.unix} -> {msg}", req.get("actor") or u.login)
+        return {"ok": not msg.startswith("Docker didn't"), "note": msg}
+
+    def ensure_claude(self, unix: str, home: Path) -> str:
+        """Claude Code in the person's own account (their own login later). The
+        installer downloads; one retry covers a network hiccup, and a failure is
+        logged with the installer's last words."""
+        claude = [str(home / ".local" / "bin" / "claude")]
+        if run_as(unix, u_kinds, claude, timeout=30)[0]:
+            return "Claude Code already installed"
+        for attempt in (1, 2):
+            r = as_user(unix, ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"], timeout=600)
+            if r.returncode == 0 and run_as(unix, u_kinds, claude, timeout=30)[0]:
+                return "installed Claude Code"
+            log.warning("Claude Code install for %s failed (attempt %d): %s", unix, attempt,
+                        " | ".join((r.stderr or r.stdout).strip().splitlines()[-3:]))
+            time.sleep(5)
+        return "Claude Code didn't install (the status check retries it)"
+
+    def op_git(self, req: dict) -> dict:
+        u = self._active(req)
+        name, email = str(req.get("name", "")).strip(), str(req.get("email", "")).strip()
+        if not NAME_RE.fullmatch(name):
+            raise Refused("enter your name (up to 80 characters)")
+        if not EMAIL_RE.fullmatch(email):
+            raise Refused("that doesn't look like an e-mail address")
+        if not self.dry_run:
+            for k, v in (("user.name", name), ("user.email", email), ("init.defaultBranch", "main")):
+                r = as_user(u.unix, ["git", "config", "--global", k, v], timeout=10)
+                if r.returncode:
+                    raise Refused(f"git config failed: {r.stderr.strip()[:200]}")
+        audit("git", f"login={u.login} account={u.unix} email={email}", u.login)
+        return {"ok": True}
+
+    # ----------------------------------------------------------- groups (meta-repositories)
+    # Defined once on the box (groups.d/<name>.toml, or [[workspace]] in the config); each
+    # person's instance is ~/projects/<name>/ holding their copies of its members (moved
+    # there by `render workspace`, run as them), with one Claude for the whole group.
+    @property
+    def groups_d(self) -> Path:
+        return self.projects_d.parent / "groups.d"
+
+    @staticmethod
+    def group_slug(label: str) -> str:
+        s = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:40].strip("-")
+        return s or "group"
+
+    def _write_group(self, name: str, label: str, projects: list[str], added_by: str, formerly: list[str]) -> None:
+        if self.dry_run:
+            self.saved_group = {"name": name, "label": label, "projects": projects, "formerly": formerly}
+            return
+        self.groups_d.mkdir(mode=0o755, parents=True, exist_ok=True)
+        body = (f"# Made on the dashboard (a group of projects: one Claude for all of them).\n"
+                f"name = {toml_str(name)}\nlabel = {toml_str(label)}\nprojects = {json.dumps(projects)}\n"
+                f"added_by = {json.dumps(added_by)}\n" + (f"formerly = {json.dumps(formerly)}\n" if formerly else ""))
+        f = cfg.group_file(name, self.groups_d)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(body)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, f)
+
+    def _group(self, name: str) -> cfg.Workspace:
+        w = next((x for x in self.config().workspaces if x.name == name), None)
+        if w is None:
+            raise Refused(f"no group called {name}")
+        return w
+
+    @staticmethod
+    def _group_admin(req: dict, u: usr.User) -> None:
+        """Making, changing or removing a group moves every person's copies of its
+        projects: admins only, by the user list (the request's role isn't needed)."""
+        if not u.is_admin:
+            raise Refused("only an admin can make, change or remove a group")
+
+    def _may_change_group(self, req: dict, w: cfg.Workspace, u: usr.User) -> None:
+        self._group_admin(req, u)
+        if not w.source.startswith("groups.d/"):
+            raise Refused(f"{w.label} is in {w.source} (in git): change it there")
+
+    def _sync_group_everywhere(self, name: str, only: usr.User | None = None) -> list[str]:
+        """Each person's instance (theirs only, or everyone's): render workspace, as them."""
+        notes = []
+        if self.dry_run:
+            return notes
+        people = [only] if only else [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]
+        for p in people:
+            r = as_user(p.unix, ["python3", "-m", "tinyguy.render", "workspace", name], timeout=300,
+                        extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+            if r.returncode not in (0, 3):           # 3: no copy of any member: nothing to do for them
+                notes.append(f"{p.unix}: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        return notes
+
+    def op_group_create(self, req: dict) -> dict:
+        u = self._active(req)
+        self._group_admin(req, u)
+        c = self.config()
+        label = clean_label(req.get("label", "")) or "Group"
+        projects = [str(x) for x in req.get("projects") or []]
+        names = {p.name for p in c.projects}
+        if len(projects) < 2 or len(set(projects)) != len(projects) or not set(projects) <= names:
+            raise Refused("a group needs two or more of this server's projects")
+        busy = {m.name: w.label for w in c.workspaces for m in w.members}
+        taken = [f"{p} (in {busy[p]})" for p in projects if p in busy]
+        if taken:
+            raise Refused("already in a group: " + ", ".join(taken))
+        base = name = self.group_slug(label)
+        used = names | {w.name for w in c.workspaces}
+        i = 2
+        while name in used:
+            name, i = f"{base}-{i}", i + 1
+        self._write_group(name, label, projects, u.login, [])
+        audit("group", f"create {name} {projects}", u.login)
+        notes = self._sync_group_everywhere(name)
+        return {"ok": True, "name": name, "label": label, "notes": notes}
+
+    def op_group_update(self, req: dict) -> dict:
+        u = self._active(req)
+        w = self._group(str(req.get("name", "")))
+        self._may_change_group(req, w, u)
+        c = self.config()
+        projects = [m.name for m in w.members]
+        label, name, formerly = w.label, w.name, list(w.formerly)
+        add, remove = str(req.get("add", "") or ""), str(req.get("remove", "") or "")
+        if req.get("label"):
+            label = clean_label(req["label"]) or w.label
+            new = self.group_slug(label)
+            used = {p.name for p in c.projects} | {x.name for x in c.workspaces if x.name != w.name}
+            base, i = new, 2
+            while new in used:
+                new, i = f"{base}-{i}", i + 1
+            if new != w.name:
+                formerly = [x for x in [w.name, *formerly] if x != new][:5]
+                name = new
+        if add:
+            if add not in {p.name for p in c.projects}:
+                raise Refused(f"no project called {add}")
+            other = next((x for x in c.workspaces if x.name != w.name and add in [m.name for m in x.members]), None)
+            if other:
+                raise Refused(f"{add} is in {other.label}; take it out there first")
+            if add not in projects:
+                projects.append(add)
+        if remove:
+            if remove not in projects:
+                raise Refused(f"{remove} isn't in {w.label}")
+            if len(projects) <= 2:
+                raise Refused("a group keeps at least two projects: use Ungroup instead")
+            projects.remove(remove)
+            # everyone's copy of it moves back out of the group's folder
+            if not self.dry_run:
+                for p in [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]:
+                    as_user(p.unix, ["bash", "-c", 'g="$HOME/projects/$1" l="$HOME/projects/$2"; '
+                                     '[ -d "$g/$2" ] && [ -L "$l" ] || exit 0; rm "$l" && mv "$g/$2" "$l"',
+                                     "out", w.name, remove], timeout=60)
+        if name != w.name and not self.dry_run:
+            cfg.group_file(w.name, self.groups_d).unlink(missing_ok=True)
+        self._write_group(name, label, projects, w.added_by, formerly)
+        audit("group", f"update {w.name} -> {name} label={label!r} add={add} remove={remove}", u.login)
+        notes = self._sync_group_everywhere(name)
+        return {"ok": True, "name": name, "label": label, "notes": notes}
+
+    def op_group_remove(self, req: dict) -> dict:
+        u = self._active(req)
+        w = self._group(str(req.get("name", "")))
+        self._may_change_group(req, w, u)
+        notes = []
+        if not self.dry_run:
+            for p in [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]:
+                r = as_user(p.unix, ["python3", "-m", "tinyguy.render", "ungroup", w.name, *[m.name for m in w.members]],
+                            timeout=300, extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+                notes += [f"{p.unix}: {line}" for line in r.stdout.splitlines() if line.startswith("left ")]
+            cfg.group_file(w.name, self.groups_d).unlink(missing_ok=True)
+        audit("group", f"remove {w.name}", u.login)
+        return {"ok": True, "notes": notes}
+
+    # ----------------------------------------------------------- upgrades (lib/tinyguy/upgrade.py)
+    def op_upgrade_check(self, req: dict) -> dict:
+        self._admin(req)
+        from tinyguy import upgrade as up
+        if self.dry_run:
+            return {"ok": True}
+        return {"ok": True, **up.check()}
+
+    def op_upgrade_start(self, req: dict) -> dict:
+        """Its own background job (a transient unit), so it carries on while install.sh
+        restarts this helper and the dashboard."""
+        actor = self._admin(req)
+        from tinyguy import upgrade as up
+        to = str(req.get("to", "") or "")
+        if to and not up.parse_tag(to):
+            raise Refused("that isn't a release (vX.Y.Z)")
+        if up.read_state().get("running"):
+            raise Refused("an upgrade is already running")
+        if self.dry_run:
+            return {"ok": True}
+        cmd = ["systemd-run", "--quiet", "--collect", "--unit=tinyguy-upgrade-run", "--property=TimeoutStartSec=3600",
+               f"--setenv=PYTHONPATH={cfg.REPO_ROOT / 'lib'}", "/usr/bin/python3", "-m", "tinyguy.upgrade", "run"]
+        if to:
+            cmd += ["--to", to]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        if r.returncode:
+            raise Refused("couldn't start the upgrade: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        audit("upgrade", f"start to={to or 'newest'}", actor)
+        return {"ok": True}
+
+    # ----------------------------------------------------------- GitHub tokens
+    # A fine-grained token covers one owner's repositories (an organization's, or a
+    # person's own), so a person may need several. Each lives in their own account:
+    # ~/.config/tinyguy/github/tokens/<id> (600) and tokens.json (name, GitHub login,
+    # repositories it can push to, expiry); repo/<owner>__<repo>.token links to the
+    # newest token covering that repository. git asks bin/git-credential-tinyguy first
+    # (it answers from that link), then gh; copies' terminals and Claude get GH_TOKEN
+    # from it; the first token is also gh's own login (the fallback, and the repo list).
+    # $1: a token id, whose file (the person's own) this script reads as them; empty: the
+    # token comes on stdin (github_add: the one being added). Then the repositories; one
+    # line out per repository: <repo> <http code>. Exit 3: no such token file.
+    GH_CHECK_SCRIPT = r"""
+if [ -n "${1:-}" ]; then tok=$(cat -- "$HOME/.config/tinyguy/github/tokens/$1") || exit 3
+else read -r tok; fi
+shift
+for repo in "$@"; do
+  code=$(printf 'header = "Authorization: Basic %s"\n' "$(printf 'x-access-token:%s' "$tok" | base64 -w0)" \
+    | curl -s -o /dev/null -w '%{http_code}' --max-time 15 --config - "https://github.com/$repo.git/info/refs?service=git-receive-pack")
+  echo "$repo $code"
+done
+"""
+
+    def _gh_dir(self, u: usr.User) -> Path:
+        return self._home(u) / ".config" / "tinyguy" / "github"
+
+    def _gh_meta(self, u: usr.User) -> dict:
+        """tokens.json, read as the person; entries whose id isn't a token id are dropped."""
+        meta = run_as(u.unix, u_read_json, str(self._gh_dir(u) / "tokens.json"), timeout=30)
+        if not isinstance(meta, dict):
+            return {}
+        return {k: v for k, v in meta.items() if GH_TID_RE.fullmatch(k) and isinstance(v, dict)}
+
+    def _gh_write(self, u: usr.User, rel: str, data: str, mode: int = 0o600) -> None:
+        """A file in their ~/.config/tinyguy/github, written as them."""
+        run_as(u.unix, u_write, str(self._gh_dir(u) / rel), data, mode, timeout=30)
+
+    @staticmethod
+    def gh_choose(meta: dict) -> dict[str, str]:
+        """repository -> the token id its copies use: the newest token covering it."""
+        out: dict[str, str] = {}
+        for tid, t in sorted(meta.items(), key=lambda kv: kv[1].get("added", 0)):
+            for repo in t.get("repos", []):
+                out[repo] = tid
+        return out
+
+    def _gh_relink(self, u: usr.User, meta: dict) -> None:
+        """repo/<owner>__<repo>.token -> ../tokens/<id>, made as them."""
+        want = {f"{r.replace('/', '__')}.token": f"../tokens/{tid}" for r, tid in self.gh_choose(meta).items()
+                if REPO_RE.fullmatch(r) and GH_TID_RE.fullmatch(tid)}
+        run_as(u.unix, u_relink, str(self._gh_dir(u) / "repo"), want, "../tokens/", timeout=30)
+
+    def _gh_git_setup(self, u: usr.User) -> None:
+        """git: Tiny Guy's helper first (the repository's own token), then gh's."""
+        helper = f"!{cfg.REPO_ROOT / 'bin' / 'git-credential-tinyguy'}"
+        key = "credential.https://github.com"
+        as_user(u.unix, ["bash", "-c", f'git config --global --unset-all "{key}.helper" 2>/dev/null; '
+                         f'git config --global --add "{key}.helper" ""; '
+                         f'git config --global --add "{key}.helper" "$1"; '
+                         f'git config --global --add "{key}.helper" "!/usr/bin/gh auth git-credential"; '
+                         f'git config --global "{key}.useHttpPath" true', "x", helper], timeout=20)
+
+    def github_add(self, u: usr.User, token: str, name: str) -> dict:
+        c = self.config()
+        if not TOKEN_RE.fullmatch(token):
+            raise Refused("that isn't a GitHub token (they start with github_pat_)")
+        name = (name or "GitHub").strip()[:60]
+        report = {"ok": False, "user": "", "repos": {}, "expires": ""}
+        if self.dry_run:
+            return {**report, "ok": True}
+        r = as_user(u.unix, ["gh", "api", "-i", "user"], timeout=30, extra_env={"GH_TOKEN": token})
+        if r.returncode:
+            raise Refused("GitHub didn't accept that token: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        for line in r.stdout.splitlines():
+            if line.lower().startswith("github-authentication-token-expiration:"):
+                report["expires"] = line.split(":", 1)[1].strip()
+            if line.strip().startswith("{"):
+                try:
+                    report["user"] = json.loads(r.stdout[r.stdout.index("{"):]).get("login", "")
+                except ValueError:
+                    pass
+                break
+        report["repos"] = self._gh_cover(u, sorted({p.repo for p in c.projects}), token=token)
+        covered = [r for r, v in report["repos"].items() if v == "read and write"]
+        # A token that covers none of this server's repositories yet is fine: its owner may be
+        # about to add their own (Add repository), and it starts covering it then.
+        meta = self._gh_meta(u)
+        tid = hashlib.sha256(token.encode()).hexdigest()[:12]
+        first = not meta
+        meta[tid] = {"name": name, "login": report["user"], "repos": covered, "added": int(time.time()),
+                     "expires": report["expires"]}
+        self._gh_write(u, f"tokens/{tid}", token)
+        self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
+        self._gh_relink(u, meta)
+        if first or as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20).returncode:
+            as_user(u.unix, ["gh", "auth", "login", "--with-token", "--hostname", "github.com"], stdin=token, timeout=60)
+        self._gh_git_setup(u)
+        report["ok"] = True
+        report["uncovered"] = [r for r, v in report["repos"].items() if v != "read and write"
+                               and r not in self.gh_choose(meta)]
+        audit("github", f"login={u.login} account={u.unix} add {tid} github={report['user']} repos={len(covered)}", u.login)
+        return report
+
+    def _gh_cover(self, u: usr.User, repos: list[str], token: str = "", tid: str = "") -> dict[str, str]:
+        """repository -> "read and write" or "no access", for a token (a push check: what
+        GitHub would let it do, not what the account could). The token is given (being
+        added), or named by id and read from their token file as them."""
+        if tid and not GH_TID_RE.fullmatch(tid):
+            raise Refused("no such token")
+        repos = [r for r in repos if REPO_RE.fullmatch(r)]
+        if not repos:
+            return {}
+        chk = as_user(u.unix, ["bash", "-c", self.GH_CHECK_SCRIPT, "chk", tid, *repos],
+                      stdin=None if tid else token + "\n", timeout=30 + 20 * len(repos))
+        if chk.returncode == 3:
+            raise Refused("no such token")          # its file is gone or unreadable
+        codes = dict(line.split(" ", 1) for line in chk.stdout.splitlines() if " " in line)
+        return {r: "read and write" if codes.get(r, "").strip() == "200" else "no access" for r in repos}
+
+    def github_recheck(self, u: usr.User, only: str = "") -> dict:
+        """Test their tokens (or one) against every repository on the list again: GitHub
+        permissions change (a repository granted or taken away, a token expired)."""
+        meta = self._gh_meta(u)
+        if only and only not in meta:
+            raise Refused("no such token")
+        repos = sorted({p.repo for p in self.config().projects})
+        changes = []
+        for tid, t in meta.items():
+            if only and tid != only:
+                continue
+            try:
+                got = [r for r, v in self._gh_cover(u, repos, tid=tid).items() if v == "read and write"]
+            except Refused:
+                continue
+            before = set(t.get("repos", []))
+            if set(got) != before:
+                changes.append({"id": tid, "name": t.get("name", ""), "added": sorted(set(got) - before),
+                                "removed": sorted(before - set(got))})
+            t["repos"], t["checked"] = got, int(time.time())
+        self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
+        self._gh_relink(u, meta)
+        if changes:
+            audit("github", f"recheck {u.login}: " + "; ".join(f"{c['name']} +{c['added']} -{c['removed']}" for c in changes), u.login)
+        return {"ok": True, "changes": changes}
+
+    def op_github_recheck(self, req: dict) -> dict:
+        u = self._active(req)
+        if self.dry_run:
+            return {"ok": True, "changes": []}
+        return self.github_recheck(u, str(req.get("id", "")))
+
+    def recheck_everyone(self) -> int:
+        """The daily recheck (tinyguy-github-recheck.timer): everyone's tokens."""
+        n = 0
+        for u in [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]:
+            if self._gh_meta(u):
+                try:
+                    r = self.github_recheck(u)
+                    n += len(r["changes"])
+                except Exception as e:                  # one person's trouble doesn't stop the rest
+                    log.warning("recheck %s: %s", u.unix, e)
+        log.info("GitHub tokens rechecked: %d changed", n)
+        return n
+
+    def gh_cover_new_repo(self, repo: str) -> None:
+        """A repository just joined the list: every person's tokens that can push to it
+        start covering it (their copies then use the right one)."""
+        if self.dry_run:
+            return
+        for u in [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]:
+            try:
+                self._gh_cover_new_repo_for(u, repo)
+            except (AsUserError, OSError, subprocess.SubprocessError, TypeError, AttributeError) as e:
+                log.warning("covering %s for %s: %s", repo, u.unix, e)     # the others still get it
+
+    def _gh_cover_new_repo_for(self, u: usr.User, repo: str) -> None:
+        meta = self._gh_meta(u)
+        changed = False
+        for tid, t in meta.items():
+            if repo in t.get("repos", []):
+                continue
+            try:
+                covers = self._gh_cover(u, [repo], tid=tid).get(repo) == "read and write"
+            except Refused:
+                continue
+            if covers:
+                t.setdefault("repos", []).append(repo)
+                changed = True
+        if changed:
+            self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
+            self._gh_relink(u, meta)
+
+    def op_github(self, req: dict) -> dict:     # the welcome wizard's step
+        return self.github_add(self._active(req), str(req.get("token", "")).strip(), "GitHub")
+
+    def op_github_add(self, req: dict) -> dict:
+        return self.github_add(self._active(req), str(req.get("token", "")).strip(), str(req.get("name", "")))
+
+    def op_github_list(self, req: dict) -> dict:
+        u = self._active(req)
+        meta = {} if self.dry_run else self._gh_meta(u)
+        if not meta and not self.dry_run:      # from before several tokens: gh's own login becomes the first
+            r = as_user(u.unix, ["gh", "auth", "token", "--hostname", "github.com"], timeout=20)
+            if r.returncode == 0 and TOKEN_RE.fullmatch(r.stdout.strip()):
+                try:
+                    self.github_add(u, r.stdout.strip(), "GitHub")
+                except Refused:
+                    pass
+                meta = self._gh_meta(u)
+        using = self.gh_choose(meta)
+        repos = sorted({p.repo for p in self.config().projects})
+        return {"ok": True, "tokens": [{"id": tid, **t} for tid, t in sorted(meta.items(), key=lambda kv: kv[1].get("added", 0))],
+                "repos": [{"repo": r, "using": using.get(r, "")} for r in repos]}
+
+    def op_github_remove(self, req: dict) -> dict:
+        u = self._active(req)
+        tid = str(req.get("id", ""))
+        if not GH_TID_RE.fullmatch(tid):
+            raise Refused("no such token")
+        meta = self._gh_meta(u) if not self.dry_run else {tid: {}}
+        if tid not in meta:
+            raise Refused("no such token")
+        if not self.dry_run:
+            del meta[tid]
+            self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
+            run_as(u.unix, u_unlink, str(self._gh_dir(u) / "tokens" / tid), timeout=30)
+            self._gh_relink(u, meta)
+        audit("github", f"login={u.login} remove {tid}", u.login)
+        return {"ok": True}
+
+    # ----------------------------------------------------------- projects
+    def _gh_ready(self, u: usr.User) -> None:
+        if self.dry_run:
+            return
+        r = as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20)
+        if r.returncode:
+            raise Refused("your GitHub token isn't set up yet: My setup → GitHub token")
+
+    # Which repositories the person's token was *given*. GitHub has no API for a
+    # fine-grained token's own repository list, and user/repos also returns every
+    # public repository (any token can read those). So: a private repository is
+    # listed only if the token was granted it; a public one only if GitHub accepts a
+    # push from this token (git's receive-pack check: 200 when granted with write,
+    # 403 otherwise). The dashboard shows the private ones at once and checks the
+    # public ones one by one (repo_check), so the list fills in as answers arrive.
+    # The token stays inside their account: curl gets it on stdin, never in argv.
+    LIST_SCRIPT = r"""
+gh api --paginate 'user/repos?per_page=100&sort=pushed' \
+  --jq '.[] | [.full_name, (.private|tostring), ((.description // "") | gsub("[\t\n]"; " "))] | @tsv'
+"""
+    PUSH_CHECK_SCRIPT = r"""
+tok=$(gh auth token 2>/dev/null) || exit 3
+printf 'header = "Authorization: Basic %s"\n' "$(printf 'x-access-token:%s' "$tok" | base64 -w0)" \
+  | curl -s -o /dev/null -w '%{http_code}' --max-time 15 --config - "https://github.com/$1.git/info/refs?service=git-receive-pack"
+"""
+
+    def _repo_list(self, u: usr.User) -> list[dict]:
+        if self.dry_run:
+            rows = [["example-org/web", "true", "Example web app"], ["someone/public-thing", "false", ""]]
+        else:
+            r = as_user(u.unix, ["bash", "-c", self.LIST_SCRIPT], timeout=60)
+            if r.returncode:
+                raise Refused("GitHub didn't list your repositories: "
+                              + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+            rows = [line.split("\t") for line in r.stdout.splitlines() if line.strip()]
+        return [{"repo": x[0], "private": x[1] == "true", "description": x[2] if len(x) > 2 else ""}
+                for x in rows if len(x) >= 2 and REPO_RE.fullmatch(x[0])]
+
+    def push_granted(self, u: usr.User, repo: str) -> bool:
+        if self.dry_run:
+            return False
+        r = as_user(u.unix, ["bash", "-c", self.PUSH_CHECK_SCRIPT, "check", repo], timeout=30)
+        if r.returncode == 3:
+            raise Refused("your GitHub token isn't set up yet: My setup → GitHub token")
+        return r.stdout.strip() == "200"
+
+    def op_repos(self, req: dict) -> dict:
+        """{granted: private repos (given to the token), check: public ones to repo_check}."""
+        u = self._active(req)
+        self._gh_ready(u)
+        have = {p.repo.lower(): p.name for p in self.config().projects}
+        granted, check = [], []
+        for r in sorted(self._repo_list(u), key=lambda r: r["repo"].lower()):
+            r["project"] = have.get(r["repo"].lower(), "")
+            (granted if r["private"] else check).append(r)
+        return {"ok": True, "repos": granted, "check": check}
+
+    def op_repo_check(self, req: dict) -> dict:
+        u = self._active(req)
+        repo = str(req.get("repo", ""))
+        if not REPO_RE.fullmatch(repo):
+            raise Refused("not a repository name")
+        return {"ok": True, "repo": repo, "granted": self.push_granted(u, repo)}
+
+    @staticmethod
+    def default_name(repo: str, branch: str) -> str:
+        """web on its default branch; web-feature-checkout for feature/checkout."""
+        base = repo.split("/")[1]
+        if branch:
+            base += "-" + re.sub(r"[^A-Za-z0-9._-]+", "-", branch).strip("-.")
+        return base[:63].rstrip("-.") or "project"
+
+    # All branches (paged), sorted here by their last commit: GitHub's own ordering
+    # (TAG_COMMIT_DATE) doesn't apply to branches.
+    BRANCHES_QUERY = """
+query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
+    refs(refPrefix: "refs/heads/", first: 100, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes { name target { ... on Commit { committedDate author { name } } } }
+    }
+  }
+}"""
+
+    def op_branches(self, req: dict) -> dict:
+        u = self._active(req)
+        repo = str(req.get("repo", ""))
+        if not REPO_RE.fullmatch(repo):
+            raise Refused("not a repository name")
+        self._gh_ready(u)
+        owner, name = repo.split("/")
+        if self.dry_run:
+            data = {"defaultBranchRef": {"name": "main"}, "refs": {"nodes": [
+                {"name": "main", "target": {"committedDate": "2026-12-01T10:00:00Z", "author": {"name": "Alice"}}}]}}
+        else:
+            r = as_user(u.unix, ["gh", "api", "graphql", "--paginate", "-f", f"query={self.BRANCHES_QUERY}",
+                                 "-f", f"owner={owner}", "-f", f"name={name}",
+                                 "--jq", ".data.repository | {defaultBranchRef, nodes: .refs.nodes}"], timeout=60)
+            if r.returncode:
+                raise Refused("GitHub didn't list the branches: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+            data = {"refs": {"nodes": []}}
+            for line in r.stdout.splitlines():          # one JSON object per page
+                if line.strip():
+                    page = json.loads(line)
+                    data["defaultBranchRef"] = page.get("defaultBranchRef")
+                    data["refs"]["nodes"] += page.get("nodes") or []
+        default = ((data.get("defaultBranchRef") or {}).get("name")) or ""
+        used = {}
+        for p in self.config().projects:
+            if p.repo.lower() == repo.lower():
+                used[p.branch or default] = p.name
+        out = []
+        for n in (data.get("refs") or {}).get("nodes") or []:
+            t = n.get("target") or {}
+            out.append({"name": n.get("name", ""), "date": t.get("committedDate", ""),
+                        "author": ((t.get("author") or {}).get("name")) or "",
+                        "default": n.get("name") == default, "project": used.get(n.get("name"), "")})
+        out.sort(key=lambda b: b["date"], reverse=True)     # ISO 8601 sorts as text
+        return {"ok": True, "repo": repo, "default": default, "branches": out}
+
+    def op_project_add(self, req: dict) -> dict:
+        u = self._active(req)
+        repo = str(req.get("repo", "")).strip()
+        if not REPO_RE.fullmatch(repo):
+            raise Refused("pick a repository (owner/name)")
+        branch = str(req.get("branch", "")).strip()
+        if branch and not cfg.BRANCH_RE.fullmatch(branch):
+            raise Refused(f"{branch!r} isn't a git branch name")
+        c = self.config()
+        taken = {p.name for p in c.projects} | {w.name for w in c.workspaces}
+        name = str(req.get("name", "")).strip()
+        if not name:                     # made from the repository and branch; numbered if taken
+            base = self.default_name(repo, branch)
+            name, n = base, 2
+            while name in taken:
+                name, n = f"{base}-{n}", n + 1
+        if not cfg.NAME_RE.fullmatch(name):
+            raise Refused("the name may use letters, digits, '.', '_' and '-'")
+        if name in taken:
+            raise Refused(f"there is already a project called {name}")
+        label = clean_label(req.get("label", "") or (f"{repo.split('/')[1]} ({branch})" if branch else name))
+        if not NAME_RE.fullmatch(label):
+            raise Refused("the label is one line, up to 80 characters")
+        # The same repository (and branch) may be added again: another copy, e.g. web-2.
+        # The branch is only where new copies start; people switch branches in their copy.
+        self._gh_ready(u)
+        known = {r["repo"].lower(): r for r in self._repo_list(u)}
+        r = known.get(repo.lower())
+        if r is None or not (r["private"] or self.push_granted(u, r["repo"])):
+            raise Refused(f"{repo} isn't one of the repositories your GitHub token was given")
+        repo = r["repo"]
+        body = (f"# Added from the dashboard by {u.login} ({time.strftime('%Y-%m-%d')}).\n"
+                f"# Each person gets their own copy; how it's served comes from the repository (.tinyguy.toml).\n"
+                f"name = {toml_str(name)}\nrepo = {toml_str(repo)}\nlabel = {toml_str(label)}\n"
+                f"added_by = {json.dumps(u.login)}\n"
+                + (f"branch = {json.dumps(branch)}\n" if branch else ""))
+        f = cfg.project_file(name, self.projects_d)
+        if not self.dry_run:
+            self.projects_d.mkdir(mode=0o755, parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(body)
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, f)
+            try:
+                self._load_config()           # the whole config must still load
+            except cfg.ConfigError as e:
+                f.unlink()
+                raise Refused(f"that would break the config: {e}") from None
+        audit("project-add", f"name={name} repo={repo} branch={branch or '(default)'}", u.login)
+        self.gh_cover_new_repo(repo)          # people's tokens that reach it start covering it
+        return {"ok": True, "name": name, "repo": repo, "branch": branch, "file": str(f)}
+
+    def op_project_remove(self, req: dict) -> dict:
+        u = self._active(req)
+        name = str(req.get("name", ""))
+        c = self.config()
+        p = next((x for x in c.projects if x.name == name), None)
+        if p is None:
+            raise Refused(f"no project called {name}")
+        if not p.source.startswith("projects.d/"):
+            raise Refused(f"{name} is in {p.source} (in git); remove it there")
+        if req.get("role") != "admin" and p.added_by.lower() != u.login.lower():
+            raise Refused("only an admin, or whoever added it, can remove a project")
+        if any(name in [m.name for m in w.members] for w in c.workspaces):
+            raise Refused(f"{name} is in a workspace; take it out there first")
+        if not self.dry_run:
+            cfg.project_file(name, self.projects_d).unlink(missing_ok=True)
+        audit("project-remove", f"name={name}", u.login)
+        return {"ok": True, "note": "Removed from the list. Everyone's copy stays in their ~/projects."}
+
+    COPY_SCRIPT = r"""
+for n in "$@"; do
+  d="$HOME/projects/$n"
+  if [ ! -d "$d/.git" ] && [ -f "$d/.claude/settings.json" ]; then   # a workspace folder
+    s="claude-$(printf %s "$n" | tr '.:' '__')"
+    if [ ! -f "$HOME/.config/tinyguy/rc/$n" ]; then r=off
+    elif tmux has-session -t "=$s" 2>/dev/null; then r=active
+    else r=inactive; fi
+    printf '%s\tw\t\t\t\t%s\tinactive\n' "$n" "$r"
+  elif [ -d "$d/.git" ]; then
+    b=$(git -C "$d" branch --show-current 2>/dev/null)
+    [ -n "$b" ] || b=$(git -C "$d" rev-parse --short HEAD 2>/dev/null)
+    c=$(git -C "$d" status --porcelain 2>/dev/null | wc -l)
+    l=$(git -C "$d" log -1 --format='%h %s · %cr' 2>/dev/null | tr '\t' ' ')
+    s="claude-$(printf %s "$n" | tr '.:' '__')"
+    if [ ! -f "$HOME/.config/tinyguy/rc/$n" ]; then r=off
+    elif tmux has-session -t "=$s" 2>/dev/null; then r=active
+    else r=inactive; fi
+    v=$(systemctl --user is-active "tinyguy-serve@$n.service" 2>/dev/null); v=${v:-inactive}
+    printf '%s\t1\t%s\t%s\t%s\t%s\t%s\n' "$n" "$b" "$c" "$l" "$r" "$v"
+  else
+    printf '%s\t0\t\t\t\t\n' "$n"
+  fi
+done
+"""
+
+    def op_copies(self, req: dict) -> dict:
+        u = self._active(req)
+        c = self.config()
+        names = [p.name for p in c.projects]
+        out = {n: {"exists": False} for n in names}
+        wss = {w.name: w for w in c.workspaces}
+        for w in wss.values():      # a workspace: its folder (made on first use), and its Claude
+            out[w.name] = {"exists": False, "workspace": True, "members": [m.name for m in w.members], "rc": "off"}
+        if names and not self.dry_run:
+            r = as_user(u.unix, ["bash", "-c", self.COPY_SCRIPT, "copies", *names, *wss], timeout=30)
+            for line in r.stdout.splitlines():
+                x = line.split("\t")
+                if len(x) >= 6 and x[0] in wss and x[1] == "w":
+                    out[x[0]].update(exists=True, rc=x[5])
+                    continue
+                if len(x) >= 5 and x[0] in out and x[1] == "1":
+                    out[x[0]] = {"exists": True, "ref": x[2], "changed": int(x[3] or 0), "commit": x[4],
+                                 "rc": x[5] if len(x) > 5 else "off", "serve": x[6] if len(x) > 6 else "inactive"}
+            db = self._serve_db()
+            uid = pwd.getpwnam(u.unix).pw_uid
+            # what's in their home (serve recipes, clone logs), read as them
+            facts = run_as(u.unix, u_copies, str(self._home(u)), list(out), timeout=60)
+            for n, cp in out.items():
+                label = next((k for k, s in db["sites"].items() if s["unix"] == u.unix and s["copy"] == n), None)
+                if label:
+                    cp["site"] = f"https://{label}.{c.domain}"
+                if cp.get("exists") and cp.get("serve") in ("failed", "activating"):
+                    cp["serve_note"] = self._serve_note(u, n)
+                rcp = (facts.get(n) or {}).get("recipe")
+                if cp.get("exists") and rcp:
+                    cp["serve_kind"], cp["migrate"] = rcp["kind"], rcp["migrate"]
+                    cp["links"], cp["health_path"] = rcp["links"], rcp["health"]
+                    if label and cp.get("serve") == "active":
+                        port = db["sites"][label]["port"]
+                        others = sorted(set(port_listeners(port)) - {uid})
+                        if others:          # someone else's program answers on this copy's port
+                            cp["health"] = "taken"
+                            cp["serve_note"] = (f"another account (uid {', '.join(map(str, others))}) is listening on "
+                                                f"this copy's port {port}, and the site's address shows what it serves. "
+                                                "Tell an admin; stop and start the site once that program is gone")
+                        else:
+                            cp["health"] = site_health(port, rcp["health"])
+                log_tail = (facts.get(n) or {}).get("clone_log")
+                if log_tail is not None:     # a clone in progress (or one that just finished / failed)
+                    st = self.clone_state(u, n, log_tail)
+                    if st:
+                        cp["clone"] = st
+        return {"ok": True, "account": u.unix, "copies": out, "claude": self.claude_ready(u),
+                "access": self.gh_access(u)}
+
+    def gh_access(self, u: usr.User) -> list[str] | None:
+        """The server's repositories this person's GitHub tokens can push to (the dashboard
+        shows them only those, and any they already have a copy of). None: not known yet."""
+        if self.dry_run or not account_exists(u.unix):
+            return None
+        meta = self._gh_meta(u)
+        if not meta:                         # from before several tokens: their gh login becomes the first
+            r = as_user(u.unix, ["gh", "auth", "token", "--hostname", "github.com"], timeout=20)
+            if r.returncode != 0 or not TOKEN_RE.fullmatch(r.stdout.strip()):
+                return []
+            try:
+                self.github_add(u, r.stdout.strip(), "GitHub")
+            except Refused:
+                return []
+            meta = self._gh_meta(u)
+        return sorted(self.gh_choose(meta))
+
+    def rc_note(self, u: usr.User, name: str) -> str:
+        if self.dry_run:
+            return ""
+        try:
+            uid = pwd.getpwnam(u.unix).pw_uid
+        except KeyError:
+            return ""
+        r = subprocess.run(["journalctl", f"_SYSTEMD_USER_UNIT=tinyguy-rc@{name}.service", f"_UID={uid}",
+                            "-n", "1", "-o", "cat", "--no-pager"], capture_output=True, text=True, timeout=10, check=False)
+        return r.stdout.strip().splitlines()[-1][:300] if r.stdout.strip() else ""
+
+    # ----------------------------------------------------------- Remote Control
+    def claude_ready(self, u: usr.User) -> bool:
+        if self.dry_run:
+            return True
+        try:
+            return bool(self._kinds(u, [self._home(u) / ".claude" / ".credentials.json"])[0])
+        except KeyError:            # no such account (yet)
+            return False
+
+    def _linger(self, u: usr.User) -> None:
+        """Their own systemd, running without a login and after a reboot."""
+        if self.dry_run:
+            return
+        uid = pwd.getpwnam(u.unix).pw_uid
+        if not Path(f"/var/lib/systemd/linger/{u.unix}").exists():
+            subprocess.run(["loginctl", "enable-linger", u.unix], check=True, timeout=30)
+        for _ in range(50):                     # its user manager comes up in a moment
+            if Path(f"/run/user/{uid}/bus").exists():
+                return
+            time.sleep(0.2)
+        raise Refused("your systemd user session didn't start; try again")
+
+    RC_SWITCH = r"""
+set -u
+name=$1 what=$2
+s="claude-$(printf %s "$name" | tr '.:' '__')" unit="tinyguy-rc@$name.service" mark="$HOME/.config/tinyguy/rc/$name"
+case $what in
+  on)      mkdir -p "${mark%/*}"; : > "$mark"
+           tmux kill-session -t "=$s" 2>/dev/null       # its Claude restarts with Remote Control (--continue)
+           systemctl --user enable -q "$unit" && systemctl --user restart "$unit" ;;
+  off)     rm -f "$mark"
+           systemctl --user disable -q --now "$unit"     # ends that Claude; Open Claude starts one without
+           tmux kill-session -t "=$s" 2>/dev/null; true ;;
+  restart) tmux kill-session -t "=$s" 2>/dev/null; systemctl --user restart "$unit" ;;
+esac
+"""
+
+    def rc_set(self, u: usr.User, name: str, on: str) -> str:
+        """One Claude per copy: Remote Control rides on the copy's terminal Claude
+        (systemd/user/tinyguy-rc@.service + bin/claude-shell). Switching restarts that
+        Claude, which continues the same conversation."""
+        if on in ("on", "restart") and not self.claude_ready(u):
+            raise Refused("log in to Claude first: My setup → Claude")
+        if self.dry_run:
+            return "active" if on != "off" else "off"
+        self._linger(u)
+        r = as_user(u.unix, ["bash", "-c", self.RC_SWITCH, "rc", name, on], timeout=60)
+        if r.returncode:
+            raise Refused("couldn't switch it: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        return "active" if on != "off" else "off"
+
+    def op_rc(self, req: dict) -> dict:
+        u = self._active(req)
+        name = str(req.get("name", ""))
+        on = str(req.get("on", ""))
+        if on not in ("on", "off", "restart"):
+            raise Refused("on must be on, off or restart")
+        c = self.config()
+        w = next((x for x in c.workspaces if x.name == name), None)
+        if w is None and not any(p.name == name for p in c.projects):
+            raise Refused(f"no project or workspace called {name}")
+        if w is not None:           # a workspace: your copies of every member, then its folder
+            names = [m.name for m in w.members]
+            have = names if self.dry_run else self._copies_present(u, names)
+            missing = [n for n in names if n not in have]
+            if missing:
+                raise Refused(f"get a copy of {', '.join(missing)} first")
+            if not self.dry_run and on != "off":
+                r = as_user(u.unix, ["python3", "-m", "tinyguy.render", "workspace", name], timeout=60,
+                            extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+                if r.returncode:
+                    raise Refused("couldn't make the workspace: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        elif not self.dry_run and not self._copies_present(u, [name]):
+            raise Refused(f"you have no copy of {name} yet")
+        state = self.rc_set(u, name, on)
+        audit("rc", f"name={name} {on} -> {state}", u.login)
+        return {"ok": True, "name": name, "rc": state}
+
+    # Get my copy runs as its own background job (a transient systemd unit, as the
+    # person), so it survives a closed tab, a reload, and a restart of this helper. It
+    # clones into ~/projects/.cloning-<name>, sets the branch up, and only then moves
+    # it to ~/projects/<name>, so a half-done copy never looks finished. git's own
+    # progress goes to ~/projects/.cloning-<name>.log, which `copies` reads (as them) for
+    # the card. The script opens that log itself, as the person: no root process (systemd
+    # included) ever opens a path in their home.
+    CLONE_SCRIPT = r"""
+set -uo pipefail
+repo=$1 name=$2 branch=$3 ref=$4
+mkdir -p "$HOME/projects"
+exec >>"$HOME/projects/.cloning-$name.log" 2>&1 || exit 1
+# The token for this repository, if one of theirs covers it (else gh's own login).
+tf="$HOME/.config/tinyguy/github/repo/${repo/\//__}.token"
+if [ -r "$tf" ]; then GH_TOKEN=$(cat "$tf"); export GH_TOKEN; fi
+work="$HOME/projects/.cloning-$name" final="$HOME/projects/$name"
+fail() { echo "TINYGUY-FAILED $*"; rm -rf "$work"; exit 1; }
+mkdir -p "$HOME/projects"; rm -rf "$work"
+echo "TINYGUY-PHASE Connecting to GitHub"
+if [ -n "$ref" ]; then
+  gh repo clone "$repo" "$work" -- --progress --reference-if-able "$HOME/projects/$ref" --dissociate || fail "git clone failed"
+else
+  gh repo clone "$repo" "$work" -- --progress || fail "git clone failed"
+fi
+cd "$work" || fail "no clone"
+if [ -n "$branch" ]; then
+  echo "TINYGUY-PHASE Switching to $branch"
+  if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+    git switch -q -c "$branch" --track "origin/$branch" 2>/dev/null || git switch -q "$branch" || fail "couldn't switch to $branch"
+  else
+    git switch -q -c "$branch" || fail "couldn't make branch $branch"
+    echo "TINYGUY-NOTE new branch $branch, made from the default branch: push it when ready"
+  fi
+fi
+cd "$HOME"
+[ ! -e "$final" ] || fail "$final appeared meanwhile"
+mv "$work" "$final" || fail "couldn't move it into place"
+# In a group: the copy joins the group's folder, and the group's Claude is its Claude.
+grp=$(PYTHONPATH="${TINYGUY_REPO:-}/lib" python3 -c 'import sys
+from tinyguy import config as c
+w = c.load().workspace_of(sys.argv[1]); print(w.name if w else "")' "$name" 2>/dev/null)
+if [ -n "$grp" ]; then
+  echo "TINYGUY-PHASE Joining its group"
+  PYTHONPATH="$TINYGUY_REPO/lib" python3 -m tinyguy.render workspace "$grp" >/dev/null 2>&1 || true
+fi
+if [ -z "$grp" ] && [ -f "$HOME/.claude/.credentials.json" ] && [ -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]; then
+  echo "TINYGUY-PHASE Starting Remote Control"
+  mkdir -p "$HOME/.config/tinyguy/rc" && : > "$HOME/.config/tinyguy/rc/$name"
+  { systemctl --user enable -q "tinyguy-rc@$name.service" && systemctl --user restart "tinyguy-rc@$name.service"; } >/dev/null 2>&1 \
+    || echo "TINYGUY-NOTE Remote Control didn't start; turn it on from the card"
+fi
+echo "TINYGUY-DONE"
+"""
+
+    @staticmethod
+    def clone_unit(unix: str, name: str) -> str:
+        # "_" after the account: account names can't contain it, so one person's jobs
+        # (tinyguy-clone-bob_*) never match another's (tinyguy-clone-bob-x_*).
+        return f"tinyguy-clone-{unix}_{name}.service"
+
+    @staticmethod
+    def clone_progress(log_tail: str) -> dict:
+        """What the card shows, from the end of a clone log (git writes progress with \r)."""
+        text = log_tail.replace("\r", "\n")
+        lines = [l.strip() for l in text.splitlines() if l.strip()]
+        out: dict = {"phase": "Starting", "pct": None}
+        last_error = ""
+        for l in lines:
+            if l.startswith("TINYGUY-FAILED"):
+                out = {"failed": l[len("TINYGUY-FAILED"):].strip() or "failed"}
+            elif l.startswith("TINYGUY-DONE"):
+                out = {"done": True}
+            elif l.startswith("TINYGUY-PHASE"):
+                out = {"phase": l[len("TINYGUY-PHASE"):].strip(), "pct": None}
+            elif l.startswith("TINYGUY-NOTE"):
+                out["note"] = l[len("TINYGUY-NOTE"):].strip()
+            elif "failed" not in out and "done" not in out:
+                m = re.match(r"(remote: )?(Enumerating objects|Counting objects|Compressing objects|Receiving objects"
+                             r"|Resolving deltas|Updating files|Checking out files)[^0-9]*(\d+)%", l)
+                if m:
+                    out.update(phase=m.group(2), pct=int(m.group(3)))
+                elif l.startswith(("fatal:", "error:", "remote: error", "GraphQL:", "HTTP ")):
+                    last_error = l[:300]
+        if "failed" in out and last_error:
+            out["failed"] += f": {last_error}"
+        return out
+
+    def clone_state(self, u: usr.User, name: str, tail: str) -> dict | None:
+        """From the end of the clone log (read as them, u_copies): {cloning, pct, phase} /
+        {failed} / {done}."""
+        if self.dry_run:
+            return None
+        st = self.clone_progress(tail)
+        running = subprocess.run(["systemctl", "is-active", "-q", self.clone_unit(u.unix, name)],
+                                 check=False, timeout=10).returncode == 0
+        if st.get("done"):
+            run_as(u.unix, u_unlink, str(self._home(u) / "projects" / f".cloning-{name}.log"), timeout=30)
+            return {"done": True, "note": st.get("note", "")}
+        if "failed" in st:
+            return {"failed": st["failed"]}
+        if not running:
+            return {"failed": "the clone stopped before it finished"}
+        return {"cloning": True, "phase": st.get("phase", ""), "pct": st.get("pct")}
+
+    def op_clone(self, req: dict) -> dict:
+        u = self._active(req)
+        c = self.config()
+        name = str(req.get("name", ""))
+        p = next((x for x in c.projects if x.name == name), None)
+        if p is None:
+            raise Refused(f"no project called {name}")
+        self._gh_ready(u)
+        if self.dry_run:
+            return {"ok": True, "started": True}
+        pw = pwd.getpwnam(u.unix)
+        home = Path(pw.pw_dir)
+        if self._kinds(u, [home / "projects" / name])[0]:
+            raise Refused(f"you already have ~/projects/{name}")
+        unit = self.clone_unit(u.unix, name)
+        if subprocess.run(["systemctl", "is-active", "-q", unit], check=False, timeout=10).returncode == 0:
+            return {"ok": True, "started": False, "note": "already cloning"}
+        # Another copy of the same repository already here: clone from it (local, fast),
+        # with its objects copied in (--dissociate), so this copy stands alone.
+        same = [x.name for x in c.projects if x.repo.lower() == p.repo.lower() and x.name != name]
+        ref = next(iter(self._copies_present(u, same)), "")
+        if self.claude_ready(u):
+            try:
+                self._linger(u)                  # so the job can turn Remote Control on at the end
+            except (Refused, subprocess.SubprocessError, OSError):
+                pass
+        # An empty log (as them), so the card shows "Starting" and not the last clone's end.
+        as_user(u.unix, ["bash", "-c", 'mkdir -p "$HOME/projects" && : > "$HOME/projects/.cloning-$1.log"', "log", name],
+                timeout=10)
+        env = {"HOME": str(home), "USER": u.unix, "LOGNAME": u.unix, "LANG": "C.UTF-8",
+               "PATH": user_path(str(home)),
+               "XDG_RUNTIME_DIR": f"/run/user/{pw.pw_uid}",
+               "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{pw.pw_uid}/bus"}
+        cmd = ["systemd-run", "--quiet", "--collect", f"--unit={unit}", f"--uid={pw.pw_uid}", f"--gid={pw.pw_gid}",
+               f"--working-directory={home}", "--property=RuntimeMaxSec=3600",
+               *[f"--setenv={k}={v}" for k, v in env.items()],
+               f"--setenv=TINYGUY_REPO={cfg.REPO_ROOT}",
+               "/bin/bash", "-c", self.CLONE_SCRIPT, "clone", p.repo, name, p.branch, ref]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        if r.returncode:
+            raise Refused("couldn't start the clone: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        audit("clone", f"name={name} repo={p.repo} branch={p.branch or '(default)'} account={u.unix}", u.login)
+        return {"ok": True, "started": True}
+
+    # ----------------------------------------------------------- serve
+    def _serve_db(self) -> dict:
+        try:
+            d = json.loads(SERVE_DB.read_text())
+        except (OSError, ValueError):
+            d = {}
+        d.setdefault("slots", {})
+        d.setdefault("sites", {})
+        return d
+
+    def _save_serve_db(self, d: dict) -> None:
+        if self.dry_run:
+            return
+        SERVE_DB.parent.mkdir(parents=True, exist_ok=True)
+        tmp = SERVE_DB.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, indent=1, sort_keys=True))
+        os.replace(tmp, SERVE_DB)
+
+    @staticmethod
+    def port_base(uid: int, slot: int) -> int:
+        base = srv.BASE_PORT + (uid - 1001) * srv.SLOTS_PER_ACCOUNT * srv.PORTS_PER_COPY + slot * srv.PORTS_PER_COPY
+        if not (1024 < base and base + srv.PORTS_PER_COPY < 65536):
+            raise Refused("no ports left for this account")
+        return base
+
+    def _slot(self, d: dict, unix: str, copy: str) -> int:
+        mine = d["slots"].setdefault(unix, {})
+        if copy in mine:
+            return mine[copy]
+        used = set(mine.values())
+        free = next((i for i in range(srv.SLOTS_PER_ACCOUNT) if i not in used), None)
+        if free is None:
+            raise Refused(f"you can serve at most {srv.SLOTS_PER_ACCOUNT} copies at once")
+        mine[copy] = free
+        return free
+
+    def routes_file(self, c: cfg.Config) -> Path:
+        return Path(pwd.getpwnam(c.admin_account).pw_dir) / ".local" / "state" / "tinyguy" / "copies.caddy"
+
+    # Identity headers: only the dashboard's /auth sets them (edge/Caddyfile, dashboard_routes).
+    IDENTITY_HEADERS = ("X-Tailnet-User", "X-Tailnet-Device", "X-Tinyguy-User", "X-Tinyguy-Role", "X-Tinyguy-Actor")
+
+    @classmethod
+    def site_block(cls, label: str, s: dict, domain: str) -> str:
+        """One served copy's Caddy routes. One `route`, so the steps run in this order: drop
+        identity headers the browser sent, ask the dashboard's /auth (route=site: any
+        active person) and copy its answer onto the request, then proxy to the copy."""
+        m = "@copy_" + re.sub(r"[^A-Za-z0-9_]", "_", label)
+        port = int(s["port"])
+        proxy = (f"\t\treverse_proxy 127.0.0.1:{port} {{\n\t\t\theader_up Host {{upstream_hostport}}\n\t\t}}\n"
+                 if s.get("proxy_host") else f"\t\treverse_proxy 127.0.0.1:{port}\n")
+        return (f"\n# {s['copy']} ({s['unix']})\n{m} host {label}.{domain}\nhandle {m} {{\n\troute {{\n"
+                + "".join(f"\t\trequest_header -{h}\n" for h in cls.IDENTITY_HEADERS)
+                + "\t\tforward_auth {$DASH_UPSTREAM} {\n\t\t\turi /auth?route=site\n"
+                  "\t\t\tcopy_headers X-Tailnet-User X-Tinyguy-User X-Tinyguy-Role\n\t\t}\n"
+                # Apps behind the box's https often build http:// links (they see plain http):
+                # the browser upgrades those subresources instead of blocking them.
+                + "\t\theader Content-Security-Policy \"upgrade-insecure-requests\"\n"
+                + proxy + "\t}\n}")
+
+    def write_routes(self, c: cfg.Config, d: dict) -> None:
+        """The edge web server's routes for every served copy (imported in its
+        *.<domain> site, edge/Caddyfile), then a reload. The file is in the machine
+        account's home, so it is written as that account."""
+        lines = ["# Written by tinyguy-provision (lib/tinyguy/provision.py): served project copies.",
+                 "# Each person's copy, on that person's ports. Tailnet only, like every dev site, and",
+                 "# only for people on this machine's user list (the dashboard's /auth, route=site)."]
+        for label, s in sorted(d["sites"].items()):
+            if not re.fullmatch(r"[a-z0-9-]{1,63}", label) or not usr.UNIX_RE.fullmatch(str(s.get("unix", ""))):
+                continue
+            lines.append(self.site_block(label, s, c.domain))
+        text = "\n".join(lines) + "\n"
+        if self.dry_run:
+            self.last_routes = text
+            return
+        f = self.routes_file(c)
+        if run_as(c.admin_account, u_read_text, str(f), timeout=30) == text:
+            return
+        run_as(c.admin_account, u_write, str(f), text, 0o644, 0o755, timeout=30)
+        r = subprocess.run(["docker", "compose", "-f", str(cfg.REPO_ROOT / "edge" / "compose.yml"), "exec", "-T",
+                            "caddy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile"],
+                           capture_output=True, text=True, timeout=60, check=False)
+        if r.returncode:
+            log.warning("caddy reload failed: %s", (r.stderr or r.stdout).strip()[-300:])
+
+    def _serve_note(self, u: usr.User, name: str) -> str:
+        if self.dry_run:
+            return ""
+        try:
+            uid = pwd.getpwnam(u.unix).pw_uid
+        except KeyError:
+            return ""
+        r = subprocess.run(["journalctl", f"_SYSTEMD_USER_UNIT=tinyguy-serve@{name}.service", f"_UID={uid}",
+                            "-n", "30", "-o", "cat", "--no-pager"], capture_output=True, text=True, timeout=10, check=False)
+        lines = [l for l in r.stdout.splitlines() if l.strip()]
+        # the runner's own explanation (SystemExit text) is the most useful line
+        for l in reversed(lines):
+            if not l.startswith("tinyguy:") and not l.startswith("  "):
+                return l[:300]
+        return lines[-1][:300] if lines else ""
+
+    SERVE_SWITCH = r"""
+set -u
+name=$1 what=$2 unit="tinyguy-serve@$1.service"
+case $what in
+  on)      systemctl --user reset-failed "$unit" 2>/dev/null
+           systemctl --user enable -q "$unit" && systemctl --user restart --no-block "$unit" ;;
+  off)     systemctl --user disable -q --now "$unit" ;;
+  restart) systemctl --user reset-failed "$unit" 2>/dev/null; systemctl --user restart --no-block "$unit" ;;
+esac
+"""
+
+    def op_serve(self, req: dict) -> dict:
+        u = self._active(req)
+        c = self.config()
+        name = str(req.get("name", ""))
+        on = str(req.get("on", ""))
+        if on not in ("on", "off", "restart"):
+            raise Refused("on must be on, off or restart")
+        if not any(p.name == name for p in c.projects):
+            raise Refused(f"no project called {name}")
+        try:
+            pw = pwd.getpwnam(u.unix)
+        except KeyError:
+            raise Refused("finish the account step first") from None
+        copy = Path(pw.pw_dir) / "projects" / name
+        if not self.dry_run and not self._copies_present(u, [name]):
+            raise Refused(f"you have no copy of {name} yet")
+        d = self._serve_db()
+        label = srv.host_label(name, u.unix)
+        site = d["sites"].get(label)
+        if site and (site.get("unix"), site.get("copy")) != (u.unix, name):
+            # e.g. copy web-x of alice and copy web of x-alice are both web-x-alice
+            raise Refused(f"the site name {label}.{c.domain} is already used by {site.get('unix')}'s copy "
+                          f"{site.get('copy')}: add this project again under another name to serve it")
+        if on == "off":
+            if site:
+                d["sites"].pop(label)
+        else:
+            recipe = ({"kind": "command", "source": "", "proxy_host": False} if self.dry_run
+                      else run_as(u.unix, u_recipe, str(copy), timeout=60))
+            if recipe["kind"] == "none":
+                raise Refused(f"nothing to serve: {recipe['source']}")
+            if not self.dry_run:          # any kind: dev servers' scripts may run containers too
+                # As them, so setfacl changes only files they own. Files their containers
+                # made (owned by their subordinate IDs) keep the permissions they have.
+                run_as(u.unix, u_grant_containers, str(copy), u.unix, pw.pw_uid, timeout=600)
+            proj = next(x for x in c.projects if x.name == name)
+            self.write_options_env(u, proj, copy)                 # the options it starts with
+            port = self.port_base(pw.pw_uid, self._slot(d, u.unix, name))
+            d["sites"][label] = {"unix": u.unix, "copy": name, "port": port, "proxy_host": bool(recipe["proxy_host"])}
+            env = "".join(f"PORT{'' if i == 0 else '_' + str(i)}={port + i}\n" for i in range(srv.PORTS_PER_COPY))
+            env += f"SITE_HOST={label}.{c.domain}\nSITE_URL=https://{label}.{c.domain}\n"
+            if not self.dry_run:
+                sd = srv.state_dir(Path(pw.pw_dir), name)
+                as_user(u.unix, ["bash", "-c", 'mkdir -p "$1" && cat > "$1/ports.env"', "w", str(sd)], stdin=env, timeout=10)
+        self._save_serve_db(d)
+        self.write_routes(c, d)
+        if not self.dry_run:
+            self._linger(u)
+            r = as_user(u.unix, ["bash", "-c", self.SERVE_SWITCH, "serve", name, on], timeout=60)
+            if r.returncode:
+                raise Refused("couldn't switch it: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        audit("serve", f"name={name} {on} site={label}", u.login)
+        return {"ok": True, "name": name, "site": f"https://{label}.{c.domain}" if on != "off" else ""}
+
+    def op_migrate(self, req: dict) -> dict:
+        u = self._active(req)
+        c = self.config()
+        name = str(req.get("name", ""))
+        if not any(p.name == name for p in c.projects):
+            raise Refused(f"no project called {name}")
+        if self.dry_run:
+            return {"ok": True, "output": ""}
+        r = as_user(u.unix, ["python3", "-m", "tinyguy.serve", "migrate", name], timeout=900,
+                    extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+        out = (r.stdout + r.stderr).strip()
+        audit("migrate", f"name={name} exit={r.returncode}", u.login)
+        tail = "\n".join(out.splitlines()[-40:])
+        if r.returncode:
+            raise Refused(f"migrate failed (exit {r.returncode}): " + (out.splitlines() or ["?"])[-1][:300])
+        return {"ok": True, "output": tail}
+
+    # ----------------------------------------------------------- live help (admins)
+    def _watched(self, req: dict) -> usr.User:
+        self._admin(req)
+        unix = str(req.get("unix", ""))
+        u = next((x for x in self.registry().users if x.unix == unix and x.status == "active"), None)
+        if u is None:
+            raise Refused("no active person with that account")
+        return u
+
+    def op_watch_sessions(self, req: dict) -> dict:
+        u = self._watched(req)
+        if self.dry_run:
+            return {"ok": True, "sessions": []}
+        r = as_user(u.unix, ["tmux", "list-sessions", "-F", "#{session_name}\t#{session_attached}\t#{session_activity}"],
+                    timeout=10)
+        sessions = []
+        for line in r.stdout.splitlines():
+            x = line.split("\t")
+            if len(x) == 3:
+                sessions.append({"name": x[0], "attached": int(x[1] or 0), "activity": int(x[2] or 0)})
+        sessions.sort(key=lambda s: -s["activity"])
+        return {"ok": True, "account": u.unix, "login": u.login, "sessions": sessions}
+
+    WATCH_NOTICE = r"""
+s=$1 text=$2
+if [ -n "$s" ]; then clients=$(tmux list-clients -t "=$s" -F '#{client_name} #{client_readonly}' 2>/dev/null)
+else clients=$(tmux list-clients -F '#{client_name} #{client_readonly}' 2>/dev/null); fi
+printf '%s\n' "$clients" | while read -r c ro; do
+  [ -n "$c" ] && [ "$ro" != 1 ] && tmux display-message -c "$c" -d 4000 "$text" 2>/dev/null
+done
+exit 0
+"""
+
+    def op_watch_notice(self, req: dict) -> dict:
+        u = self._watched(req)
+        session = str(req.get("session", ""))
+        text = re.sub(r"[^\w@.\- ()]", "", str(req.get("text", "")))[:80]
+        if not self.dry_run:
+            as_user(u.unix, ["bash", "-c", self.WATCH_NOTICE, "notice", session, text], timeout=10)
+        return {"ok": True}
+
+    WATCH_KEYS = r"""
+s=$1 quiet=$2
+now=$(date +%s)
+last=$(tmux list-clients -t "=$s" -F '#{client_activity} #{client_readonly}' 2>/dev/null | awk '$2 != 1 {print $1}' | sort -n | tail -1)
+if [ -n "$last" ] && [ $(( now - last )) -lt "$quiet" ]; then echo paused; exit 0; fi
+# The keys arrive on stdin and go through a tmux buffer, so they never appear in a
+# process's arguments (which every account can list with ps). -r keeps them as typed.
+b="tg-keys-$$"
+tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo sent
+"""
+
+    def op_watch_keys(self, req: dict) -> dict:
+        u = self._watched(req)
+        session = str(req.get("session", ""))
+        data = req.get("data")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}", session) or not isinstance(data, str) or not 0 < len(data) <= 2000:
+            raise Refused("bad session or keys")
+        quiet = max(1, min(10, int(float(req.get("quiet", 2)) + 0.999)))
+        if self.dry_run:
+            return {"ok": True, "paused": False}
+        r = as_user(u.unix, ["bash", "-c", self.WATCH_KEYS, "keys", session, str(quiet)], stdin=data, timeout=10)
+        if r.returncode:
+            raise Refused("couldn't type into that session: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        return {"ok": True, "paused": r.stdout.strip() == "paused"}
+
+    # ----------------------------------------------------------- printers (docs/PRINTERS.md)
+    def op_printers(self, req: dict) -> dict:
+        from tinyguy import printers as pr
+        action = str(req.get("action", ""))
+        try:
+            if action == "cancel":
+                job = str(req.get("job", ""))
+                if req.get("role") != "admin":
+                    me = self._active(req)
+                    if pr.job_owner(job) != me.unix:
+                        raise Refused("you can cancel only your own print jobs")
+                if not self.dry_run:
+                    pr.cancel(job)
+                audit("printers", f"cancel {job}", str(req.get("actor") or req.get("login")))
+                return {"ok": True}
+            actor = self._admin(req)
+            name = str(req.get("name", ""))
+            if self.dry_run:
+                return {"ok": True}
+            if action == "add":
+                pr.add(name, str(req.get("uri", "")), bool(req.get("default")), str(req.get("info", "")),
+                       str(req.get("location", "")))
+            elif action == "remove":
+                pr.remove(name)
+            elif action == "default":
+                pr.set_default(name)
+            elif action == "test":
+                out = pr.test_page(name)
+                audit("printers", f"test {name}", actor)
+                return {"ok": True, "job": out}
+            else:
+                raise Refused("unknown printer action")
+        except pr.PrintError as e:
+            raise Refused(str(e)) from None
+        audit("printers", f"{action} {name}", actor)
+        return {"ok": True}
+
+    # ----------------------------------------------------------- options
+    def _options(self) -> dict:
+        try:
+            d = json.loads(OPTIONS_DB.read_text())
+        except (OSError, ValueError):
+            d = {}
+        for k in ("repo", "branch", "copy"):
+            d.setdefault(k, {})
+        return d
+
+    def _save_options(self, d: dict) -> None:
+        if self.dry_run:
+            self.saved_options = d
+            return
+        OPTIONS_DB.parent.mkdir(parents=True, exist_ok=True)
+        tmp = OPTIONS_DB.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, indent=1, sort_keys=True))
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, OPTIONS_DB)
+
+    @staticmethod
+    def option_levels(d: dict, repo: str, branch: str, unix: str, copy_name: str) -> list[tuple[str, dict]]:
+        return [("repository", d["repo"].get(repo, {})),
+                (f"branch {branch}" if branch else "branch", d["branch"].get(repo, {}).get(branch, {}) if branch else {}),
+                ("copy", d["copy"].get(unix, {}).get(copy_name, {}))]
+
+    def _copy_facts(self, u: usr.User, copy: Path) -> dict:
+        """u_copy_facts as the person: git, repo, branch, declared, error."""
+        f = run_as(u.unix, u_copy_facts, str(copy), timeout=60)
+        if f.get("git") and not cfg.BRANCH_RE.fullmatch(f.get("branch") or "x"):
+            f["branch"] = ""                         # not a branch name: no branch level
+        return f
+
+    def _copy_and_project(self, req: dict) -> tuple[usr.User, cfg.Project, Path, dict]:
+        u = self._active(req)
+        name = str(req.get("name", ""))
+        p = next((x for x in self.config().projects if x.name == name), None)
+        if p is None:
+            raise Refused(f"no project called {name}")
+        if self.dry_run:
+            return u, p, Path("/nonexistent") / name, {"git": True, "repo": p.repo, "branch": str(req.get("branch", "")),
+                                                       "declared": {}, "error": ""}
+        copy = self._home(u) / "projects" / name
+        facts = self._copy_facts(u, copy)
+        if not facts.get("git"):
+            raise Refused(f"you have no copy of {name} yet")
+        return u, p, copy, facts
+
+    def write_options_env(self, u: usr.User, p: cfg.Project, copy: Path, d: dict | None = None,
+                          facts: dict | None = None) -> dict:
+        """The copy's effective options -> ~/.config/tinyguy/serve/<copy>/options.env (theirs)."""
+        if self.dry_run:
+            return {}
+        d = self._options() if d is None else d
+        facts = self._copy_facts(u, copy) if facts is None else facts
+        declared = facts.get("declared") or {}
+        levels = self.option_levels(d, p.repo, facts.get("branch", ""), u.unix, p.name)
+        # Repository and branch values reach everyone's copies: each copy takes only those its
+        # own repository file declares. Its own copy level may hold any variable.
+        levels = [(n, {k: v for k, v in vals.items() if n == "copy" or k in declared}) for n, vals in levels]
+        eff = srv.effective_options(declared, levels)
+        eff = {k: v for k, v in eff.items() if srv.option_allowed(k) and srv.option_value_ok(str(v["value"]))}
+        body = "# Written by tinyguy (options): repository / branch / copy values over the defaults.\n" + \
+            "".join(f"{k}={v['value']}\n" for k, v in sorted(eff.items()))
+        sd = srv.state_dir(self._home(u), p.name)
+        run_as(u.unix, u_write, str(sd / "options.env"), body, 0o600, timeout=30)
+        return eff
+
+    def op_options_get(self, req: dict) -> dict:
+        u, p, copy, facts = self._copy_and_project(req)
+        d = self._options()
+        declared, err, branch = facts.get("declared") or {}, facts.get("error", ""), facts.get("branch", "")
+        levels = self.option_levels(d, p.repo, branch, u.unix, p.name)
+        return {"ok": True, "repo": p.repo, "branch": branch, "declared": declared, "error": err,
+                "levels": dict(zip(("repo", "branch", "copy"), (vals for _, vals in levels))),
+                "effective": srv.effective_options(declared, levels),
+                "may_set_shared": self._may_set_shared(u, p)}
+
+    @staticmethod
+    def _may_set_shared(u: usr.User, p: cfg.Project) -> bool:
+        """Repository and branch values reach everyone's copies of the repository (every
+        project made from it, whoever added it): admins only."""
+        return u.is_admin
+
+    def op_options_set(self, req: dict) -> dict:
+        u, p, copy, facts = self._copy_and_project(req)
+        level = str(req.get("level", ""))
+        key = str(req.get("key", "")).strip()
+        value = req.get("value")
+        if level not in ("repo", "branch", "copy"):
+            raise Refused("level must be repo, branch or copy")
+        if not srv.option_name_ok(key):
+            raise Refused("names are UPPER_CASE letters, digits and _ (and not one Tiny Guy sets itself, like PORT)")
+        if not srv.option_allowed(key):
+            raise Refused(f"{key} changes how programs start (a loader, hook or tool setting), so it can't be an option")
+        declared = facts.get("declared") or {}
+        if level != "copy":
+            if not self._may_set_shared(u, p):
+                raise Refused("repository and branch values reach everyone's copies: admins set them")
+            if key not in declared:
+                raise Refused(f"{key} isn't declared in the repository's .tinyguy.toml [options]; "
+                              "set undeclared variables on your own copy")
+            if (facts.get("repo") or "").lower() != p.repo.lower():
+                raise Refused(f"your copy of {p.name} isn't a clone of {p.repo} (its origin is "
+                              f"{facts.get('repo') or 'not set'})")
+        if value is not None:
+            value = str(value)
+            if not srv.option_value_ok(value):
+                raise Refused("a value is one line of text, up to 500 characters, with no control characters")
+            o = declared.get(key)
+            if o and o["type"] in ("bool", "choice") and value not in o["choices"]:
+                raise Refused(f"{key} is one of: {', '.join(o['choices'])}")
+        d = self._options()
+        branch = facts.get("branch", "")
+        if level == "repo":
+            bucket = d["repo"].setdefault(p.repo, {})
+        elif level == "branch":
+            if not branch:
+                raise Refused("this copy isn't on a branch")
+            bucket = d["branch"].setdefault(p.repo, {}).setdefault(branch, {})
+        else:
+            bucket = d["copy"].setdefault(u.unix, {}).setdefault(p.name, {})
+        if value is None:
+            bucket.pop(key, None)
+        else:
+            bucket[key] = value
+        self._save_options(d)
+        # every copy whose options this changes: yours, or (repo / branch) everyone's copies of
+        # it; each read and written as its person
+        if not self.dry_run:
+            for other in self.registry().users:
+                if other.status != "active" or not account_exists(other.unix) or (level == "copy" and other.unix != u.unix):
+                    continue
+                home = self._home(other)
+                for q in self.config().projects:
+                    if q.repo != p.repo or (level == "copy" and q.name != p.name):
+                        continue
+                    c2 = home / "projects" / q.name
+                    try:
+                        f2 = self._copy_facts(other, c2)
+                        if f2.get("git") and (level != "branch" or f2.get("branch") == branch):
+                            self.write_options_env(other, q, c2, d, f2)
+                    except (AsUserError, Refused, OSError) as e:
+                        log.warning("options for %s/%s: %s", other.unix, q.name, e)
+        # the key only: values can be private
+        audit("option", f"{level}={p.repo}{'@' + branch if level == 'branch' else ''}{'/' + p.name if level == 'copy' else ''} "
+                        f"{key} {'cleared' if value is None else 'set'}", u.login)
+        restart = (declared.get(key) or {}).get("restart", "")
+        return {"ok": True, "restart": restart}
+
+    def op_recipe(self, req: dict) -> dict:
+        """How a repository runs, from the person's own copy of it (any of them)."""
+        u = self._active(req)
+        repo = str(req.get("repo", ""))
+        c = self.config()
+        names = [p.name for p in c.projects if p.repo.lower() == repo.lower()]
+        if not names:
+            raise Refused(f"{repo} isn't on this server's list")
+        if self.dry_run:
+            return {"ok": True, "repo": repo, "from": names[0], "describe": srv.describe(Path("/nonexistent"))}
+        have = self._copies_present(u, names)
+        if not have:
+            return {"ok": True, "repo": repo, "from": "", "note": "Get a copy first: the settings are worked out from it."}
+        r = as_user(u.unix, ["python3", "-m", "tinyguy.serve", "describe", have[0]], timeout=90,
+                    extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+        try:
+            d = json.loads(r.stdout)
+        except ValueError:
+            raise Refused("couldn't read its settings: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200]) from None
+        return {"ok": True, "repo": repo, "from": have[0], "describe": d, "doppler": self.doppler_repo_state(c, u, repo)}
+
+    # ----------------------------------------------------------- admin
+    # ----------------------------------------------------------- Doppler tokens
+    # A token is its own thing: a name, an owner, private or shared, and the
+    # repositories it's applied to (any on the list). Values live in
+    # /etc/tinyguy/doppler/tokens/<id>: a private one is readable by its owner only,
+    # a shared one by the dev group (every account). Each person's account has a link
+    # per repository, ~/.config/tinyguy/doppler/<owner>__<repo>.token, pointing at the
+    # token their copies use: their own token applied to it (newest first), else a
+    # shared one (newest first). Copies, Claude and terminals just read that link.
+    def _tdir(self) -> Path:
+        return srv.DOPPLER_DIR / "tokens"
+
+    def _tmeta(self) -> Path:
+        return srv.DOPPLER_DIR / "tokens.json"
+
+    def _tokens(self) -> dict:
+        try:
+            d = json.loads(self._tmeta().read_text())
+        except (OSError, ValueError):
+            d = {}
+        return d if isinstance(d, dict) else {}
+
+    def _save_tokens(self, d: dict) -> None:
+        f = self._tmeta()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(json.dumps(d, indent=1, sort_keys=True))
+        os.replace(tmp, f)
+
+    def _prepare_dirs(self) -> int:
+        gid = grp.getgrnam(DEV_GROUP).gr_gid
+        for d in (srv.DOPPLER_DIR, self._tdir()):
+            d.mkdir(mode=0o750, parents=True, exist_ok=True)
+            os.chown(d, 0, gid)
+            os.chmod(d, 0o750)
+        return gid
+
+    def _write_value(self, tid: str, value: str, shared: bool, owner_unix: str) -> None:
+        """The token's value file: shared -> root:dev 640; private -> owner, 600."""
+        gid = self._prepare_dirs()
+        f = self._tdir() / tid
+        if value:
+            tmp = f.with_suffix(".tmp")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as fh:
+                fh.write(value.strip() + "\n")
+            os.replace(tmp, f)
+        if shared:
+            os.chown(f, 0, gid)
+            os.chmod(f, 0o640)
+        else:
+            pw = pwd.getpwnam(owner_unix)
+            os.chown(f, pw.pw_uid, pw.pw_gid)
+            os.chmod(f, 0o600)
+
+    def _resolve(self, tokens: dict, login: str, repo: str) -> str:
+        mine = [t for t in tokens.values() if repo in t["repos"] and t["owner"].lower() == login.lower()]
+        shared = [t for t in tokens.values() if repo in t["repos"] and t["shared"] and t["owner"].lower() != login.lower()]
+        for group in (mine, shared):
+            if group:
+                return max(group, key=lambda t: t["created"])["id"]
+        return ""
+
+    def _relink(self, c: cfg.Config, tokens: dict | None = None) -> None:
+        """Point every active person's per-repository links at the token their copies use."""
+        if self.dry_run:
+            return
+        tokens = self._tokens() if tokens is None else tokens
+        repos = sorted({p.repo for p in c.projects})
+        tdir = str(self._tdir())
+        for u in self.registry().users:
+            if u.status != "active" or not account_exists(u.unix):
+                continue
+            want = {}
+            for repo in repos:
+                tid = self._resolve(tokens, u.login, repo)
+                if tid:
+                    want[repo.replace("/", "__") + ".token"] = f"{tdir}/{tid}"
+            try:                        # their ~/.config/tinyguy/doppler, as them
+                run_as(u.unix, u_relink, str(self._home(u) / ".config" / "tinyguy" / "doppler"), want, tdir + "/",
+                       timeout=30)
+            except AsUserError as e:
+                log.warning("Doppler links for %s: %s", u.unix, e)
+
+    def _migrate_doppler(self, c: cfg.Config) -> dict:
+        """Tokens kept the earlier way (one per person per repository, or one shared per
+        repository) become tokens like any other, once."""
+        tokens = self._tokens()
+        if self.dry_run:
+            return tokens
+        changed = False
+        reg = self.registry()
+        for old in sorted(srv.DOPPLER_DIR.glob("*__*.token")):          # shared per repository
+            repo = old.name[:-6].replace("__", "/", 1)
+            try:
+                meta = json.loads(old.with_suffix(".json").read_text())
+            except (OSError, ValueError):
+                meta = {}
+            owner = meta.get("by") or next((u.login for u in reg.users if u.role == "admin"), "")
+            ou = reg.by_login(owner)
+            tid = secrets.token_hex(6)
+            tokens[tid] = {"id": tid, "name": f"{repo.split('/')[1]} (shared)", "owner": owner,
+                           "owner_unix": ou.unix if ou else c.admin_account, "shared": True, "repos": [repo],
+                           "created": int(meta.get("at", time.time()))}
+            self._write_value(tid, old.read_text(), True, "")
+            old.unlink()
+            old.with_suffix(".json").unlink(missing_ok=True)
+            changed = True
+        known = {p.repo for p in c.projects}
+        for u in reg.users:                                                # each person's own
+            if u.status != "active" or not account_exists(u.unix):
+                continue
+            # read as them: only files they can read themselves
+            d = self._home(u) / ".config" / "tinyguy" / "doppler"
+            try:
+                found = run_as(u.unix, u_read_files, str(d), "*__*.token", timeout=30)
+            except AsUserError as e:
+                log.warning("Doppler tokens of %s: %s", u.unix, e)
+                continue
+            for fname, value, mtime in found:
+                repo = fname[:-6].replace("__", "/", 1)
+                if repo not in known or not DOPPLER_TOKEN_RE.fullmatch(value.strip()):
+                    continue
+                tid = secrets.token_hex(6)
+                tokens[tid] = {"id": tid, "name": repo.split("/")[1], "owner": u.login, "owner_unix": u.unix,
+                               "shared": False, "repos": [repo], "created": int(mtime)}
+                self._write_value(tid, value, False, u.unix)
+                run_as(u.unix, u_unlink, str(d / fname), timeout=30)
+                changed = True
+        if changed:
+            self._save_tokens(tokens)
+            audit("doppler-migrate", f"tokens={len(tokens)}", "tinyguy")
+        return tokens
+
+    def _repo_refs(self, c: cfg.Config) -> dict:
+        """Each repository on the list -> the Doppler project/configs it reads (from any copy
+        on the box, each person's read as them)."""
+        out: dict[str, list[str]] = {p.repo: [] for p in c.projects}
+        accounts = [u.unix for u in self.registry().users if u.status == "active" and account_exists(u.unix)]
+        if account_exists(c.admin_account):
+            accounts.append(c.admin_account)
+        for unix in accounts:
+            todo = [p for p in c.projects if not out[p.repo]]
+            if not todo:
+                break
+            try:
+                refs = run_as(unix, u_doppler_refs, str(self._home(unix)), [p.name for p in todo], timeout=60)
+            except AsUserError as e:
+                log.warning("Doppler references in %s's copies: %s", unix, e)
+                continue
+            for p in todo:
+                if not out[p.repo] and refs.get(p.name):
+                    out[p.repo] = [r for r in refs[p.name] if isinstance(r, str)]
+        return out
+
+    def _check(self, u: usr.User, value: str, repos: list[str], refs: dict) -> dict:
+        """Can this token read what each repository reads? {repo: {ref: can read | no access}}."""
+        out = {}
+        for repo in repos:
+            res = {}
+            for ref in refs.get(repo, []):
+                proj, conf = ref.split("/", 1)
+                r = as_user(u.unix, ["doppler", "secrets", "--project", proj, "--config", conf, "--only-names",
+                                     "--json", "--no-check-version"], timeout=30, extra_env={"DOPPLER_TOKEN": value})
+                res[ref] = "can read" if r.returncode == 0 else "no access"
+            out[repo] = res
+        return out
+
+    def _public(self, t: dict, login: str, role: str) -> dict:
+        mine = t["owner"].lower() == login.lower()
+        return {k: t[k] for k in ("id", "name", "owner", "shared", "repos", "created")} | {
+            "mine": mine, "can_edit": mine, "can_delete": mine or role == "admin"}
+
+    def op_doppler_list(self, req: dict) -> dict:
+        c = self.config()
+        u = self._active(req)
+        role = "admin" if req.get("role") == "admin" else u.role
+        tokens = self._migrate_doppler(c)
+        self._relink(c, tokens)
+        visible = [self._public(t, u.login, role) for t in tokens.values()
+                   if t["shared"] or t["owner"].lower() == u.login.lower() or role == "admin"]
+        visible.sort(key=lambda t: (not t["mine"], t["name"].lower()))
+        refs = self._repo_refs(c) if not self.dry_run else {}
+        using = {repo: self._resolve(tokens, u.login, repo) for repo in sorted({p.repo for p in c.projects})}
+        return {"ok": True, "tokens": visible, "repos": [{"repo": r, "doppler": refs.get(r, []), "using": using[r]}
+                                                         for r in sorted(using)]}
+
+    def _clean_repos(self, c: cfg.Config, repos) -> list[str]:
+        known = {p.repo.lower(): p.repo for p in c.projects}
+        if not isinstance(repos, list):
+            raise Refused("repos must be a list")
+        out = []
+        for r in repos:
+            k = str(r).lower()
+            if k not in known:
+                raise Refused(f"{r} isn't on this server's list")
+            if known[k] not in out:
+                out.append(known[k])
+        return out
+
+    def op_doppler_add(self, req: dict) -> dict:
+        c = self.config()
+        u = self._active(req)
+        name = str(req.get("name", "")).strip()
+        value = str(req.get("token", "")).strip()
+        shared = bool(req.get("shared"))
+        if not NAME_RE.fullmatch(name) or len(name) > 60:
+            raise Refused("give it a name (one line, up to 60 characters)")
+        if not DOPPLER_TOKEN_RE.fullmatch(value):
+            raise Refused("that isn't a Doppler token (a service token starts with dp.st.)")
+        repos = self._clean_repos(c, req.get("repos", []))
+        if self.dry_run:
+            return {"ok": True, "id": "dry", "check": {}}
+        r = as_user(u.unix, ["doppler", "me", "--json", "--no-check-version"], timeout=30, extra_env={"DOPPLER_TOKEN": value})
+        if r.returncode:
+            raise Refused("Doppler didn't accept that token: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        check = self._check(u, value, repos, self._repo_refs(c))
+        bad = [f"{repo}: {ref}" for repo, res in check.items() for ref, v in res.items() if v != "can read"]
+        if bad:
+            raise Refused("that token can't read " + "; ".join(bad))
+        tokens = self._migrate_doppler(c)
+        tid = secrets.token_hex(6)
+        tokens[tid] = {"id": tid, "name": name, "owner": u.login, "owner_unix": u.unix, "shared": shared,
+                       "repos": repos, "created": int(time.time())}
+        self._write_value(tid, value, shared, u.unix)
+        self._save_tokens(tokens)
+        self._relink(c, tokens)
+        audit("doppler-add", f"id={tid} name={name} shared={shared} repos={','.join(repos)}", u.login)
+        return {"ok": True, "id": tid, "check": check}
+
+    def op_doppler_update(self, req: dict) -> dict:
+        c = self.config()
+        u = self._active(req)
+        tokens = self._migrate_doppler(c)
+        t = tokens.get(str(req.get("id", "")))
+        if not t:
+            raise Refused("no such token")
+        if t["owner"].lower() != u.login.lower():
+            raise Refused("only its owner can change a token")
+        check = {}
+        if "name" in req:
+            name = str(req["name"]).strip()
+            if not NAME_RE.fullmatch(name) or len(name) > 60:
+                raise Refused("give it a name (one line, up to 60 characters)")
+            t["name"] = name
+        if "repos" in req:
+            repos = self._clean_repos(c, req["repos"])
+            added = [r for r in repos if r not in t["repos"]]
+            if added and not self.dry_run:
+                value = (self._tdir() / t["id"]).read_text().strip()
+                check = self._check(u, value, added, self._repo_refs(c))
+                bad = [f"{repo}: {ref}" for repo, res in check.items() for ref, v in res.items() if v != "can read"]
+                if bad:
+                    raise Refused("that token can't read " + "; ".join(bad))
+            t["repos"] = repos
+        if "shared" in req and bool(req["shared"]) != t["shared"]:
+            t["shared"] = bool(req["shared"])
+            if not self.dry_run:
+                self._write_value(t["id"], "", t["shared"], t["owner_unix"])
+        if not self.dry_run:
+            self._save_tokens(tokens)
+            self._relink(c, tokens)
+        audit("doppler-update", f"id={t['id']} name={t['name']} shared={t['shared']} repos={','.join(t['repos'])}", u.login)
+        return {"ok": True, "check": check}
+
+    def op_doppler_delete(self, req: dict) -> dict:
+        c = self.config()
+        u = self._active(req)
+        tokens = self._migrate_doppler(c)
+        t = tokens.get(str(req.get("id", "")))
+        if not t:
+            raise Refused("no such token")
+        if t["owner"].lower() != u.login.lower() and req.get("role") != "admin":
+            raise Refused("only its owner or an admin can delete a token")
+        tokens.pop(t["id"])
+        if not self.dry_run:
+            (self._tdir() / t["id"]).unlink(missing_ok=True)
+            self._save_tokens(tokens)
+            self._relink(c, tokens)
+        audit("doppler-delete", f"id={t['id']} name={t['name']} owner={t['owner']}", u.login)
+        return {"ok": True}
+
+    def doppler_repo_state(self, c: cfg.Config, u: usr.User, repo: str) -> dict:
+        """What the repository reads from Doppler, and which token this person's copies use."""
+        if self.dry_run:
+            return {"refs": [], "using": None}
+        names = [p.name for p in c.projects if p.repo.lower() == repo.lower()]
+        found = run_as(u.unix, u_doppler_refs, str(self._home(u)), names, timeout=60)
+        refs = next((found[n] for n in names if n in found), [])
+        tokens = self._migrate_doppler(c)
+        tid = self._resolve(tokens, u.login, repo)
+        t = tokens.get(tid)
+        return {"refs": refs, "using": {"id": t["id"], "name": t["name"], "owner": t["owner"], "shared": t["shared"],
+                                        "mine": t["owner"].lower() == u.login.lower()} if t else None}
+
+    def op_list(self, req: dict) -> dict:
+        self._admin(req)
+        reg = self.registry()
+        return {"users": [{k: v for k, v in asdict(u).items() if k != "invite_hash"} for u in reg.users],
+                "mail": self.mail_ready()}
+
+    def mail_ready(self) -> bool:
+        return False if self.dry_run else mail.configured()
+
+    def op_invite(self, req: dict) -> dict:
+        actor = self._admin(req)
+        c = self.config()
+        reg = self.registry()
+        u, code = reg.invite(str(req.get("login", "")), "",       # the account is always derived from the login
+                             "admin" if req.get("admin") else "member", c.admin_account)
+        if not self.dry_run:
+            reg.save()
+        audit("invite", f"login={u.login} account={u.unix} role={u.role}", actor)
+        text = usr.invitation_text(c.dashboard_fqdn, u.login, code, expires=u.invite_expires)
+        out = {"ok": True, "login": u.login, "account": u.unix, "role": u.role, "expires": u.invite_expires,
+               "invitation": text, "mailed": False}
+        if req.get("email"):
+            if not EMAIL_RE.fullmatch(u.login):
+                out["mail_error"] = f"{u.login} isn't an e-mail address; copy the invitation instead"
+            elif not self.mail_ready():
+                out["mail_error"] = "this machine doesn't send mail yet (dev mail setup); copy the invitation instead"
+            else:
+                try:
+                    mail.send([u.login], f"Your invitation to {c.dashboard_fqdn}",
+                              text + f"\n(Sent for {actor} from {c.dashboard_fqdn}.)\n")
+                    out["mailed"] = True
+                    audit("invite-mailed", f"login={u.login}", actor)
+                except mail.MailError as e:
+                    out["mail_error"] = f"e-mail failed: {e}"
+        return out
+
+    def op_set_role(self, req: dict) -> dict:
+        actor = self._admin(req)
+        reg = self.registry()
+        u = reg.set_role(str(req.get("login", "")), str(req.get("new_role", "")))
+        if not self.dry_run:
+            reg.save()
+        audit("role", f"login={u.login} role={u.role}", actor)
+        return {"ok": True}
+
+    def op_revoke(self, req: dict) -> dict:
+        actor = self._admin(req)
+        reg = self.registry()
+        u = reg.revoke(str(req.get("login", "")))
+        if not self.dry_run:
+            reg.save()
+        done = self.stop_person(u)
+        audit("revoke", f"login={u.login} account={u.unix}: {'; '.join(done)}", actor)
+        return {"ok": True, "done": done,
+                "note": f"{u.unix}'s files are kept; their account is locked and nothing of theirs is running."}
+
+    def stop_person(self, u: usr.User) -> list[str]:
+        """A revoked person: their sites come off the edge, their shared Doppler tokens
+        become private (other people's copies stop using them), and their account is
+        locked with everything it runs stopped: the web terminal, clone jobs, lingering,
+        their systemd user manager (Remote Control, sites, rootless Docker) and any other
+        process. Invited and welcomed again (op_welcome), the account is unlocked and its
+        user manager starts its enabled services; each site is routed again when started
+        from the dashboard."""
+        done = []
+        c = self.config()
+        d = self._serve_db()
+        gone = sorted(k for k, s in d["sites"].items() if s.get("unix") == u.unix)
+        if gone:
+            for k in gone:
+                d["sites"].pop(k)
+            self._save_serve_db(d)
+            self.write_routes(c, d)
+            done.append(f"sites off: {', '.join(gone)}")
+        tokens = self._tokens()
+        shared = [t for t in tokens.values() if t.get("shared") and str(t.get("owner", "")).lower() == u.login.lower()]
+        if shared:
+            for t in shared:
+                t["shared"] = False
+            if not self.dry_run:
+                for t in shared:
+                    try:
+                        self._write_value(t["id"], "", False, t["owner_unix"])
+                    except (KeyError, OSError) as e:
+                        log.warning("Doppler token %s: %s", t["id"], e)
+                self._save_tokens(tokens)
+                self._relink(c, tokens)
+            done.append(f"Doppler tokens made private: {', '.join(t['name'] for t in shared)}")
+        if self.dry_run or not account_exists(u.unix):
+            return done
+        uid = pwd.getpwnam(u.unix).pw_uid
+        for cmd in (["usermod", "--lock", "--expiredate", "1", u.unix],          # PAM refuses every later start
+                    ["systemctl", "disable", "--now", f"tinyguy-term@{u.unix}.service"],
+                    ["systemctl", "stop", f"tinyguy-clone-{u.unix}_*.service"],
+                    ["loginctl", "disable-linger", u.unix],
+                    ["systemctl", "stop", f"user@{uid}.service"],
+                    ["pkill", "-KILL", "-u", u.unix]):
+            subprocess.run(cmd, check=False, capture_output=True, timeout=120)
+        done.append("account locked; terminal, clone jobs, user services and processes stopped")
+        return done
+
+
+# ------------------------------------------------------------------ server ---
+
+def peer_uid(sock: socket.socket) -> int:
+    creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+    return struct.unpack("3i", creds)[1]
+
+
+def serve(helper: Helper, allowed_uid: int, path: Path = SOCKET) -> None:
+    class H(socketserver.StreamRequestHandler):
+        def handle(self):
+            if peer_uid(self.request) not in (allowed_uid, 0):
+                log.warning("refused a connection from uid %s", peer_uid(self.request))
+                return
+            raw = self.rfile.readline(MAX_REQUEST)
+            try:
+                req = json.loads(raw)
+                if not isinstance(req, dict):
+                    raise ValueError("not an object")
+                resp = helper.handle(req)
+            except (Refused, usr.UsersError) as e:
+                resp = {"ok": False, "error": str(e)}
+            except (ValueError, json.JSONDecodeError) as e:
+                resp = {"ok": False, "error": f"bad request: {e}"}
+            except Exception as e:  # noqa: BLE001 - report, keep serving
+                log.exception("operation failed")
+                resp = {"ok": False, "error": f"the helper hit an error ({type(e).__name__}); see journalctl -u tinyguy-provision"}
+            self.wfile.write((json.dumps(resp) + "\n").encode())
+
+    class S(socketserver.ThreadingUnixStreamServer):
+        daemon_threads = True
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.unlink()
+    srv = S(str(path), H)
+    gid = pwd.getpwuid(allowed_uid).pw_gid
+    os.chown(path, 0, gid)
+    os.chmod(path, 0o660)
+    log.info("listening on %s for uid %s", path, allowed_uid)
+    srv.serve_forever()
+
+
+def request(payload: dict, path: Path = SOCKET, timeout: float = 900) -> dict:
+    """Client side (the dashboard): one request, one answer."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(timeout)
+        s.connect(str(path))
+        s.sendall((json.dumps(payload) + "\n").encode())
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+    return json.loads(buf or b'{"ok": false, "error": "no answer from the helper"}')
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    if os.geteuid() != 0:
+        print("tinyguy-provision runs as root (systemd/tinyguy-provision.service).", file=sys.stderr)
+        return 2
+    if sys.argv[1:] == ["github-recheck"]:       # tinyguy-github-recheck.timer
+        Helper().recheck_everyone()
+        return 0
+    if sys.argv[1:] == ["routes"]:               # install.sh: the copy sites' Caddy routes, rewritten
+        h = Helper()
+        h.write_routes(cfg.load(), h._serve_db())
+        return 0
+    c = cfg.load()
+    serve(Helper(), pwd.getpwnam(c.admin_account).pw_uid)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

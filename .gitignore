@@ -1,0 +1,11 @@
+# Secrets and machine state never belong here (see README "Security model").
+*.env
+.env*
+*.pem
+*.key
+id_*
+edge/data/
+edge/config/
+__pycache__/
+*.pyc
+.DS_Store

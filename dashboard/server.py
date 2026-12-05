@@ -1,0 +1,1123 @@
+#!/usr/bin/env python3
+"""tinyguy dashboard: projects, people's copies, and the access check for the web terminals.
+
+Listens on a Unix socket only the edge Caddy (root) can open, which is the only thing
+in front of it:
+  GET  /auth          forward_auth target for every dashboard and terminal request
+  GET  /api/state     JSON: projects, groups, host load
+  GET  /api/whoami    JSON: the tailnet identity Caddy's /auth check resolved
+  GET  /api/system    JSON: live system metrics with 5 minutes of history (visualizer)
+  GET  /*             the static page in ./static
+
+Who may use it is decided by Tailscale identity, not a password: /auth asks
+tailscaled who owns the connecting tailnet address (`tailscale whois`), then looks
+the login up in the user list (lib/tinyguy/users.py). Members get their own account;
+admins also the admin pages and the admin terminal; invited people only the welcome
+wizard (see PATH_RULES).
+/auth tells Caddy who it is in X-Tailnet-User, X-Tinyguy-User (Linux account)
+and X-Tinyguy-Role, which it copies onto the request. Standard library only;
+Python 3.11+.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import logging
+import mimetypes
+import os
+import posixpath
+import re
+import shutil
+import socket
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from tinyguy import config as cfg  # noqa: E402
+from tinyguy import users as usr  # noqa: E402
+from tinyguy import provision  # noqa: E402
+import sysmon  # noqa: E402
+
+STATIC = Path(__file__).resolve().parent / "static"
+# install.sh sets it (/etc/tinyguy/listen.env); `make dashboard` uses loopback TCP for development.
+LISTEN = os.environ.get("TINYGUY_DASHBOARD_LISTEN", "unix:/run/tinyguy-dashboard/dashboard.sock")
+TAILNET_NETS = [ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48")]
+IDENTITY_TTL = 60.0
+STATE_TTL = 4.0
+
+log = logging.getLogger("tinyguy-dashboard")
+
+
+def run(args: list[str], cwd: Path | None = None, timeout: float = 5.0) -> str:
+    try:
+        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+# ---------------------------------------------------------------- identity ---
+
+class Identity:
+    """Maps tailnet addresses to Tailscale logins, with a short cache."""
+
+    def __init__(self, whois=None, owner=None):
+        self._whois = whois or self._tailscale_whois
+        self._owner = owner or self._tailscale_owner
+        self._cache: dict[str, tuple[float, dict | None]] = {}
+        self._own: tuple[float, set[str]] | None = None
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _tailscale_whois(ip: str) -> dict | None:
+        out = run(["tailscale", "whois", "--json", ip])
+        if not out:
+            return None
+        d = json.loads(out)
+        return {
+            "login": d.get("UserProfile", {}).get("LoginName", ""),
+            "name": d.get("UserProfile", {}).get("DisplayName", ""),
+            "device": d.get("Node", {}).get("ComputedName", ""),
+        }
+
+    @staticmethod
+    def _tailscale_owner() -> str:
+        out = run(["tailscale", "status", "--json", "--peers=false"])
+        if not out:
+            return ""
+        d = json.loads(out)
+        uid = str(d.get("Self", {}).get("UserID", ""))
+        return d.get("User", {}).get(uid, {}).get("LoginName", "")
+
+    def owner(self) -> str:
+        return self._owner()
+
+    def own_addresses(self) -> set[str]:
+        """This machine's tailnet addresses. `tailscale whois` names the machine's
+        owner for them, so a connection from the machine itself (any local account)
+        must not count as the owner."""
+        if self._own is None or time.monotonic() - self._own[0] > 300:
+            out = run(["tailscale", "ip"])
+            self._own = (time.monotonic(), {str(ipaddress.ip_address(x)) for x in out.split() if x})
+        return self._own[1]
+
+    def lookup(self, ip: str) -> dict | None:
+        now = time.monotonic()
+        with self._lock:
+            hit = self._cache.get(ip)
+            if hit and now - hit[0] < IDENTITY_TTL:
+                return hit[1]
+        who = self._whois(ip)
+        with self._lock:
+            self._cache[ip] = (now, who)
+        return who
+
+    def check(self, ip: str) -> tuple[bool, dict | None, str]:
+        """Is this a tailnet address Tailscale can name? (Whether that login may come
+        in is the user list's to say: Access.decide.)"""
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return False, None, "no client address"
+        if not any(addr in n for n in TAILNET_NETS):
+            return False, None, "not a tailnet address"
+        who = self.lookup(ip)
+        if not who or not who.get("login"):
+            return False, None, "tailscale does not know this address"
+        return True, who, "ok"
+
+
+# Which paths each role may open. First match wins.
+# "invited" people see only the welcome wizard and what its page needs.
+STATIC_ASSET = (".css", ".js", ".svg", ".png", ".ico", ".webmanifest")
+PATH_RULES: list[tuple[str, tuple[str, ...]]] = [
+    ("/admin", ("admin",)),          # Admin → Users page and its API
+    ("/api/admin", ("admin",)),
+    ("/term-admin", ("admin",)),     # the admin terminal (admin_account)
+    ("/term-watch", ("admin",)),     # watching someone's terminal (read-only attach)
+    ("/api/impersonate", ("admin",)),
+    ("/welcome", ("invited", "admin", "member")),
+    ("/api/welcome", ("invited", "admin", "member")),
+    ("/api/whoami", ("invited", "admin", "member")),
+]
+
+
+AUTH_ROUTES = {"dashboard", "term-admin", "term-watch", "term", "site"}
+
+
+def content_length(headers) -> int:
+    """Content-Length as a number; -1 when it isn't one (the caller refuses the request)."""
+    try:
+        return int(headers.get("Content-Length") or 0)
+    except ValueError:
+        return -1
+
+
+def canonical_path(raw: str) -> str:
+    """The path as Caddy routes it: %-escapes decoded, lower case, // and /./ and /../
+    resolved. Every access decision uses this form, so a path spelled /TERM-ADMIN/ or
+    /%74erm-admin/ is judged as /term-admin/."""
+    # Not urlsplit: it reads a leading // as a host name ("//term-admin/" → host "term-admin").
+    p = unquote((raw or "/").split("?", 1)[0].split("#", 1)[0] or "/").lower()
+    trailing = p.endswith("/") and p != "/"
+    p = posixpath.normpath("/" + p.lstrip("/"))
+    p = "/" if p in (".", "//") else p.replace("//", "/")
+    return p + "/" if trailing and p != "/" else p
+
+
+def path_allowed(role: str, path: str) -> bool:
+    path = canonical_path(path)
+    for prefix, roles in PATH_RULES:
+        if path == prefix or path.startswith(prefix + "/") or path.startswith(prefix + "?"):
+            return role in roles
+    if role == "invited":
+        return path.endswith(STATIC_ASSET)
+    return role in ("admin", "member")
+
+
+class Access:
+    """Who gets in and as whom: the user list and the machine account, re-read every
+    few seconds, so `dev users ...` and config changes apply without a restart."""
+
+    TTL = 3.0
+
+    def __init__(self, identity: Identity, load_config=None, load_registry=None, current_user: str | None = None):
+        self.identity = identity
+        self._load_config = load_config or cfg.load
+        self._load_registry = load_registry or usr.Registry.load
+        self._me = current_user or os.environ.get("USER") or ""
+        self._at = 0.0
+        self._cached: tuple | None = None
+        self._lock = threading.Lock()
+
+    def _settings(self) -> tuple[str, "usr.Registry"]:
+        with self._lock:
+            if self._cached is None or time.monotonic() - self._at > self.TTL:
+                try:
+                    admin_account = self._load_config().admin_account
+                except (cfg.ConfigError, OSError):
+                    admin_account = self._me      # the account the dashboard runs as is the machine account
+                try:
+                    reg = self._load_registry()
+                except usr.UsersError as e:
+                    log.error("user list unreadable, nobody but the owner gets in: %s", e)
+                    reg = usr.Registry([])
+                self._cached = (admin_account, reg)
+                self._at = time.monotonic()
+            return self._cached
+
+    def admin_account(self) -> str:
+        return self._settings()[0]
+
+    def decide(self, ip: str, path: str) -> tuple["usr.Access", dict | None, str]:
+        """(access, whois, admin_account) for this client and requested path."""
+        admin_account, reg = self._settings()
+        try:
+            if str(ipaddress.ip_address(ip)) in self.identity.own_addresses():
+                return usr.Access(False, reason="connections from this machine itself aren't accepted here"), None, admin_account
+        except ValueError:
+            pass
+        ok, who, why = self.identity.check(ip)
+        if not ok:
+            return usr.Access(False, reason=why), who, admin_account
+        acc = usr.decide(who["login"], reg, self.identity.owner(), admin_account)
+        if acc.allowed and not path_allowed(acc.role, path):
+            acc = usr.Access(False, acc.login, acc.unix, acc.role, f"{acc.role} may not open {path}")
+        return acc, who, admin_account
+
+
+class Hub:
+    """Live help between an admin and a person, in memory (a restart ends it all):
+
+    - impersonation: admin login -> the person they're acting as (View as), 1 hour;
+    - watches: an admin following one of a person's tmux sessions (view / draw / help);
+    - events: what the person's dashboard is told (who's watching, the admin's
+      drawings), fetched by long-poll;
+    - activity: when the person last used the mouse or keys on a watched terminal,
+      which pauses the admin's typing in help mode (QUIET seconds)."""
+
+    IMPERSONATE_TTL = 3600
+    WATCH_TTL = 45           # a watch without a heartbeat for this long is over
+    QUIET = 2.0              # help mode waits this long after the person's own input
+
+    def __init__(self, clock=time.time):
+        self.clock = clock
+        self.cond = threading.Condition()
+        self.imp: dict[str, dict] = {}
+        self.watches: dict[str, dict] = {}
+        self.events: list[tuple[int, str, dict]] = []
+        self.seq = 0
+        self.activity: dict[tuple[str, str], float] = {}
+        # Screen mirror (Watch → Their screen): each person's latest page snapshot, kept only
+        # while an admin watches their screen (session "~page"), in memory.
+        self.mirror: dict[str, dict] = {}
+
+    # -- impersonation
+    def impersonating(self, admin_login: str) -> dict | None:
+        with self.cond:
+            x = self.imp.get(admin_login.lower())
+            if x and x["until"] < self.clock():
+                self.imp.pop(admin_login.lower(), None)
+                self._emit(x["unix"], self._presence_event(x["unix"]))
+                return None
+            return x
+
+    def impersonate(self, admin_login: str, target: dict) -> None:
+        with self.cond:
+            self.imp[admin_login.lower()] = {**target, "admin": admin_login, "until": self.clock() + self.IMPERSONATE_TTL}
+            self._emit(target["unix"], self._presence_event(target["unix"]))
+
+    def stop_impersonating(self, admin_login: str) -> dict | None:
+        with self.cond:
+            x = self.imp.pop(admin_login.lower(), None)
+            if x:
+                self._emit(x["unix"], self._presence_event(x["unix"]))
+            return x
+
+    # -- watches
+    def _live(self):
+        now = self.clock()
+        for wid in [w for w, x in self.watches.items() if now - x["seen"] > self.WATCH_TTL]:
+            x = self.watches.pop(wid)
+            self._emit(x["unix"], self._presence_event(x["unix"]))
+
+    def start_watch(self, admin_login: str, unix: str, session: str) -> str:
+        import secrets
+        wid = secrets.token_hex(8)
+        with self.cond:
+            self._live()
+            self.watches[wid] = {"admin": admin_login, "unix": unix, "session": session, "mode": "view",
+                                 "seen": self.clock()}
+            self._emit(unix, self._presence_event(unix))
+        return wid
+
+    def watch(self, wid: str, admin_login: str) -> dict | None:
+        with self.cond:
+            self._live()
+            x = self.watches.get(wid)
+            return x if x and x["admin"] == admin_login else None
+
+    def beat(self, wid: str, admin_login: str, mode: str | None = None) -> dict | None:
+        with self.cond:
+            x = self.watches.get(wid)
+            if not x or x["admin"] != admin_login:
+                return None
+            x["seen"] = self.clock()
+            if mode in ("view", "draw", "help") and mode != x["mode"]:
+                x["mode"] = mode
+                self._emit(x["unix"], self._presence_event(x["unix"]))
+            return x
+
+    def stop_watch(self, wid: str, admin_login: str) -> dict | None:
+        with self.cond:
+            x = self.watches.get(wid)
+            if not x or x["admin"] != admin_login:
+                return None
+            self.watches.pop(wid)
+            self._emit(x["unix"], self._presence_event(x["unix"]))
+            return x
+
+    # -- what the person sees
+    def _presence_event(self, unix: str) -> dict:
+        now = self.clock()
+        watching = [{"admin": x["admin"], "session": x["session"], "mode": x["mode"]}
+                    for x in self.watches.values() if x["unix"] == unix and now - x["seen"] <= self.WATCH_TTL]
+        acting = [x["admin"] for x in self.imp.values() if x["unix"] == unix and x["until"] >= now]
+        return {"type": "presence", "watching": watching, "acting": acting}
+
+    def presence(self, unix: str) -> dict:
+        with self.cond:
+            self._live()
+            return self._presence_event(unix)
+
+    def _emit(self, unix: str, ev: dict) -> None:
+        self.seq += 1
+        self.events.append((self.seq, unix, ev))
+        del self.events[:-500]
+        self.cond.notify_all()
+
+    def draw(self, x: dict, ev: dict) -> None:
+        with self.cond:
+            self._emit(x["unix"], {**ev, "type": "draw", "session": x["session"], "admin": x["admin"]})
+
+    def poll(self, unix: str, since: int, timeout: float = 25.0) -> tuple[int, list[dict]]:
+        """Events for this person after `since` (waits up to `timeout` for one)."""
+        end = self.clock() + timeout
+        with self.cond:
+            while True:
+                out = [ev for s, u, ev in self.events if s > since and u == unix]
+                left = end - self.clock()
+                if out or left <= 0:
+                    return self.seq, out
+                self.cond.wait(min(left, 5.0))
+
+    # -- screen mirror
+    PAGE = "~page"
+
+    def page_watched(self, unix: str) -> bool:
+        with self.cond:
+            self._live()
+            return any(x["unix"] == unix and x["session"] == self.PAGE for x in self.watches.values())
+
+    def page_report(self, unix: str, report: dict) -> bool:
+        """The person's page: its view (path, size, scroll, pointer) and, when it changed, its
+        HTML. Kept only while someone watches their screen; True if so."""
+        if not self.page_watched(unix):
+            with self.cond:
+                self.mirror.pop(unix, None)
+            return False
+        with self.cond:
+            m = self.mirror.setdefault(unix, {"seq": 0, "html_seq": 0})
+            m["seq"] += 1
+            for k in ("path", "title", "vw", "vh", "scroll", "pointer"):
+                if k in report:
+                    m[k] = report[k]
+            if isinstance(report.get("html"), str):
+                m["html"] = report["html"]
+                m["html_seq"] = m["seq"]
+            m["at"] = self.clock()
+            self.cond.notify_all()
+        return True
+
+    def page_read(self, unix: str, since: int, html_since: int, timeout: float = 8.0) -> dict:
+        """The latest snapshot after `since` (waits up to `timeout`); the HTML only when it
+        changed after `html_since`."""
+        end = self.clock() + timeout
+        with self.cond:
+            while True:
+                m = self.mirror.get(unix)
+                left = end - self.clock()
+                if (m and m["seq"] > since) or left <= 0:
+                    break
+                self.cond.wait(min(left, 2.0))
+            if not m:
+                return {"seq": since, "waiting": True}
+            out = {k: m.get(k) for k in ("seq", "html_seq", "path", "title", "vw", "vh", "scroll", "pointer", "at")}
+            if m.get("html_seq", 0) > html_since:
+                out["html"] = m.get("html", "")
+            return out
+
+    # -- the person's own input pauses help mode
+    def touch(self, unix: str, session: str) -> None:
+        with self.cond:
+            self.activity[(unix, session)] = self.clock()
+
+    def quiet(self, unix: str, session: str) -> bool:
+        with self.cond:
+            return self.clock() - self.activity.get((unix, session), 0) >= self.QUIET
+
+
+SESSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
+# Paths that always use the admin's own identity, also while they act as someone.
+REAL_IDENTITY_PATHS = ("/api/impersonate", "/admin", "/api/admin", "/term-admin", "/term-watch")
+
+
+def has_terminal(unix: str, admin_account: str, getpwnam=None) -> bool:
+    """Does this account have a web terminal? The admin account's (tinyguy-term), or a
+    person's own (tinyguy-term@<account>): a regular account, uid 1001-1299 (never a
+    system account). Caddy finds the terminal's socket from the account name."""
+    if not unix:
+        return False
+    if unix == admin_account:
+        return True
+    import pwd
+    try:
+        uid = (getpwnam or pwd.getpwnam)(unix).pw_uid
+    except KeyError:
+        return False
+    return 1000 < uid < 1300
+
+
+def same_origin(origin: str | None, host: str | None) -> bool:
+    """A request with an Origin header must come from this dashboard's own page.
+
+    Stops other web pages open in the same browser from driving the terminal
+    (cross-site WebSocket hijacking): the tailnet check alone would let them in,
+    since they run on an allowed device.
+    """
+    if not origin:
+        return True  # not a browser cross-origin request (e.g. navigation, curl)
+    if not host:
+        return False
+    return urlsplit(origin).netloc.lower() == host.lower()
+
+
+# ------------------------------------------------------------------- state ---
+
+# This checkout's version (lib/tinyguy/version.py), worked out once at start: an upgrade
+# restarts the dashboard, so it stays right.
+from tinyguy import version as _version
+VERSION = _version.current()
+
+
+def host_info() -> dict:
+    load = os.getloadavg()
+    mem = {}
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            k, v = line.split(":", 1)
+            mem[k] = int(v.split()[0]) * 1024
+    except OSError:
+        pass
+    du = shutil.disk_usage("/")
+    up = float(Path("/proc/uptime").read_text().split()[0]) if Path("/proc/uptime").exists() else 0
+    return {
+        "hostname": socket.gethostname(),
+        "load": [round(x, 2) for x in load],
+        "cpus": os.cpu_count(),
+        "mem_total": mem.get("MemTotal", 0),
+        "mem_available": mem.get("MemAvailable", 0),
+        "disk_total": du.total,
+        "disk_free": du.free,
+        "uptime": int(up),
+    }
+
+
+class State:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._at = 0.0
+        self._value: dict | None = None
+
+    def get(self) -> dict:
+        with self._lock:
+            if self._value is None or time.monotonic() - self._at > STATE_TTL:
+                self._value = self._build()
+                self._at = time.monotonic()
+            return self._value
+
+    @staticmethod
+    def _build() -> dict:
+        try:
+            c = cfg.load()
+        except (cfg.ConfigError, OSError) as e:
+            return {"error": f"config: {e}", "projects": [], "sessions": [], "host": host_info()}
+        return build_state(c)
+
+
+def build_state(c: cfg.Config) -> dict:
+    """Projects, and the Claude sessions they're worked on in: one per project,
+    or one per workspace (group) covering several projects. The dashboard draws
+    them with each person's own copies (the account helper's `copies`)."""
+    projects = {}
+    for p in c.projects:
+        w = c.workspace_of(p.name)
+        projects[p.name] = {
+            "name": p.name,
+            "label": p.label,
+            "repo": p.repo,
+            "github": p.github,
+            "added_by": p.added_by,
+            "branch": p.branch,
+            "source": p.source,
+            "session": w.name if w else p.name,
+        }
+    cards = []
+    for s in c.sessions:
+        members = s.members if isinstance(s, cfg.Workspace) else [s]
+        cards.append({
+            "name": s.name,
+            "label": s.label,
+            "workspace": isinstance(s, cfg.Workspace),
+            "source": getattr(s, "source", "") if isinstance(s, cfg.Workspace) else "",
+            "added_by": getattr(s, "added_by", "") if isinstance(s, cfg.Workspace) else "",
+            "members": [projects[m.name] for m in members],
+        })
+    return {"generated": int(time.time()), "domain": c.domain, "config": cfg.config_path().name,
+            "projects": list(projects.values()), "sessions": cards, "host": host_info()}
+
+
+# ------------------------------------------------------------------- http ---
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; frame-src 'self'; connect-src 'self'; img-src 'self' data:; "
+        "style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "tinyguy-dashboard"
+    sys_version = ""
+    identity: Identity
+    access: "Access"
+    state: State
+    sampler: "sysmon.Sampler | None" = None
+    hub: "Hub" = None  # type: ignore[assignment]
+
+    def log_message(self, fmt, *args):  # route through logging, no default stderr spam
+        line = re.sub(r"([?&]code=)[^&\s\"]+", r"\1REDACTED", fmt % args)   # invitation codes stay out of the log
+        fwd = self.headers.get("X-Forwarded-For", self.client_address[0]) if getattr(self, "headers", None) else "-"
+        log.info("%s %s", fwd, line)
+
+    def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in {**SECURITY_HEADERS, **(extra or {})}.items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, obj, code: int = 200):
+        self._send(code, json.dumps(obj).encode(), "application/json")
+
+    _site_names: tuple[float, str, str] = (0.0, "", "")
+
+    def _is_site_host(self, host: str | None) -> bool:
+        """<label>.<domain>, and not the dashboard's name (the config, read once a minute)."""
+        t, domain, dash = Handler._site_names
+        if time.time() - t > 60:
+            try:
+                c = cfg.load()
+                domain, dash = c.domain.lower(), c.dashboard_fqdn.lower()
+            except Exception:                       # noqa: BLE001  (no config: no copy sites)
+                domain, dash = "", ""
+            Handler._site_names = (time.time(), domain, dash)
+        h = (host or "").split(":")[0].lower().rstrip(".")
+        return bool(domain) and h.endswith("." + domain) and h != dash and "." not in h[: -len(domain) - 1]
+
+    def _client_ip(self) -> str:
+        # Caddy's forward_auth and reverse_proxy set X-Forwarded-For to the real
+        # client. Only Caddy can reach this socket, so it is trusted.
+        xff = self.headers.get("X-Forwarded-For", "")
+        return xff.split(",")[0].strip() if xff else self.client_address[0]
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path == "/auth":
+            return self._auth()
+        if path == "/api/state":
+            return self._json(self.state.get())
+        if path == "/api/system":
+            if self.sampler is None:
+                return self._json({"error": "sampler not running"}, 503)
+            return self._json(self.sampler.snapshot())
+        if path == "/api/welcome/status":
+            return self._helper({"op": "status", "login": self._login()})
+        if path == "/api/admin/users":
+            return self._helper({"op": "list", **self._actor()})
+        if path == "/api/projects/repos":
+            return self._helper({"op": "repos", "login": self._login()})
+        if path == "/api/projects/copies":
+            return self._helper({"op": "copies", "login": self._login()})
+        if path == "/api/watch/poll":
+            q = parse_qs(urlsplit(self.path).query)
+            try:
+                since = int((q.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0
+            unix = self.headers.get("X-Tinyguy-User", "")
+            if since <= 0:              # first call: where things stand now, at once
+                return self._json({"ok": True, "seq": self.hub.seq, "events": [self.hub.presence(unix)]})
+            seq, events = self.hub.poll(unix, since)
+            return self._json({"ok": True, "seq": seq, "events": events})
+        if path == "/api/admin/watch/page":     # Watch → Their screen: the latest snapshot
+            q = parse_qs(urlsplit(self.path).query)
+            me = self.headers.get("X-Tailnet-User", "")
+            x = self.hub.watch(str((q.get("id") or [""])[0]), me)
+            if not x or x["session"] != self.hub.PAGE:
+                return self._json({"ok": False, "error": "that watch has ended"}, 410)
+            try:
+                since, hs = int((q.get("since") or ["0"])[0]), int((q.get("html") or ["0"])[0])
+            except ValueError:
+                since, hs = 0, 0
+            return self._json({"ok": True, **self.hub.page_read(x["unix"], since, hs)})
+        if path == "/api/admin/watch/sessions":
+            unix = (parse_qs(urlsplit(self.path).query).get("unix") or [""])[0]
+            return self._helper({"op": "watch_sessions", **self._actor(), "unix": unix})
+        if path == "/api/github/list":
+            return self._helper({"op": "github_list", "login": self._login()})
+        if path == "/api/doppler/list":
+            return self._helper({"op": "doppler_list", "login": self._login(),
+                                 "role": self.headers.get("X-Tinyguy-Role", "")})
+        if path == "/api/upgrade":           # releases and the last upgrade (admins see it all)
+            from tinyguy import upgrade as up
+            if self.headers.get("X-Tinyguy-Role", "") != "admin":
+                return self._json({"ok": True})
+            return self._json({"ok": True, **up.read_state(), **up.settings()})
+        if path == "/api/printers":          # queues and jobs (anyone signed in)
+            from tinyguy import printers as pr
+            return self._json({"ok": True, "queues": pr.queues(), "jobs": pr.jobs(),
+                               "manage": self.headers.get("X-Tinyguy-Role", "") == "admin",
+                               "me": self.headers.get("X-Tinyguy-User", "")})
+        if path == "/api/printers/discover":
+            from tinyguy import printers as pr
+            try:
+                return self._json({"ok": True, "printers": pr.discover()})
+            except pr.PrintError as e:
+                return self._json({"ok": False, "error": str(e)}, 500)
+        if path == "/api/scanners":
+            from tinyguy import printers as pr
+            return self._json({"ok": True, "scanners": pr.scanners()})
+        if path == "/api/projects/options":
+            name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0]
+            return self._helper({"op": "options_get", "login": self._login(), "name": name})
+        if path == "/api/projects/recipe":
+            repo = (parse_qs(urlsplit(self.path).query).get("repo") or [""])[0]
+            return self._helper({"op": "recipe", "login": self._login(), "repo": repo})
+        if path == "/api/projects/branches":
+            repo = (parse_qs(urlsplit(self.path).query).get("repo") or [""])[0]
+            return self._helper({"op": "branches", "login": self._login(), "repo": repo})
+        if path in ("/welcome", "/welcome/"):
+            return self._static("/welcome.html")
+        if path in ("/docs", "/docs/"):
+            return self._docs_index()
+        m = re.fullmatch(r"/docs/([a-z0-9-]+)/?", path)
+        if m:   # /docs/repo-config -> docs/REPO-CONFIG.md (only files in docs/)
+            f = cfg.REPO_ROOT / "docs" / f"{m[1].upper()}.md"
+            return self._doc(f, self._doc_title(f)) if f.is_file() else self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+        if path in ("/admin", "/admin/", "/admin/users"):
+            return self._static("/admin.html")
+        if path == "/api/version":
+            return self._json(VERSION)
+        if path == "/api/whoami":
+            # Set by Caddy from /auth's answer (copy_headers), never from the browser.
+            return self._json({
+                "login": self.headers.get("X-Tailnet-User", ""),
+                "device": self.headers.get("X-Tailnet-Device", ""),
+                "user": self.headers.get("X-Tinyguy-User", ""),
+                "role": self.headers.get("X-Tinyguy-Role", ""),
+                "admin_account": self.access.admin_account(),
+                # Set while an admin acts as this person (View as): the admin's own login.
+                "actor": self.headers.get("X-Tinyguy-Actor", ""),
+            })
+        return self._static(path)
+
+    # ------------------------------------------------ the account helper
+    # Who is asking comes from Caddy, which copied it from /auth's answer and
+    # stripped any browser-sent copy; this socket is reachable from Caddy only.
+    def _login(self) -> str:
+        return self.headers.get("X-Tailnet-User", "")
+
+    def _actor(self) -> dict:
+        return {"actor": self._login(), "role": self.headers.get("X-Tinyguy-Role", "")}
+
+    def _helper(self, payload: dict):
+        actor = self.headers.get("X-Tinyguy-Actor", "")
+        if actor:               # an admin acting as this person: on the record
+            self._audit(f"as={self._login()} op={payload.get('op')} name={payload.get('name', '')} by={actor}")
+        try:
+            resp = provision.request(payload)
+        except FileNotFoundError:
+            return self._json({"ok": False, "error": "user management isn't running here (tinyguy-provision)"}, 503)
+        except (OSError, ValueError) as e:
+            return self._json({"ok": False, "error": f"the account helper didn't answer: {e}"}, 502)
+        return self._json(resp, 200 if resp.get("ok", True) else 400)
+
+    POSTS = {
+        "/api/welcome/account": lambda self, b: {"op": "welcome", "login": self._login(), "code": b.get("code", "")},
+        "/api/welcome/git": lambda self, b: {"op": "git", "login": self._login(),
+                                             "name": b.get("name", ""), "email": b.get("email", "")},
+        "/api/welcome/github": lambda self, b: {"op": "github", "login": self._login(), "token": b.get("token", "")},
+        "/api/github/add": lambda self, b: {"op": "github_add", "login": self._login(), "token": b.get("token", ""),
+                                            "name": b.get("name", "")},
+        "/api/github/remove": lambda self, b: {"op": "github_remove", "login": self._login(), "id": b.get("id", "")},
+        "/api/github/recheck": lambda self, b: {"op": "github_recheck", "login": self._login(), "id": b.get("id", "")},
+        "/api/groups/create": lambda self, b: {"op": "group_create", "login": self._login(), "label": b.get("label", ""),
+                                               "projects": b.get("projects", [])},
+        "/api/groups/update": lambda self, b: {"op": "group_update", **self._actor(), "login": self._login(),
+                                               "name": b.get("name", ""), "label": b.get("label", ""),
+                                               "add": b.get("add", ""), "remove": b.get("remove", "")},
+        "/api/groups/remove": lambda self, b: {"op": "group_remove", **self._actor(), "login": self._login(),
+                                               "name": b.get("name", "")},
+        # Doppler tokens: their own things (named, owned, private or shared, applied to repositories)
+        "/api/doppler/add": lambda self, b: {"op": "doppler_add", "login": self._login(), "name": b.get("name", ""),
+                                             "token": b.get("token", ""), "shared": bool(b.get("shared")),
+                                             "repos": b.get("repos", [])},
+        "/api/doppler/update": lambda self, b: {"op": "doppler_update", "login": self._login(), "id": b.get("id", ""),
+                                                **{k: b[k] for k in ("name", "shared", "repos") if k in b}},
+        "/api/doppler/delete": lambda self, b: {"op": "doppler_delete", **self._actor(), "login": self._login(),
+                                                "id": b.get("id", "")},
+        "/api/admin/invite": lambda self, b: {"op": "invite", **self._actor(), "login": b.get("login", ""),
+                                              "admin": bool(b.get("admin")),
+                                              "email": bool(b.get("email"))},
+        "/api/admin/role": lambda self, b: {"op": "set_role", **self._actor(), "login": b.get("login", ""),
+                                            "new_role": b.get("role", "")},
+        "/api/admin/revoke": lambda self, b: {"op": "revoke", **self._actor(), "login": b.get("login", "")},
+        # Projects: anyone with an account, as themselves (their own GitHub login).
+        "/api/projects/add": lambda self, b: {"op": "project_add", "login": self._login(), "repo": b.get("repo", ""),
+                                              "branch": b.get("branch", ""), "name": b.get("name", ""),
+                                              "label": b.get("label", "")},
+        "/api/projects/remove": lambda self, b: {"op": "project_remove", **self._actor(), "login": self._login(),
+                                                 "name": b.get("name", "")},
+        "/api/projects/clone": lambda self, b: {"op": "clone", "login": self._login(), "name": b.get("name", "")},
+        "/api/projects/repo-check": lambda self, b: {"op": "repo_check", "login": self._login(), "repo": b.get("repo", "")},
+        "/api/projects/rc": lambda self, b: {"op": "rc", "login": self._login(), "name": b.get("name", ""),
+                                             "on": b.get("on", "")},
+        "/api/projects/serve": lambda self, b: {"op": "serve", "login": self._login(), "name": b.get("name", ""),
+                                                "on": b.get("on", "")},
+        "/api/projects/migrate": lambda self, b: {"op": "migrate", "login": self._login(), "name": b.get("name", "")},
+        "/api/admin/upgrade": lambda self, b: {"op": "upgrade_start", **self._actor(), "to": b.get("to", "")},
+        "/api/admin/upgrade/check": lambda self, b: {"op": "upgrade_check", **self._actor()},
+        "/api/admin/printers": lambda self, b: {"op": "printers", **self._actor(), "action": b.get("action", ""),
+                                                "name": b.get("name", ""), "uri": b.get("uri", ""),
+                                                "default": bool(b.get("default")), "info": b.get("info", ""),
+                                                "location": b.get("location", "")},
+        "/api/printers/cancel": lambda self, b: {"op": "printers", **self._actor(), "login": self._login(),
+                                                 "action": "cancel", "job": b.get("job", "")},
+        "/api/projects/option": lambda self, b: {"op": "options_set", "login": self._login(), "name": b.get("name", ""),
+                                                 "level": b.get("level", ""), "key": b.get("key", ""),
+                                                 "value": b.get("value")},
+    }
+
+    # ------------------------------------------------ live help (View as, Watch)
+    def _audit(self, text: str) -> None:
+        log.info("live-help %s", text)
+        subprocess.run(["logger", "-t", "tinyguy-users", "--", text], check=False, timeout=5)
+
+    def _target(self, login_or_unix: str) -> dict | None:
+        """An active person, by login or account name."""
+        try:
+            reg = self.access._load_registry()
+        except usr.UsersError:
+            return None
+        key = login_or_unix.lower()
+        u = next((x for x in reg.users if x.status == "active" and key in (x.login.lower(), x.unix)), None)
+        return {"login": u.login, "unix": u.unix, "role": u.role} if u else None
+
+    _scan_lock = threading.Lock()
+
+    def _scan(self, body: dict):
+        """Scan with a scanner on the network; the file comes straight back (nothing kept)."""
+        from tinyguy import printers as pr
+        fmt = str(body.get("format", "pdf"))
+        if not self._scan_lock.acquire(blocking=False):
+            return self._json({"ok": False, "error": "a scan is already running; try again in a moment"}, 409)
+        try:
+            data = pr.scan(str(body.get("device", "")), str(body.get("mode", "Color")),
+                           int(body.get("resolution", 300)), fmt)
+        except (pr.PrintError, ValueError) as e:
+            return self._json({"ok": False, "error": str(e) or "scan failed"}, 400)
+        finally:
+            self._scan_lock.release()
+        name = time.strftime("scan-%Y%m%d-%H%M%S.") + ("jpg" if fmt == "jpeg" else fmt)
+        self._audit(f"scan by={self._login()} {len(data)} bytes")
+        return self._send(200, data, pr.FORMATS[fmt], {"Content-Disposition": f'attachment; filename="{name}"'})
+
+    def _local_post(self, path: str, body: dict):
+        if path == "/api/scan":
+            return self._scan(body)
+        me = self._login()
+        role = self.headers.get("X-Tinyguy-Role", "")
+        unix = self.headers.get("X-Tinyguy-User", "")
+        hub = self.hub
+        if canonical_path(path).startswith(("/api/admin/", "/api/impersonate/")) and role != "admin" \
+                and path != "/api/impersonate/stop":
+            return self._json({"ok": False, "error": "admins only"}, 403)
+        if path == "/api/impersonate/start":
+            if role != "admin":
+                return self._json({"ok": False, "error": "admins only"}, 403)
+            t = self._target(str(body.get("login", "")))
+            if not t:
+                return self._json({"ok": False, "error": "no active person with that login"}, 400)
+            if t["login"].lower() == me.lower():
+                return self._json({"ok": False, "error": "that's you"}, 400)
+            hub.impersonate(me, t)
+            self._audit(f"impersonate start login={t['login']} by={me}")
+            self._helper_quiet({"op": "watch_notice", "actor": me, "role": "admin", "unix": t["unix"], "session": "",
+                                "text": f"{me} is using your account (support)"})
+            return self._json({"ok": True, "as": t["login"]})
+        if path == "/api/impersonate/stop":
+            x = hub.stop_impersonating(me)
+            if x:
+                self._audit(f"impersonate stop login={x['login']} by={me}")
+            return self._json({"ok": True})
+        if path == "/api/admin/watch/start":
+            t = self._target(str(body.get("unix", "")))
+            session = str(body.get("session", ""))
+            if not t or not (SESSION_RE.fullmatch(session) or session == hub.PAGE):
+                return self._json({"ok": False, "error": "no such person or session"}, 400)
+            wid = hub.start_watch(me, t["unix"], session)
+            self._audit(f"watch start account={t['unix']} session={session} by={me}")
+            if session != hub.PAGE:             # their page shows its own notice
+                self._helper_quiet({"op": "watch_notice", "actor": me, "role": "admin", "unix": t["unix"],
+                                    "session": session, "text": f"{me} is watching this terminal"})
+            return self._json({"ok": True, "id": wid})
+        if path in ("/api/admin/watch/beat", "/api/admin/watch/draw", "/api/admin/watch/keys", "/api/admin/watch/stop"):
+            wid = str(body.get("id", ""))
+            if path.endswith("/stop"):
+                x = hub.stop_watch(wid, me)
+                if x:
+                    self._audit(f"watch stop account={x['unix']} session={x['session']} by={me}")
+                    self._helper_quiet({"op": "watch_notice", "actor": me, "role": "admin", "unix": x["unix"],
+                                        "session": x["session"], "text": f"{me} stopped watching"})
+                return self._json({"ok": True})
+            x = hub.beat(wid, me, body.get("mode") if path.endswith("/beat") else None)
+            if not x:
+                return self._json({"ok": False, "error": "that watch has ended"}, 410)
+            if path.endswith("/beat"):
+                return self._json({"ok": True, "mode": x["mode"]})
+            if path.endswith("/draw"):
+                kind = body.get("kind")
+                pts = body.get("pts")
+                if kind not in ("stroke", "dot") or not isinstance(pts, list) or not 0 < len(pts) <= 400 or not all(
+                        isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) for v in p) for p in pts):
+                    return self._json({"ok": False, "error": "bad drawing"}, 400)
+                hub.draw(x, {"kind": kind, "pts": [[round(float(a), 2), round(float(b), 2)] for a, b in pts]})
+                return self._json({"ok": True})
+            # keys: help mode only, and only while the person is quiet
+            data = body.get("data")
+            if x["mode"] != "help" or not isinstance(data, str) or not 0 < len(data) <= 2000:
+                return self._json({"ok": False, "error": "help mode is off"}, 400)
+            if not hub.quiet(x["unix"], x["session"]):
+                return self._json({"ok": True, "paused": True})
+            return self._helper({"op": "watch_keys", "actor": me, "role": "admin", "unix": x["unix"],
+                                 "session": x["session"], "data": data, "quiet": Hub.QUIET})
+        if path == "/api/watch/page":           # the person's page reports itself (kept only while watched)
+            unix = self.headers.get("X-Tinyguy-User", "")
+            watched = bool(unix) and hub.page_report(unix, {k: body[k] for k in
+                ("path", "title", "vw", "vh", "scroll", "pointer", "html") if k in body})
+            return self._json({"ok": True, "watched": watched})
+        if path == "/api/watch/activity":
+            session = str(body.get("session", ""))
+            if SESSION_RE.fullmatch(session) and unix:
+                hub.touch(unix, session)
+            return self._json({"ok": True})
+        return None
+
+    def _helper_quiet(self, payload: dict) -> None:
+        try:
+            provision.request(payload, timeout=15)
+        except (OSError, ValueError):
+            pass
+
+    LOCAL_POSTS = ("/api/scan", "/api/watch/page", "/api/impersonate/start", "/api/impersonate/stop", "/api/admin/watch/start", "/api/admin/watch/beat",
+                   "/api/admin/watch/draw", "/api/admin/watch/keys", "/api/admin/watch/stop", "/api/watch/activity")
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        if path in self.LOCAL_POSTS:
+            if not self.headers.get("Content-Type", "").startswith("application/json"):
+                return self._json({"ok": False, "error": "send JSON"}, 415)
+            n = content_length(self.headers)
+            if not 0 < n <= (4 * 1024 * 1024 if path == "/api/watch/page" else 32768):   # a page snapshot is bigger
+                return self._json({"ok": False, "error": "request too large or empty"}, 413)
+            try:
+                body = json.loads(self.rfile.read(n))
+                if not isinstance(body, dict):
+                    raise ValueError
+            except ValueError:
+                return self._json({"ok": False, "error": "bad JSON"}, 400)
+            return self._local_post(path, body)
+        make = self.POSTS.get(path)
+        if make is None:
+            return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+        # JSON only: a cross-site form can't send it (and /auth already refused other origins).
+        if not self.headers.get("Content-Type", "").startswith("application/json"):
+            return self._json({"ok": False, "error": "send JSON"}, 415)
+        n = content_length(self.headers)
+        if not 0 < n <= 16384:
+            return self._json({"ok": False, "error": "request too large or empty"}, 413)
+        try:
+            body = json.loads(self.rfile.read(n))
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
+            return self._json({"ok": False, "error": "bad JSON"}, 400)
+        return self._helper(make(self, body))
+
+    def _auth(self):
+        ip = self._client_ip()
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host")
+        q_auth = parse_qs(urlsplit(self.path).query)
+        route = (q_auth.get("route") or [""])[0]
+        # Caddy sets exactly one route on every /auth call; anything else didn't come from it.
+        if len(q_auth.get("route") or []) != 1 or route not in AUTH_ROUTES:
+            log.warning("refused %s: /auth without a known route (%r)", ip, self.path)
+            return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+        # A copy site's route is only for copy-site names (<copy>-<person>.<domain>), never the
+        # dashboard's.
+        if route == "site" and not self._is_site_host(host):
+            log.warning("refused %s: route=site for %s", ip, host)
+            return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+        # Copy sites may call each other from the browser (their own CORS rules apply);
+        # the dashboard and terminals accept only their own origin.
+        if route != "site" and not same_origin(self.headers.get("Origin"), host):
+            log.warning("refused %s: cross-origin request from %s", ip, self.headers.get("Origin"))
+            return self._send(403, b"Cross-origin request refused.\n", "text/plain; charset=utf-8")
+        # The path the browser asked for (Caddy's forward_auth passes it along), in the
+        # form Caddy routes on; and, from the terminal routes, which terminal it is.
+        path = canonical_path(self.headers.get("X-Forwarded-Uri", "/"))
+        if route == "term-admin":
+            path = "/term-admin/"
+        elif route == "term-watch":
+            path = "/term-watch/"
+        elif route == "term" and not path.startswith("/term"):
+            path = "/term/"
+        elif route == "site":               # a copy's site: any set-up person, no page rules
+            path = "/"
+        acc, who, admin_account = self.access.decide(ip, path)
+        if not acc.allowed:
+            log.warning("refused %s (%s) %s: %s", ip, acc.login or "?", path, acc.reason)
+            msg = f"Not allowed: {acc.reason}.\n"
+            if acc.login and acc.reason == "not on this machine's user list":
+                msg += f"\nYou're signed in to Tailscale as {acc.login}. Ask an admin to invite that login.\n"
+            if acc.role == "invited":       # invited, but not set up yet: only their link opens
+                msg = (f"You're invited ({acc.login}), but your account isn't set up yet.\n\n"
+                       "Open the link from your invitation: it looks like\n"
+                       f"  https://{self.headers.get('Host', 'this-server')}/welcome?code=...\n"
+                       "and walks you through the setup. Lost it, or it expired? Ask an admin for a new one.\n")
+            return self._send(403, msg.encode(), "text/plain; charset=utf-8")
+        headers = {
+            "X-Tailnet-User": acc.login,
+            "X-Tailnet-Device": (who or {}).get("device", ""),
+            "X-Tinyguy-User": acc.unix,
+            "X-Tinyguy-Role": acc.role,
+        }
+        if route == "site":
+            if acc.role not in ("admin", "member"):
+                return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+            return self._send(204, b"", "text/plain", headers)
+        uri = urlsplit(self.headers.get("X-Forwarded-Uri", "/"))
+        if path.startswith("/term-watch"):
+            # Watching someone: their own terminal (ttyd as them), read-only attach only.
+            # Exactly one arg, so ttyd can't be handed a second one this check didn't see.
+            if uri.query.count("arg=") > 1 or re.search(r"%(3d|26)", uri.query, re.I):
+                return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+            q = parse_qs(uri.query)
+            t = self._target((q.get("u") or [""])[0]) if acc.role == "admin" else None
+            arg = (q.get("arg") or [""])[0]
+            if not t or not arg.startswith("~watch:"):
+                return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+            headers["X-Tinyguy-User"] = t["unix"]
+            return self._send(204, b"", "text/plain", headers)
+        imp = self.hub.impersonating(acc.login) if acc.role == "admin" and self.hub else None
+        if imp and not any(path == p or path.startswith(p + "/") for p in REAL_IDENTITY_PATHS):
+            # View as: everything else is theirs (their copies, their terminal, their role).
+            if not path_allowed(imp["role"], path):
+                return self._send(403, b"Not allowed while viewing as someone.\n", "text/plain; charset=utf-8")
+            headers.update({"X-Tailnet-User": imp["login"], "X-Tinyguy-User": imp["unix"],
+                            "X-Tinyguy-Role": imp["role"], "X-Tinyguy-Actor": acc.login})
+            acc = usr.Access(True, imp["login"], imp["unix"], imp["role"], "viewing as")
+        # /term-admin is admins only (PATH_RULES) and Caddy's route to it is fixed; /term
+        # goes to the socket of X-Tinyguy-User's own terminal.
+        if path.startswith("/term-admin") and acc.role != "admin":
+            return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+        if path.startswith("/term") and not path.startswith("/term-admin") \
+                and not has_terminal(acc.unix, admin_account):
+            return self._send(403, b"No terminal for this account yet.\n", "text/plain; charset=utf-8")
+        return self._send(204, b"", "text/plain", headers)
+
+    @staticmethod
+    def _doc_title(f: Path) -> str:
+        for line in f.read_text().splitlines():
+            if line.startswith("# "):
+                return line[2:].replace("`", "").strip()
+        return f.stem
+
+    def _docs_index(self):
+        """/docs: this Tiny Guy's documentation (docs/*.md), each rendered at /docs/<name>."""
+        import html as h
+        items = "".join(f"<li><a href='/docs/{f.stem.lower()}'>{h.escape(self._doc_title(f))}</a></li>"
+                        for f in sorted((cfg.REPO_ROOT / "docs").glob("*.md")))
+        page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                f"<title>Docs · tinyguy</title><link rel=stylesheet href=/style.css>"
+                f"<main class='doc'><p><a href='/'>← Dashboard</a></p><article class='md'><h1>Documentation</h1>"
+                f"<ul>{items}</ul></article></main>")
+        return self._send(200, page.encode(), "text/html; charset=utf-8")
+
+    def _doc(self, f: Path, title: str):
+        """A Markdown doc from this repository, rendered (lib/tinyguy/markdown.py)."""
+        try:
+            text = f.read_text()
+        except OSError:
+            return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+        from tinyguy import markdown
+        page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                f"<title>{title} · tinyguy</title><link rel=stylesheet href=/style.css>"
+                f"<main class='doc'><p><a href='/'>← Dashboard</a> · <a href='/docs'>All docs</a></p><article class='md'>{markdown.render(text)}</article></main>")
+        return self._send(200, page.encode(), "text/html; charset=utf-8")
+
+    def _static(self, path: str):
+        rel = "index.html" if path in ("", "/") else path.lstrip("/")
+        f = (STATIC / rel).resolve()
+        if STATIC.resolve() not in f.parents or not f.is_file():
+            return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+        ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript",):
+            ctype += "; charset=utf-8"
+        self._send(200, f.read_bytes(), ctype)
+
+
+class UnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    """HTTP on a Unix socket: only root (the edge Caddy) and this account can open its
+    folder, so no other account on the machine can reach the dashboard except
+    through Caddy and /auth. At most MAX_REQUESTS requests at once (long polls hold one
+    each); further connections wait for a free slot."""
+    daemon_threads = True
+    MAX_REQUESTS = 256
+
+    def __init__(self, *a, **kw):
+        self._slots = threading.BoundedSemaphore(self.MAX_REQUESTS)
+        super().__init__(*a, **kw)
+
+    def process_request(self, request, client_address):
+        self._slots.acquire()
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+    def get_request(self):
+        sock, _ = super().get_request()
+        return sock, ("unix", 0)      # handlers expect a (host, port) client address
+
+
+def make_server(listen: str, handler) -> socketserver.BaseServer:
+    """unix:<path> on a machine; host:port only for development (`make dashboard`)."""
+    if listen.startswith("unix:"):
+        path = Path(listen[5:])
+        if path.exists():
+            path.unlink()
+        srv = UnixHTTPServer(str(path), handler)
+        os.chmod(path, 0o660)
+        return srv
+    host, port = listen.rsplit(":", 1)
+    srv = ThreadingHTTPServer((host, int(port)), handler)
+    srv.daemon_threads = True
+    return srv
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    Handler.identity = Identity()
+    Handler.access = Access(Handler.identity)
+    Handler.state = State()
+    Handler.hub = Hub()
+    Handler.sampler = sysmon.Sampler()
+    Handler.sampler.start()
+    srv = make_server(LISTEN, Handler)
+    log.info("listening on %s", LISTEN)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,77 @@
+#!/bin/bash
+# ttyd's command (systemd/tinyguy-term@.service: a person's own terminal, as them; and
+# tinyguy-term.service: the admin terminal). The browser opens /term/?arg=<session>;
+# ttyd passes <session> here: a project, or a workspace of several projects (a
+# member's name opens its workspace). Attach to that session's tmux session,
+# creating it (running Claude in your copy, ~/projects/<session>) if it isn't there yet.
+#
+# The argument comes from a URL, so it is only ever used after it matches a
+# project or workspace on this machine (its config file, projects.d, groups.d).
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+
+fail() { printf '\r\n  %s\r\n\r\n  Close this tab and pick a project on the dashboard.\r\n' "$1"; sleep 600; exit 1; }
+
+name=${1:-}
+[ -n "$name" ] || fail "No project was given."
+# "~home": a plain shell in your home folder ("My terminal" / "Admin terminal" on
+# the dashboard), in its own tmux session so it also survives a closed tab.
+if [ "$name" = "~home" ]; then
+  export TERM=xterm-256color
+  exec tmux new-session -A -s home -c "$HOME" bash -l
+fi
+# "~watch:<tmux session>": an admin watching this person (dashboard Watch, /term-watch,
+# allowed by /auth for admins only): a read-only attach that doesn't change the window's
+# size. Help mode types through the account helper (tmux send-keys), not through here.
+if [[ $name == "~watch:"* ]]; then
+  sess=${name#"~watch:"}
+  [[ $sess =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$ ]] || fail "That isn't a session name."
+  export TERM=xterm-256color
+  tmux has-session -t "=$sess" 2>/dev/null || fail "That session isn't running."
+  exec tmux attach-session -t "=$sess" -f read-only,ignore-size
+fi
+# "~sh:<project>": a plain shell in that project's folder (the card's terminal button).
+shell=0
+if [[ $name == "~sh:"* ]]; then shell=1; name=${name#"~sh:"}; fi
+# "~log:<project>": follow your copy's dev-site log (tinyguy-serve@<project>, your systemd).
+if [[ $name == "~log:"* ]]; then
+  name=${name#"~log:"}
+  [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]] || fail "That isn't a project name."
+  export TERM=xterm-256color
+  exec journalctl --user -f -n 300 -o short -u "tinyguy-serve@$name.service"
+fi
+[[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]] || fail "That isn't a project name."
+found=$(PYTHONPATH="$here/lib" python3 -c '
+import sys
+from tinyguy import config
+try:
+    s = config.load().session(sys.argv[1])
+except KeyError:
+    sys.exit(3)
+print(s.name, s.tmux_session, "workspace" if isinstance(s, config.Workspace) else "project")
+' "$name") || fail "\"$name\" isn't a project on this machine."
+asked=$name
+read -r name session kind <<<"$found"
+
+dir="$HOME/projects/$name"
+# A workspace member's terminal button: that project's own folder, not the workspace's.
+if [ $shell = 1 ] && [ "$asked" != "$name" ] && [ -d "$HOME/projects/$asked" ]; then dir="$HOME/projects/$asked"; fi
+# A workspace: make its folder from your copies of its members the first time (each
+# person has their own).
+if [ ! -d "$dir" ] && [ "$kind" = workspace ] && [ $shell = 0 ]; then
+  out=$(PYTHONPATH="$here/lib" python3 -m tinyguy.render workspace "$name" 2>&1) || [ -d "$dir" ] || fail "$out"
+fi
+[ -d "$dir" ] || fail "You have no copy of $name yet: Get my copy on the dashboard."
+
+export TERM=xterm-256color
+if [ $shell = 1 ]; then
+  # This repository's Doppler token, if you've added one (its card's gear -> Doppler).
+  repo_key=$(git -C "$dir" remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/:]+)/([^/]+)$#\1__\2#; s#\.git$##') || repo_key=''   # not a repository (a group's folder)
+  tf="$HOME/.config/tinyguy/doppler/$repo_key.token"
+  if [ -n "$repo_key" ] && [ -r "$tf" ]; then DOPPLER_TOKEN=$(cat "$tf"); export DOPPLER_TOKEN; fi
+  # One shell per folder: a workspace member's is its own, not the workspace's.
+  shell_name="shell-${session#claude-}"
+  [ "$dir" = "$HOME/projects/$asked" ] && [ "$asked" != "$name" ] && shell_name="shell-$asked"
+  exec tmux new-session -A -s "$shell_name" -c "$dir" bash -l
+fi
+exec tmux new-session -A -s "$session" -c "$dir" "$here/bin/claude-shell" "$name"

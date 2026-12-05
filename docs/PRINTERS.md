@@ -1,0 +1,49 @@
+# Printers and scanners
+
+A Tiny Guy can print to and scan from the printers on its local network, and share
+them with everyone on its tailnet. No drivers are installed: printers and scanners that
+support AirPrint / IPP Everywhere or eSCL (most models from about the last ten years) work
+without them. The packages
+(CUPS, Avahi, SANE with sane-airscan) come with `dev upgrade`.
+
+## On the dashboard: Printers
+
+| | Who |
+|---|---|
+| **Print queues**: state, default, the address to print to | everyone |
+| **Jobs**: what's printing and recently printed; Cancel | everyone sees them; you cancel your own, admins any |
+| **Find printers**: what's on the network, and **Add** | admins add; anyone can look |
+| **Test page**, **Make default**, **Remove** | admins |
+| **Scan**: scanner, colour or grey, resolution, PDF / JPEG / PNG | everyone; the file downloads to your device; the machine keeps no copy |
+
+**Add** sets up a driverless queue (`lpadmin -m everywhere`), shared on the tailnet. The
+firewall accepts connections only from the tailnet, so the queue is reachable only there.
+
+## Printing from your devices
+
+- **Laptops on the tailnet**: add a printer at `ipp://<machine>:631/printers/<queue>`, e.g.
+  `ipp://tinyguy:631/printers/Office` (macOS: System Settings → Printers → +, IP,
+  protocol IPP, queue `printers/<queue>`).
+- **iPhone**: iPhones can't discover printers across Tailscale, so a machine can offer a
+  **print account** that a Shortcut sends a document to over SSH:
+  - a `print` account whose only command is `/usr/local/bin/ssh-print` (`setup/ssh-print`,
+    installed by `dev upgrade` when the account exists): it prints one PDF, JPEG, PNG or
+    text file (up to 50 MB, 1–20 copies) on the default printer, and logs it;
+  - SSH rules: `Match User print` → `ForceCommand /usr/local/bin/ssh-print`, no forwarding, no
+    TTY; password login for `print` only from the tailnet (`100.64.0.0/10`,
+    `fd7a:115c:a1e0::/48`); `print` in `AllowUsers` if the machine has one;
+  - the Shortcut: *Run script over SSH* to the machine as `print`, input = the shared file,
+    script = the number of copies.
+  The account and its password are created by hand, because the account can log in.
+
+## Command line
+
+```sh
+dev printers                 # queues        (also: jobs, discover, scanners)
+sudo dev printers add Office ipp://192.0.2.20/ipp/print --default
+dev printers test Office     # one test page (root)
+dev printers remove Office
+dev printers scan 'airscan:e0:Office' --format pdf > scan.pdf
+```
+
+The code: `lib/tinyguy/printers.py`; the dashboard's `dashboard/static/printers.js`.

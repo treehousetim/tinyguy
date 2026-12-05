@@ -1,0 +1,122 @@
+#!/bin/bash
+# dev: Tiny Guy from a terminal.
+# Every Tiny Guy is multi-user. As yourself, dev works on your own copies of the
+# projects (~/projects/<copy>): their dev sites, run by tinyguy-serve@<copy> in your
+# own systemd. As the machine account (admin_account in the config, "tinyguy"), it
+# manages the machine: upgrades, people, mail, DNS, printers.
+set -euo pipefail
+HERE=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+P=~/projects
+render() { PYTHONPATH="$HERE/lib" python3 -m tinyguy.render "$@"; }
+
+cmd=${1:-status}; shift || true
+read -r _ admin_account < <(render users 2>/dev/null || echo "- tinyguy")
+
+# Anyone may read the printers; changing them is root's (the machine account: sudo).
+printers_read() { PYTHONPATH="$HERE/lib" python3 -m tinyguy.printers "${@:-queues}"; }
+
+# ------------------------------------------------------------------ a person
+if [ "$USER" != "$admin_account" ]; then
+  copies() { for d in "$P"/*/; do [ -d "$d/.git" ] && basename "$d"; done; }
+  served() { [ -f "$HOME/.config/tinyguy/serve/$1/ports.env" ] || { echo "$1's site hasn't been turned on yet: Start it once on the dashboard." >&2; exit 1; }; }
+  copy_arg() { [ -d "$P/${1:-}/.git" ] || { echo "no copy called '${1:-}' in $P" >&2; exit 1; }; echo "$1"; }
+  case "$cmd" in
+    status)
+      printf '%-28s %-22s %8s  %-10s %s\n' COPY BRANCH CHANGED SITE ADDRESS
+      for n in $(copies); do
+        b=$(git -C "$P/$n" branch --show-current); [ -n "$b" ] || b=$(git -C "$P/$n" rev-parse --short HEAD)
+        url=$(sed -n 's/^SITE_URL=//p' "$HOME/.config/tinyguy/serve/$n/ports.env" 2>/dev/null)
+        printf '%-28s %-22s %8s  %-10s %s\n' "$n" "$b" "$(git -C "$P/$n" status --porcelain | wc -l)" \
+          "$(systemctl --user is-active "tinyguy-serve@$n.service" 2>/dev/null || true)" "${url:--}"
+      done ;;
+    up|start) n=$(copy_arg "${1:-}"); served "$n"; systemctl --user start "tinyguy-serve@$n.service" && echo "starting $n: dev sitelog $n" ;;
+    down|stop) n=$(copy_arg "${1:-}"); systemctl --user stop "tinyguy-serve@$n.service" && echo "stopped $n" ;;
+    restart|reload|rebuild) n=$(copy_arg "${1:-}"); served "$n"; systemctl --user restart "tinyguy-serve@$n.service" && echo "restarting $n: dev sitelog $n" ;;
+    sitelog|logs) n=$(copy_arg "${1:-}"); exec journalctl --user -f -n 200 -u "tinyguy-serve@$n.service" ;;
+    env) n=$(copy_arg "${1:-}"); PYTHONPATH="$HERE/lib" python3 -m tinyguy.serve env "$n" ;;
+    printers) case "${1:-queues}" in
+        queues|jobs|discover|scanners|scan) printers_read "$@" ;;
+        *) echo "Changing printers is for admins (the dashboard's Printers panel)." >&2; exit 1 ;;
+      esac ;;
+    version) PYTHONPATH="$HERE/lib" python3 -m tinyguy.version ;;
+    *) cat <<'EOT'
+dev status                    your copies: branch, changes, site state and address
+dev up|down|restart <copy>    start / stop / restart a copy's site (turn it on once on the dashboard)
+dev sitelog <copy>            follow a copy's site log
+dev env <copy>                what the copy's site and its Claude get (ports, addresses, settings)
+dev version                   this Tiny Guy's version
+Everything else (getting copies, Remote Control, options) is on the dashboard.
+EOT
+       [ "$cmd" = help ] || [ "$cmd" = -h ] || [ "$cmd" = --help ] || exit 1 ;;
+  esac
+  exit 0
+fi
+
+# ------------------------------------------------------------------ the machine account
+usage() {
+  cat <<'EOT'
+dev status                    people's served copies: whose, which copy, its address
+dev version                   this Tiny Guy's version (release tag, commits after it, commit)
+dev sync                      the dashboard's HTTPS route from this machine's config file,
+                              then reload the edge web server
+dev dns [--apply]             public DNS for *.<domain> and the dashboard, pointing at this
+                              machine's tailnet addresses (through the [dns] provider's API
+                              for DigitalOcean and Cloudflare; others: prints the records)
+dev upgrade [--check|<vX.Y.Z>] the newest release (or main, by [upgrade] channel), its migrations,
+                              then setup/base.sh and install.sh; goes back if a step fails
+dev users [list] [--json]     who may use it, their account and role
+dev users invite <login> [--admin]
+                              invite a Tailscale login; prints the invitation to send
+dev users role <login> admin|member  ·  dev users revoke <login>  ·  dev users docker <login>
+dev mail setup|status|test     e-mail (alerts, invitations) through Resend
+dev printers [queues|jobs|discover|scanners|add|remove|default|test|cancel|scan]
+                              printers and scanners (docs/PRINTERS.md)
+Projects, copies and their sites belong to each person: the dashboard, or dev as them.
+EOT
+}
+
+case "$cmd" in
+  status) # the account helper's routes for served copies (edge/Caddyfile imports them)
+    f="$HOME/.local/state/tinyguy/copies.caddy"
+    printf '%-16s %-28s %s\n' PERSON COPY ADDRESS
+    if [ -f "$f" ]; then
+      awk '/^# [^ ]+ \([^ ]+\)$/ { copy = $2; who = $3; gsub(/[()]/, "", who) }
+           /^@copy_[^ ]+ host / { printf "%-16s %-28s https://%s\n", who, copy, $3 }' "$f"
+    fi
+    echo "(a person's own: dev status, as them · who may use the machine: dev users)" ;;
+  sync)
+    render check
+    render sync
+    if sudo docker compose -f "$HERE/edge/compose.yml" ps -q caddy 2>/dev/null | grep -q .; then
+      sudo docker compose -f "$HERE/edge/compose.yml" exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null && echo "edge Caddy reloaded"
+    else
+      echo "edge Caddy isn't running; start it with: ./install.sh"
+    fi ;;
+  version)
+    PYTHONPATH="$HERE/lib" python3 -m tinyguy.version ;;
+  printers) # docs/PRINTERS.md: reading needs nothing; changing queues needs root
+    case "${1:-queues}" in
+      queues|jobs|discover|scanners|scan) printers_read "$@" ;;
+      *) sudo env PYTHONPATH="$HERE/lib" PATH="/usr/sbin:/usr/bin:/sbin:/bin" python3 -m tinyguy.printers "$@" ;;
+    esac ;;
+  upgrade) # the newest release (or main, by the config's [upgrade] channel), with its migrations
+    if [ "${1:-}" = "--check" ]; then
+      sudo env PYTHONPATH="$HERE/lib" python3 -m tinyguy.upgrade check
+      sudo "$HERE/setup/base.sh" --admin "$USER" --check
+      "$HERE/install.sh" --check
+    else
+      sudo env PYTHONPATH="$HERE/lib" python3 -m tinyguy.upgrade run ${1:+--to "$1"}
+    fi ;;
+  users) # root owns /etc/tinyguy/users.json; listing needs no sudo
+    case "${1:-list}" in
+      list|-h|--help) PYTHONPATH="$HERE/lib" python3 -m tinyguy.users "${@:-list}" ;;
+      *) sudo env PYTHONPATH="$HERE/lib" TINYGUY_ACTOR="${TINYGUY_ACTOR:-$USER}" \
+           ${TINYGUY_CONFIG:+TINYGUY_CONFIG="$TINYGUY_CONFIG"} python3 -m tinyguy.users "$@" ;;
+    esac ;;
+  mail) # root only: the sending key is in /etc/tinyguy/mail.env (lib/tinyguy/mail.py)
+    sudo env PYTHONPATH="$HERE/lib" ${TINYGUY_CONFIG:+TINYGUY_CONFIG="$TINYGUY_CONFIG"} python3 -m tinyguy.mail "${@:-status}" ;;
+  dns) # root reads the credentials (/etc/edge/dns.env or do.env); keep this machine's config choice
+    sudo env PYTHONPATH="$HERE/lib" ${TINYGUY_CONFIG:+TINYGUY_CONFIG="$TINYGUY_CONFIG"} python3 -m tinyguy.dns "$@" ;;
+  -h|--help|help) usage ;;
+  *) usage; exit 1 ;;
+esac

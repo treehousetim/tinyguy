@@ -1,0 +1,889 @@
+"""Serving a project copy: its own dev site, https://<copy>-<person>.<domain>.
+
+How a repository is served (the spec: docs/REPO-CONFIG.md): its own `.tinyguy.toml`
+when it has one; otherwise the first of a short list of plain rules (RULES below, the
+same list as the spec). Nothing repository-specific: a setup the rules don't cover gets
+a .tinyguy.toml.
+
+Ports: every copy gets a block of PORTS_PER_COPY ports. For Docker setups, a
+generated override file (~/.config/tinyguy/serve/<copy>/compose.override.yml)
+republishes every port the repository's compose files publish on 127.0.0.1:<one of
+the copy's ports>, the file's `site_service` first ($PORT); COMPOSE_FILE points docker
+compose (also when the repository's own scripts run it) at the repository's compose
+files plus that override, so the repository is never changed.
+
+Runs as the person (systemd/user/tinyguy-serve@.service -> `python3 -m
+tinyguy.serve start <copy>`), with their own rootless Docker. The account helper
+gives out the ports and writes the edge web server's routes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+RECIPE_FILE = ".tinyguy.toml"
+PORTS_PER_COPY = 10
+BASE_PORT = 20000            # the copies' port blocks start here
+SLOTS_PER_ACCOUNT = 20       # copies served at once per person
+
+
+KINDS = ("command", "compose", "scripts")
+PREPARE_WHEN = ("always", "images", "never")      # or "missing:<path>"
+NEEDS = ("docker", "doppler", "node")
+
+
+@dataclass
+class Recipe:
+    """One repository's [serve] table (docs/REPO-CONFIG.md); `source` says where it came from."""
+    kind: str                       # command | compose | scripts | none (not served)
+    source: str                     # for people: the file, or why it isn't served
+    dir: str = "."                  # where the commands run, inside the copy
+    up: str = ""                    # compose/scripts: start, detached
+    down: str = ""                  # compose/scripts: stop
+    prepare: str = ""               # run first when prepare_when says so
+    prepare_when: str = ""          # always | images | never | missing:<path>
+    command: str = ""               # command: the dev server, in the foreground, on $PORT
+    migrate: str = ""               # compose/scripts: run after up (and from the Migrate button)
+    compose_files: list[str] = field(default_factory=list)   # relative to the copy
+    project_name: str = ""          # the compose project name its scripts use
+    site_service: str = ""          # compose/scripts: the service serving the site
+    proxy_host: bool = False        # send Host: 127.0.0.1:<port> (dev servers that check Host)
+    needs: list[str] = field(default_factory=list)            # docker, doppler, node
+    doppler: list[str] = field(default_factory=list)          # "project/config" it reads
+    notes: list[str] = field(default_factory=list)
+    health: str = ""                # a path on the site that answers 2xx/3xx when it's working
+    static: str = ""                # serve this folder (inside dir) as plain files, after prepare
+    env: dict[str, str] = field(default_factory=dict)         # [env]: fixed settings, ${NAME} expanded
+    links: list[list[str]] = field(default_factory=list)      # [[path, description], ...] from [links]
+    implied: list[str] = field(default_factory=list)          # keys worked out, not written (left out of to_toml)
+
+    def to_toml(self) -> str:
+        """The .tinyguy.toml that pins this down: only what can't be worked out, plus a
+        health path (standard: say which page answers when the site works)."""
+        out = ["[serve]"]
+        for k in ("dir", "static", "command", "up", "down", "prepare", "prepare_when", "migrate", "compose_files",
+                  "project_name", "site_service", "proxy_host", "doppler"):
+            v = getattr(self, k)
+            if v in ("", [], False) or k in self.implied or (k == "dir" and v == "."):
+                continue
+            out.append(f"{k} = {json.dumps(v)}")
+        out.append(f'health = {json.dumps(self.health or "/")}' + ("" if self.health else
+                   "                 # change to a page that answers 200 when the site works"))
+        if self.env:
+            out += ["", "[env]"] + [f"{k} = {json.dumps(v)}" for k, v in self.env.items()]
+        if self.links:
+            out += ["", "[links]"] + [f"{json.dumps(p)} = {json.dumps(d)}" for p, d in self.links]
+        else:
+            out += ["", "[links]", '"/" = "Home"']
+        return "\n".join(out) + "\n"
+
+
+# ------------------------------------------------------------------ the repository's file
+
+def _read(p: Path, limit: int = 200_000) -> str:
+    try:
+        return p.read_text(errors="replace")[:limit]
+    except OSError:
+        return ""
+
+
+def _rel_ok(path: str) -> bool:
+    return bool(path) and not path.startswith("/") and ".." not in Path(path).parts
+
+
+def parse(raw: dict, copy: Path | None = None) -> Recipe:
+    """A [serve] table -> Recipe, or ValueError saying what's wrong (strict: unknown
+    keys and wrong types are errors, so a typo never silently changes behaviour).
+    What isn't written is worked out: kind from the keys (command -> a dev server,
+    up/down -> the repository's scripts, else Docker Compose), the compose file from
+    the folder, needs from the kind, and when prepare runs."""
+    known = {f for f in Recipe.__dataclass_fields__ if f not in ("source", "links", "implied", "env")}
+    unknown = sorted(set(raw) - known)
+    if unknown:
+        raise ValueError(f"unknown key(s): {', '.join(unknown)}")
+    implied = []
+    kind = raw.get("kind")
+    if kind is None:
+        kind = ("command" if ("command" in raw or "static" in raw) else
+                "scripts" if ("up" in raw or "down" in raw) else "compose")
+        implied.append("kind")
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {', '.join(KINDS)}")
+    strs = ("dir", "up", "down", "prepare", "prepare_when", "command", "migrate", "project_name", "site_service",
+            "health", "static")
+    lists = ("compose_files", "needs", "doppler", "notes")
+    for k in strs:
+        if k in raw and not isinstance(raw[k], str):
+            raise ValueError(f"{k} must be a string")
+        if k in raw and "\n" in raw[k]:
+            raise ValueError(f"{k} must be one line")
+    for k in lists:
+        if k in raw and not (isinstance(raw[k], list) and all(isinstance(x, str) for x in raw[k])):
+            raise ValueError(f"{k} must be a list of strings")
+    if "proxy_host" in raw and not isinstance(raw["proxy_host"], bool):
+        raise ValueError("proxy_host must be true or false")
+    r = Recipe(kind=kind, source=RECIPE_FILE, **{k: v for k, v in raw.items() if k != "kind"})
+    r.implied = implied
+    if not _rel_ok(r.dir):
+        raise ValueError("dir must be a folder inside the repository")
+    if r.health and not re.fullmatch(r"/[^\s]{0,200}", r.health):
+        raise ValueError("health must be a path on the site, starting with /")
+    if r.static:                    # plain files: Python's file server on the copy's port
+        if r.command or r.kind != "command":
+            raise ValueError("static can't be combined with command, up or down")
+        if not _rel_ok(r.static):
+            raise ValueError("static must be a folder inside the repository")
+        r.command = f'python3 -m http.server "$PORT" --bind 127.0.0.1 --directory {json.dumps(r.static)}'
+        r.implied.append("command")
+    if r.kind == "command" and not r.command:
+        raise ValueError("a dev server needs command")
+    if r.kind in ("compose", "scripts"):
+        if not r.compose_files and copy is not None:      # the compose file in its folder
+            found = _compose_in(copy / r.dir) if (copy / r.dir).is_dir() else None
+            if found:
+                r.compose_files = [found.relative_to(copy).as_posix()]
+                r.implied.append("compose_files")
+        if not r.compose_files or not all(_rel_ok(f) for f in r.compose_files):
+            raise ValueError("no compose file found in its folder: set compose_files (paths inside the repository)")
+        if r.kind == "scripts" and not r.up:
+            raise ValueError("scripts need up")
+        r.up = r.up or "docker compose up -d"
+        r.down = r.down or "docker compose down"
+        if "docker" not in r.needs:
+            r.needs.insert(0, "docker")
+    if r.kind == "command" and copy is not None and (copy / r.dir / "package.json").is_file() and "node" not in r.needs:
+        r.needs.append("node")
+    if r.prepare_when and r.prepare_when not in PREPARE_WHEN and not (
+            r.prepare_when.startswith("missing:") and _rel_ok(r.prepare_when[8:])):
+        raise ValueError("prepare_when must be always, images, never or missing:<path>")
+    if r.prepare and not r.prepare_when:
+        # Docker: every start (the build cache makes an unchanged rebuild quick, and code
+        # changes get in); a Node dev server: when node_modules is missing; else always.
+        nm = (Path(r.dir) / "node_modules").as_posix()
+        r.prepare_when = (f"missing:{nm}" if r.kind == "command" and "node" in r.needs else "always")
+        r.implied.append("prepare_when")
+    bad = [n for n in r.needs if n not in NEEDS]
+    if bad:
+        raise ValueError(f"needs: unknown {', '.join(bad)} (known: {', '.join(NEEDS)})")
+    for ref in r.doppler:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", ref):
+            raise ValueError(f"doppler: {ref!r} isn't project/config")
+    if r.doppler and "doppler" not in r.needs:
+        r.needs.append("doppler")
+    return r
+
+
+COMPOSE_NAMES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
+RULES = (
+    "1. .tinyguy.toml: as written",
+    "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts"
+    " (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets"
+    " composer install when vendor/ is missing)",
+    "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+    "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+    "5. otherwise: code only (no site)",
+)
+
+
+def _compose_in(d: Path) -> Path | None:
+    return next((d / n for n in COMPOSE_NAMES if (d / n).is_file()), None)
+
+
+def _script(d: Path, names: tuple[str, ...]) -> str:
+    return next((n for n in names if (d / n).is_file()), "")
+
+
+DOPPLER_REF = re.compile(r"(?:--project|-p)[ =]+([A-Za-z0-9_.-]+)\s+(?:--?[A-Za-z-]+(?:[ =][^\s-]\S*)?\s+)*?"
+                         r"(?:--config|-c)[ =]+([A-Za-z0-9_.-]+)")
+
+
+def doppler_refs(text: str) -> list[str]:
+    """project/config pairs on `doppler ...` command lines (backslash-continued lines joined)."""
+    refs: list[str] = []
+    for line in re.sub(r"\\\n\s*", " ", text).splitlines():
+        if re.search(r"\bdoppler\b", line):
+            for m in DOPPLER_REF.finditer(line):
+                if f"{m.group(1)}/{m.group(2)}" not in refs:
+                    refs.append(f"{m.group(1)}/{m.group(2)}")
+    return refs
+
+
+def _folder_scripts(d: Path, limit: int = 200) -> str:
+    """The text of the scripts in a folder and one level below (what its up script may
+    call). Symbolic links are skipped (a link to / isn't walked), and at most `limit`
+    entries are looked at."""
+    parts: list[str] = []
+    seen = 0
+
+    def scan(folder: Path, depth: int) -> None:
+        nonlocal seen
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+        except OSError:
+            return
+        for e in entries:
+            seen += 1
+            if seen > limit:
+                return
+            if e.is_symlink():
+                continue
+            if e.is_dir(follow_symlinks=False):
+                if depth < 2:
+                    scan(Path(e.path), depth + 1)
+            elif e.is_file(follow_symlinks=False) and e.stat(follow_symlinks=False).st_size < 100_000 \
+                    and (os.access(e.path, os.X_OK) or e.name.endswith(".sh")):
+                parts.append(_read(Path(e.path)))
+
+    scan(d, 1)
+    return "\n".join(parts)
+
+
+def _composer_prepare(copy: Path, d: Path) -> dict:
+    """A Composer project (composer.json at the top level or in src/): `composer install`
+    when its vendor/ is missing, through a `composer` script beside up if there is one,
+    else Composer's official image (no PHP on the box)."""
+    for folder in (".", "src"):
+        if (copy / folder / "composer.json").is_file():
+            vendor = "vendor" if folder == "." else "src/vendor"
+            if (d / "composer").is_file():
+                cmd = "./composer install --no-interaction"
+            else:
+                rel = os.path.relpath(copy / folder, d)
+                cmd = f'docker run --rm -v "$PWD/{rel}":/app -w /app composer:2 install --no-interaction'
+            return {"prepare": cmd, "prepare_when": f"missing:{vendor}"}
+    return {}
+
+
+def detect(copy: Path) -> Recipe:
+    """How this copy is served: its .tinyguy.toml, else the first rule that matches (RULES)."""
+    f = copy / RECIPE_FILE
+    if f.is_file():
+        try:
+            doc = tomllib.loads(_read(f))
+        except tomllib.TOMLDecodeError as e:
+            return Recipe("none", f"{RECIPE_FILE} doesn't parse: {e}")
+        try:
+            links = parse_links(doc.get("links"))
+            env = parse_env(doc.get("env"))
+        except ValueError as e:
+            return Recipe("none", f"{RECIPE_FILE}: {e}")
+        serve = doc.get("serve")
+        extras = {"health", "notes"}
+        if serve is not None and not (isinstance(serve, dict) and set(serve) <= extras):
+            try:
+                r = parse(serve, copy)
+            except ValueError as e:
+                return Recipe("none", f"{RECIPE_FILE}: {e}")
+        else:   # no [serve], or one that only adds health / notes: the rules decide how it runs
+            r = _by_rules(copy)
+            if serve:
+                try:
+                    extra = parse({"kind": "command", "command": "x", **serve})
+                except ValueError as e:
+                    return Recipe("none", f"{RECIPE_FILE}: {e}")
+                if r.kind != "none":
+                    r.health, r.notes = extra.health, extra.notes
+        r.links, r.env = links, env
+        return r
+    return _by_rules(copy)
+
+
+def parse_links(raw) -> list[list[str]]:
+    """[links]: "path" = "description", in order. Paths are on the copy's own site."""
+    if raw is None:
+        return []
+    if not isinstance(raw, dict):
+        raise ValueError("[links] must be a table of \"/path\" = \"description\"")
+    out = []
+    for path, desc in raw.items():
+        if not re.fullmatch(r"/[^\s]{0,200}", path):
+            raise ValueError(f"links: {path!r} must be a path on the site, starting with /")
+        if not isinstance(desc, str) or not desc.strip() or "\n" in desc:
+            raise ValueError(f"links: {path!r} needs a one-line description")
+        out.append([path, desc.strip()[:120]])
+    return out
+
+
+def parse_env(raw) -> dict[str, str]:
+    """[env]: NAME = "value", fixed settings every command (and the copy's Claude) gets.
+    A value may use ${NAME} for Tiny Guy's own (SITE_URL, PORT_1, COPY_<COPY>_URL, ...)."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("[env] must be a table of NAME = \"value\"")
+    out = {}
+    for k, v in raw.items():
+        if not option_name_ok(k):
+            raise ValueError(f"env: {k} isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)")
+        if isinstance(v, bool):
+            v = "true" if v else "false"
+        if not isinstance(v, (str, int, float)) or "\n" in str(v):
+            raise ValueError(f"env: {k} must be a one-line value")
+        out[k] = str(v)
+    return out
+
+
+def _by_rules(copy: Path) -> Recipe:
+    """The built-in rules (docs/REPO-CONFIG.md), when the file doesn't say how it's served."""
+
+    for folder in (".", "docker"):                      # rules 2 and 3
+        d = copy / folder
+        comp = _compose_in(d) if d.is_dir() else None
+        if not comp:
+            continue
+        rel = comp.relative_to(copy).as_posix()
+        up = _script(d, ("up", "up.sh"))
+        mig = _script(d, ("migrate", "migrate.sh"))
+        inst = _script(d, ("install", "install.sh"))
+        prep = {"prepare": f"./{inst}", "prepare_when": "always"} if inst else _composer_prepare(copy, d)
+        if up:
+            down = _script(d, ("down", "down.sh"))
+            text = _folder_scripts(d) if folder != "." else "\n".join(_read(d / n) for n in (up, down) if n)
+            refs = doppler_refs(text)
+            m = re.search(r"--project-name[ =]+([A-Za-z0-9_.-]+)", _read(d / up))
+            return Recipe("scripts", f"rule 2: {folder}/{up} and {rel}".replace("./", ""), dir=folder,
+                          up=f"./{up}", down=f"./{down}" if down else "docker compose down", compose_files=[rel],
+                          project_name=m.group(1) if m else "", needs=["docker"] + (["doppler"] if refs else []),
+                          doppler=refs, migrate=f"./{mig}" if mig else "", **prep)
+        return Recipe("compose", f"rule 3: {rel}", dir=folder, up="docker compose up -d", down="docker compose down",
+                      compose_files=[rel], needs=["docker"], migrate=f"./{mig}" if mig else "", **prep)
+
+    for folder in (".", "src"):                         # rule 4
+        d = copy / folder
+        try:
+            pkg = json.loads(_read(d / "package.json"))
+        except ValueError:
+            continue
+        if not isinstance(pkg, dict) or not (pkg.get("scripts") or {}).get("dev"):
+            continue
+        pm = "pnpm" if (d / "pnpm-lock.yaml").is_file() else "yarn" if (d / "yarn.lock").is_file() else "npm"
+        install = {"pnpm": "pnpm install --frozen-lockfile", "yarn": "yarn install --frozen-lockfile",
+                   "npm": "npm ci" if (d / "package-lock.json").is_file() else "npm install"}[pm]
+        deps = {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
+        flags = "-p $PORT -H 127.0.0.1" if "next" in deps else "--port $PORT --host 127.0.0.1"
+        rel = "src/package.json" if folder == "src" else "package.json"
+        return Recipe("command", f"rule 4: {rel}", dir=folder, prepare=install,
+                      prepare_when=f"missing:{folder}/node_modules".replace("./", ""),
+                      command=f"{pm} run dev{' --' if pm == 'npm' else ''} {flags}", proxy_host=True, needs=["node"])
+
+    return Recipe("none", "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served")
+
+
+def from_file(copy: Path) -> Recipe | None:
+    r = detect(copy)
+    return None if r.kind == "none" and r.source.startswith("no ") else r
+
+
+# ------------------------------------------------------------------ compose details (as the person)
+
+def compose_services(copy: Path, r: Recipe) -> dict:
+    """{service: {"container": name, "targets": [container ports it publishes]}} from
+    `docker compose config` (Docker reads the file; no YAML parsing here)."""
+    if not r.compose_files:
+        return {}
+    files = [str(copy / f) for f in r.compose_files]
+    cmd = ["docker", "compose", *sum((["-f", f] for f in files), []), "config", "--no-interpolate", "--format", "json"]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=60, cwd=copy / r.dir).stdout
+        data = json.loads(out or "{}")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+    services = {}
+    for name, s in (data.get("services") or {}).items():
+        targets = []
+        for p in s.get("ports") or []:
+            if isinstance(p, dict):
+                targets.append(int(p.get("target")))
+            else:
+                m = re.search(r"(\d+)(?:/\w+)?$", str(p))
+                if m:
+                    targets.append(int(m.group(1)))
+        services[name] = {"container": s.get("container_name", ""), "targets": targets}
+    nets = [n.get("name") or k for k, n in (data.get("networks") or {}).items() if n and n.get("external")]
+    return {"services": services, "external_networks": nets}
+
+
+def site_service(services: dict, pinned: str = "") -> str:
+    """The file's site_service; without one, the service publishing 80 or 443, else the
+    first (by name) that publishes a port."""
+    if pinned:
+        return pinned if pinned in services else ""
+    with_ports = sorted(n for n, x in services.items() if x["targets"])
+    return next((n for n in with_ports if {80, 443} & set(services[n]["targets"])), with_ports[0] if with_ports else "")
+
+
+def port_plan(services: dict, site: str, base: int) -> list[tuple[str, int, int]]:
+    """[(service, container port, host port)]: the site's first, on $PORT."""
+    order = ([site] if site in services else []) + [n for n in sorted(services) if n != site]
+    plan, i = [], 0
+    for n in order:
+        for t in services[n]["targets"]:
+            if i < PORTS_PER_COPY:
+                plan.append((n, t, base + i))
+                i += 1
+    return plan
+
+
+def override_yaml(plan: list[tuple[str, int, int]]) -> str:
+    by: dict[str, list[str]] = {}
+    for svc, target, host in plan:
+        by.setdefault(svc, []).append(f'"127.0.0.1:{host}:{target}"')
+    lines = ["# Written by tinyguy (lib/tinyguy/serve.py) for this copy: every published port on",
+             "# 127.0.0.1, on the copy's own ports, so copies and people don't collide.", "services:"]
+    for svc, ports in by.items():
+        lines += [f"  {svc}:", "    ports: !override", *[f"      - {p}" for p in ports]]
+    return "\n".join(lines) + "\n"
+
+
+# ------------------------------------------------------------------ names
+
+def host_label(copy_name: str, account: str) -> str:
+    """The copy's site name, a DNS label (<= 63): web-alice, web-proj-116-remove-…-1a2b-alice."""
+    slug = re.sub(r"[^a-z0-9-]+", "-", copy_name.lower()).strip("-") or "copy"
+    label = f"{slug}-{account}"
+    if len(label) > 63:
+        h = hashlib.sha1(copy_name.encode()).hexdigest()[:4]
+        label = f"{slug[:63 - len(account) - 6].rstrip('-')}-{h}-{account}"
+    return label
+
+
+def repo_of(copy: Path) -> str:
+    """owner/name from the copy's origin (read from .git/config; no git call)."""
+    m = re.search(r'\[remote "origin"\][^\[]*?url\s*=\s*(\S+)', _read(copy / ".git" / "config"))
+    if not m:
+        return ""
+    m2 = re.search(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$", m.group(1))
+    return f"{m2.group(1)}/{m2.group(2)}" if m2 else ""
+
+
+DOPPLER_DIR = Path(os.environ.get("TINYGUY_DOPPLER_DIR", "/etc/tinyguy/doppler"))
+
+
+def doppler_token_file(home: Path, repo: str) -> Path:
+    """The token this person's copies of a repository use: a link the account helper keeps
+    pointing at the right one (their own token for it, else a shared one; see provision)."""
+    return home / ".config" / "tinyguy" / "doppler" / (repo.replace("/", "__") + ".token")
+
+
+def doppler_token(home: Path, repo: str) -> str:
+    try:
+        return doppler_token_file(home, repo).read_text().strip()
+    except OSError:
+        return ""
+
+
+# ------------------------------------------------------------------ containers writing into the copy
+# The users container images commonly run their services as (Debian and Alpine
+# www-data, nginx, the usual database user, node). Under rootless Docker each maps to one
+# of the person's subordinate IDs, which can't read or write the copy (e.g. a .env a
+# script wrote with mode 600, or a log folder). Those IDs, and the person, get access to
+# the copy through ACLs, with an explicit mask so a file's own mode can't cancel it. The
+# IDs belong to that person's own containers only.
+CONTAINER_UIDS = (33, 82, 101, 999, 1000)
+
+
+def subuid_start(user: str) -> int | None:
+    for line in _read(Path("/etc/subuid")).splitlines():
+        name, _, rest = line.partition(":")
+        if name == user:
+            return int(rest.split(":")[0])
+    return None
+
+
+def acl_spec(uid: int, start: int) -> str:
+    # The usual service users, plus the person's own uid as seen inside a container
+    # (tools that run containers "as me", `docker run --user $(id -u)`, e.g. npm.sh).
+    inside = sorted(set(CONTAINER_UIDS) | {uid})
+    return ",".join([f"u:{start + n - 1}:rwX" for n in inside] + [f"u:{uid}:rwX", "m::rwX"])
+
+
+def grant_containers(copy: Path, user: str, uid: int) -> bool:
+    """Apply the access (now, and as the default for new files). Runs as the person (the
+    runner, and the account helper through run_as), so it changes the files they own;
+    files their containers made, owned by their subordinate IDs, keep their permissions."""
+    start = subuid_start(user)
+    if start is None or not shutil.which("setfacl"):
+        return False
+    spec = acl_spec(uid, start)
+    for args in (["-R", "-m", spec], ["-R", "-d", "-m", spec]):
+        subprocess.run(["setfacl", *args, str(copy.resolve())], capture_output=True, timeout=600, check=False)   # a group member's real folder
+    return True
+
+
+# ------------------------------------------------------------------ options
+# Named settings a copy's site starts with, as environment variables. A repository may
+# declare them in its .tinyguy.toml ([options.NAME]: label, type bool | choice | text,
+# choices, default, restart); values are set on the box per repository, branch or copy
+# (lib/tinyguy/provision.py) and never written into the repository. Undeclared names
+# work too (free-form variables) on a person's own copy; repository and branch values
+# (everyone's copies) are only for declared names (lib/tinyguy/provision.py).
+OPTION_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+# What Tiny Guy itself sets, or what would change how commands run: not options.
+RESERVED_OPTIONS = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "PWD", "PORT", "SITE_HOST", "SITE_URL",
+                    "DOPPLER_TOKEN", "DOCKER_HOST", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "LD_PRELOAD",
+                    "LD_LIBRARY_PATH", "PYTHONPATH", "BASH_ENV", "ENV"}
+RESERVED_PREFIXES = ("PORT_", "COMPOSE_", "TINYGUY_")
+
+
+def option_name_ok(name: str) -> bool:
+    return bool(OPTION_NAME_RE.fullmatch(name)) and name not in RESERVED_OPTIONS and not name.startswith(RESERVED_PREFIXES)
+
+
+# Variables that make a shell, an interpreter, a loader or a tool run other code or read
+# other settings (NODE_OPTIONS=--require, PYTHONSTARTUP, PROMPT_COMMAND, GIT_CONFIG_*,
+# LD_PRELOAD, ...). An option's value reaches other people's sites and Claude sessions, so
+# these are never options (a repository's own [env] may still set them).
+DENIED_OPTIONS = {"PATH", "HOME", "SHELL", "USER", "LOGNAME", "ENV", "BASH_ENV", "PROMPT_COMMAND", "PS0", "PS1",
+                  "PS2", "PS4", "IFS", "CDPATH", "GLOBIGNORE", "SHELLOPTS", "BASHOPTS", "EDITOR", "VISUAL", "PAGER",
+                  "MANPAGER", "BROWSER", "LESSOPEN", "LESSCLOSE", "TMPDIR", "TERM", "TERMINFO", "GCONV_PATH",
+                  "LOCPATH", "NLSPATH", "HOSTALIASES", "RESOLV_HOST_CONF", "GLIBC_TUNABLES", "KUBECONFIG",
+                  "PHPRC", "PHP_INI_SCAN_DIR", "RUSTC_WRAPPER", "GOFLAGS", "CC", "CXX", "LDFLAGS", "CFLAGS",
+                  "CPPFLAGS", "MAKEFLAGS"}
+DENIED_PREFIXES = ("NODE_", "NPM_CONFIG_", "YARN_", "PNPM_", "GIT_", "PYTHON", "PERL", "RUBY", "GEM_", "BUNDLE_",
+                   "LD_", "DYLD_", "SSH_", "GH_", "GITHUB_", "DOCKER_", "BASH_", "XDG_", "CLAUDE_", "ANTHROPIC_",
+                   "DOPPLER_", "COMPOSER_", "CARGO_", "JAVA_", "JDK_", "MAVEN_", "GRADLE_", "MALLOC_", "SUDO_",
+                   "LC_", "LANG")
+DENIED_SUFFIXES = ("_OPTIONS", "_OPTS", "_PRELOAD", "_PATH", "_HOOK", "_HOOKS",
+                   # where a program fetches code or trusts certificates: a value pointing
+                   # these elsewhere intercepts tokens or loads other code
+                   "_PROXY", "_CA_BUNDLE", "_INDEX_URL", "_REGISTRY")
+DENIED_PREFIXES += ("SSL_", "OPENSSL_", "CURL_", "REQUESTS_", "PIP_", "UV_", "COPY_", "HTTP_", "HTTPS_",
+                    "ALL_", "NO_PROXY", "FTP_", "GODEBUG")
+DENIED_OPTIONS |= {"GOPROXY", "GOTOOLCHAIN", "GOPATH", "GOROOT", "GOPRIVATE", "GONOSUMDB", "GOSUMDB",
+                   "GOINSECURE", "GOENV", "GONOPROXY", "GOEXPERIMENT", "SSLKEYLOGFILE"}
+ALLOWED_OPTIONS = {"NODE_ENV"}      # a NODE_ name that only selects a mode
+
+# A value is one line of printable text: no control characters and no Unicode line or
+# paragraph separators (str.splitlines() splits on those, which would add a name).
+_BAD_VALUE_CHARS = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]")
+
+
+def option_value_ok(value: str) -> bool:
+    return len(value) <= 500 and not _BAD_VALUE_CHARS.search(value)
+
+
+def option_allowed(name: str) -> bool:
+    """May this name be an option (declared, or set at any level)?"""
+    if not option_name_ok(name):
+        return False
+    if name in ALLOWED_OPTIONS:
+        return True
+    return name not in DENIED_OPTIONS and not name.startswith(DENIED_PREFIXES) and not name.endswith(DENIED_SUFFIXES)
+
+
+def declared_options(copy: Path) -> tuple[dict, str]:
+    """{NAME: {label, type, choices, default, restart}} from the repository's file, and an
+    error message ('' when fine). A mistake in one option leaves the rest usable."""
+    f = copy / RECIPE_FILE
+    if not f.is_file():
+        return {}, ""
+    try:
+        raw = tomllib.loads(_read(f)).get("options") or {}
+    except tomllib.TOMLDecodeError as e:
+        return {}, f"{RECIPE_FILE} doesn't parse: {e}"
+    if not isinstance(raw, dict):
+        return {}, f"{RECIPE_FILE}: [options] must be a table"
+    out, errs = {}, []
+    for name, o in raw.items():
+        if not option_name_ok(name) or not isinstance(o, dict):
+            errs.append(f"options.{name}: names are UPPER_CASE and not reserved")
+            continue
+        if not option_allowed(name):
+            errs.append(f"options.{name}: changes how programs start (a loader, hook or tool setting): "
+                        "not an option (set it in [env])")
+            continue
+        unknown = set(o) - {"label", "type", "choices", "default", "restart", "help"}
+        # type: as written, else worked out (choices -> a dropdown, true/false -> on/off, else text)
+        typ = o.get("type") or ("choice" if "choices" in o else "bool" if isinstance(o.get("default"), bool) else "text")
+        choices = o.get("choices", ["true", "false"] if typ == "bool" else [])
+        default = o.get("default", "")
+        if isinstance(default, bool):
+            default = "true" if default else "false"
+        if unknown:
+            errs.append(f"options.{name}: unknown key(s) {', '.join(sorted(unknown))}")
+            continue
+        if typ not in ("bool", "choice", "text"):
+            errs.append(f"options.{name}: type must be bool, choice or text")
+            continue
+        if typ == "choice" and not (isinstance(choices, list) and choices and all(isinstance(c, str) for c in choices)):
+            errs.append(f"options.{name}: a choice needs choices")
+            continue
+        if not isinstance(default, (str, int, float)):
+            errs.append(f"options.{name}: default must be a value")
+            continue
+        default = str(default)
+        if typ in ("bool", "choice") and default and default not in choices:
+            errs.append(f"options.{name}: default {default!r} isn't one of its choices")
+            continue
+        restart = o.get("restart", "")
+        if restart and not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", str(restart)):
+            errs.append(f"options.{name}: restart must be a compose service name")
+            continue
+        out[name] = {"label": str(o.get("label", name))[:120], "help": str(o.get("help", ""))[:300], "type": typ,
+                     "choices": [str(c) for c in choices], "default": default, "restart": str(restart)}
+    return out, "; ".join(errs)
+
+
+def effective_options(declared: dict, levels: list[tuple[str, dict]]) -> dict:
+    """{NAME: {value, source}}: the declared default, then each level in order (repository,
+    branch, copy), the last one that sets a name wins. Undeclared names are included."""
+    out = {n: {"value": d["default"], "source": "default"} for n, d in declared.items()}
+    for level, values in levels:
+        for n, v in (values or {}).items():
+            out[n] = {"value": v, "source": level}
+    return out
+
+
+def read_branch(copy: Path) -> str:
+    head = _read(copy / ".git" / "HEAD").strip()
+    return head[16:] if head.startswith("ref: refs/heads/") else ""
+
+
+def state_dir(home: Path, copy_name: str) -> Path:
+    return home / ".config" / "tinyguy" / "serve" / copy_name
+
+
+# ------------------------------------------------------------------ the runner (as the person)
+
+def copy_key(name: str) -> str:
+    """web-PROJ-116 -> WEB_PROJ_116, for COPY_<KEY>_URL / _PORT."""
+    return re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")
+
+
+def _kv(text: str) -> dict:
+    out = {}
+    for line in text.split("\n"):
+        if "=" in line and not line.startswith("#"):
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def expand(value: str, env: dict) -> str:
+    """${NAME} -> env[NAME] (empty when unset); nothing else is interpreted."""
+    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", lambda m: env.get(m[1], ""), value)
+
+
+def copy_env(home: Path, copy_name: str) -> dict:
+    """What a copy's commands and its Claude get, on top of the person's own environment:
+    its ports and address (ports.env), every served copy's address and port
+    (COPY_<COPY>_URL / _PORT, so linked repositories find each other: yours, not
+    someone else's), the repository's [env] (with ${...} expanded), then the person's
+    options for it, which win."""
+    env: dict[str, str] = {}
+    root = state_dir(home, "")
+    for f in sorted(root.glob("*/ports.env")) if root.is_dir() else []:
+        p = _kv(_read(f))
+        if p.get("PORT"):
+            env[f"COPY_{copy_key(f.parent.name)}_PORT"] = p["PORT"]
+        if p.get("SITE_URL"):
+            env[f"COPY_{copy_key(f.parent.name)}_URL"] = p["SITE_URL"]
+    env.update(_kv(_read(state_dir(home, copy_name) / "ports.env")))
+    copy = home / "projects" / copy_name
+    if (copy / RECIPE_FILE).is_file():
+        for k, v in detect(copy).env.items():
+            env[k] = expand(v, {**env, "HOME": str(home)})
+    for k, v in _kv(_read(state_dir(home, copy_name) / "options.env")).items():
+        if option_allowed(k) and option_value_ok(v):
+            env[k] = v
+    return env
+
+
+def _env_for(home: Path, copy_name: str) -> dict:
+    env = {**os.environ, **copy_env(home, copy_name)}
+    if "PORT" not in env:
+        raise SystemExit(f"{copy_name} has no ports: press Start on its card on the dashboard.")
+    return env
+
+
+def _say(msg: str) -> None:
+    print(f"tinyguy: {msg}", flush=True)
+
+
+def _check_needs(r: Recipe, env: dict) -> None:
+    if "docker" in r.needs and subprocess.run(["docker", "info"], capture_output=True, env=env).returncode:
+        raise SystemExit("Your Docker isn't running. An admin can set it up: dev users docker <your login>.")
+    if "node" in r.needs and not shutil.which("node"):
+        raise SystemExit("Node isn't installed on this machine.")
+    if "doppler" in r.needs:
+        if not shutil.which("doppler"):
+            raise SystemExit("This repository gets its settings from Doppler, and the Doppler CLI isn't installed here.")
+        if not env.get("DOPPLER_TOKEN") and \
+                subprocess.run(["doppler", "me", "--json"], capture_output=True, env=env).returncode:
+            raise SystemExit("This repository gets its settings from Doppler: add a Doppler token for it "
+                             "(its card's ⚙ → Doppler).")
+
+
+def start(copy_name: str) -> int:
+    home = Path.home()
+    copy = home / "projects" / copy_name
+    if not copy.is_dir():
+        raise SystemExit(f"No copy at {copy}.")
+    r = detect(copy)
+    env = _env_for(home, copy_name)
+    tok = doppler_token(home, repo_of(copy))           # theirs, else the shared one
+    if tok:
+        env["DOPPLER_TOKEN"] = tok
+    port = int(env["PORT"])
+    _say(f"{copy_name}: {r.kind} ({r.source}); site port {port}")
+    if r.kind == "none":
+        raise SystemExit("Nothing to serve: " + r.source)
+    _check_needs(r, env)
+    work = copy / r.dir
+    sd = state_dir(home, copy_name)
+    sd.mkdir(parents=True, exist_ok=True)
+
+    if r.kind in ("compose", "scripts"):
+        info = compose_services(copy, r)
+        services = info.get("services", {})
+        site = site_service(services, r.site_service)
+        if not site or not services[site]["targets"]:
+            raise SystemExit(f"No site service: {r.site_service or 'no service'} publishing a port"
+                             f" (services: {', '.join(sorted(services)) or 'none found'}). Set site_service in {RECIPE_FILE}.")
+        plan = port_plan(services, site, port)
+        ov = sd / "compose.override.yml"
+        ov.write_text(override_yaml(plan))
+        env["COMPOSE_FILE"] = ":".join([str(copy / f) for f in r.compose_files] + [str(ov)])
+        if r.project_name:
+            env["COMPOSE_PROJECT_NAME"] = r.project_name
+        for svc, target, host in plan:
+            _say(f"  {svc}:{target} -> 127.0.0.1:{host}" + ("   (the site)" if svc == site else ""))
+        for net in info.get("external_networks", []):
+            subprocess.run(["docker", "network", "create", net], capture_output=True, env=env)
+        me = os.environ.get("USER") or os.getlogin()
+        if grant_containers(copy, me, os.getuid()):
+            _say("containers may read and write this copy")
+        if r.prepare and (r.prepare_when == "always"
+                          or (r.prepare_when == "images" and _images_missing(copy, r, env))
+                          or (r.prepare_when.startswith("missing:") and not (copy / r.prepare_when[8:]).exists())):
+            _say(f"preparing: {r.prepare}")
+            subprocess.run(["bash", "-lc", r.prepare], cwd=work, env=env, check=True)
+        _say(f"starting: {r.up}")
+        rc = subprocess.run(["bash", "-lc", r.up], cwd=work, env=env).returncode
+        grant_containers(copy, me, os.getuid())      # files `up` just wrote (e.g. a 600 .env)
+        if rc:
+            raise SystemExit(f"`{r.up}` failed (exit {rc}); see the lines above.")
+        if r.migrate:
+            _say(f"migrating: {r.migrate}")
+            rc = subprocess.run(["bash", "-lc", r.migrate], cwd=work, env=env).returncode
+            grant_containers(copy, me, os.getuid())
+            if rc:
+                raise SystemExit(f"`{r.migrate}` failed (exit {rc}); see the lines above.")
+        _say("up; following its logs")
+        os.chdir(work)
+        os.execvpe("docker", ["docker", "compose", "logs", "-f", "--no-color", "--tail", "20"], env)
+    else:  # command
+        # Dev servers whose scripts run containers too (e.g. Node in Docker): the same access.
+        me = os.environ.get("USER") or os.getlogin()
+        grant_containers(copy, me, os.getuid())
+        if r.prepare and (r.prepare_when == "always" or
+                          (r.prepare_when.startswith("missing:") and not (copy / r.prepare_when[8:]).exists())):
+            _say(f"preparing: {r.prepare}")
+            subprocess.run(["bash", "-lc", r.prepare], cwd=work, env=env, check=True)
+            grant_containers(copy, me, os.getuid())
+        _say(f"running: {r.command}")
+        os.chdir(work)
+        os.execvpe("bash", ["bash", "-lc", r.command], env)
+    return 0
+
+
+def _images_missing(copy: Path, r: Recipe, env: dict) -> bool:
+    files = sum((["-f", str(copy / f)] for f in r.compose_files), [])
+    out = subprocess.run(["docker", "compose", *files, "config", "--images"], capture_output=True, text=True,
+                         cwd=copy / r.dir, env=env).stdout.split()
+    for img in out:
+        if subprocess.run(["docker", "image", "inspect", img], capture_output=True, env=env).returncode:
+            return True
+    return False
+
+
+def compose_env(home: Path, copy_name: str, copy: Path, r: Recipe) -> dict:
+    """The environment the copy's Docker commands run with (its override, project, Doppler)."""
+    env = _env_for(home, copy_name)
+    tok = doppler_token(home, repo_of(copy))
+    if tok:
+        env["DOPPLER_TOKEN"] = tok
+    ov = state_dir(home, copy_name) / "compose.override.yml"
+    env["COMPOSE_FILE"] = ":".join([str(copy / f) for f in r.compose_files] + ([str(ov)] if ov.exists() else []))
+    if r.project_name:
+        env["COMPOSE_PROJECT_NAME"] = r.project_name
+    return env
+
+
+def migrate(copy_name: str) -> int:
+    """The Migrate button: the copy's migrate script, with its site's environment."""
+    home = Path.home()
+    copy = home / "projects" / copy_name
+    r = detect(copy)
+    if not r.migrate:
+        raise SystemExit("This repository has no migrate script (migrate / migrate.sh beside up, or migrate in .tinyguy.toml).")
+    _say(f"migrating: {r.migrate}")
+    return subprocess.run(["bash", "-lc", r.migrate], cwd=copy / r.dir, env=compose_env(home, copy_name, copy, r)).returncode
+
+
+def stop(copy_name: str) -> int:
+    home = Path.home()
+    copy = home / "projects" / copy_name
+    r = detect(copy)
+    if r.kind not in ("compose", "scripts"):
+        return 0
+    try:
+        env = _env_for(home, copy_name)
+    except SystemExit:
+        env = dict(os.environ)
+    tok = doppler_token(home, repo_of(copy))
+    if tok:
+        env["DOPPLER_TOKEN"] = tok
+    ov = state_dir(home, copy_name) / "compose.override.yml"
+    env["COMPOSE_FILE"] = ":".join([str(copy / f) for f in r.compose_files] + ([str(ov)] if ov.exists() else []))
+    if r.project_name:
+        env["COMPOSE_PROJECT_NAME"] = r.project_name
+    _say(f"stopping: {r.down}")
+    return subprocess.run(["bash", "-lc", r.down], cwd=copy / r.dir, env=env).returncode
+
+
+def describe(copy: Path) -> dict:
+    """What the dashboard shows: the recipe, and for Docker setups the services and the port plan."""
+    r = detect(copy)
+    out = {"recipe": asdict(r), "toml": r.to_toml() if r.kind != "none" else "",
+           "configured": r.kind != "none", "from_file": r.source == RECIPE_FILE, "rules": list(RULES)}
+    if r.kind in ("compose", "scripts"):
+        info = compose_services(copy, r)
+        services = info.get("services", {})
+        site = site_service(services, r.site_service)
+        out.update(services=services, site_service=site, external_networks=info.get("external_networks", []),
+                   ports=[{"service": s, "target": t, "offset": h} for s, t, h in port_plan(services, site, 0)])
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="tinyguy-serve")
+    ap.add_argument("what", choices=["start", "stop", "migrate", "describe", "env"])
+    ap.add_argument("copy")
+    a = ap.parse_args(argv)
+    if a.what == "start":
+        return start(a.copy)
+    if a.what == "stop":
+        return stop(a.copy)
+    if a.what == "migrate":
+        return migrate(a.copy)
+    if a.what == "env":     # for claude-shell and `dev env`: NAME=value lines
+        for k, v in sorted(copy_env(Path.home(), a.copy).items()):
+            print(f"{k}={v}")
+        return 0
+    print(json.dumps(describe(Path(a.copy) if "/" in a.copy else Path.home() / "projects" / a.copy)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

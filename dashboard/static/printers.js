@@ -1,0 +1,128 @@
+"use strict";
+// Printers and scanners (docs/PRINTERS.md): the box's print queues and jobs, printers found
+// on the local network (admins add them), and scanning to a file you download. Uses el(),
+// api(), busy() and $ from app.js.
+(() => {
+  const panel = document.getElementById("printers");
+  const toggle = document.getElementById("printers-toggle");
+  if (!panel || !toggle) return;
+  let timer = null;
+
+  const box = (title, ...kids) => el("div", { class: "pr-box" }, el("h3", { text: title }), ...kids);
+  const btn = (text, title, fn) => {
+    const b = el("button", { type: "button", class: "rc-switch", text, title: title || "" });
+    b.addEventListener("click", () => fn(b));
+    return b;
+  };
+  const msg = el("div", { class: "msg", hidden: true });
+  const say = (text, cls) => { msg.textContent = text; msg.className = `msg ${cls || ""}`; msg.hidden = !text; };
+
+  async function admin(action, body, b, label) {
+    busy(b, true, label);
+    const r = await api("/api/admin/printers", { action, ...body });
+    busy(b, false);
+    if (!r.ok) say(r.error, "bad"); else { say(action === "test" ? "Test page sent." : "Done.", "ok"); load(); }
+  }
+
+  async function load() {
+    const r = await api("/api/printers");
+    if (!r.ok) { panel.replaceChildren(el("p", { class: "msg bad", text: r.error })); return; }
+    const queues = el("table", {}, el("tr", {}, el("th", { text: "Queue" }), el("th", { text: "State" }), el("th", { text: "" })));
+    for (const q of r.queues) {
+      const acts = el("div", { class: "pr-actions" });
+      if (r.manage) {
+        acts.append(btn("Test page", "Print one test page", (b) => admin("test", { name: q.name }, b, "Sending…")));
+        if (!q.default) acts.append(btn("Make default", "", (b) => admin("default", { name: q.name }, b, "…")));
+        acts.append(btn("Remove", "Remove this queue (the printer itself is not changed)", (b) => {
+          if (b.dataset.armed) return admin("remove", { name: q.name }, b, "Removing…");
+          b.dataset.armed = "1"; b.textContent = "Really remove?"; b.classList.add("danger");
+          setTimeout(() => { delete b.dataset.armed; b.textContent = "Remove"; b.classList.remove("danger"); }, 4000);
+        }));
+      }
+      queues.append(el("tr", {},
+        el("td", {}, el("b", { text: q.info || q.name }), q.default ? el("span", { class: "badge", text: " default" }) : null,
+          el("div", { class: "muted", text: `${q.name}${q.location ? ` · ${q.location}` : ""}${q.shared ? " · shared on the tailnet" : ""}` }),
+          el("div", { class: "muted" }, el("code", { text: q.device }))),
+        el("td", { text: q.state }), el("td", {}, acts)));
+    }
+    const qbox = box("Print queues", r.queues.length ? queues : el("p", { class: "muted", text: "No printers are set up." }));
+    if (r.queues.length) qbox.append(el("p", { class: "muted" }, "Print from any device on your tailnet to ",
+      el("code", { text: `ipp://${location.hostname.split(".")[0]}:631/printers/<queue>` }), "."));
+    // jobs
+    const jl = el("table", {});
+    const all = [...r.jobs.active.map((j) => ({ ...j, active: true })), ...r.jobs.recent];
+    for (const j of all) {
+      const canCancel = j.active && (r.manage || j.user === r.me);
+      jl.append(el("tr", {}, el("td", { text: j.id }), el("td", { text: j.user }), el("td", { class: "muted", text: j.when }),
+        el("td", {}, j.active ? (canCancel ? btn("Cancel", "", async (b) => {
+          busy(b, true, "…"); const x = await api("/api/printers/cancel", { job: j.id }); busy(b, false);
+          if (!x.ok) say(x.error, "bad"); else load();
+        }) : el("span", { text: "printing" })) : el("span", { class: "muted", text: "done" }))));
+    }
+    const jbox = box("Jobs", all.length ? jl : el("p", { class: "muted", text: "No jobs." }));
+    // find printers (admins add them)
+    const found = el("div");
+    const fbox = box("Printers on the network", found,
+      btn("Find printers", "Look for printers announcing themselves on this machine's local network (takes a few seconds)", async (b) => {
+        busy(b, true, "Looking…");
+        const x = await api("/api/printers/discover");
+        busy(b, false);
+        found.replaceChildren();
+        if (!x.ok) { found.append(el("p", { class: "msg bad", text: x.error })); return; }
+        if (!x.printers.length) found.append(el("p", { class: "muted", text: "None found. Is the printer on and on the same network as this machine?" }));
+        for (const p of x.printers) {
+          const row = el("div", { class: "pr-actions" }, el("b", { text: p.model }), el("span", { class: "muted", text: p.address || p.host }));
+          if (p.queue) row.append(el("span", { class: "badge", text: `set up as ${p.queue}` }));
+          else if (r.manage) {
+            const name = el("input", { value: p.suggested_name, size: "16", pattern: "[A-Za-z0-9][A-Za-z0-9_-]*", title: "Queue name" });
+            row.append(name, btn("Add", "Add it as a driverless queue, shared on the tailnet", (bb) =>
+              admin("add", { name: name.value, uri: p.uri, info: p.model, default: !r.queues.length }, bb, "Adding…")));
+          }
+          found.append(row);
+        }
+      }));
+    // scan
+    const sbox = box("Scan", el("p", { class: "muted", text: "Looking for scanners…" }));
+    panel.replaceChildren(qbox, jbox, fbox, sbox, msg);
+    loadScanners(sbox);
+  }
+
+  let scannerCache = null;
+  async function loadScanners(sbox) {
+    if (!scannerCache) scannerCache = await api("/api/scanners");
+    const r = scannerCache;
+    const keep = sbox.firstChild;
+    sbox.replaceChildren(keep);
+    if (!r.ok || !r.scanners.length) { sbox.append(el("p", { class: "muted", text: "No scanners found on the network." })); scannerCache = null; return; }
+    const dev = el("select", {}, ...r.scanners.map((s) => el("option", { value: s.device, text: s.description })));
+    const mode = el("select", {}, el("option", { value: "Color", text: "Colour" }), el("option", { value: "Gray", text: "Grey" }));
+    const res = el("select", {}, ...[150, 200, 300, 600].map((d) => el("option", { value: String(d), text: `${d} dpi`, selected: d === 300 })));
+    const fmt = el("select", {}, el("option", { value: "pdf", text: "PDF" }), el("option", { value: "jpeg", text: "JPEG" }), el("option", { value: "png", text: "PNG" }));
+    const go = el("button", { type: "submit", class: "primary", text: "Scan" });
+    const f = el("form", {}, dev, mode, res, fmt, go);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      busy(go, true, "Scanning…");
+      say("");
+      try {
+        const resp = await fetch("/api/scan", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device: dev.value, mode: mode.value, resolution: Number(res.value), format: fmt.value }) });
+        if (!resp.ok) { const x = await resp.json().catch(() => ({})); say(x.error || `scan failed (${resp.status})`, "bad"); return; }
+        const blob = await resp.blob();
+        const name = (resp.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "scan";
+        const a = el("a", { href: URL.createObjectURL(blob), download: name });
+        document.body.append(a); a.click(); a.remove();
+        say(`Scanned: ${name}`, "ok");
+      } finally { busy(go, false); }
+    });
+    sbox.append(el("p", { class: "muted", text: "Put the page on the glass, then Scan. The file downloads to this device; the machine keeps no copy." }), f);
+  }
+
+  toggle.addEventListener("click", () => {
+    const on = panel.hidden;
+    panel.hidden = !on;
+    toggle.setAttribute("aria-expanded", String(on));
+    clearInterval(timer);
+    if (on) { load(); timer = setInterval(() => { if (!document.hidden) load(); }, 15000); }
+  });
+})();

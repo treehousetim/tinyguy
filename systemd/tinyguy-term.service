@@ -1,0 +1,35 @@
+# The admin terminal: ttyd as the machine account (@USER@), under /term, published by the
+# edge Caddy at /term-admin behind the dashboard's Tailscale-identity check (admins
+# only). /term/?arg=~home is a plain shell (the dashboard's "Admin terminal").
+# People's own terminals are tinyguy-term@<account>.
+#
+# It listens on a Unix socket in /run/tinyguy-term/@USER@/ (mode 700; /etc/tinyguy/listen.env,
+# written by install.sh): no other account on the machine may be able to open it.
+[Unit]
+Description=tinyguy web terminal (ttyd)
+After=network-online.target tinyguy-dashboard.service
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@HOME@
+Environment=PATH=@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+Environment="TTYD_BIND=-i /run/tinyguy-term/@USER@/ttyd.sock"
+EnvironmentFile=-/etc/tinyguy/listen.env
+RuntimeDirectory=tinyguy-term/@USER@
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+# $TTYD_BIND  where to listen (above)   -b /term  served under /term
+# -a          ?arg= is passed on        -W        keyboard input allowed
+# -O          refuse WebSockets from other origins
+ExecStart=/usr/local/bin/ttyd $TTYD_BIND -b /term -a -W -O \
+  -t fontSize=14 -t disableLeaveAlert=true -t titleFixed=tinyguy \
+  @REPO@/bin/claude-term
+# tmux servers started from here must outlive a restart of ttyd itself.
+KillMode=process
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

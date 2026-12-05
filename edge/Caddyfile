@@ -1,0 +1,161 @@
+# tinyguy front web server. Every name here is reachable on the tailnet only:
+# Caddy binds to tinyguy's tailnet addresses, ufw only admits tailscale0, and
+# each site also drops any client that isn't a tailnet address.
+{
+	default_bind {$TAILNET_IP4} [{$TAILNET_IP6}]
+	# Caddy's admin API: a Unix socket in /config, which is /var/lib/edge-caddy/config on
+	# the host (root only, 700). On a TCP port every account and container on the machine
+	# could rewrite this config. `caddy reload` finds the socket in this file.
+	admin unix//config/caddy-admin.sock
+}
+
+(tailnet_only) {
+	@outside not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+	abort @outside
+}
+
+# Dashboard + web terminal. Plain http on the tailnet (WireGuard already encrypts
+# it). Only these Host names are answered, which also stops DNS-rebinding pages.
+# Served on :8800 and on plain port 80, so both http://tinyguy:8800 and
+# http://tinyguy work.
+(dashboard) {
+	import tailnet_only
+	import dashboard_routes
+}
+
+(dashboard_routes) {
+	# One `route`, so these run in exactly this order (Caddy otherwise sorts
+	# directives itself, and runs request_header after forward_auth).
+	route {
+		respond /auth 404
+
+		# Who the visitor is comes only from /auth: drop anything a browser sent
+		# under these names, then ask /auth (every page, API call and terminal
+		# WebSocket must belong to an allowed Tailscale login, via `tailscale whois`)
+		# and copy its answer onto the request.
+		request_header -X-Tailnet-User
+		request_header -X-Tailnet-Device
+		request_header -X-Tinyguy-User
+		request_header -X-Tinyguy-Role
+		request_header -X-Tinyguy-Actor
+		# The query here replaces the browser's: /auth learns which route asks from Caddy
+		# alone (?route=dashboard, term-admin, term-watch, term, site).
+		forward_auth {$DASH_UPSTREAM} {
+			uri /auth?route=dashboard
+			copy_headers X-Tailnet-User X-Tailnet-Device X-Tinyguy-User X-Tinyguy-Role X-Tinyguy-Actor
+		}
+
+		# The terminals. Each asks /auth again, naming the terminal (?route=), so the
+		# decision doesn't depend on how the browser spelled the path (Caddy's path
+		# matching ignores case and decodes %-escapes). No other site may frame them.
+		#
+		# The admin terminal (admin_account, tinyguy-term.service): admins only.
+		# ttyd serves it under /term, so the prefix is swapped.
+		handle_path /term-admin* {
+			route {
+				forward_auth {$DASH_UPSTREAM} {
+					uri /auth?route=term-admin
+					copy_headers X-Tailnet-User X-Tailnet-Device X-Tinyguy-User X-Tinyguy-Role X-Tinyguy-Actor
+				}
+				header Content-Security-Policy "frame-ancestors 'self'"
+				header X-Frame-Options SAMEORIGIN
+				rewrite * /term{uri}
+				reverse_proxy {$ADMIN_TERM_UPSTREAM}
+			}
+		}
+		# An admin watching someone's terminal: that person's ttyd (X-Tinyguy-User from
+		# /auth, which allows only a read-only ~watch: attach), served under /term.
+		handle_path /term-watch* {
+			route {
+				forward_auth {$DASH_UPSTREAM} {
+					uri /auth?route=term-watch
+					copy_headers X-Tailnet-User X-Tailnet-Device X-Tinyguy-User X-Tinyguy-Role X-Tinyguy-Actor
+				}
+				header Content-Security-Policy "frame-ancestors 'self'"
+				header X-Frame-Options SAMEORIGIN
+				rewrite * /term{uri}
+				reverse_proxy {$TERM_UPSTREAM}
+			}
+		}
+		# Everyone's own terminal, found from /auth's answer, never the browser's:
+		# the person's socket, /run/tinyguy-term/<X-Tinyguy-User>/ttyd.sock.
+		handle /term* {
+			route {
+				forward_auth {$DASH_UPSTREAM} {
+					uri /auth?route=term
+					copy_headers X-Tailnet-User X-Tailnet-Device X-Tinyguy-User X-Tinyguy-Role X-Tinyguy-Actor
+				}
+				header Content-Security-Policy "frame-ancestors 'self'"
+				header X-Frame-Options SAMEORIGIN
+				reverse_proxy {$TERM_UPSTREAM}
+			}
+		}
+		handle {
+			reverse_proxy {$DASH_UPSTREAM}
+		}
+	}
+}
+
+# The dashboard's own HTTPS site when its name isn't under *.<domain> (e.g.
+# tinyguy.example.com, whose dev sites are *.tinyguy.example.com). Written by `dev sync`;
+# when the wildcard covers the dashboard it holds only a comment. A glob, so a missing file isn't an error.
+import /etc/edge-gen/dashboard*.caddy
+
+# Dev sites: https://<copy>-<person>.<domain>, one wildcard certificate via the DNS challenge.
+*.{$SITE_DOMAIN} {
+	log {
+		output stdout
+		# Invitation codes (/welcome?code=…) are left out of the log.
+		format filter {
+			wrap json
+			request>uri query {
+				replace code REDACTED
+			}
+		}
+	}
+	import tailnet_only
+	tls {
+		# The `dns …` line of the machine's [dns] provider, written by `dev sync`.
+		import /etc/edge-gen/tls-dns.caddy
+		resolvers 1.1.1.1
+	}
+	# The dashboard at https://tinyguy.<domain>, on the wildcard certificate.
+	# Public DNS points it at tinyguy's tailnet address, so it works even when a
+	# phone's Tailscale name lookup doesn't; only the tailnet can reach it.
+	@dashboard host tinyguy.{$SITE_DOMAIN}
+	handle @dashboard {
+		import dashboard_routes
+	}
+	# Served project copies: <copy>-<person>.<domain>, written by the account helper.
+	# A glob, so it isn't an error before anyone has served a copy.
+	import /etc/edge-gen/copies*.caddy
+	handle {
+		respond "No site is set up at this name on tinyguy." 404
+	}
+}
+
+http://tinyguy:8800, http://{$TAILNET_FQDN}:8800, http://{$TAILNET_IP4}:8800, http://[{$TAILNET_IP6}]:8800 {
+	import dashboard
+}
+
+# HTTPS for the dashboard on the machine's Tailscale name, with a certificate
+# Caddy fetches from tailscaled (needs tailnet HTTPS enabled). Browsers trust it,
+# so Safari's automatic http->https upgrade has something real to land on.
+https://{$TAILNET_FQDN} {
+	tls {
+		get_certificate tailscale
+	}
+	import dashboard
+}
+
+# Port 80 for the bare names. Without this, Caddy's automatic http->https
+# redirect (meant for the dev sites) catches them and sends the browser to an
+# https://tinyguy that has no certificate.
+http://tinyguy, http://{$TAILNET_FQDN}, http://{$TAILNET_IP4}, http://[{$TAILNET_IP6}] {
+	import dashboard
+}
+
+# Any other name on port 8800 (e.g. a DNS-rebinding page): drop the connection.
+http://:8800 {
+	abort
+}

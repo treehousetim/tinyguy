@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Users · tinyguy</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="accounts.js" defer></script>
+  <script src="admin.js" defer></script>
+</head>
+<body class="page">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9l3 2-3 2M12 13h4"/></svg><span>tinyguy</span></div>
+    <a class="button" href="/">Dashboard</a>
+    <div class="who" id="who"></div>
+  </header>
+  <main class="narrow">
+    <h1>Users</h1>
+    <div class="msg bad" id="top-msg" hidden></div>
+
+    <section class="card">
+      <h2>Invite someone</h2>
+      <p class="muted">Enter the login they use (or will use) for Tailscale. The invitation explains installing Tailscale;
+        once they've signed in, add them to this Tailscale network in the
+        <a href="https://login.tailscale.com/admin/users" target="_blank" rel="noopener">Tailscale admin console</a>.</p>
+      <form class="form row" id="f-invite">
+        <label class="grow">Tailscale login <input name="login" type="email" placeholder="alice@example.com" required autocomplete="off"></label>
+        <label class="check"><input name="admin" type="checkbox"> Admin</label>
+        <label class="check" id="l-email" hidden><input name="email" type="checkbox" checked> E-mail it to them</label>
+        <button class="primary" type="submit">Create invitation</button>
+      </form>
+      <div class="msg" id="m-invite" hidden></div>
+      <div id="invitation" hidden>
+        <textarea id="inv-text" rows="22" readonly></textarea>
+        <button class="primary" id="b-copy" type="button">Copy invitation</button>
+        <span class="muted">It contains a one-time code; send it only to that person.</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>People</h2>
+      <table class="users" id="t-users">
+        <thead><tr><th>Tailscale login</th><th>Account</th><th>Role</th><th>Status</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted">Admins also get the <b>Admin terminal</b> (the machine's admin account, for managing the server)
+        and this page. Everyone does their own work in their own account.</p>
+    </section>
+
+    <section class="card about">
+      <h2>Why a Tailscale login?</h2>
+      <p>This server has no passwords of its own. It's reachable only over the Tailscale network, and on every
+        request it asks Tailscale who is connecting. That answer, the Tailscale login, is matched against the
+        list above: it decides who gets in, which account they work in, and whether they're an admin.</p>
+      <p>A Tailscale login is the e-mail address someone signs in to Tailscale with, usually their work Google or
+        Microsoft account, so they don't need another password. Invite exactly that address.
+        To get in they need both: an invitation here, and approval on the Tailscale network
+        (<a href="https://login.tailscale.com/admin/users" target="_blank" rel="noopener">admin console</a>).</p>
+    </section>
+  </main>
+</body>
+</html>

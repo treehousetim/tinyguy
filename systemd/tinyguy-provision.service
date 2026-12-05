@@ -1,0 +1,32 @@
+# Root helper: creates people's accounts from
+# valid invites, writes /etc/tinyguy/users.json, sets up git and GitHub inside a
+# person's own account. Listens on /run/tinyguy/provision.sock, which only the
+# dashboard's account (@USER@) can open. See lib/tinyguy/provision.py.
+#
+# It runs code from @REPO@, which @USER@ can edit: @USER@ is the admin account and
+# already has sudo, so this grants nothing new. Members can't reach the socket.
+[Unit]
+Description=tinyguy account helper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=root
+Environment=PYTHONPATH=@REPO@/lib
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m tinyguy.provision
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=tinyguy
+RuntimeDirectoryMode=0755
+# Keep the socket's folder across restarts (no window where the dashboard finds no helper).
+RuntimeDirectoryPreserve=yes
+# No NoNewPrivileges: with it, systemd hands this root service no CAP_SETUID, and the
+# helper's whole job is running commands as the person (git, gh, Claude install).
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

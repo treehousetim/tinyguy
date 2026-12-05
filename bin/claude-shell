@@ -1,0 +1,68 @@
+#!/bin/bash
+# Runs inside a session's tmux session (a project copy, or a workspace): load its settings,
+# start Claude, and when Claude exits leave a shell in the same folder so the session
+# (and its scrollback) survives. Type `claude` or `claude -c` to start it again.
+set -uo pipefail
+name=$1
+export PATH="$HOME/.local/bin:$PATH"
+# The copy's own environment, as its site's commands get it: PORT, SITE_URL, the other
+# copies' COPY_<COPY>_URL / _PORT, the repository's [env], and your options for it.
+here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+while IFS='=' read -r k v; do
+  [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] && export "$k=$v"
+done < <(PYTHONPATH="$here/lib" python3 -m tinyguy.serve env "$name" 2>/dev/null)
+cd "$HOME/projects/$name" || exit 1
+# This repository's Doppler token, if you've added one (its card's gear -> Doppler).
+repo_key=$(git remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/:]+)/([^/]+)$#\1__\2#; s#\.git$##') || repo_key=''   # not a repository (a group's folder)
+# (a link the account helper keeps pointing at your token for it, or a shared one)
+tf="$HOME/.config/tinyguy/doppler/$repo_key.token"
+if [ -n "$repo_key" ] && [ -r "$tf" ]; then DOPPLER_TOKEN=$(cat "$tf"); export DOPPLER_TOKEN; fi
+# The GitHub token for this repository, if one of yours covers it (My setup → GitHub tokens).
+gt="$HOME/.config/tinyguy/github/repo/$repo_key.token"
+if [ -n "$repo_key" ] && [ -r "$gt" ]; then GH_TOKEN=$(cat "$gt"); export GH_TOKEN; fi
+printf '\033]0;claude · %s\007' "$name"
+
+# Claude always comes back, in the same conversation: it starts with --continue,
+# and when it exits (two Ctrl-C, /exit, a crash) it restarts the same way. Ctrl-C during the short pause
+# drops to a shell instead; `exit` in that shell starts Claude again.
+want_shell=0
+trap 'want_shell=1' INT
+# Remote Control: on while ~/.config/tinyguy/rc/<name> exists
+# (the dashboard's switch). Named tg-<first 4 of the GitHub org>-<branch>, where a
+# ticket branch (PROJ-258-remove-…) gives its number and any other branch its first 5
+# characters, plus the copy's number for repeat copies (web-2 -> -2). For example-org:
+# tg-exam-main, tg-exam-258, tg-exam-main-2. The branch is read at each start, so a
+# restart after switching branches renames it.
+rc_args() {
+  [ -f "$HOME/.config/tinyguy/rc/$name" ] || return 0
+  local org b n
+  # A workspace (a plain folder, not a clone): tg-<workspace>, e.g. tg-shop.
+  if ! git rev-parse --git-dir >/dev/null 2>&1; then printf '%s\0' --remote-control "tg-$name"; return 0; fi
+  org=$(git remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/]+)/[^/]+$#\1#')
+  b=$(git branch --show-current 2>/dev/null); [ -n "$b" ] || b=$(git rev-parse --short HEAD 2>/dev/null)
+  if [[ $b =~ ^[A-Za-z]+-([0-9]+) ]]; then n="tg-${org:0:4}-${BASH_REMATCH[1]}"
+  else n="tg-${org:0:4}-${b:0:5}"; fi
+  [[ $name =~ -([0-9]+)$ ]] && n+="-${BASH_REMATCH[1]}"
+  printf '%s\0' --remote-control "$n"
+}
+while true; do
+  mapfile -d '' rc < <(rc_args)
+  started=$(date +%s)
+  # Always pick up this folder's last conversation, also on the first start
+  # (after a reboot or a closed session). With none to continue, --continue
+  # gives up at once: start a new one.
+  claude --continue "${rc[@]}"
+  [ $(( $(date +%s) - started )) -lt 3 ] && { started=$(date +%s); claude "${rc[@]}"; }
+  # Exiting within a few seconds again means something is wrong; don't spin.
+  if [ $(( $(date +%s) - started )) -lt 5 ]; then pause=15; else pause=3; fi
+  want_shell=0
+  echo
+  echo "Claude exited. Restarting in ${pause}s, continuing the conversation."
+  echo "Press Ctrl-C now for a shell instead (type 'exit' there to come back)."
+  sleep "$pause" & wait $! 2>/dev/null
+  if [ $want_shell = 1 ]; then
+    kill %1 2>/dev/null
+    echo
+    trap - INT; bash -l; trap 'want_shell=1' INT
+  fi
+done

@@ -1,0 +1,286 @@
+"""Upgrades: find newer releases, and install one with its migrations.
+
+A machine installs **releases** of the repository it was cloned from (git tags vX.Y.Z on
+GitHub), or follows `main` when its config says so:
+
+    [upgrade]
+    channel = "release"   # or "main"
+    auto = false          # true: the daily check installs a newer release by itself
+
+`check` (daily, tinyguy-upgrade-check.timer) asks GitHub for the repository's releases and
+writes /var/lib/tinyguy/upgrade.json: this machine's version, the newest release, and the
+notes of every release between them. The dashboard shows admins a banner from that file.
+
+`run` installs one (as root, from the account helper, the timer, or `dev upgrade`):
+  1. note the commit the machine is on;
+  2. fetch, and switch the checkout to the release (or fast-forward main);
+  3. run every migration in migrations/ not yet done on this machine, in order
+     (each is recorded in /var/lib/tinyguy/migrations.done);
+  4. run setup/base.sh (as root) and install.sh (as the machine account).
+If a step fails, the checkout goes back to the commit from step 1, install.sh runs again
+there, and upgrade.json records the failure and its output. A machine several releases
+behind goes straight to the newest: steps 3 and 4 bring it up to date, because migrations
+run in order and every install step makes the machine match the release, whatever it was.
+
+    python3 -m tinyguy.upgrade check | status | run [--to vX.Y.Z]
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import time
+import tomllib
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from . import config as cfg
+from . import version as ver
+
+STATE = Path(os.environ.get("TINYGUY_UPGRADE_STATE", "/var/lib/tinyguy/upgrade.json"))
+DONE = Path(os.environ.get("TINYGUY_MIGRATIONS_DONE", "/var/lib/tinyguy/migrations.done"))
+MIGRATIONS = cfg.REPO_ROOT / "migrations"
+TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+
+
+class UpgradeError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- settings
+def settings(path: Path | None = None) -> dict:
+    """[upgrade] from the machine's config: channel ("release" or "main") and auto."""
+    try:
+        raw = tomllib.loads((path or cfg.config_path()).read_text()).get("upgrade") or {}
+    except (OSError, tomllib.TOMLDecodeError, cfg.ConfigError):
+        raw = {}
+    channel = raw.get("channel", "release")
+    return {"channel": channel if channel in ("release", "main") else "release", "auto": raw.get("auto") is True}
+
+
+# ---------------------------------------------------------------- versions and releases
+def parse_tag(tag: str) -> tuple[int, int, int] | None:
+    m = TAG_RE.fullmatch(tag or "")
+    return (int(m[1]), int(m[2]), int(m[3])) if m else None
+
+
+def github_repo(root: Path = cfg.REPO_ROOT) -> str:
+    """owner/name of the repository this checkout was cloned from."""
+    url = subprocess.run(["git", "-c", f"safe.directory={root}", "-C", str(root), "remote", "get-url", "origin"], capture_output=True,
+                         text=True, check=False).stdout.strip()
+    m = re.search(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?$", url)
+    if not m:
+        raise UpgradeError(f"the checkout's origin isn't a GitHub repository: {url or '(none)'}")
+    return f"{m[1]}/{m[2]}"
+
+
+def fetch_releases(repo: str, opener=urllib.request.urlopen) -> list[dict]:
+    """The repository's published releases, newest first: {tag, name, notes, url, date}."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=100",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "tinyguy-upgrade"})
+    try:
+        with opener(req, timeout=30) as r:
+            data = json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise UpgradeError(f"GitHub has no public repository {repo} (a private one needs no release check)") from None
+        raise
+    out = []
+    for x in data:
+        if x.get("draft") or x.get("prerelease") or not parse_tag(x.get("tag_name", "")):
+            continue
+        out.append({"tag": x["tag_name"], "name": x.get("name") or x["tag_name"], "notes": x.get("body") or "",
+                    "url": x.get("html_url", ""), "date": x.get("published_at", "")})
+    out.sort(key=lambda r: parse_tag(r["tag"]), reverse=True)
+    return out
+
+
+def pending(releases: list[dict], current_tag: str) -> list[dict]:
+    """The releases newer than this machine's, newest first."""
+    cur = parse_tag(current_tag) or (0, 0, 0)
+    return [r for r in releases if parse_tag(r["tag"]) > cur]
+
+
+def read_state() -> dict:
+    try:
+        return json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(d: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, indent=1))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATE)
+
+
+def check(releases_for=fetch_releases) -> dict:
+    """Compare this machine with the repository's releases; keep the answer for the dashboard."""
+    v = ver.current()
+    s = settings()
+    st = read_state()
+    try:
+        repo = github_repo()
+        rel = releases_for(repo)
+    except (UpgradeError, OSError, ValueError) as e:
+        st.update(checked=int(time.time()), check_error=str(e)[:300])
+        write_state(st)
+        return st
+    newer = pending(rel, v.get("tag", ""))
+    st.update(checked=int(time.time()), check_error="", repo=repo, channel=s["channel"], auto=s["auto"],
+              current=v.get("version", ""), current_tag=v.get("tag", ""),
+              latest=rel[0]["tag"] if rel else "", available=[{k: r[k] for k in ("tag", "name", "notes", "url", "date")}
+                                                                for r in newer])
+    write_state(st)
+    return st
+
+
+# ---------------------------------------------------------------- migrations
+def migration_files(folder: Path = MIGRATIONS) -> list[Path]:
+    """migrations/NNNN-name.py, in order."""
+    return sorted(p for p in folder.glob("[0-9][0-9][0-9][0-9]-*.py")) if folder.is_dir() else []
+
+
+def done_ids(path: Path = DONE) -> set[str]:
+    try:
+        return {line.split()[0] for line in path.read_text().splitlines() if line.strip()}
+    except OSError:
+        return set()
+
+
+def run_migrations(folder: Path = MIGRATIONS, done_path: Path = DONE, log=print) -> list[str]:
+    """Every migration not yet done here, in order. Each module defines run(ctx) -> str and is
+    safe to run twice. Stops at the first failure (UpgradeError)."""
+    done = done_ids(done_path)
+    ran = []
+    for f in migration_files(folder):
+        mid = f.stem.split("-", 1)[0]
+        if mid in done:
+            continue
+        spec = importlib.util.spec_from_file_location(f"tinyguy_migration_{mid}", f)
+        mod = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(mod)
+            note = mod.run({"repo": cfg.REPO_ROOT, "log": log}) or ""
+        except Exception as e:                       # a migration's own failure stops the upgrade
+            raise UpgradeError(f"migration {f.name} failed: {e}") from None
+        done_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(done_path, "a") as fh:
+            fh.write(f"{mid} {f.stem} {int(time.time())}\n")
+        log(f"migration {f.name}: {note or 'done'}")
+        ran.append(f.stem)
+    return ran
+
+
+# ---------------------------------------------------------------- installing a release
+def _git(*args: str, as_user: str | None = None) -> str:
+    cmd = ["git", "-c", f"safe.directory={cfg.REPO_ROOT}", "-C", str(cfg.REPO_ROOT), *args]
+    if as_user:
+        cmd = ["sudo", "-u", as_user, "-H", *cmd]
+    r = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if r.returncode:
+        raise UpgradeError(f"git {' '.join(args)}: {(r.stderr or r.stdout).strip()[:300]}")
+    return r.stdout.strip()
+
+
+def _run_setup(owner: str, log) -> None:
+    for cmd in (["bash", str(cfg.REPO_ROOT / "setup" / "base.sh"), "--admin", owner],
+                ["sudo", "-u", owner, "-H", "bash", "-lc", f"cd {cfg.REPO_ROOT} && ./install.sh"]):
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+        out = r.stdout.strip()
+        log(out)                                  # all of it; the state file keeps the last 8000 characters
+        if r.returncode:
+            tail = "\n".join(out.splitlines()[-15:])
+            raise UpgradeError(f"{' '.join(cmd[:3])} failed:\n{tail}")
+
+
+def run(to: str = "", log=print) -> dict:
+    """Install a release (the newest, or `to`), or the newest main on the main channel."""
+    if os.geteuid() != 0:
+        raise UpgradeError("upgrades run as root (dev upgrade uses sudo)")
+    owner = pwd.getpwuid(cfg.REPO_ROOT.stat().st_uid).pw_name      # the machine account owns the checkout
+    s = settings()
+    st = read_state()
+    before = _git("rev-parse", "HEAD")
+    st.update(running=True, started=int(time.time()), error="", output="")
+    write_state(st)
+    lines: list[str] = []
+    say = lambda m: (lines.append(m), log(m))                         # noqa: E731
+    try:
+        _git("fetch", "--tags", "--prune", "--quiet", "origin", as_user=owner)
+        if s["channel"] == "main" and not to:
+            _git("checkout", "--quiet", "main", as_user=owner)
+            _git("merge", "--ff-only", "--quiet", "origin/main", as_user=owner)
+            target = "main"
+        else:
+            # Only a release GitHub lists as published (not a draft or prerelease, not just
+            # any tag someone pushed), whose commit is on main.
+            published = [r["tag"] for r in fetch_releases(github_repo())]
+            tags = set(_git("tag", "--list", "v*").split())
+            if not published:
+                raise UpgradeError("this repository has no published releases yet")
+            target = to or published[0]
+            if target not in published:
+                raise UpgradeError(f"{target} isn't a published release")
+            if target not in tags:
+                raise UpgradeError(f"the release {target} has no tag in the repository")
+            try:
+                _git("merge-base", "--is-ancestor", f"refs/tags/{target}^{{commit}}", "origin/main")
+            except UpgradeError:
+                raise UpgradeError(f"the release {target} isn't on main") from None
+            _git("checkout", "--quiet", f"refs/tags/{target}", as_user=owner)
+        say(f"switched to {target}")
+        run_migrations(log=say)
+        _run_setup(owner, say)
+    except (UpgradeError, OSError, ValueError) as e:      # OSError/ValueError: GitHub didn't answer properly
+        e = e if isinstance(e, UpgradeError) else UpgradeError(f"couldn't read the releases: {e}")
+        say(f"failed: {e}")
+        try:                                                           # back where it was
+            _git("checkout", "--quiet", before, as_user=owner)
+            _run_setup(owner, say)
+            say(f"went back to {before[:7]}")
+        except UpgradeError as e2:
+            say(f"going back failed too: {e2}")
+        st.update(running=False, error=str(e)[:2000], output="\n".join(lines)[-8000:], finished=int(time.time()))
+        write_state(st)
+        raise
+    st.update(running=False, error="", output="\n".join(lines)[-8000:], finished=int(time.time()))
+    write_state(st)
+    check()                                                            # the banner reflects the new version
+    return read_state()
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="tinyguy-upgrade")
+    ap.add_argument("what", choices=["check", "status", "run", "auto"])
+    ap.add_argument("--to", default="")
+    a = ap.parse_args(argv)
+    try:
+        if a.what == "check":
+            st = check()
+            print(f"{st.get('current', '?')}; newest release {st.get('latest') or '?'}; "
+                  f"{len(st.get('available', []))} newer" + (f"; check failed: {st['check_error']}" if st.get("check_error") else ""))
+        elif a.what == "status":
+            print(json.dumps(read_state(), indent=1))
+        elif a.what == "auto":           # the daily timer: check, and install when [upgrade] auto = true
+            st = check()
+            if settings()["auto"] and st.get("available"):
+                run()
+        else:
+            run(a.to)
+    except UpgradeError as e:
+        print(f"upgrade: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,31 @@
+# tinyguy dashboard (status page + Tailscale-identity check for the web terminal).
+# Listens where /etc/tinyguy/listen.env says (install.sh): a Unix socket in
+# /run/tinyguy-dashboard/ (mode 700), which only this account and root (the edge Caddy)
+# can open. The edge Caddy publishes it on http://tinyguy:8800 and https://<dashboard_host>.
+[Unit]
+Description=tinyguy dashboard
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=@USER@
+ExecStart=/usr/bin/python3 @REPO@/dashboard/server.py
+Environment=PYTHONUNBUFFERED=1
+Environment=TINYGUY_DASHBOARD_LISTEN=unix:/run/tinyguy-dashboard/dashboard.sock
+EnvironmentFile=-/etc/tinyguy/listen.env
+RuntimeDirectory=tinyguy-dashboard
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

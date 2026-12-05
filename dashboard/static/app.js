@@ -1,0 +1,1225 @@
+"use strict";
+// tinyguy dashboard. Polls /api/state; "Open Claude" opens /term/?arg=<project>
+// (ttyd → bin/claude-term → tmux session running claude in the project's dev/).
+
+const REFRESH_MS = 10000;
+
+// Filtered view: ?web=1 (any project's or group's name as a parameter) is the same
+// dashboard listing only those cards. A convenience, not access control: the full
+// dashboard is one URL away.
+const params = new URLSearchParams(location.search);
+// (?watch= and ?open= are the dashboard's own, not filters.)
+const only = new Set([...params.keys()].map((k) => k.toLowerCase()).filter((k) => !["watch", "open"].includes(k)));
+const filtered = only.size > 0;
+if (filtered) { const back = document.getElementById("all-projects"); if (back) back.hidden = false; }
+// A card is one Claude session: a project, or a workspace of several projects.
+const shown = (c) => !filtered || only.has(c.name.toLowerCase())
+  || c.members.some((m) => only.has(m.name.toLowerCase()));
+const $ = (s, el = document) => el.querySelector(s);
+const layout = $("#layout");
+const open = new Map(); // project name -> {tab, frame}
+let active = null;
+// Who's looking, and their own copy of each project (from the account helper; the
+// dashboard itself can't read their home folder).
+let me = {};
+let copies = null;
+let access = null;          // the repositories your GitHub tokens reach (null: not known yet: show all)
+let claudeReady = true;   // logged in to Claude (needed for Remote Control)
+let lastState = null;
+// Clones in progress: project name -> start time. Kept apart from the cards,
+// which are redrawn every few seconds, so the indicator stays until it's done.
+const cloning = new Map();
+const elapsed = (t) => { const s = Math.floor((Date.now() - t) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+function fmtBytes(n) {
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(n < 10 && i ? 1 : 0)} ${u[i]}`;
+}
+function fmtUptime(s) {
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);   // false / null: left off
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+const dot = (cls) => el("span", { class: `dot ${cls}` });
+
+// JSON helpers (the account pages have the same in accounts.js).
+async function api(path, body) {
+  const opts = body === undefined ? { cache: "no-store" }
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  let r;
+  try { r = await fetch(path, opts); } catch (e) { return { ok: false, error: `couldn't reach the server (${e.message})` }; }
+  let data = {};
+  try { data = await r.json(); } catch { data = { ok: false, error: `the server answered ${r.status}` }; }
+  if (!r.ok && data.ok === undefined) data.ok = false;
+  return data;
+}
+function busy(button, on, label) {
+  if (on) { button.dataset.label = button.textContent; button.textContent = label || "Working…"; button.disabled = true; }
+  else { button.textContent = button.dataset.label || button.textContent; button.disabled = false; }
+}
+function say(node, text, kind = "") { node.textContent = text; node.className = `msg ${kind}`; node.hidden = !text; }
+
+function renderHost(h) {
+  const box = $("#host"); box.replaceChildren();
+  if (!h) return;
+  const memUsed = h.mem_total - h.mem_available;
+  const items = [
+    ["load", `${h.load[0]} / ${h.cpus} CPU`],
+    ["memory used", `${fmtBytes(memUsed)} of ${fmtBytes(h.mem_total)}`],
+    ["disk free", fmtBytes(h.disk_free)],
+    ["up", fmtUptime(h.uptime)],
+  ];
+  for (const [k, v] of items) box.append(el("span", {}, `${k} `, el("b", { text: v })));
+}
+
+// A person's copy (account helper): its git state, for the copy's row.
+function copyAsGit(c) {
+  if (!c || !c.exists) return { exists: false };
+  const [sha, ...rest] = (c.commit || "").split(" ");
+  const tail = rest.join(" "), i = tail.lastIndexOf(" · ");
+  return { exists: true, ref: c.ref, changed: c.changed,
+    commit: sha ? { sha, subject: i < 0 ? tail : tail.slice(0, i), when: i < 0 ? "" : tail.slice(i + 3) } : null };
+}
+
+// Redraw the cards only when what they show changed: the dashboard polls every
+// few seconds, and rebuilding identical cards made the page jump and closed menus.
+let shownKey = "";
+let draggingRepo = null, pendingRedraw = false;   // a repository card being dragged: redraws wait
+function renderProjects(state, force = false) {
+  const key = JSON.stringify([state.sessions, state.projects, state.error, copies, access, claudeReady, [...cloning.keys()]]);
+  if (!force && key === shownKey) return;
+  if (draggingRepo) { pendingRedraw = true; return; }      // after the drop
+  shownKey = key;
+  const list = $("#projects");
+  const err = $("#error");
+  err.hidden = !state.error; err.textContent = state.error || "";
+  list.replaceChildren();
+  renderRepoGroups(state, list);
+}
+
+// A project that joined a workspace has no terminal of its own any more: a tab
+// remembered from before opens the workspace's session (bin/claude-term maps
+// the name), so replace it with the workspace's tab instead of keeping two.
+function forgetMergedTabs(state) {
+  for (const m of state.projects || []) {
+    if (m.session === m.name || !open.has(m.name)) continue;
+    const c = state.sessions.find((x) => x.name === m.session);
+    const wasActive = active === m.name;
+    closeTerminal(m.name);
+    if (c && (wasActive || !open.has(c.name))) openTerminal(c.name, c.label);
+  }
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    const s = await r.json();
+    lastState = s;
+    renderHost(s.host);
+    renderProjects(s);
+    $("#updated").textContent = `updated ${new Date(s.generated * 1000).toLocaleTimeString()}`;
+  } catch (e) {
+    const err = $("#error"); err.hidden = false; err.textContent = `Can't reach the dashboard: ${e.message}`;
+  }
+}
+
+// Admins: "Users" opens a list of people, each with Watch (eye) and Impersonate (spy).
+const ICON_EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const ICON_SPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5h18M6 10.5l1.4-5.2c.2-.7.9-1 1.6-.8L12 5.5l3-1c.7-.2 1.4.1 1.6.8l1.4 5.2"/><circle cx="7.5" cy="16" r="3"/><circle cx="16.5" cy="16" r="3"/><path d="M10.5 16c1-.8 2-.8 3 0"/></svg>';
+function usersMenu(w) {
+  const wrap = el("div", { class: "users-menu-wrap" });
+  const btn = el("button", { type: "button", class: "users-btn", "aria-haspopup": "menu", "aria-expanded": "false", text: "Users" });
+  const menu = el("div", { class: "users-menu", role: "menu", hidden: "" });
+  wrap.append(btn, menu);
+  const set = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+  const icon = (svg, label, onClick) => {
+    const b = el("button", { type: "button", class: "icon-btn tiny", title: label, "aria-label": label });
+    b.innerHTML = svg; b.addEventListener("click", onClick); return b;
+  };
+  btn.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (!menu.hidden) return set(false);
+    set(true);
+    menu.replaceChildren(el("div", { class: "muted users-row", text: "Loading…" }));
+    const r = await api("/api/admin/users");
+    menu.replaceChildren();
+    const people = (r.users || []).filter((u) => u.status === "active" && u.login.toLowerCase() !== (w.login || "").toLowerCase())
+      .sort((a, b) => a.login.localeCompare(b.login));
+    if (!people.length) menu.append(el("div", { class: "muted users-row", text: "No other people on this server." }));
+    for (const u of people) {
+      menu.append(el("div", { class: "users-row", role: "menuitem" },
+        el("span", { class: "users-login", text: u.login, title: `${u.login} (${u.unix}, ${u.role})` }),
+        icon(ICON_EYE, `Watch ${u.login}`, () => { location.href = `/?watch=${encodeURIComponent(u.unix)}`; }),
+        icon(ICON_SPY, `Impersonate ${u.login}`, async () => {
+          const x = await api("/api/impersonate/start", { login: u.login });
+          if (x.ok) location.href = "/"; else { set(false); const e2 = $("#error"); e2.hidden = false; e2.textContent = x.error; }
+        })));
+    }
+    menu.append(el("a", { class: "users-manage", role: "menuitem", href: "/admin", text: "Manage users…" }));
+  });
+  menu.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => set(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+  return wrap;
+}
+
+// The name at the top right opens a small menu: your setup, your Doppler tokens.
+function profileMenu(who) {
+  const btn = el("button", { type: "button", class: "who-btn", "aria-haspopup": "menu", "aria-expanded": "false", text: who.textContent });
+  const menu = el("div", { class: "who-menu", role: "menu", hidden: "" },
+    el("a", { role: "menuitem", href: "/welcome", text: "My setup" }),
+    el("a", { role: "menuitem", href: "/welcome#doppler", text: "Doppler tokens" }));
+  who.replaceChildren(btn, menu);
+  const set = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+  btn.addEventListener("click", (e) => { e.stopPropagation(); set(menu.hidden); });
+  document.addEventListener("click", () => set(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+}
+
+async function whoami() {
+  let w = {};
+  try {
+    const r = await fetch("/api/whoami", { cache: "no-store" });
+    w = await r.json();
+  } catch { return; }
+  if (w.login) $("#who").textContent = `${w.login}${w.user ? ` · ${w.user}` : ""}${w.device ? ` · ${w.device}` : ""}`;
+  if (w.login) profileMenu($("#who"));
+  // Everyone gets their own terminal; admins also the admin account's terminal (for
+  // managing the machine) and the Users page.
+  me = w;
+  $("#add-project").hidden = false;
+  loadCopies();
+  const bar = $("#account-buttons");
+  bar.replaceChildren();
+  const btn = (text, title, name) => {
+    const b = el("button", { type: "button", text, title });
+    b.addEventListener("click", () => openTerminal(name, text));
+    return b;
+  };
+  bar.append(btn("My terminal", `A shell as ${w.user}`, "~home"));
+  if (w.role === "admin") {
+    bar.append(btn("Admin terminal", `A shell as ${w.admin_account}, for managing the server`, "~admin"));
+    bar.append(usersMenu(w));
+  }
+  bar.hidden = false;
+  const want = new URLSearchParams(location.search).get("open");
+  if (want === "~home") { openTerminal("~home", "My terminal"); history.replaceState(null, "", "/"); }
+  if (typeof liveStart === "function") liveStart(w);     // live help (live.js)
+}
+
+// ---------------------------------------------------------------- projects
+
+async function loadCopies() {
+  const r = await api("/api/projects/copies");
+  if (r.ok === false) { copies = null; return; }
+  copies = r.copies || {};
+  access = Array.isArray(r.access) ? r.access : null;
+  claudeReady = r.claude !== false;
+  // The server knows now: drop the local "just clicked" marks it has taken over.
+  for (const [n, t] of cloning) {
+    const cp = copies[n] || {};
+    if (cp.exists || (cp.clone && !cp.clone.cloning) || (Date.now() - t > 15000 && !cp.clone)) cloning.delete(n);
+    const failed = cp.clone && cp.clone.failed;
+    if (failed && !cp.exists) showError(`${n}: ${failed}`);
+  }
+  if (lastState) renderProjects(lastState);
+}
+
+// The clone runs on the server as its own job; the card follows its progress
+// (git's phases and percentages), also after a reload or from another device.
+function cloneText(st) {
+  if (!st || !st.cloning) return "Cloning…";
+  const phase = { "Receiving objects": "Downloading", "Resolving deltas": "Unpacking", "Updating files": "Writing files",
+    "Checking out files": "Writing files", "Counting objects": "Preparing", "Enumerating objects": "Preparing",
+    "Compressing objects": "Preparing" }[st.phase] || st.phase || "Cloning";
+  return st.pct != null ? `${phase} ${st.pct}%` : `${phase}…`;
+}
+async function getCopies(members) {
+  showError("");
+  for (const m of members) {
+    cloning.set(m.name, Date.now());
+    if (lastState) renderProjects(lastState);
+    const r = await api("/api/projects/clone", { name: m.name });
+    if (!r.ok) { cloning.delete(m.name); showError(`${m.name}: ${r.error}`); if (lastState) renderProjects(lastState); return; }
+  }
+  await loadCopies();
+}
+// While anything is cloning, follow it every 2 s.
+setInterval(() => {
+  const any = cloning.size || (copies && Object.values(copies).some((c) => c.clone && c.clone.cloning));
+  if (any && !document.hidden) loadCopies();
+}, 2000);
+
+// ---------------------------------------------------------------- repositories
+// One card per repository; each project of it (a copy everyone can have: web, web-2,
+// web-PROJ-116-…) is a row: your copy's branch and changes, its Remote Control, and
+// Claude / terminal / Remove. The card's header: New copy, and the repository's serve
+// settings (one recipe per repository, shared by all its copies).
+const openRecipes = new Set();   // repositories whose serve settings are open
+// Your order of the repository cards (drag a card by its title, or Alt+arrow keys on its
+// collapse button) and which are collapsed: kept in this browser.
+const ORDER_KEY = "tinyguy.repoOrder", COLLAPSED_KEY = "tinyguy.repoCollapsed", MAX_KEY = "tinyguy.repoMaximized";
+const MAX_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg>';
+const RESTORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6M14 10l6.5-6.5M10 14l-6.5 6.5"/></svg>';
+// Maximized: the card takes the full width, its copies side by side.
+function setMaximized(card, repo, on) {
+  const set = new Set(store.get(MAX_KEY, []));
+  on ? set.add(repo) : set.delete(repo);
+  store.set(MAX_KEY, [...set]);
+  card.classList.toggle("maximized", on);
+  const b = $(".maximize", card);
+  b.innerHTML = on ? RESTORE_ICON : MAX_ICON;
+  b.title = on ? "Back to normal width" : "Full width";
+  b.setAttribute("aria-pressed", String(on));
+  if (on && card.classList.contains("collapsed")) setCollapsed(card, repo, false);
+  if (on) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function repoRank(repos) {
+  const saved = store.get(ORDER_KEY, []);
+  const known = saved.filter((r) => repos.includes(r));
+  const rest = repos.filter((r) => !known.includes(r)).sort((a, b) => a.localeCompare(b));
+  return [...known, ...rest];                            // new repositories go at the end
+}
+// Groups (meta-repositories, docs/USERS.md#groups): made by dropping one card on the middle of
+// another; defined on the box, each person's instance a folder holding their copies, with one
+// Claude for the group. Cards and groups are ordered by key: a repository, or "group:<name>".
+const repoShort = (repo) => repo.split("/").pop();
+const keyOf = (elm) => elm.dataset.key;
+const projectsOf = (elm) => JSON.parse(elm.dataset.projects || "[]");
+let focusGroup = "";          // a group just made: its name field gets the cursor after the redraw
+function saveOrderFromPage() {
+  const onPage = [...$("#projects").children].map(keyOf).filter(Boolean);
+  const saved = store.get(ORDER_KEY, []).filter((r) => !onPage.includes(r));   // keep ones filtered out now
+  store.set(ORDER_KEY, [...onPage, ...saved]);
+}
+async function groupCall(path, body, okText) {
+  const r = await api(path, body);
+  if (!r.ok) { showError(r.error); return null; }
+  showError((r.notes || []).join("; "));
+  await refresh();
+  return r;
+}
+async function createGroup(target, moving) {
+  const label = `${repoShort(keyOf(target))} Group`;
+  const r = await groupCall("/api/groups/create", { label, projects: [...projectsOf(target), ...projectsOf(moving)] });
+  if (r) { focusGroup = r.name; renderProjects(lastState, true); }
+}
+// A group's card: its name (edit to rename), Claude and a terminal in its folder, Remote
+// Control for its one Claude, Ungroup; its repositories' cards inside.
+function groupBox(c) {
+  const name = el("input", { class: "group-name", value: c.label, maxlength: "60", "aria-label": "Group name", spellcheck: "false",
+    title: c.source.startsWith("groups.d/") ? "Rename (renames everyone's folder too)" : `Defined in ${c.source}` });
+  // Groups are made, renamed and ungrouped by admins (they move everyone's copies).
+  const admin = me.role === "admin";
+  if (!c.source.startsWith("groups.d/") || !admin) name.readOnly = true;
+  name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); if (e.key === "Escape") { name.value = c.label; name.blur(); } });
+  name.addEventListener("change", () => {
+    const label = name.value.trim();
+    if (label && label !== c.label) groupCall("/api/groups/update", { name: c.name, label });
+  });
+  const ic = (cls, label, svg, fn) => {
+    const b = el("button", { type: "button", class: `icon-btn ${cls}`, title: label, "aria-label": label });
+    b.innerHTML = svg; b.addEventListener("click", fn); return b;
+  };
+  const claude = ic("btn-claude", `Claude for the whole group, in ~/projects/${c.name}`,
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v6.2M12 15.3v6.2M2.5 12h6.2M15.3 12h6.2M5.3 5.3l4.4 4.4M14.3 14.3l4.4 4.4M18.7 5.3l-4.4 4.4M9.7 14.3l-4.4 4.4"/></svg>',
+    () => openTerminal(c.name, c.label));
+  const shell = ic("btn-shell", `A terminal in ~/projects/${c.name}`,
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>',
+    () => openTerminal(`~sh:${c.name}`, `${c.label} · terminal`));
+  const acts = el("div", { class: "card-actions" }, claude, shell);
+  if (c.source.startsWith("groups.d/") && admin) {
+    const ungroup = el("button", { type: "button", class: "rc-switch", text: "Ungroup",
+      title: "Everyone's copies move back out of the group's folder; its Claude and Remote Control stop" });
+    ungroup.addEventListener("click", async () => {
+      const yes = await confirmTyped({ title: `Ungroup ${c.label}?`, word: c.label, action: "Ungroup",
+        body: `Everyone's copies of its repositories move back out of ~/projects/${c.name}, and the group's Claude and Remote Control stop (its conversation stays saved). The repositories and copies themselves are not changed. Type the group's name to confirm.` });
+      if (yes) groupCall("/api/groups/remove", { name: c.name });
+    });
+    acts.append(ungroup);
+  }
+  const rc = el("div", { class: "rc" });
+  renderRc(rc, c, c.members.find((m) => (copies || {})[m.name] && copies[m.name].exists) || c.members[0]);
+  const cards = el("div", { class: "repo-group-cards" });
+  const head = el("header", {}, el("div", { class: "card-title", title: "Drag to reorder" }, name), acts);
+  const box = el("section", { class: "repo-group", "data-group": c.name, "data-key": `group:${c.name}` }, head, rc, cards);
+  makeDraggable(box, $(".card-title", head), name, `group:${c.name}`);
+  return box;
+}
+function setCollapsed(card, repo, on) {
+  const set = new Set(store.get(COLLAPSED_KEY, []));
+  on ? set.add(repo) : set.delete(repo);
+  store.set(COLLAPSED_KEY, [...set]);
+  card.classList.toggle("collapsed", on);
+  const b = $(".collapse", card);
+  b.setAttribute("aria-expanded", String(!on));
+  b.title = `${on ? "Expand" : "Collapse"} (Alt+arrow keys move the card)`;
+}
+function makeDraggable(card, handle, keys, key) {
+  // the title area is the handle (not the buttons or inputs in it), so they work as usual
+  handle.addEventListener("pointerdown", (e) => { if (!e.target.closest("button, input")) card.draggable = true; });
+  handle.addEventListener("pointerup", () => { card.draggable = false; });
+  card.addEventListener("dragstart", (e) => {
+    if (e.target !== card) return;                     // a card inside a group: its own handler
+    draggingRepo = key; card.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", key); } catch { /* old browsers */ }
+    e.stopPropagation();
+  });
+  // Nothing moves while you drag: the edges of a card show where it would land (a bar),
+  // its middle offers a group; dropping does what's shown.
+  const clearMarks = () => document.querySelectorAll(".drop-group, .drop-before, .drop-after")
+    .forEach((c) => c.classList.remove("drop-group", "drop-before", "drop-after"));
+  card.addEventListener("dragend", (e) => {
+    if (e.target !== card) return;
+    card.classList.remove("dragging"); card.draggable = false;
+    clearMarks();
+    draggingRepo = null;
+    if (pendingRedraw) { pendingRedraw = false; renderProjects(lastState, true); }
+  });
+  card.addEventListener("dragover", (e) => {
+    if (!draggingRepo || draggingRepo === key) return;
+    const moving = cardOf(draggingRepo);
+    if (!moving || moving.contains(card) || (card.classList.contains("repo-group") && card.contains(e.target.closest(".repo-card")))) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = card.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    const groupable = me.role === "admin" && card.classList.contains("repo-card") && moving.classList.contains("repo-card");
+    const zone = groupable && x > 0.25 && x < 0.75 && y > 0.15 && y < 0.85 ? "drop-group" : x < 0.5 ? "drop-before" : "drop-after";
+    if (card.classList.contains(zone)) return;
+    clearMarks();
+    card.classList.add(zone);
+    if (zone === "drop-group") card.dataset.dropHint = card.closest(".repo-group") ? "Drop to add to this group" : "Drop to make a group";
+  });
+  card.addEventListener("dragleave", (e) => { if (!card.contains(e.relatedTarget)) card.classList.remove("drop-group", "drop-before", "drop-after"); });
+  card.addEventListener("drop", async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (!draggingRepo) return;
+    const moving = cardOf(draggingRepo);
+    const zone = card.classList.contains("drop-group") ? "group" : card.classList.contains("drop-before") ? "before"
+      : card.classList.contains("drop-after") ? "after" : "";
+    clearMarks();
+    if (!moving || !zone) return;
+    const targetGroup = card.classList.contains("repo-card") ? card.closest(".repo-group") : null;
+    const fromGroup = moving.classList.contains("repo-card") ? moving.closest(".repo-group") : null;
+    if (zone === "group") {
+      if (targetGroup) {                                 // into an existing group
+        for (const pname of projectsOf(moving)) await groupCall("/api/groups/update", { name: targetGroup.dataset.group, add: pname });
+      } else createGroup(card, moving);
+      return;
+    }
+    if (fromGroup && fromGroup !== targetGroup) {        // out of its group (admins)
+      if (me.role !== "admin") return;
+      for (const pname of projectsOf(moving)) await groupCall("/api/groups/update", { name: fromGroup.dataset.group, remove: pname });
+      return;
+    }
+    if (zone === "before") card.before(moving); else card.after(moving);
+    saveOrderFromPage();
+  });
+  // without a mouse: Alt+arrow keys on the collapse button (a group: its name) move it
+  keys.addEventListener("keydown", (e) => {
+    if (!e.altKey) return;
+    const back = e.key === "ArrowLeft" || e.key === "ArrowUp", fwd = e.key === "ArrowRight" || e.key === "ArrowDown";
+    if (!back && !fwd) return;
+    e.preventDefault();
+    const sib = back ? card.previousElementSibling : card.nextElementSibling;
+    if (!sib || !sib.dataset.key) return;
+    card.parentNode.insertBefore(card, back ? sib : sib.nextSibling);
+    saveOrderFromPage(); keys.focus();
+  });
+}
+// The card on the page now for a repository (cards are redrawn every few seconds).
+const cardOf = (key) => [...document.querySelectorAll("[data-key]")].find((c) => c.dataset.key === key);
+function renderRepoGroups(state, list) {
+  const groups = new Map();
+  // Only repositories your GitHub tokens reach (or you already have a copy of).
+  const canSee = (m) => !access || access.includes(m.repo) || ((copies || {})[m.name] || {}).exists;
+  for (const c of (state.sessions || []).filter(shown)) {
+    for (const m of c.members.filter(canSee)) {            // a workspace: a row per member
+      if (!groups.has(m.repo)) groups.set(m.repo, []);
+      groups.get(m.repo).push({ c, m });
+    }
+  }
+  if (filtered && !groups.size) list.append(el("p", { class: "muted", text: "Nothing matches this link." }));
+  const rank = repoRank([...groups.keys()]);
+  const built = new Map();     // repo -> its card, in your order (laid out after, with groups)
+  const collapsed = new Set(store.get(COLLAPSED_KEY, []));
+  const maximized = new Set(store.get(MAX_KEY, []));
+  for (const [repo, cards] of [...groups].sort((a, b) => rank.indexOf(a[0]) - rank.indexOf(b[0]))) {
+    cards.sort((a, b) => a.m.name.localeCompare(b.m.name, undefined, { numeric: true }));
+    const [owner, name] = repo.split("/");
+    const fold = el("button", { type: "button", class: "collapse", title: `${collapsed.has(repo) ? "Expand" : "Collapse"} (Alt+arrow keys move the card)`,
+      "aria-expanded": String(!collapsed.has(repo)), "aria-label": `Collapse ${repo}` });
+    fold.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
+    const count = el("span", { class: "muted copy-count", text: `${cards.length} ${cards.length === 1 ? "copy" : "copies"}` });
+    const head = el("header", {},
+      el("div", { class: "card-title", title: "Drag to reorder" }, fold, el("h2", { class: "label", text: `${owner}/${name}` }), count),
+      el("div", { class: "card-actions" }));
+    const gh = el("a", { class: "icon-btn button", href: `https://github.com/${repo}`, target: "_blank", rel: "noopener",
+      title: `Open ${repo} on GitHub`, "aria-label": `Open ${repo} on GitHub` });
+    gh.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
+    const add = el("button", { type: "button", class: "icon-btn new-copy", title: `New copy of ${repo}: another clone, on a branch you pick; it is cloned when you add it`,
+      "aria-label": `New copy of ${repo}` });
+    // A git branch with a plus: another checkout of this repository.
+    add.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="15" cy="9" r="2"/><path d="M6 7v10M15 11c0 3-4 3.5-8.2 6.4"/><path d="M19.5 15.5v6M16.5 18.5h6"/></svg>';
+    add.addEventListener("click", () => openAddPanel(repo));
+    const serve = el("button", { type: "button", class: "icon-btn", title: "Serve settings: how this repository runs (worked out from it)", "aria-label": "Serve settings" });
+    serve.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></svg>';
+    const big = maximized.has(repo);
+    const max = el("button", { type: "button", class: "icon-btn maximize", title: big ? "Back to normal width" : "Full width",
+      "aria-label": `Full width: ${repo}`, "aria-pressed": String(big) });
+    max.innerHTML = big ? RESTORE_ICON : MAX_ICON;
+    $(".card-actions", head).append(add, gh, serve, max);
+    const rows = el("div", { class: "copies" });
+    for (const { c, m } of cards) rows.append(renderCopyRow(c, m));
+    const card = el("article", { class: `card repo-card${collapsed.has(repo) ? " collapsed" : ""}${big ? " maximized" : ""}`, "data-repo": repo,
+      "data-key": repo, "data-projects": JSON.stringify(cards.map((x) => x.m.name)) }, head, rows);
+    max.addEventListener("click", () => setMaximized(card, repo, !card.classList.contains("maximized")));
+    fold.addEventListener("click", () => setCollapsed(card, repo, !card.classList.contains("collapsed")));
+    makeDraggable(card, $(".card-title", head), fold, repo);
+    serve.addEventListener("click", () => { openRecipes.has(repo) ? openRecipes.delete(repo) : openRecipes.add(repo); toggleRecipe(card, repo); });
+    if (openRecipes.has(repo) && recipePanels.has(repo)) rows.before(recipePanels.get(repo));   // the same panel, not rebuilt
+    built.set(repo, card);
+  }
+  // groups (server-side): each one's card where it's ordered, its repositories' cards inside
+  const groupCards = (state.sessions || []).filter((c) => c.workspace && shown(c));
+  const inGroup = new Map();        // repo -> its group's session card
+  for (const g of groupCards) for (const m of g.members) if (built.has(m.repo)) inGroup.set(m.repo, g);
+  const visibleGroups = groupCards.filter((g) => g.members.some((m) => built.has(m.repo)));
+  const items = [...[...built.keys()].filter((r) => !inGroup.has(r)), ...visibleGroups.map((g) => `group:${g.name}`)];
+  const order = repoRank(items);
+  for (const key of order) {
+    if (!key.startsWith("group:")) { list.append(built.get(key)); continue; }
+    const g = groupCards.find((x) => `group:${x.name}` === key);
+    const box = groupBox(g);
+    const repos = [...new Set(g.members.map((m) => m.repo))].filter((r) => built.has(r));
+    for (const r of repos) $(".repo-group-cards", box).append(built.get(r));
+    list.append(box);
+  }
+  if (focusGroup) {
+    const inp = $(`.repo-group[data-group="${CSS.escape(focusGroup)}"] .group-name`);
+    focusGroup = "";
+    if (inp) { inp.focus(); inp.select(); }
+  }
+  if (!groups.size && !state.error && !filtered) {
+    list.append(el("p", { class: "muted", text: "No repositories on this server. Use Add repository to pick one your GitHub token can reach." }));
+  }
+  forgetMergedTabs(state);
+}
+
+function renderCopyRow(c, m = c.members[0]) {
+  const copy = (copies || {})[m.name] || {};
+  const g = copyAsGit(copy);
+  const row = el("div", { class: "copy-row" });
+  const title = el("div", { class: "copy-title", title: m.branch ? `${m.name}: new copies start on ${m.branch}` : m.name },
+    el("b", { text: m.name }));
+  const actions = el("div", { class: "card-actions" });
+  const line = el("div", { class: "copy-line" });
+  const busyNow = cloning.has(m.name) || (copy.clone || {}).cloning;
+  if (busyNow) {
+    const b = el("button", { type: "button", class: "primary open-claude loading", text: cloneText(copy.clone) });
+    b.disabled = true; b.title = "Cloning continues if you close this page";
+    actions.append(b);
+    line.append(el("code", { text: `cloning into ~/projects/${m.name}…` }));
+  } else if (!g.exists) {
+    const b = el("button", { type: "button", class: "primary", text: "Get my copy", title: "Clone into your ~/projects with your own GitHub login" });
+    b.addEventListener("click", () => getCopies([m]));
+    actions.append(b);
+    line.append(el("span", { class: "muted", text: copy.clone && copy.clone.failed ? `the last clone failed: ${copy.clone.failed}` : "you have no copy yet" }));
+  } else {
+    const ic = (cls, label, svg, fn) => {
+      const b = el("button", { type: "button", class: `icon-btn ${cls}`, title: label, "aria-label": label });
+      b.innerHTML = svg; b.addEventListener("click", fn); return b;
+    };
+    actions.append(
+      ic("btn-claude", c.workspace ? `Claude for the ${c.label} group (all its projects, in ~/projects/${c.name})` : "Claude in this copy (the same one as in the Claude app)",
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v6.2M12 15.3v6.2M2.5 12h6.2M15.3 12h6.2M5.3 5.3l4.4 4.4M14.3 14.3l4.4 4.4M18.7 5.3l-4.4 4.4M9.7 14.3l-4.4 4.4"/></svg>',
+        () => openTerminal(c.name, c.workspace ? c.label : m.name)),
+      ic("btn-shell", "A terminal in this copy's folder",
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>',
+        () => openTerminal(`~sh:${m.name}`, `${m.name} · terminal`)));
+    actions.append(
+      ic("btn-options", "Options this copy's site starts with",
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
+        () => toggleOptions(row, m.name)));
+    line.append(el("code", { class: "ref", text: g.ref || "?" }));
+    if (g.changed) line.append(el("span", { class: "badge warn", text: `${g.changed} changed` }));
+    if (g.commit) line.append(el("span", { class: "muted commit-inline", text: `${g.commit.sha} ${g.commit.subject}`, title: `${g.commit.sha} ${g.commit.subject} · ${g.commit.when}` }));
+  }
+  const removable = (m.source || "").startsWith("projects.d/")
+    && (me.role === "admin" || (m.added_by || "").toLowerCase() === (me.login || "").toLowerCase());
+  if (removable) actions.append(removeButton(m));
+  const rc = el("div", { class: "rc" });
+  renderRc(rc, c, m);
+  const sv = el("div", { class: "rc serve" });
+  renderServe(sv, m, copy);
+  row.append(el("div", { class: "copy-head" }, title, actions), line, rc, sv);
+  if (optionPanels.has(m.name)) row.append(optionPanels.get(m.name));   // the same panel, not rebuilt
+  return row;
+}
+
+// A copy's named entry points ([links] in its .tinyguy.toml), on its own site.
+function siteLinks(site, links) {
+  const nav = el("div", { class: "site-links" });
+  links.forEach(([path, desc], i) => {
+    if (i) nav.append(el("span", { class: "muted", text: " · " }));
+    nav.append(el("a", { href: site + path, target: "_blank", rel: "noopener", title: path, text: desc }));
+  });
+  return nav;
+}
+
+// The copy's dev site: https://<copy>-<you>.<domain>, run by tinyguy-serve@<copy>.
+function renderServe(box, m, copy) {
+  if (!copy.exists) { box.hidden = true; return; }
+  if (copy.serve_kind === "none") {
+    box.append(dot(""), "Site: not served (no .tinyguy.toml; see ⚙)");
+    return;
+  }
+  const st = copy.serve || "inactive";
+  const running = st === "active" || st === "activating" || st === "reloading";
+  // running, and does it answer? (its health path, or any page when it has none)
+  const sick = st === "active" && copy.health === "bad";
+  const label = sick ? (copy.health_path ? `not responding (${copy.health_path})` : "not responding")
+    : { active: "running", activating: "starting", reloading: "starting", failed: "failed", deactivating: "stopping" }[st] || "off";
+  box.append(dot(st === "active" && !sick ? "ok" : st === "failed" ? "bad" : running ? "warn" : ""), `Site: ${label}`);
+  const links = copy.links || [];
+  if (copy.site && running) {
+    // the address opens the first link (the repository's main entry point), else the site's root
+    const first = links.length ? links[0][0] : "/";
+    box.append(" ", el("a", { href: copy.site + first, target: "_blank", rel: "noopener", class: "site-link",
+      text: copy.site.replace(/^https:\/\//, ""), title: links.length ? `${links[0][1]}: ${first}` : "" }));
+  }
+  const act = (text, on, title) => {
+    const b = el("button", { type: "button", class: "rc-switch", text, title: title || "" });
+    b.addEventListener("click", async () => {
+      busy(b, true, `${text}…`);
+      const r = await api("/api/projects/serve", { name: m.name, on });
+      busy(b, false);
+      if (!r.ok) showError(r.error); else loadCopies();
+    });
+    return b;
+  };
+  if (running) box.append(" ", act("Stop", "off"), " ", act("Restart", "restart"));
+  if (running && copy.migrate) {
+    const mg = el("button", { type: "button", class: "rc-switch", text: "Migrate", title: `Run ${copy.migrate}` });
+    mg.addEventListener("click", async () => {
+      busy(mg, true, "Migrating…");
+      const r = await api("/api/projects/migrate", { name: m.name });
+      busy(mg, false);
+      if (!r.ok) showError(`${m.name}: ${r.error}`); else { showError(""); mg.textContent = "Migrated"; setTimeout(() => { mg.textContent = "Migrate"; }, 3000); }
+    });
+    box.append(" ", mg);
+  }
+  else box.append(" ", act("Start", "on", "Start this copy's dev site (its own ports and address)"));
+  const logs = el("button", { type: "button", class: "rc-switch", text: "Logs", title: "Follow this copy's site log" });
+  logs.addEventListener("click", () => openTerminal(`~log:${m.name}`, `${m.name} · site log`));
+  box.append(" ", logs);
+  if (copy.site && running && links.length) box.append(siteLinks(copy.site, links));
+  if (copy.serve_note && st !== "active") box.append(el("div", { class: "rc-note", text: copy.serve_note }));
+}
+
+// Doppler for this repository: what its scripts read, and which token your copies use
+// (tokens are managed under My setup → Doppler tokens).
+function renderDoppler(repo, dop) {
+  const refs = dop.refs.join(", ");
+  const u = dop.using;
+  const status = u ? `Your copies use the token "${u.name}" (${u.mine ? "yours" : u.owner}, ${u.shared ? "shared" : "private"}) for ${refs}.`
+    : `Its scripts read ${refs}. No token is applied to your copies.`;
+  return el("div", { class: "doppler" }, el("h4", { text: "Doppler" }),
+    el("p", {}, dot(u ? "ok" : "warn"), status, " ",
+      el("a", { href: "/welcome#doppler", text: u ? "Doppler tokens" : "Add or apply a token" })));
+}
+
+// A copy's options: named settings its site starts with (environment variables). The
+// repository's .tinyguy.toml may declare them (label, choices, default); values are set
+// here for the whole repository, this branch, or just this copy (the most specific wins),
+// kept on this server, never in the repository. See /docs/repo-config#options.
+const optionPanels = new Map();
+
+async function toggleOptions(row, name) {
+  const open = optionPanels.get(name);
+  if (open) { open.remove(); optionPanels.delete(name); return; }
+  const panel = el("div", { class: "recipe options" }, el("p", { class: "muted", text: "Reading options…" }));
+  optionPanels.set(name, panel);
+  row.append(panel);
+  await fillOptions(panel, name);
+}
+
+async function fillOptions(panel, name, note) {
+  const r = await api(`/api/projects/options?name=${encodeURIComponent(name)}`);
+  panel.replaceChildren();
+  if (!r.ok) { panel.append(el("p", { class: "msg bad", text: r.error })); return; }
+  const LEVELS = [["copy", "This copy"], ["branch", r.branch ? `Branch ${r.branch}` : "Branch"], ["repo", "Whole repository"]];
+  const whereFrom = (src) => src === "default" ? "the default" : src === "copy" ? "set on this copy"
+    : src === "repository" ? "set for the repository" : `set for ${src}`;
+  panel.append(el("h3", { text: "Options" }),
+    el("p", { class: "muted" }, "Environment variables for this site. The most specific level applies. ",
+      el("a", { href: "/docs/repo-config#options-settings-a-copy-starts-with", target: "_blank", rel: "noopener", text: "Declaring options" })));
+  if (r.error) panel.append(el("p", { class: "msg bad", text: r.error }));
+  const msg = el("div", { class: "msg", hidden: !note, text: note || "" });
+  if (note) msg.className = "msg ok";
+  const save = async (level, key, value) => {
+    const x = await api("/api/projects/option", { name, level, key, value });
+    if (!x.ok) { say(msg, x.error, "bad"); return; }
+    const restart = x.restart ? `Restart ${x.restart}` : "Restart the site";
+    await fillOptions(panel, name, `Saved. ${restart} for it to take effect${level === "copy" ? "" : " (on each copy it applies to)"}.`);
+  };
+  const control = (o, cur, onPick) => {
+    if (o && (o.type === "bool" || o.type === "choice")) {
+      const sel = el("select", {}, ...o.choices.map((c) => el("option", { value: c, text: c, selected: c === cur })));
+      sel.addEventListener("change", () => onPick(sel.value));
+      const ok = el("button", { type: "button", class: "rc-switch", text: "Save" });
+      ok.addEventListener("click", () => onPick(sel.value));
+      return el("span", { class: "opt-ctl" }, sel, " ", ok);
+    }
+    const inp = el("input", { type: "text", value: cur ?? "", spellcheck: "false", maxlength: "500" });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") onPick(inp.value); });
+    const ok = el("button", { type: "button", class: "rc-switch", text: "Save" });
+    ok.addEventListener("click", () => onPick(inp.value));
+    return el("span", { class: "opt-ctl" }, inp, " ", ok);
+  };
+  const names = [...new Set([...Object.keys(r.declared), ...Object.keys(r.effective)])];
+  // one block per option, stacked, so it fits a narrow card: what it is, its value now,
+  // then a line per level (most specific first) with its value or "Set…"
+  const list = el("div", { class: "opt-list" });
+  for (const k of names) {
+    const o = r.declared[k], e = r.effective[k] || { value: "", source: "default" };
+    const item = el("div", { class: "opt" },
+      el("div", { class: "opt-name" }, el("b", { text: o ? o.label : k }), " ", el("code", { text: k })),
+      o && o.help ? el("div", { class: "muted", text: o.help }) : null,
+      !o ? el("div", { class: "muted", text: "Not declared by the repository." }) : null,
+      el("div", { class: "opt-now" }, "Current value: ", el("code", { text: e.value === "" ? "(empty)" : e.value }),
+        el("span", { class: "muted", text: ` (${whereFrom(e.source)})` })));
+    for (const [lv, label] of LEVELS) {
+      if (lv === "branch" && !r.branch) continue;
+      const set = Object.prototype.hasOwnProperty.call(r.levels[lv] || {}, k);
+      const cell = el("span", { class: "opt-val" });
+      if (lv !== "copy" && (!r.may_set_shared || !o)) {
+        // Branch and repository values: set by admins or whoever added the project,
+        // for options the repository declares. Others see them.
+        if (!set) continue;
+        cell.append(el("code", { text: r.levels[lv][k] === "" ? "(empty)" : r.levels[lv][k] }));
+      } else if (set) {
+        const clear = el("button", { type: "button", class: "rc-switch", text: "Clear", title: "Use the value from the next level" });
+        clear.addEventListener("click", () => save(lv, k, null));
+        cell.append(control(o, r.levels[lv][k], (v) => save(lv, k, v)), " ", clear);
+      } else {
+        const setBtn = el("button", { type: "button", class: "rc-switch", text: "Set…" });
+        setBtn.addEventListener("click", () => cell.replaceChildren(control(o, e.value, (v) => save(lv, k, v))));
+        cell.append(setBtn);
+      }
+      item.append(el("div", { class: "opt-level" }, el("span", { class: "opt-lv", text: label }), cell));
+    }
+    list.append(item);
+  }
+  if (names.length) panel.append(list);
+  else panel.append(el("p", { class: "muted", text: "This repository declares no options, and none are set." }));
+  // a free-form variable (works for any repository; its commands decide what it means)
+  const f = el("form", { class: "opt-add" });
+  const key = el("input", { name: "key", placeholder: "NAME", spellcheck: "false", required: true, pattern: "[A-Z][A-Z0-9_]*", size: "18" });
+  const val = el("input", { name: "value", placeholder: "value", spellcheck: "false", size: "18" });
+  // Variables the repository doesn't declare are for this copy only.
+  f.append(el("span", { class: "muted", text: "Add a variable to this copy:" }), key, val, el("button", { type: "submit", class: "rc-switch", text: "Add" }));
+  f.addEventListener("submit", (e) => { e.preventDefault(); save("copy", key.value.trim(), val.value); });
+  panel.append(f, msg);
+}
+
+// The repository's serve settings: what was worked out, and from what. Read-only;
+// a repository pins it down with a .tinyguy.toml (shown, ready to copy).
+// Open panels are kept (not rebuilt) across the dashboard's redraws, so what you're
+// typing stays put; they're read again only when opened, or after you save.
+const recipePanels = new Map();
+async function toggleRecipe(card, repo, reload = false) {
+  let panel = $(".recipe", card);
+  if (panel && !reload) { panel.remove(); recipePanels.delete(repo); return; }
+  if (panel) panel.remove();
+  panel = el("div", { class: "recipe" }, el("p", { class: "muted", text: "Reading how it runs…" }));
+  recipePanels.set(repo, panel);
+  $(".copies", card).before(panel);
+  const r = await api(`/api/projects/recipe?repo=${encodeURIComponent(repo)}`);
+  panel.replaceChildren();
+  if (!r.ok) { panel.append(el("p", { class: "msg bad", text: r.error })); return; }
+  if (!r.describe) { panel.append(el("p", { class: "muted", text: r.note || "Nothing to show." })); return; }
+  const d = r.describe, rc = d.recipe;
+  const specLink = () => el("a", { href: "/docs/repo-config", target: "_blank", rel: "noopener", text: "how to write a .tinyguy.toml" });
+  if (!d.configured) {
+    panel.append(el("h3", { text: "Serve settings · not served" }),
+      el("p", {}, `${rc.source}. Copies of it work as code (clone, Claude, terminal) without a site. To serve it, the repository commits a `,
+        el("code", { text: ".tinyguy.toml" }), " (", specLink(), ")."));
+    return;
+  }
+  const kinds = { scripts: "its own scripts (Docker)", compose: "Docker Compose", command: "a dev server" };
+  panel.append(el("h3", { text: `Serve settings · ${kinds[rc.kind] || rc.kind}` }),
+    el("p", { class: "muted" }, d.from_file ? `From the repository's .tinyguy.toml (in your copy ${r.from}; ` :
+      `No .tinyguy.toml, so the built-in ${rc.source} (in your copy ${r.from}; `, specLink(),
+      "). Every copy of this repository runs the same way, each on its own ports and address."));
+  const dl = el("dl", { class: "recipe-grid" });
+  const row = (k, v) => { if (v) dl.append(el("dt", { text: k }), el("dd", {}, el("code", { text: v }))); };
+  row("Folder", rc.dir === "." ? "(top level)" : rc.dir);
+  if (rc.prepare) row("First", `${rc.prepare}${rc.prepare_when === "images" ? "   (when its images aren't built yet)" : rc.prepare_when.startsWith("missing:") ? `   (when ${rc.prepare_when.slice(8)} is missing)` : ""}`);
+  row("Static files", rc.static ? `${rc.static}   (served as plain files)` : "");
+  row("Start", rc.static ? "" : (rc.up || rc.command));
+  row("Stop", rc.down);
+  row("Migrate", rc.migrate ? `${rc.migrate}   (after Start, and the Migrate button)` : "");
+  row("Compose project", rc.project_name);
+  row("Settings", Object.entries(rc.env || {}).map(([k, v]) => `${k}=${v}`).join("   "));
+  row("Health", rc.health ? `${rc.health}   (must answer 200–399)` : "(none: any answer counts; add health = \"/…\")");
+  row("Needs", (rc.needs || []).join(", "));
+  panel.append(dl);
+  if (d.ports && d.ports.length) {
+    const t = el("table", { class: "users ports" }, el("thead", {}, el("tr", {}, el("th", { text: "Service" }), el("th", { text: "Container port" }), el("th", { text: "Copy's port" }))));
+    const tb = el("tbody");
+    for (const p of d.ports) {
+      tb.append(el("tr", {}, el("td", { text: p.service + (p.service === d.site_service ? "  (the site)" : "") }),
+        el("td", { text: String(p.target) }), el("td", { text: p.offset === 0 ? "$PORT" : `$PORT_${p.offset}` })));
+    }
+    t.append(tb);
+    panel.append(el("p", { class: "muted", text: "Each published port is mapped to the copy's own port on 127.0.0.1 by an override file; the repository is not changed:" }), t);
+  }
+  if (d.external_networks && d.external_networks.length) panel.append(el("p", { class: "muted", text: `Docker networks it expects (made if missing): ${d.external_networks.join(", ")}` }));
+  if (rc.links && rc.links.length) {
+    const ul = el("ul", { class: "recipe-links" });
+    for (const [path, desc] of rc.links) ul.append(el("li", {}, el("code", { text: path }), ` ${desc}`));
+    panel.append(el("p", { class: "muted", text: "Links (shown on each copy):" }), ul);
+  }
+  for (const n of rc.notes || []) panel.append(el("p", { class: "rc-note", text: n }));
+  if (r.doppler && r.doppler.refs && r.doppler.refs.length) panel.append(renderDoppler(repo, r.doppler));
+  const pre = el("pre", { class: "toml", text: d.toml });
+  const details = el("details", {}, el("summary", { text: d.from_file ? "What the Tiny Guy read (.tinyguy.toml)" : "The .tinyguy.toml for this, to commit and change" }));
+  if (!d.from_file) details.append(el("p", { class: "muted", text: "Matches what the rule found. Commit it at the repository's top level to fix or change how it's served." }));
+  details.append(pre);
+  if (!d.from_file) {
+    const copyBtn = el("button", { type: "button", class: "rc-switch", text: "Copy" });
+    copyBtn.addEventListener("click", async () => { try { await navigator.clipboard.writeText(d.toml); copyBtn.textContent = "Copied"; } catch { /* no clipboard */ } });
+    details.append(copyBtn);
+  }
+  panel.append(details);
+}
+
+// Remote Control for your copy (single-project cards): its state, and a switch.
+function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null) {
+  box.replaceChildren();
+  let copy = m && copies && copies[m.name];
+  if (!copy || !copy.exists) { box.hidden = true; return; }
+  box.hidden = false;
+  // A workspace member: Remote Control belongs to the workspace's one Claude.
+  const rcName = c.workspace ? c.name : m.name;
+  if (c.workspace) {
+    const ws = (copies || {})[c.name] || {};
+    const need = (ws.members || []).filter((n) => !((copies || {})[n] || {}).exists);
+    if (need.length) {
+      box.append(dot(""), `Claude: the ${c.label} group's (get a copy of ${need.join(" or ")} first)`);
+      return;
+    }
+    copy = { ...ws, exists: true };
+  }
+  const st = copy.rc || "off";
+  const on = st === "active" || st === "inactive";
+  box.append(dot(st === "active" ? "ok" : st === "inactive" ? "warn" : ""),
+    `Remote Control: ${st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`,
+    c.workspace ? el("span", { class: "muted", text: ` (the ${c.label} group's Claude)` }) : "");
+  box.title = "The same Claude as Open Claude, also in the Claude app and on claude.ai/code";
+  const sw = el("button", { type: "button", class: "rc-switch", text: on ? "Turn off" : "Turn on" });
+  if (!on && !claudeReady) { sw.disabled = true; sw.title = "Log in to Claude first (My setup)"; }
+  sw.addEventListener("click", async () => {
+    busy(sw, true, on ? "Turning off…" : "Turning on…");
+    const r = await api("/api/projects/rc", { name: rcName, on: on ? "off" : "on" });
+    busy(sw, false);
+    if (!r.ok) showError(r.error); else loadCopies();
+  });
+  box.append(" ", sw);
+  if (copy.rc_note && st !== "active") {
+    const tip = copy.rc_note.includes("Enable Remote Control?")
+      ? "One-time question: in My terminal run  claude remote-control  and answer y, then Ctrl-C. After that, Remote Control starts automatically."
+      : copy.rc_note;
+    box.append(el("div", { class: "rc-note", text: tip }));
+  }
+  if (on) {
+    const rs = el("button", { type: "button", class: "rc-switch", text: "Restart",
+      title: "Restarts this copy's Claude in the same conversation; its Remote Control name is set from the current branch" });
+    rs.addEventListener("click", async () => {
+      busy(rs, true, "Restarting…");
+      const r = await api("/api/projects/rc", { name: rcName, on: "restart" });
+      busy(rs, false);
+      if (!r.ok) showError(r.error); else loadCopies();
+    });
+    box.append(" ", rs);
+  }
+}
+
+// Type-the-name confirmation (an in-page <dialog>, never a browser popup).
+function confirmTyped({ title, body, word, action = "Remove" }) {
+  const d = $("#confirm-dialog"), input = $("#cd-input"), ok = $("#cd-ok");
+  $("#cd-title").textContent = title; $("#cd-body").textContent = body;
+  $("#cd-word").textContent = word; ok.textContent = action;
+  input.value = ""; ok.disabled = true;
+  return new Promise((resolve) => {
+    const check = () => { ok.disabled = input.value.trim() !== word; };
+    const done = (yes) => {
+      input.removeEventListener("input", check);
+      $("#cd-form").onsubmit = null; $("#cd-cancel").onclick = null; d.oncancel = null;
+      if (d.open) d.close();
+      resolve(yes);
+    };
+    input.addEventListener("input", check);
+    $("#cd-form").onsubmit = (e) => { e.preventDefault(); if (!ok.disabled) done(true); };
+    $("#cd-cancel").onclick = () => done(false);
+    d.oncancel = (e) => { e.preventDefault(); done(false); };     // Esc
+    d.showModal();
+    input.focus();
+  });
+}
+
+function removeButton(m) {
+  const b = el("button", { type: "button", class: "icon-btn remove", title: `Remove ${m.name} from this server's list`, "aria-label": `Remove ${m.name}` });
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>';
+  b.addEventListener("click", async () => {
+    const yes = await confirmTyped({
+      title: `Remove ${m.name}?`,
+      body: `It is removed from this server's list for everyone. No copies are deleted: each person's ~/projects/${m.name} stays as it is, with any changes in it.`,
+      word: m.name,
+    });
+    if (!yes) return;
+    const r = await api("/api/projects/remove", { name: m.name });
+    if (!r.ok) showError(r.error); else refresh();
+  });
+  return b;
+}
+
+function showError(text) { const e = $("#error"); e.hidden = !text; e.textContent = text || ""; }
+
+let repoList = [];
+let addSession = 0;    // reopening the panel abandons the previous round of checks
+let shownRepos = [];   // what the list shows right now (after the search)
+let activeIdx = -1;    // keyboard position in shownRepos
+
+// The repository picker: a search box over a list of rows (name, description,
+// private / added badges). Type to filter, ↑ ↓ to move, Enter or a click to pick.
+function fillRepos() {
+  const q = $("#ap-filter").value.trim().toLowerCase();
+  const picked = $("#ap-repo").value;
+  const list = $("#ap-list");
+  shownRepos = repoList.filter((r) => !q || `${r.repo} ${r.description}`.toLowerCase().includes(q));
+  list.replaceChildren();
+  shownRepos.forEach((r, i) => {
+    const [owner, name] = r.repo.split("/");
+    const li = el("li", { role: "option", id: `ap-opt-${i}`, class: "repo-opt" },
+      el("span", { class: "repo-name" }, el("span", { class: "owner", text: `${owner}/` }), el("b", { text: name })));
+    if (r.private) li.append(el("span", { class: "badge", text: "private" }));
+    if (r.project) li.append(el("span", { class: "badge", text: `added: ${r.project}` }));
+    if (r.description) li.append(el("span", { class: "desc", text: r.description }));
+    li.setAttribute("aria-selected", String(r.repo === picked));
+    if (r.project) li.title = `Already added (${r.project}); adding it again gives another copy`;
+    li.addEventListener("mousedown", (e) => e.preventDefault());       // keep focus in the search box
+    li.addEventListener("click", () => pickRepo(r));
+    list.append(li);
+  });
+  if (!shownRepos.length && repoList.length) list.append(el("li", { class: "repo-empty muted", text: "Nothing matches." }));
+  activeIdx = Math.min(activeIdx, shownRepos.length - 1);
+  markActive();
+}
+function markActive() {
+  const f = $("#ap-filter");
+  document.querySelectorAll("#ap-list .repo-opt").forEach((li, i) => li.classList.toggle("active", i === activeIdx));
+  const cur = activeIdx >= 0 && $(`#ap-opt-${activeIdx}`);
+  if (cur) { cur.scrollIntoView({ block: "nearest" }); f.setAttribute("aria-activedescendant", cur.id); }
+  else f.removeAttribute("aria-activedescendant");
+}
+// The name the server will make: repo, or repo-branch (feature/x -> repo-feature-x).
+function suggestName() {
+  const repo = $("#ap-repo").value, branch = $("#ap-branch").value.trim();
+  if (!repo) { $("#ap-name").placeholder = "(from the repository and branch)"; return; }
+  let n = repo.split("/")[1];
+  if (branch) n += "-" + branch.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+  $("#ap-name").placeholder = n.slice(0, 63);
+}
+// Branches of the picked repository, newest commit first. Typing in Branch filters
+// them; a name that isn't there is a new branch (made from the default branch).
+let branchList = [], branchRepo = "";
+function ago(iso) {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (!isFinite(s)) return "";
+  for (const [n, u] of [[86400 * 365, "y"], [86400 * 30, "mo"], [86400, "d"], [3600, "h"], [60, "m"]]) if (s >= n) return `${Math.floor(s / n)}${u} ago`;
+  return "less than a minute ago";
+}
+function fillBranches() {
+  const ul = $("#ap-branches");
+  const q = $("#ap-branch").value.trim().toLowerCase();
+  ul.replaceChildren();
+  const shown = branchList.filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 30);
+  for (const b of shown) {
+    const li = el("li", { role: "option", class: "repo-opt" }, el("span", { class: "repo-name" }, el("b", { text: b.name })));
+    if (b.default) li.append(el("span", { class: "badge", text: "default" }));
+    if (b.project) li.append(el("span", { class: "badge", text: `added: ${b.project}` }));
+    li.append(el("span", { class: "desc", text: [ago(b.date), b.author].filter(Boolean).join(" · ") }));
+    li.setAttribute("aria-selected", String(b.name === $("#ap-branch").value.trim()));
+    li.addEventListener("mousedown", (e) => e.preventDefault());
+    li.addEventListener("click", () => {
+      $("#ap-branch").value = b.default ? "" : b.name;     // the default branch: leave Branch empty
+      suggestName(); fillBranches();
+    });
+    ul.append(li);
+  }
+  const typed = $("#ap-branch").value.trim();
+  if (typed && !branchList.some((b) => b.name === typed)) {
+    ul.prepend(el("li", { class: "repo-empty muted", text: `New branch "${typed}": made from ${branchList.find((b) => b.default)?.name || "the default branch"} in each copy.` }));
+  }
+  ul.hidden = !branchList.length && !typed;
+}
+async function loadBranches(repo) {
+  branchRepo = repo; branchList = []; fillBranches();
+  const ul = $("#ap-branches");
+  ul.hidden = false; ul.replaceChildren(el("li", { class: "repo-empty muted", text: "Loading branches…" }));
+  const r = await api(`/api/projects/branches?repo=${encodeURIComponent(repo)}`);
+  if (branchRepo !== repo) return;            // picked another repo meanwhile
+  if (!r.ok) { ul.replaceChildren(el("li", { class: "repo-empty muted", text: r.error })); return; }
+  branchList = r.branches || [];
+  fillBranches();
+}
+function pickRepo(r) {
+  if (!r) return;
+  const changed = $("#ap-repo").value !== r.repo;
+  $("#ap-repo").value = r.repo;
+  if (changed) { $("#ap-branch").value = ""; loadBranches(r.repo); }
+  suggestName();
+  if (r.project) $("#ap-branch").focus();
+  say($("#ap-msg"), "");
+  fillRepos();
+}
+$("#ap-filter").addEventListener("input", () => { activeIdx = 0; fillRepos(); });
+$("#ap-branch").addEventListener("input", () => { suggestName(); fillBranches(); });
+$("#ap-filter").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (!shownRepos.length) return;
+    activeIdx = (activeIdx + (e.key === "ArrowDown" ? 1 : -1) + shownRepos.length) % shownRepos.length;
+    markActive();
+  } else if (e.key === "Enter" && activeIdx >= 0 && shownRepos[activeIdx]) {
+    e.preventDefault();               // pick, don't submit
+    pickRepo(shownRepos[activeIdx]);
+  } else if (e.key === "Escape" && e.target.value) {
+    e.preventDefault(); e.target.value = ""; activeIdx = -1; fillRepos();
+  }
+});
+let addFor = "";       // "": Add repository; "owner/repo": New copy of that repository
+function openAddPanel(repo) {
+  addFor = repo;
+  const panel = $("#add-panel");
+  $("h2", panel).textContent = `New copy of ${repo}`;
+  $(".picker", panel).hidden = true;
+  $("#ap-intro").hidden = true;
+  $("#ap-repo").value = repo;
+  $("#ap-branch").value = ""; $("#ap-name").value = "";
+  suggestName();
+  say($("#ap-msg"), "");
+  panel.hidden = false;
+  panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  loadBranches(repo);
+  $("#ap-branch").focus();
+}
+$("#add-project").addEventListener("click", async () => {
+  const panel = $("#add-panel");
+  if (!panel.hidden && !addFor) { panel.hidden = true; return; }
+  addFor = "";
+  $("h2", panel).textContent = "Add a repository";
+  $(".picker", panel).hidden = false;
+  $("#ap-intro").hidden = false;
+  panel.hidden = false;
+  say($("#ap-msg"), "Asking GitHub which repositories your token was given…");
+  repoList = []; activeIdx = -1; $("#ap-repo").value = ""; fillRepos();
+  branchList = []; branchRepo = ""; $("#ap-branches").hidden = true;
+  const r = await api("/api/projects/repos");
+  if (!r.ok) { say($("#ap-msg"), r.error, "bad"); return; }
+  // Private repositories are listed at once (the token only sees them if it was
+  // given them). Public ones are checked one by one and appear as they pass.
+  repoList = r.repos || [];
+  fillRepos();
+  $("#ap-filter").focus();
+  const queue = [...(r.check || [])];
+  const total = queue.length;
+  let done = 0;
+  const status = () => say($("#ap-msg"), done < total
+    ? `Checking public repositories: ${done} of ${total}…`
+    : (repoList.length ? "" : "Your token wasn't given any repositories."), done < total || repoList.length ? "" : "bad");
+  status();
+  const session = (addSession += 1);
+  async function worker() {
+    while (queue.length && session === addSession) {
+      const x = queue.shift();
+      const c = await api("/api/projects/repo-check", { repo: x.repo });
+      if (session !== addSession) return;
+      done += 1;
+      if (c.ok && c.granted) {
+        repoList.push(x);
+        repoList.sort((a, b) => a.repo.toLowerCase().localeCompare(b.repo.toLowerCase()));
+        fillRepos();
+      }
+      status();
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, total) }, worker));
+});
+$("#ap-filter").addEventListener("input", fillRepos);
+$("#ap-cancel").addEventListener("click", () => { $("#add-panel").hidden = true; addSession += 1; });
+$("#add-panel").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  if (!f.get("repo")) { say($("#ap-msg"), "Pick a repository from the list.", "bad"); $("#ap-filter").focus(); return; }
+  const btn = e.target.querySelector("button.primary");
+  busy(btn, true, "Adding…");
+  const r = await api("/api/projects/add", { repo: f.get("repo"), branch: f.get("branch"), name: f.get("name") });
+  busy(btn, false);
+  if (!r.ok) { say($("#ap-msg"), r.error, "bad"); return; }
+  e.target.reset(); $("#ap-repo").value = ""; e.target.hidden = true;
+  await refresh();
+  getCopies([{ name: r.name }]);        // your copy of it, right away (others: Get my copy)
+});
+
+// ---------------------------------------------------------------- terminals
+
+// "~admin": a shell as the machine's admin account (admins only, /term-admin);
+// "~home": a shell in your own home folder; anything else: Claude in that project.
+function termUrl(name) {
+  if (name === "~admin") return "/term-admin/?arg=~home";
+  if (name.startsWith("~watch:")) {                 // an admin watching someone (live.js)
+    const [, unix, ...rest] = name.split(":");
+    return `/term-watch/?u=${encodeURIComponent(unix)}&arg=${encodeURIComponent(`~watch:${rest.join(":")}`)}`;
+  }
+  return `/term/?arg=${encodeURIComponent(name)}`;
+}
+
+function openTerminal(name, label) {
+  if (!open.has(name)) {
+    const tab = el("button", { class: "tab", role: "tab", type: "button", "aria-selected": "false" });
+    const close = el("span", { class: "close", role: "button", "aria-label": `Close ${label}`, title: "Close tab (Claude keeps running)", text: "×" });
+    tab.append(label, close);
+    tab.addEventListener("click", (e) => { if (e.target === close) closeTerminal(name); else activate(name); });
+    const frame = el("iframe", { title: `Claude: ${label}`, src: termUrl(name), allow: "clipboard-read; clipboard-write" });
+    $("#tabs").append(tab); $("#frames").append(frame);
+    open.set(name, { tab, frame, label });
+  }
+  activate(name);
+  save();
+}
+
+function activate(name) {
+  active = name;
+  layout.classList.remove("list-view");
+  for (const [n, t] of open) {
+    const on = n === name;
+    t.tab.setAttribute("aria-selected", String(on));
+    t.frame.hidden = !on;
+    if (on) t.frame.focus();
+  }
+  $("#terminals").hidden = open.size === 0;
+  layout.classList.toggle("term-open", open.size > 0);
+  save();
+}
+
+function closeTerminal(name) {
+  const t = open.get(name); if (!t) return;
+  if (name.startsWith("~watch:") && typeof endWatch === "function") endWatch(name);
+  t.tab.remove(); t.frame.remove(); open.delete(name);
+  if (active === name) active = open.size ? [...open.keys()].at(-1) : null;
+  if (active) activate(active);
+  else { $("#terminals").hidden = true; layout.classList.remove("term-open", "term-max"); }
+  save();
+}
+
+function save() {
+  const keep = [...open].filter(([n]) => !n.startsWith("~watch:"));   // a watch is never reopened by itself
+  store.set(TABS_KEY, { open: keep.map(([n, t]) => [n, t.label]), active: active && active.startsWith("~watch:") ? null : active });
+}
+
+$("#term-popout").addEventListener("click", () => { if (active) window.open(termUrl(active), "_blank", "noopener"); });
+$("#term-max").addEventListener("click", () => {
+  const on = layout.classList.toggle("term-max");
+  $("#term-max").textContent = on ? "Show projects" : "Expand";
+});
+
+// Phone key bar: send keys straight into the active terminal. The iframe is
+// same-origin, and ttyd exposes its xterm.js instance as window.term.
+const KEYS = { esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D", enter: "\r", ctrlc: "\x03" };
+function sendKey(name) {
+  const t = active && open.get(active);
+  const term = t && t.frame.contentWindow && t.frame.contentWindow.term;
+  if (!term) return;
+  const data = KEYS[name];
+  if (typeof term.input === "function") term.input(data, true);
+  else term._core?.coreService?.triggerDataEvent(data, true);
+}
+for (const b of document.querySelectorAll("#keys button")) {
+  // pointerdown + preventDefault keeps the on-screen keyboard and focus where they are.
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); sendKey(b.dataset.key); });
+  b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sendKey(b.dataset.key); } });
+}
+
+// Compose box: iOS dictation typed straight into xterm.js arrives twice, so on
+// phones you dictate into a normal text box and Send it as one paste (bracketed
+// paste, so Claude takes newlines as text), followed by Enter.
+const composeText = $("#compose-text");
+function activeTerm() {
+  const t = active && open.get(active);
+  return t && t.frame.contentWindow && t.frame.contentWindow.term;
+}
+function deliver(withEnter) {
+  const term = activeTerm();
+  const text = composeText.value.replace(/\s+$/, "");
+  if (!term || !text) return;
+  term.paste(text);
+  if (withEnter) setTimeout(() => sendKey("enter"), 60);
+  composeText.value = "";
+  autosize();
+}
+function autosize() { composeText.style.height = "auto"; composeText.style.height = `${composeText.scrollHeight}px`; }
+composeText.addEventListener("input", autosize);
+composeText.addEventListener("keydown", (e) => {
+  // Return sends (as the keyboard's "send" key says); Shift+Return adds a line.
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); deliver(true); }
+});
+$("#compose").addEventListener("submit", (e) => { e.preventDefault(); deliver(true); });
+$("#compose-insert").addEventListener("click", () => deliver(false));
+
+// On a phone the terminal covers the list; "Projects" goes back to it, tabs stay open.
+$("#term-back").addEventListener("click", () => layout.classList.add("list-view"));
+
+const TABS_KEY = filtered ? `tinyguy.tabs?${[...only].sort().join(",")}` : "tinyguy.tabs";
+const saved = store.get(TABS_KEY, { open: [], active: null });
+for (const [n, label] of saved.open || []) if (!n.startsWith("~watch:")) openTerminal(n, label);
+if (saved.active && open.has(saved.active)) activate(saved.active);
+// Home-screen web apps have no browser reload; this is it. Terminal tabs come
+// back (they're remembered), and tmux keeps Claude running meanwhile.
+$("#reload").addEventListener("click", () => location.reload());
+
+whoami();
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+setInterval(() => { if (!document.hidden && me.login) loadCopies(); }, 3 * REFRESH_MS);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+// The footer's version (left): this Tiny Guy's release, with the commit on hover.
+(async () => {
+  const box = document.getElementById("version");
+  if (!box) return;
+  try {
+    const v = await (await fetch("/api/version", { cache: "no-store" })).json();
+    box.textContent = `tinyguy ${v.version}`;
+    box.title = [v.commit && `commit ${v.commit}`, v.date, v.ahead ? `${v.ahead} commit(s) after ${v.tag}` : "",
+      v.modified ? "files changed on this machine" : ""].filter(Boolean).join(" · ");
+  } catch { /* leave it empty */ }
+})();

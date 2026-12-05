@@ -1,0 +1,258 @@
+# `.tinyguy.toml`: how a repository is served
+
+A Tiny Guy serves a repository's copies (a dev site per copy, per person) as the
+repository's own `.tinyguy.toml` says. Without one, a short list of plain rules (below)
+covers the common setups; any other repository is code only: people can clone it, work on
+it and run Claude in it, and it has no site. The file lives at the repository's top level
+and is committed like any other file, so every Tiny Guy, for every organization, runs that
+repository the same way.
+
+## Without a file: the rules
+
+The first that matches:
+
+1. **`.tinyguy.toml`**: as written (the rest of this page).
+2. **A compose file and an `up` / `up.sh` script in the same folder** (the top level, or
+   `docker/`): `kind = "scripts"` with those scripts; `down` / `down.sh` if there is one,
+   else `docker compose down`. The compose project name is read from `--project-name` in
+   the `up` script, and Doppler `project/config` pairs from `doppler … --project X --config Y`
+   lines in that folder's scripts (and one level below). An `install` / `install.sh` script
+   in that folder runs before `up` on every start (dependencies, e.g. `composer install`), and a
+   `migrate` / `migrate.sh` script after `up`, and from the copy's **Migrate** button. Without an
+   `install` script, a **Composer project** (`composer.json` at the top level or in `src/`) gets
+   `composer install` before `up` when its `vendor/` is missing: through a `composer` script in
+   that folder if there is one, else Composer's official image (`composer:2`).
+3. **A compose file** (the top level, or `docker/`): `docker compose up -d` / `docker compose down`,
+   and `install` / `migrate` scripts beside it, as in rule 2.
+4. **A `package.json` with a `dev` script** (the top level, or `src/`): install from its
+   lockfile (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile`)
+   when `node_modules` is missing, then `<pm> run dev` with `-p $PORT -H 127.0.0.1` for
+   Next.js and `--port $PORT --host 127.0.0.1` otherwise; `proxy_host = true`.
+5. **Otherwise**: code only.
+
+Compose file names: `compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml`.
+The site service, when the file doesn't name one: the service publishing port 80 or 443,
+else the first (by name) that publishes a port.
+
+When a rule does not fit, or something more is needed (a build step, a different site
+service), commit a `.tinyguy.toml`; the repository card's gear shows the file that
+matches what the rule found, as a starting point.
+
+The dashboard shows the file's settings under the repository card's gear. It refuses a
+file with mistakes (unknown keys, wrong types, missing required keys) and shows the error.
+
+## What a copy gets
+
+| | |
+|---|---|
+| Ports | A block of 10: `$PORT`, `$PORT_1` … `$PORT_9`, the copy's own. The site is on `$PORT`. |
+| Address | `https://<copy>-<person>.<domain>`, e.g. `https://web-alice.example.com`. Tailnet only. |
+| Environment | `PORT`, `PORT_1`…`PORT_9`, `SITE_HOST` (`web-alice.example.com`), `SITE_URL` (`https://…`), and `DOPPLER_TOKEN` when the person has added one for this repository. |
+| Docker | The person's own rootless Docker. For `compose` and `scripts`, every port the compose files publish is mapped to the copy's ports on `127.0.0.1` by an override file the Tiny Guy writes; the repository's compose files are not changed. |
+| Runs as | The person, as a service (`tinyguy-serve@<copy>`), with logs in the dashboard. |
+
+## A standard file
+
+Most repositories need only a few lines. This one is for an API (a Docker stack started by
+its own scripts):
+
+```toml
+[serve]
+up = "./up.sh"
+down = "./down.sh"
+prepare = "./build-images"
+doppler = ["api/dev_local"]
+health = "/api/health"
+
+[links]
+"/api/swagger/" = "API docs (Swagger)"
+"/riverui/" = "Job queue (River UI)"
+"/api/health" = "API health"
+```
+
+A repository the built-in rules already serve can leave the rest out: a `[serve]` with only
+`health` (and `notes`) keeps the rules for how it runs.
+
+Every file should have a **`health`** path and **`[links]`**: they're how the dashboard knows
+the site works and where to send people.
+
+## `[serve]`: how a copy starts
+
+What kind of setup it is comes from the keys:
+
+| You write | It is | Tiny Guy runs |
+|---|---|---|
+| `command` | a dev server | `command` in the foreground, listening on `127.0.0.1:$PORT` |
+| `static` | plain files | serves that folder (inside `dir`) on `$PORT`, after `prepare` (e.g. a build) |
+| `up` (and `down`) | the repository's own scripts | `up` (must return once the stack is up, containers detached), then follows `docker compose logs`; `down` to stop |
+| neither | Docker Compose | `docker compose up -d` / `docker compose down` |
+
+| Key | |
+|---|---|
+| `command` / `up` / `down` | As above. `down` defaults to `docker compose down`. |
+| `health` | A path on the site that answers **200–399** when it's working, e.g. `"/api/health"`. The dashboard shows *running* only while it does, else *not responding*. Without it, any answer below 500 counts. |
+| `prepare` | Runs before starting: a build, dependencies. **When:** Docker setups, on every start (the build cache makes an unchanged rebuild quick, and the build includes code changes); a Node dev server, when `node_modules` is missing; otherwise every start. |
+| `migrate` | Runs after `up` on every start (a failure fails the start), and from the copy's **Migrate** button. |
+| `doppler` | `["project/config", …]` its scripts read; each person adds a token for them under **Doppler tokens**. |
+| `dir` | The folder the commands run in, inside the repository (default `.`). |
+| `notes` | `["…"]`: shown on the repository card. |
+
+Rarely needed; each is worked out when not set:
+
+| Key | |
+|---|---|
+| `compose_files` | The compose files, from the repository's top level. Default: `compose.yaml` / `docker-compose.yml` (or `.yml`/`.yaml`) in `dir`. |
+| `site_service` | The compose service that serves the site (its first published port goes on `$PORT`). Default: the one publishing 80 or 443, else the first that publishes a port. |
+| `project_name` | The compose project name (`COMPOSE_PROJECT_NAME`). |
+| `proxy_host` | `true` sends `Host: 127.0.0.1:<port>` upstream: dev servers that refuse unknown host names (Vite, Astro). |
+| `prepare_when` | `always`, `never`, `images` (only when an image the compose files use isn't built yet), or `missing:<path>`. |
+| `kind` | `command`, `scripts` or `compose`, to set the kind explicitly. |
+| `needs` | `docker`, `node`, `doppler`: worked out from the setup; checked before starting. |
+
+Unknown keys are an error. All paths are inside the repository (no `/…`, no `..`).
+
+Every command gets, as environment variables, and so does the copy's Claude:
+
+- `PORT` and `PORT_1`, `PORT_2`, … (the copy's own ports), `SITE_HOST` and `SITE_URL` (its address);
+- `COPY_<COPY>_URL` and `COPY_<COPY>_PORT` for each of **the same person's** served copies
+  (`shop-site` → `COPY_SHOP_SITE_URL`), so repositories that talk to each other
+  can find each other. Each person's copies get only that person's copies;
+- `DOPPLER_TOKEN`, when the person has a token for it;
+- the repository's **`[env]`** (below), then the person's **options**, which take precedence.
+
+## `[env]`: fixed settings
+
+Settings every copy gets, the same for everyone. A value may use `${NAME}` for any of the
+above, and `${HOME}`:
+
+```toml
+[env]
+APP_URL = "${SITE_URL}"
+SITE_ORIGIN = "${COPY_SHOP_SITE_URL}"
+LOG_LEVEL = "info"
+```
+
+Names are `UPPER_CASE`, and can't be Tiny Guy's own. The values are committed with the
+repository, so put secrets in Doppler.
+
+## `[links]`: where to go on the site
+
+The pages people open, in order, each with a description. Paths are on the copy's own site,
+so every copy and every person gets working links. The dashboard shows them on the copy's
+Site line; the address itself opens the first one. Without `[links]`, the address opens `/`.
+
+```toml
+[links]
+"/" = "Home"
+"/admin/" = "Admin"
+```
+
+`[links]` works without `[serve]` too (the rules then decide how it's served).
+
+## Options: settings a copy starts with
+
+A repository can declare **options**: named settings that its copies' sites start with, as
+environment variables. People pick values in the dashboard (a copy's Options button) for
+**one copy**, **every copy on a branch**, or **the whole repository** (everyone's copies).
+The most specific value applies: copy, then branch, then repository, then the file's `default`.
+Values are kept on the Tiny Guy, never written into the repository; the file only says what
+exists. A file with only `[options]` (no `[serve]`) lets the rules decide how it's served.
+
+```toml
+[options.PHP_DEPRECATIONS]
+label = "Show PHP deprecation notices"
+choices = ["on", "off"]   # a dropdown; default = true/false makes an on/off; else text
+default = "on"
+restart = "php"           # shown after a change: the compose service to restart (default: the site)
+help = "Off hides E_DEPRECATED until the libraries are upgraded."
+```
+
+`type` (`choice`, `bool` or `text`) can be written, but is worked out: `choices` means a
+dropdown, a `default` of `true` or `false` means on/off, anything else is text.
+
+The values reach the copy's `prepare`, `install`, `up`, `migrate`, `down` and `command` as
+environment variables (beside `PORT`, `SITE_URL`, …). The repository decides how to use
+them, e.g. in a compose file:
+
+```yaml
+    volumes:
+      - ./etc/php/deprecations-${PHP_DEPRECATIONS:-on}.ini:/usr/local/etc/php/conf.d/zz-deprecations.ini:ro
+```
+
+Names are `UPPER_CASE` (letters, digits, `_`). Tiny Guy's own variables can't be options
+(`PORT`, `PORT_*`, `SITE_HOST`, `SITE_URL`, `DOPPLER_TOKEN`, `COMPOSE_*`, `TINYGUY_*`, `PATH`, …).
+Variables that start programs or change how they load code can't be options either, at any
+level: `NODE_OPTIONS` and other `NODE_*` (except `NODE_ENV`), `GIT_*`, `PYTHON*`, `PERL*`,
+`RUBY*`, `LD_*`, `NPM_CONFIG_*`, `SSH_*`, `GH_*`, `GITHUB_*`, names ending in `_OPTIONS` or
+`_OPTS`, `PROMPT_COMMAND`, `BASH_ENV`, `HOME`, `SHELL`, and others (the full list:
+`DENIED_OPTIONS` in `lib/tinyguy/serve.py`).
+
+Who sets what:
+
+- **Your copy**: you, for declared options and for **undeclared** variables you add from the
+  dashboard.
+- **A branch or the whole repository** (everyone's copies): admins, for options the
+  repository declares. A copy applies only the values its own repository file declares.
+  Everyone sees those values.
+
+A change takes effect the next time the site starts (Restart). Values are visible to the
+people on the machine, so put secrets in Doppler.
+
+## Examples
+
+A Node dev server (an Astro site in `src/`):
+
+```toml
+[serve]
+dir = "src"
+prepare = "npm ci"
+command = "npm run dev -- --host 127.0.0.1 --port $PORT"
+proxy_host = true
+health = "/"
+
+[links]
+"/" = "Home"
+```
+
+A plain Docker Compose stack, with a migration step:
+
+```toml
+[serve]
+migrate = "docker compose exec -T app ./migrate"
+health = "/healthz"
+
+[links]
+"/" = "App"
+"/admin/" = "Admin"
+```
+
+A PHP application `web` (its own `docker/up` and `docker/down`) with an option:
+
+```toml
+[serve]
+dir = "docker"
+up = "./up"
+down = "./down"
+migrate = "./migrate"
+doppler = ["web/dev"]
+health = "/login/"
+
+[links]
+"/login/" = "Sign in"
+
+[options.PHP_DEPRECATIONS]
+label = "Show PHP deprecation notices"
+choices = ["on", "off"]
+default = "on"
+restart = "php"
+```
+
+## Writing one for a repository
+
+1. Find the command a developer uses to start it on their own computer; that is `command` or `up`.
+2. Make it listen on `$PORT` (`command`), or, for Docker, let the service publishing 80/443
+   serve the site (or name it in `site_service`).
+3. Add `health` (a page that answers 200 when it works) and `[links]` (where people go).
+4. Commit `.tinyguy.toml`, then on the dashboard: the copy's **Restart** (or **Start**).
+   The repository card's gear shows exactly what the Tiny Guy read, and a ready-made file
+   when the repository has none.

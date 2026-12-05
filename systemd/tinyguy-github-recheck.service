@@ -1,0 +1,13 @@
+# Daily: everyone's GitHub tokens tested against the server's repositories again
+# (lib/tinyguy/provision.py, recheck_everyone), so what people see follows GitHub's
+# permissions. Started by tinyguy-github-recheck.timer.
+[Unit]
+Description=tinyguy: recheck everyone's GitHub tokens
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Environment=PYTHONPATH=@REPO@/lib
+ExecStart=/usr/bin/python3 -m tinyguy.provision github-recheck

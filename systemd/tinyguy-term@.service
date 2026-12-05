@@ -1,0 +1,29 @@
+# Web terminal for one person: ttyd as that
+# person's own account, so everything they run is theirs. Instance = Linux account.
+# Enabled by the provisioning helper when someone finishes the welcome wizard.
+#
+# It listens on a Unix socket in /run/tinyguy-term/%i/ (mode 700): only that person
+# and root (the edge Caddy) can open it, so nobody else on the machine can attach.
+# Caddy finds it from /auth's answer (X-Tinyguy-User); a browser can't choose it.
+[Unit]
+Description=tinyguy web terminal for %i (ttyd)
+After=network-online.target tinyguy-dashboard.service
+Wants=network-online.target
+
+[Service]
+User=%i
+WorkingDirectory=~
+Environment=LANG=C.UTF-8
+RuntimeDirectory=tinyguy-term/%i
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart=/bin/sh -c 'export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"; \
+  exec /usr/local/bin/ttyd -i /run/tinyguy-term/%i/ttyd.sock -b /term -a -W -O \
+    -t fontSize=14 -t disableLeaveAlert=true -t titleFixed=tinyguy \
+    @REPO@/bin/claude-term'
+KillMode=process
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

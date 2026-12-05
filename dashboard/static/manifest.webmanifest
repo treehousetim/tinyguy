@@ -1,0 +1,11 @@
+{
+  "name": "tinyguy",
+  "short_name": "tinyguy",
+  "display": "standalone",
+  "background_color": "#0f1216",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

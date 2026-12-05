@@ -1,0 +1,45 @@
+# tinyguy's front web server (Caddy with the DNS module of the machine's [dns] provider).
+#   - HTTPS for every *.<domain> dev site (people's served copies, routes written by
+#     the account helper)
+#   - the dashboard + web terminal on http://tinyguy:8800
+# Listens on tinyguy's tailnet addresses only (default_bind in Caddyfile).
+#
+# Files outside this repository (created by install.sh, never committed):
+#   /etc/edge/dns.env       the DNS provider's credentials for the certificate (DNS_ENV_FILE;
+#                           a DigitalOcean machine may have /etc/edge/do.env instead)
+#   /etc/edge/edge.env   TAILNET_IP4 / TAILNET_IP6 / TAILNET_FQDN / SITE_DOMAIN, and where
+#                        the dashboard and terminals listen (DASH_UPSTREAM, TERM_UPSTREAM,
+#                        ADMIN_TERM_UPSTREAM)
+#   /var/lib/edge-caddy/    certificates and Caddy state
+#   ~/.local/state/tinyguy/   generated routes: copies.caddy (served copies, the account
+#                             helper), dashboard.caddy and tls-dns.caddy (`dev sync`)
+#   edge/.env               EDGE_HOME=<the installing user's home>, DNS_MODULE (the Caddy
+#                           DNS module) and DNS_ENV_FILE (the credentials file), written by
+#                           install.sh (compose reads it from this folder; gitignored)
+name: edge
+services:
+  caddy:
+    build:
+      context: .
+      args:
+        DNS_MODULE: ${DNS_MODULE:-github.com/caddy-dns/digitalocean@v0.0.0-20250606074528-04bde2867106}
+    image: edge-caddy:local
+    network_mode: host
+    restart: unless-stopped
+    env_file:
+      - ${DNS_ENV_FILE:-/etc/edge/do.env}
+      - /etc/edge/edge.env
+    volumes:
+      # The folder, not the file: `git pull` replaces Caddyfile with a new file, and a
+      # single-file bind mount would keep showing the container the old one.
+      - ./:/etc/caddy:ro
+      - ${EDGE_HOME:?run install.sh, which writes edge/.env}/.local/state/tinyguy:/etc/edge-gen:ro
+      - /var/lib/edge-caddy/data:/data
+      - /var/lib/edge-caddy/config:/config
+      # Caddy gets the dashboard's https://<machine>.<tailnet>.ts.net certificate
+      # from tailscaled through this socket (Tailscale-issued, auto-renewed).
+      - /var/run/tailscale:/var/run/tailscale
+      # The dashboard's and the terminals' Unix sockets. Root (this container) can open
+      # them; no other account on the machine can.
+      - /run/tinyguy-dashboard:/run/tinyguy-dashboard
+      - /run/tinyguy-term:/run/tinyguy-term

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>tinyguy</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="tinyguy">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+  <script src="live.js" defer></script>
+  <script src="mirror.js" defer></script>
+  <script src="upgrade.js" defer></script>
+  <script src="sysviz.js" defer></script>
+  <script src="printers.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9l3 2-3 2M12 13h4"/></svg>
+      <span>tinyguy</span>
+    </div>
+    <div class="host" id="host" aria-live="polite"></div>
+    <button type="button" class="sysviz-toggle" id="sysviz-toggle" aria-expanded="false" aria-controls="sysviz">
+      <span class="chev" aria-hidden="true">▸</span> System
+    </button>
+    <button type="button" class="sysviz-toggle" id="printers-toggle" aria-expanded="false" aria-controls="printers">
+      <span class="chev" aria-hidden="true">▸</span> Printers
+    </button>
+    <div class="account-buttons" id="account-buttons" hidden></div>
+    <div class="who" id="who"></div>
+    <button type="button" class="icon reload" id="reload" title="Reload the dashboard" aria-label="Reload the dashboard">↻</button>
+  </header>
+
+  <section class="printers-panel" id="printers" hidden aria-label="Printers and scanners"></section>
+
+  <section class="sysviz" id="sysviz" hidden aria-label="System monitor">
+    <div class="hud-head"><span class="hud-title">SYSTEM // TINYGUY</span><span class="hud-stamp" id="sysviz-stamp">connecting…</span></div>
+    <div class="health" id="health" aria-label="Health checks"></div>
+    <div class="tiles">
+      <div class="tile" id="t-cpu"><div class="v">–</div><div class="l"></div><div class="s"></div></div>
+      <div class="tile" id="t-mem"><div class="v">–</div><div class="l"></div><div class="s"></div></div>
+      <div class="tile" id="t-load"><div class="v">–</div><div class="l"></div><div class="s"></div></div>
+      <div class="tile" id="t-temp"><div class="v">–</div><div class="l"></div><div class="s"></div></div>
+      <div class="tile" id="t-net"><div class="v">–</div><div class="l"></div><div class="s"></div></div>
+      <div class="tile" id="t-up"><div class="v">–</div><div class="l"></div><div class="s"></div></div>
+    </div>
+    <div class="hud-grid">
+      <div class="hud-card rings"><h3>Utilization</h3><div class="ring-row"><div id="g-cpu"></div><div id="g-mem"></div><div id="g-disk"></div></div></div>
+      <div class="hud-card wide"><h3>CPU · last 5 min</h3><div id="c-cpu" class="chart"></div><div id="cores" class="bars"></div></div>
+      <div class="hud-card wide"><h3>Network · last 5 min <span class="key"><i class="sw-a"></i>down <i class="sw-b"></i>up</span></h3><div id="c-net" class="chart"></div><div id="ifaces"></div></div>
+      <div class="hud-card"><h3>Memory</h3><div id="b-mem"></div><div id="swap" class="dim"></div></div>
+      <div class="hud-card"><h3>Disk I/O <span class="key"><i class="sw-a"></i>read <i class="sw-b"></i>write</span></h3><div id="c-disk" class="chart"></div></div>
+      <div class="hud-card"><h3>Temperatures</h3><div id="temps" class="bars"></div></div>
+      <div class="hud-card"><h3>Top processes</h3><div id="procs" class="tbl"></div></div>
+      <div class="hud-card"><h3>Containers</h3><div id="containers" class="tbl"></div></div>
+      <div class="hud-card full"><h3>OS · kernel · machine <span class="key" id="info-age"></span></h3><div id="info" class="info-grid"></div></div>
+      <div class="hud-card full"><h3>CPU security mitigations <span class="key" id="vuln-sum"></span></h3><div id="vulns" class="vulns"></div></div>
+    </div>
+  </section>
+
+  <main class="layout" id="layout">
+    <section class="projects" aria-label="Projects">
+      <div class="section-head">
+        <h1>Projects</h1>
+        <a class="solo all-projects" href="/" id="all-projects" hidden>← All projects</a>
+        <span class="updated" id="updated"></span>
+        <button type="button" class="add-project" id="add-project" hidden>Add repository</button>
+      </div>
+      <div id="upgrade-banner" class="banner upgrade-banner" hidden></div>
+      <div id="error" class="banner" hidden></div>
+      <form class="add-panel card" id="add-panel" hidden autocomplete="off">
+        <h2>Add a repository</h2>
+        <p class="muted" id="ap-intro">Pick a repository your GitHub token can reach. It is listed for everyone on this server,
+          and each person gets their own copy with <b>Get my copy</b> (cloned with their own GitHub login).</p>
+        <div class="picker">
+          <label for="ap-filter">Repository</label>
+          <input id="ap-filter" type="search" role="combobox" aria-controls="ap-list" aria-expanded="true"
+                 aria-autocomplete="list" placeholder="Search your repositories…" autocomplete="off" spellcheck="false">
+          <input type="hidden" name="repo" id="ap-repo">
+          <ul id="ap-list" class="repo-list" role="listbox" aria-label="Repositories"></ul>
+        </div>
+        <div class="row">
+          <label class="grow">Branch <input name="branch" id="ap-branch" placeholder="(its default branch)" autocomplete="off" spellcheck="false"
+                 role="combobox" aria-controls="ap-branches" aria-autocomplete="list"></label>
+          <label class="grow">Name <input name="name" id="ap-name" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,62}" placeholder="(from the repository and branch)"></label>
+        </div>
+        <ul id="ap-branches" class="repo-list branch-list" role="listbox" aria-label="Branches" hidden></ul>
+        <p class="muted small">Adding a repository again gives another copy of it (web-2), for example to work on two
+          branches at the same time. Branch sets the branch each copy starts on; a branch name that doesn't exist is
+          created from the default branch. You can switch branches in your copy at any time.</p>
+        <p class="muted small">Each copy gets its own Claude. It also gets a dev site when the repository has a
+          <code>.tinyguy.toml</code> or matches one of the built-in rules (see Documentation).</p>
+        <div class="row">
+          <button type="submit" class="primary">Add</button>
+          <button type="button" id="ap-cancel">Cancel</button>
+        </div>
+        <div class="msg" id="ap-msg" hidden></div>
+      </form>
+      <div id="projects" class="grid"><p class="muted">Loading…</p></div>
+    </section>
+
+    <section class="terminals" id="terminals" hidden aria-label="Terminals">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="term-tools">
+        <button type="button" class="icon back" id="term-back" title="Back to the project list">Projects</button>
+        <button type="button" class="icon" id="term-popout" title="Open this terminal in its own tab">Pop out</button>
+        <button type="button" class="icon" id="term-max" title="Full width">Expand</button>
+      </div>
+      <div class="frames" id="frames"></div>
+      <form class="compose" id="compose" autocomplete="off">
+        <textarea id="compose-text" rows="1" placeholder="Type or dictate here, then Send" aria-label="Message for the terminal" enterkeyhint="send"></textarea>
+        <button type="button" id="compose-insert" title="Put the text at the prompt without pressing Enter">Insert</button>
+        <button type="submit" class="primary" id="compose-send">Send</button>
+      </form>
+      <div class="keys" id="keys" role="toolbar" aria-label="Terminal keys">
+        <button type="button" data-key="esc">Esc</button>
+        <button type="button" data-key="tab">Tab</button>
+        <button type="button" data-key="up" aria-label="Up">↑</button>
+        <button type="button" data-key="down" aria-label="Down">↓</button>
+        <button type="button" data-key="left" aria-label="Left">←</button>
+        <button type="button" data-key="right" aria-label="Right">→</button>
+        <button type="button" data-key="enter" aria-label="Enter">⏎</button>
+        <button type="button" data-key="ctrlc" aria-label="Control C">^C</button>
+      </div>
+    </section>
+  </main>
+  <footer class="footbar"><span class="version" id="version"></span><a href="/docs" target="_blank" rel="noopener">Documentation</a></footer>
+
+  <!-- Confirmation for destructive actions: type the name to unlock the button. -->
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="cd-title">
+    <form method="dialog" id="cd-form">
+      <h2 id="cd-title"></h2>
+      <p id="cd-body"></p>
+      <label><span>Type <code id="cd-word"></code> to confirm</span>
+        <input id="cd-input" autocomplete="off" spellcheck="false" autocapitalize="off">
+      </label>
+      <div class="row">
+        <button type="button" id="cd-cancel">Cancel</button>
+        <button type="submit" id="cd-ok" class="danger-solid" disabled>Remove</button>
+      </div>
+    </form>
+  </dialog>
+
+
+</body>
+</html>

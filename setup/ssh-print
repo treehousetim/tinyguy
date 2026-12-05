@@ -1,0 +1,32 @@
+#!/bin/sh
+# Forced command for the "print" SSH account (docs/PRINTERS.md: printing from an iPhone).
+# Reads one document on stdin and queues it on the default printer (or SSH_PRINT_QUEUE).
+# The remote "command" may be a copy count (1-20). Installed to /usr/local/bin by base.sh.
+set -eu
+PRINTER="${SSH_PRINT_QUEUE:-$(lpstat -d 2>/dev/null | sed -n 's/^system default destination: //p')}"
+[ -n "$PRINTER" ] || { echo "No default printer is set up on this box."; exit 1; }
+MAX=$((50 * 1024 * 1024))
+
+copies=1
+case "${SSH_ORIGINAL_COMMAND:-}" in
+  ''|*[!0-9]*) ;;
+  *) [ "$SSH_ORIGINAL_COMMAND" -ge 1 ] && [ "$SSH_ORIGINAL_COMMAND" -le 20 ] && copies=$SSH_ORIGINAL_COMMAND ;;
+esac
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+head -c $((MAX + 1)) > "$tmp/doc"
+size=$(stat -c %s "$tmp/doc")
+if [ "$size" -eq 0 ]; then echo "Nothing was received to print."; exit 1; fi
+if [ "$size" -gt "$MAX" ]; then echo "Document is too large (limit 50 MB)."; exit 1; fi
+
+type=$(file -b --mime-type "$tmp/doc")
+case "$type" in
+  application/pdf|image/jpeg|image/png|text/plain) ;;
+  *) echo "Can't print this type ($type). Use a PDF, JPEG, PNG or plain text."; exit 1 ;;
+esac
+
+title="Shortcut $(date '+%Y-%m-%d %H:%M')"
+out=$(lp -d "$PRINTER" -n "$copies" -t "$title" "$tmp/doc")
+logger -t ssh-print "from ${SSH_CLIENT%% *}: $type, $size bytes, $copies copies: $out"
+echo "Sent to the printer ($copies cop$( [ "$copies" -eq 1 ] && echo y || echo ies ))."

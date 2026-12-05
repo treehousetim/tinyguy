@@ -1,0 +1,27 @@
+# One Claude per project copy, with Remote Control: the copy's terminal Claude
+# (the tmux session "Open Claude" attaches to), started in the background in *their*
+# account on *their* Claude login, with --remote-control. So the dashboard terminal and
+# the Claude app / claude.ai/code are the same conversation, and it's there after a
+# reboot. A systemd user service (installed to /etc/systemd/user/ by install.sh; @REPO@
+# filled in there); instance = the project's name = ~/projects/<name>.
+#
+# Remote Control is on for a copy while ~/.config/tinyguy/rc/<name> exists (the root
+# helper sets it); bin/claude-shell then adds --remote-control "tg-<org:4>-<ticket number, or branch:5>"
+# each time it starts Claude, so the name follows the branch after a restart. Whoever starts
+# the tmux session first (this, or opening the terminal), the setting is the same.
+[Unit]
+Description=Claude (with Remote Control) in ~/projects/%i
+After=default.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+Environment=TERM=xterm-256color
+# tmux session name as bin/claude-term makes it: claude-<name>, '.' and ':' -> '_'.
+ExecStart=/bin/sh -c 's=claude-$(printf %%s "%i" | tr ".:" "__"); tmux has-session -t "=$s" 2>/dev/null || tmux new-session -d -s "$s" -c "%h/projects/%i" "@REPO@/bin/claude-shell" "%i"'
+ExecStop=/bin/sh -c 's=claude-$(printf %%s "%i" | tr ".:" "__"); tmux kill-session -t "=$s" 2>/dev/null || true'
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,37 @@
+# Runs on every push and pull request. A red X here means: don't upgrade a machine with it.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.13"   # Debian 13's Python
+      - name: "Unit tests (Linux, so the /proc system-monitor tests run too)"
+        run: python3 -m unittest discover -s tests -v
+      - name: The config template and every machine config load
+        run: |
+          TINYGUY_CONFIG=config/TEMPLATE.toml.example PYTHONPATH=lib python3 -m tinyguy.render check
+          for f in config/*.toml; do
+            [ -e "$f" ] || continue
+            TINYGUY_CONFIG=$f PYTHONPATH=lib python3 -m tinyguy.render check
+          done
+      - name: Python compiles
+        run: python3 -m py_compile dashboard/*.py lib/tinyguy/*.py
+  shell:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: shellcheck
+        run: |
+          sudo apt-get install -y -qq shellcheck >/dev/null
+          shellcheck --version | head -2
+          shellcheck -S warning install.sh bin/dev bin/claude-term bin/claude-shell \
+            setup/base.sh setup/add-wifi.sh setup/new-machine.sh setup/install-tinyguy.sh setup/usb/build-usb.sh tests/container/run.sh
+          shellcheck -S warning -s sh setup/usb/late.sh

@@ -1,0 +1,196 @@
+#!/bin/bash
+# Install Tiny Guy on a fresh Debian 13 machine. Run as root on the machine:
+#
+#   curl -fsSL https://raw.githubusercontent.com/treehousetim/tinyguy/main/setup/install-tinyguy.sh -o install-tinyguy.sh
+#   less install-tinyguy.sh            # read it first
+#   sudo bash install-tinyguy.sh
+#
+# What it does, in order (each step checks first, so running it again is safe):
+#   1. checks this is Debian 13 and that it runs as root;
+#   2. installs git, curl and sudo, and creates the machine account (tinyguy);
+#   3. clones the repository into /home/tinyguy/tinyguy, at its newest release;
+#   4. writes this machine's config, /etc/tinyguy/config.toml, and the DNS provider's
+#      credentials, /etc/edge/dns.env, from your answers (or the options below);
+#   5. runs setup/base.sh: packages (Docker, Tailscale, GitHub CLI, Node), SSH and kernel
+#      hardening, automatic security updates, the firewall once Tailscale is up;
+#   6. connects the machine to your tailnet (prints a login link, or uses --tailscale-authkey);
+#   7. runs install.sh as the machine account: the dashboard, terminals, account helper,
+#      the edge web server and its HTTPS certificate;
+#   8. prints the dashboard's address and the first thing to do there.
+#
+# Options (each answers a question, for installing without prompts):
+#   --domain <name>               the domain for the dev sites (*.<domain>), e.g. example.com
+#   --dashboard-host <name>       the dashboard's name (default tinyguy.<domain>)
+#   --dns-provider <name>         digitalocean, cloudflare, … (docs: README, DNS providers)
+#   --dns-credential KEY=VALUE    a credential for the provider; repeat for each. It shows in
+#                                 the process list and shell history: on a shared machine,
+#                                 write /etc/edge/dns.env yourself instead (root, 600)
+#   --tailscale-authkey <key>     join the tailnet without a login link (same caution; or set
+#                                 TS_AUTHKEY in the environment)
+#   --repo <url>                  default https://github.com/treehousetim/tinyguy.git
+#   --ref <tag|branch>            default: the newest release
+#   --yes                         use the defaults, ask nothing
+#   --check                       report what it would do; change nothing
+#   --no-tailscale                skip steps 6 and 7 (for testing in a container)
+set -euo pipefail
+
+REPO_URL=https://github.com/treehousetim/tinyguy.git
+REF=; DOMAIN=; DASH=; DNS_PROVIDER=; AUTHKEY=${TS_AUTHKEY:-}; YES=0; CHECK=0; NO_TS=0
+CREDS=()
+ACCOUNT=tinyguy
+while [ $# -gt 0 ]; do
+  case $1 in
+    --domain) DOMAIN=${2:?}; shift ;;
+    --dashboard-host) DASH=${2:?}; shift ;;
+    --dns-provider) DNS_PROVIDER=${2:?}; shift ;;
+    --dns-credential) CREDS+=("${2:?}"); shift ;;
+    --tailscale-authkey) AUTHKEY=${2:?}; shift ;;
+    --repo) REPO_URL=${2:?}; shift ;;
+    --ref) REF=${2:?}; shift ;;
+    --yes) YES=1 ;;
+    --check) CHECK=1 ;;
+    --no-tailscale) NO_TS=1 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+bold=$(printf '\033[1m'); green=$(printf '\033[32m'); yellow=$(printf '\033[33m'); red=$(printf '\033[31m'); off=$(printf '\033[0m')
+step() { printf '\n%s==> %s%s\n' "$bold" "$*" "$off"; }
+ok()   { printf '  %s✓%s %s\n' "$green" "$off" "$*"; }
+note() { printf '  %s•%s %s\n' "$yellow" "$off" "$*"; }
+die()  { printf '  %s✗ %s%s\n' "$red" "$*" "$off" >&2; exit 1; }
+ask() {  # ask <var> <question> <default>: a value from the terminal, or the default
+  local var=$1 q=$2 def=${3:-} ans=
+  if [ -n "${!var}" ]; then return; fi
+  if [ $YES = 1 ] || [ ! -r /dev/tty ]; then printf -v "$var" '%s' "$def"; return; fi
+  read -r -p "  $q${def:+ [$def]}: " ans </dev/tty || true
+  printf -v "$var" '%s' "${ans:-$def}"
+}
+
+step "1. This machine"
+[ "$(id -u)" = 0 ] || die "run it as root: sudo bash $0"
+. /etc/os-release 2>/dev/null || die "can't read /etc/os-release"
+[ "${ID:-}" = debian ] && [ "${VERSION_ID:-}" = 13 ] || die "Tiny Guy needs Debian 13 (this is ${PRETTY_NAME:-unknown})"
+ok "$PRETTY_NAME, as root"
+
+step "2. Basics and the machine account ($ACCOUNT)"
+need=(); for p in git curl ca-certificates sudo; do dpkg -s "$p" >/dev/null 2>&1 || need+=("$p"); done
+if [ ${#need[@]} = 0 ]; then ok "git, curl, sudo"
+elif [ $CHECK = 1 ]; then note "would install: ${need[*]}"
+else DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${need[@]}" >/dev/null; ok "installed ${need[*]}"; fi
+if id "$ACCOUNT" >/dev/null 2>&1; then ok "account $ACCOUNT exists"
+elif [ $CHECK = 1 ]; then note "would create the account $ACCOUNT (sudo without a password)"
+else
+  useradd --create-home --shell /bin/bash --comment "Tiny Guy machine account" "$ACCOUNT"
+  ok "created the account $ACCOUNT"
+fi
+if [ $CHECK = 0 ] && [ ! -f /etc/sudoers.d/$ACCOUNT ]; then
+  echo "$ACCOUNT ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/$ACCOUNT && chmod 440 /etc/sudoers.d/$ACCOUNT
+  visudo -cf /etc/sudoers.d/$ACCOUNT >/dev/null || { rm -f /etc/sudoers.d/$ACCOUNT; die "sudoers entry didn't check out"; }
+  ok "$ACCOUNT may use sudo without a password (it manages the machine)"
+fi
+
+step "3. The code"
+HOME_DIR=$(getent passwd "$ACCOUNT" | cut -d: -f6); HOME_DIR=${HOME_DIR:-/home/$ACCOUNT}
+DEST=$HOME_DIR/tinyguy
+as_acct() { sudo -u "$ACCOUNT" -H "$@"; }
+if [ -d "$DEST/.git" ]; then ok "$DEST is there ($(as_acct git -C "$DEST" describe --tags --always 2>/dev/null))"
+elif [ $CHECK = 1 ]; then note "would clone $REPO_URL into $DEST"
+else
+  as_acct git clone --quiet "$REPO_URL" "$DEST"
+  if [ -z "$REF" ] && [[ $REPO_URL =~ github\.com[:/]([^/]+)/([^/.]+) ]]; then
+    # The newest published release (GitHub's list: not drafts, prereleases or other tags).
+    REF=$(curl -fsSL "https://api.github.com/repos/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}/releases/latest" 2>/dev/null \
+          | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name", ""))' 2>/dev/null || true)
+  elif [ -z "$REF" ]; then                  # a local or other repository: its newest version tag
+    REF=$(as_acct git -C "$DEST" tag --list 'v*' --sort=-v:refname | head -1)
+  fi
+  if [ -n "$REF" ] && [ "$REF" != main ] && ! as_acct git -C "$DEST" merge-base --is-ancestor "refs/tags/$REF^{commit}" origin/main 2>/dev/null; then
+    [ -n "$(as_acct git -C "$DEST" tag --list "$REF")" ] && die "the release $REF isn't on main"
+  fi
+  if [ -n "$REF" ]; then as_acct git -C "$DEST" checkout --quiet "$REF" || die "no $REF in $REPO_URL"; ok "cloned $REPO_URL at $REF"
+  else ok "cloned $REPO_URL (no release yet: main)"; fi
+fi
+
+step "4. This machine's config"
+if [ -f /etc/tinyguy/config.toml ]; then ok "/etc/tinyguy/config.toml (kept as it is)"
+else
+  ask DOMAIN "Domain for the dev sites (*.<domain>)" "example.com"
+  [[ $DOMAIN =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "$DOMAIN isn't a domain name"
+  ask DASH "The dashboard's name" "tinyguy.$DOMAIN"
+  ask DNS_PROVIDER "DNS provider for $DOMAIN (digitalocean, cloudflare, …)" "digitalocean"
+  if [ $CHECK = 1 ]; then note "would write /etc/tinyguy/config.toml (domain $DOMAIN, dashboard $DASH, DNS $DNS_PROVIDER)"
+  else
+    install -d -m 755 /etc/tinyguy
+    {
+      echo "# This machine's Tiny Guy config (written by setup/install-tinyguy.sh; edit as needed)."
+      echo "# Every key: $DEST/config/TEMPLATE.toml.example"
+      echo "domain = \"$DOMAIN\""
+      [ "$DASH" = "tinyguy.$DOMAIN" ] || echo "dashboard_host = \"$DASH\""
+      echo
+      echo "[dns]"
+      echo "provider = \"$DNS_PROVIDER\""
+    } > /etc/tinyguy/config.toml
+    chmod 644 /etc/tinyguy/config.toml
+    ok "wrote /etc/tinyguy/config.toml"
+  fi
+fi
+if [ -f /etc/edge/dns.env ]; then ok "/etc/edge/dns.env (kept as it is)"
+elif [ ${#CREDS[@]} -gt 0 ]; then
+  if [ $CHECK = 1 ]; then note "would write /etc/edge/dns.env (${#CREDS[@]} value(s))"
+  else
+    install -d -m 755 /etc/edge
+    ( umask 077; printf '%s\n' "${CREDS[@]}" > /etc/edge/dns.env )
+    ok "wrote /etc/edge/dns.env (root only)"
+  fi
+elif [ $CHECK = 0 ] && [ $YES = 0 ] && [ -r /dev/tty ] && [ -f /etc/tinyguy/config.toml ]; then
+  # Ask for each variable the provider needs; typing isn't shown, and nothing is put on
+  # a command line.
+  read -ra need_vars < <(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$DEST/lib" python3 -m tinyguy.render dns-env-vars)
+  install -d -m 755 /etc/edge
+  ( umask 077; : > /etc/edge/dns.env.new )
+  for v in "${need_vars[@]}"; do
+    read -rsp "  $v (typing is hidden): " val </dev/tty; echo
+    [ -n "$val" ] || { rm -f /etc/edge/dns.env.new; die "$v is needed (README, DNS providers)"; }
+    printf '%s=%s\n' "$v" "$val" >> /etc/edge/dns.env.new
+  done
+  unset val; mv /etc/edge/dns.env.new /etc/edge/dns.env
+  ok "wrote /etc/edge/dns.env (root only): ${need_vars[*]}"
+else
+  note "no DNS credentials yet: put the provider's KEY=value lines in /etc/edge/dns.env (root, 600)"
+  note "  (the README lists each provider's keys); install.sh checks them"
+fi
+
+step "5. System setup (setup/base.sh)"
+if [ $CHECK = 1 ]; then bash "$DEST/setup/base.sh" --admin "$ACCOUNT" --check 2>&1 | sed 's/^/  /' || true
+else bash "$DEST/setup/base.sh" --admin "$ACCOUNT"; fi
+
+if [ $NO_TS = 1 ]; then
+  note "--no-tailscale: stopping before the tailnet and install.sh"
+  exit 0
+fi
+
+step "6. Tailscale"
+if tailscale status >/dev/null 2>&1; then ok "on the tailnet: $(tailscale ip -4 2>/dev/null | head -1)"
+elif [ $CHECK = 1 ]; then note "would connect to the tailnet (tailscale up)"
+else
+  if [ -n "$AUTHKEY" ]; then                # from a root-only file, so it isn't in the process list
+    kf=$(umask 077; mktemp); printf '%s' "$AUTHKEY" > "$kf"
+    tailscale up --auth-key "file:$kf" || { rm -f "$kf"; die "tailscale up failed"; }; rm -f "$kf"
+  else echo "  Open the link below to add this machine to your tailnet:"; tailscale up; fi
+  ok "on the tailnet: $(tailscale ip -4 | head -1)"
+  bash "$DEST/setup/base.sh" --admin "$ACCOUNT" >/dev/null 2>&1 || true    # the firewall step needs Tailscale up
+fi
+
+step "7. Tiny Guy (install.sh, as $ACCOUNT)"
+loginctl enable-linger "$ACCOUNT" 2>/dev/null || true
+if [ $CHECK = 1 ]; then as_acct bash -lc "cd '$DEST' && ./install.sh --check" || true
+else as_acct bash -lc "cd '$DEST' && ./install.sh"; fi
+
+step "8. Next"
+DASH=${DASH:-$(PYTHONPATH="$DEST/lib" python3 -m tinyguy.render dashboard-host 2>/dev/null || echo "the dashboard")}
+echo "  Open https://$DASH from a device on your tailnet, signed in to Tailscale as the"
+echo "  tailnet's owner. Users → invite your own Tailscale login as an admin, then open the"
+echo "  invitation link: it sets up your account, GitHub token and Claude."
