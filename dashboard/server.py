@@ -613,6 +613,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._helper({"op": "status", "login": self._login()})
         if path == "/api/admin/users":
             return self._helper({"op": "list", **self._actor()})
+        if path == "/api/admin/dns":
+            return self._helper({"op": "dns_get", **self._actor()})
+        if path == "/api/admin/dns/job":       # the DNS change being applied (read here: the helper restarts meanwhile)
+            from tinyguy import dnsjob
+            if self.headers.get("X-Tinyguy-Role", "") != "admin":
+                return self._json({"ok": False, "error": "admins only"}, 403)
+            return self._json({"ok": True, **dnsjob.read_state()})
         if path == "/api/projects/repos":
             return self._helper({"op": "repos", "login": self._login()})
         if path == "/api/projects/copies":
@@ -766,6 +773,14 @@ class Handler(BaseHTTPRequestHandler):
         "/api/projects/migrate": lambda self, b: {"op": "migrate", "login": self._login(), "name": b.get("name", "")},
         "/api/admin/upgrade": lambda self, b: {"op": "upgrade_start", **self._actor(), "to": b.get("to", "")},
         "/api/admin/upgrade/check": lambda self, b: {"op": "upgrade_check", **self._actor()},
+        # DNS provider: the credentials in these bodies go to the helper only; neither this
+        # log (request lines) nor the helper's audit log has them.
+        "/api/admin/dns/check": lambda self, b: {"op": "dns_check", **self._actor(), "provider": b.get("provider", ""),
+                                                 "values": b.get("values", {})},
+        "/api/admin/dns/set": lambda self, b: {"op": "dns_set", **self._actor(), "provider": b.get("provider", ""),
+                                               "values": b.get("values", {})},
+        "/api/admin/dns/apply": lambda self, b: {"op": "dns_apply", **self._actor()},
+        "/api/admin/dns/records": lambda self, b: {"op": "dns_records", **self._actor()},
         "/api/admin/printers": lambda self, b: {"op": "printers", **self._actor(), "action": b.get("action", ""),
                                                 "name": b.get("name", ""), "uri": b.get("uri", ""),
                                                 "default": bool(b.get("default")), "info": b.get("info", ""),

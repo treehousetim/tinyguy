@@ -236,10 +236,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tinyguy-render")
     ap.add_argument("what", choices=["sync", "dashboard", "check", "domain", "dashboard-host", "path", "users",
                                      "workspace", "groups", "ungroup", "tls-dns", "dns-provider", "dns-module",
-                                     "dns-env-file", "dns-env-vars"])
+                                     "dns-env-file", "dns-env-vars", "dns-providers"])
     ap.add_argument("name", nargs="?", default="")
     ap.add_argument("members", nargs="*")
     a = ap.parse_args(argv)
+    if a.what == "dns-providers":   # the built-in providers, for the installer's menu (no config needed)
+        for p in dnsprovider.PROVIDERS.values():
+            print(f"{p.name}\t{p.label}\t{'api' if p.records else 'manual'}")
+        return 0
     try:
         path = cfg.config_path()
         c = cfg.load(path)

@@ -25,7 +25,7 @@ until docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -qE "ru
 
 echo "==> the installer (without Tailscale)"
 docker exec "$NAME" bash /src/setup/install-tinyguy.sh --repo /src --ref main --domain example.com \
-  --dns-provider cloudflare --dns-credential CF_API_TOKEN=notarealtokenbutthecorrectlength00000000 --yes --no-tailscale
+  --dns-provider cloudflare --dns-credential CF_API_TOKEN=notarealtokenbutthecorrectlength00000000 --yes --no-tailscale --skip-dns-check
 
 echo "==> a stand-in tailnet"
 docker exec "$NAME" bash -c '
@@ -44,4 +44,4 @@ TS
   chmod 755 /usr/bin/tailscale'
 
 echo "==> the installer, all steps"
-docker exec "$NAME" bash /src/setup/install-tinyguy.sh --repo /src --ref main --yes
+docker exec "$NAME" bash /src/setup/install-tinyguy.sh --repo /src --ref main --yes --skip-dns-check

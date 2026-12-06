@@ -61,7 +61,8 @@ dev sync                      the dashboard's HTTPS route from this machine's co
                               then reload the edge web server
 dev dns [--apply]             public DNS for *.<domain> and the dashboard, pointing at this
                               machine's tailnet addresses (through the [dns] provider's API
-                              for DigitalOcean and Cloudflare; others: prints the records)
+                              for DigitalOcean, Cloudflare, Hetzner, Porkbun, Gandi; others:
+                              prints the records)
 dev upgrade [--check|<vX.Y.Z>] the newest release (or main, by [upgrade] channel), its migrations,
                               then setup/base.sh and install.sh; goes back if a step fails
 dev users [list] [--json]     who may use it, their account and role

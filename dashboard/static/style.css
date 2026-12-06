@@ -600,3 +600,11 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .upgrade-notes h4 { margin: 0; font-size: 13px; }
 .upgrade-notes pre, .upgrade-output { white-space: pre-wrap; font-size: 12px; margin: 4px 0 0; background: var(--chip); padding: 8px; border-radius: 6px; }
 .upgrade-output { flex-basis: 100%; max-height: 40vh; overflow: auto; }
+/* Admin → DNS and certificates */
+.dns-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.dns-vars { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.dns-vars .ok { color: var(--ok); } .dns-vars .bad { color: var(--bad); }
+.dns-form select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+.dns-help { margin: 0; font-size: 12.5px; }
+.dns-fields { display: flex; flex-direction: column; gap: 10px; }
+.dns-confirm p { margin: 0 0 8px; }

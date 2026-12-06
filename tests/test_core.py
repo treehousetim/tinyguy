@@ -471,7 +471,8 @@ class DnsProviderTests(unittest.TestCase):
                 self.assertTrue(p.env and p.label and p.credentials)
                 # Every variable the dns line names is one the credentials file must set.
                 self.assertLessEqual(set(dp.PLACEHOLDER_RE.findall(p.caddy_dns)), set(p.env))
-        self.assertEqual([n for n, p in dp.PROVIDERS.items() if p.records], ["digitalocean", "cloudflare"])
+        self.assertEqual([n for n, p in dp.PROVIDERS.items() if p.records],
+                         ["digitalocean", "cloudflare", "hetzner", "porkbun", "gandi"])
 
     def test_tls_snippet(self):
         text = render.tls_dns_caddy(cfg.parse(BASE))
@@ -579,7 +580,7 @@ class CloudflareTests(unittest.TestCase):
 
     def test_mail_records_by_hand(self):
         from tinyguy import mail
-        d = cfg.parse({**BASE, "dns": {"provider": "gandi"}}).dns
+        d = cfg.parse({**BASE, "dns": {"provider": "namecheap"}}).dns
         want = mail.dns_wanted([{"record": "DKIM", "name": "resend._domainkey", "type": "TXT", "value": "p=ABC"},
                                 {"record": "SPF", "name": "send", "type": "MX", "value": "mx.example.net",
                                  "priority": 10}], "example.com")
@@ -587,7 +588,7 @@ class CloudflareTests(unittest.TestCase):
         self.assertFalse(mail.apply_dns(want, True, lines.append, d))
         self.assertEqual(lines[1:], ["  resend._domainkey.example.com  TXT  p=ABC  TTL 300",
                                      "  send.example.com  MX  mx.example.net  TTL 300  priority 10"])
-        self.assertIn("Gandi", lines[0])
+        self.assertIn("Namecheap", lines[0])
         self.assertEqual(self.sent, [])
 
     def test_digitalocean_bodies(self):

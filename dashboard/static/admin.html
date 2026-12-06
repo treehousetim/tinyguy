@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="accounts.js" defer></script>
   <script src="admin.js" defer></script>
+  <script src="admin-dns.js" defer></script>
 </head>
 <body class="page">
   <header class="top">
@@ -47,6 +48,42 @@
       </table>
       <p class="muted">Admins also get the <b>Admin terminal</b> (the machine's admin account, for managing the server)
         and this page. Everyone does their own work in their own account.</p>
+    </section>
+
+    <section class="card" id="dns-card">
+      <h2>DNS and certificates</h2>
+      <p class="muted">The DNS provider that serves this machine's domain. The web server gets its HTTPS
+        certificate through it (a DNS challenge), and the dev sites' and the dashboard's records are kept there.</p>
+      <div id="dns-now"><span class="muted">Loading…</span></div>
+      <div class="msg" id="m-dns" hidden></div>
+      <div class="dns-actions">
+        <button type="button" id="b-dns-change">Change provider or credentials</button>
+        <button type="button" id="b-dns-records">Create records</button>
+      </div>
+      <form class="form dns-form" id="f-dns" hidden autocomplete="off">
+        <label>Provider <select name="provider" id="dns-provider"></select></label>
+        <p class="muted dns-help" id="dns-help"></p>
+        <div class="dns-fields" id="dns-fields"></div>
+        <p class="muted dns-help">Before switching providers, move the domain's nameservers to the new provider
+          (at the domain's registrar), and wait until they answer for it. A Caddy DNS module that isn't in this
+          list is set by editing <code>[dns]</code> in <code>/etc/tinyguy/config.toml</code> (README, DNS providers).</p>
+        <div class="dns-actions">
+          <button type="button" id="b-dns-check">Check</button>
+          <button type="button" class="primary" id="b-dns-save">Save and apply</button>
+          <button type="button" id="b-dns-cancel">Cancel</button>
+        </div>
+        <div class="msg bad dns-confirm" id="dns-confirm" hidden>
+          <p>Saving rebuilds the web server with this provider's module. HTTPS stops for every site on this
+            machine, this page included, for about a minute while it rebuilds. This page keeps asking until it
+            has finished.</p>
+          <div class="dns-actions">
+            <button type="button" class="danger" id="b-dns-go">Yes, save and apply</button>
+            <button type="button" id="b-dns-back">Back</button>
+          </div>
+        </div>
+      </form>
+      <div id="dns-job" hidden></div>
+      <pre class="upgrade-output" id="dns-records-out" hidden></pre>
     </section>
 
     <section class="card about">

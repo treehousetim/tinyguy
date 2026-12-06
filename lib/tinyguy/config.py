@@ -355,3 +355,122 @@ def parse(raw: dict) -> Config:
                                     str(w.get("_source", "")), str(w.get("added_by", "")), formerly))
     return Config(domain, projects, workspaces, dashboard_host, admin_account, mail_domain,
                   parse_dns(raw.get("dns")))
+
+
+# ------------------------------------------------------------------ rewriting one table
+# The root helper changes [dns] in /etc/tinyguy/config.toml (the admin page's DNS
+# section). Everything else in the file stays as it was written, comments included.
+
+_HEADER_RE = re.compile(r"^\s*\[\s*([A-Za-z0-9_.\"' -]+?)\s*\]\s*(#.*)?$")
+_ARRAY_HEADER_RE = re.compile(r"^\s*\[\[")
+
+
+def _toml_lines(text: str) -> list[tuple[str, str]]:
+    """Each line with its kind: "header:<name>", "array", "blank", "comment", "key", or
+    "more" (a line inside a multi-line string or array that started on an earlier line)."""
+    out: list[tuple[str, str]] = []
+    in_ml = ""          # the open multi-line string's quotes, if any
+    depth = 0           # open [ ] / { } of a value continuing across lines
+    for line in text.splitlines(keepends=True):
+        if in_ml or depth:
+            kind = "more"
+        else:
+            bare = line.strip()
+            m = _HEADER_RE.match(line)
+            if not bare:
+                kind = "blank"
+            elif bare.startswith("#"):
+                kind = "comment"
+            elif _ARRAY_HEADER_RE.match(line):
+                kind = "array"
+            elif m:
+                kind = "header:" + m.group(1).replace('"', "").replace("'", "").replace(" ", "")
+            else:
+                kind = "key"
+        # Follow strings, comments and brackets to the end of the line.
+        i, n = 0, len(line)
+        if kind == "array" or kind.startswith("header:"):
+            i = n
+        while i < n:
+            if in_ml:
+                j = line.find(in_ml, i)
+                if j < 0:
+                    break
+                i, in_ml = j + 3, ""
+                continue
+            ch = line[i]
+            if ch == "#":
+                break
+            if line.startswith('"""', i) or line.startswith("'''", i):
+                in_ml, i = line[i:i + 3], i + 3
+                continue
+            if ch in "\"'":
+                j = i + 1
+                while j < n and line[j] != ch:
+                    j += 2 if ch == '"' and line[j] == "\\" else 1
+                i = j + 1
+                continue
+            if ch in "[{":
+                depth += 1
+            elif ch in "]}":
+                depth = max(0, depth - 1)
+            i += 1
+        out.append((line, kind))
+    return out
+
+
+def replace_table(text: str, name: str, body: str) -> str:
+    """<text> (a TOML file) with table [<name>]'s keys replaced by <body> (lines of
+    `key = value`). Every other line stays: other tables, root keys, and the comments and
+    blank lines inside [<name>] too. Without the table, it is added at the end. A file
+    that sets <name> some other way (a dotted key, an inline table) is refused, as is a
+    result that isn't valid TOML."""
+    body = body if body.endswith("\n") else body + "\n"
+    lines = _toml_lines(text)
+    current = ""                 # the table the line is in ("" = root)
+    start = None
+    for i, (line, kind) in enumerate(lines):
+        if kind.startswith("header:"):
+            current = kind[7:]
+            if current == name:
+                if start is not None:
+                    raise ConfigError(f"[{name}] appears twice")
+                start = i
+        elif kind == "array":
+            current = "[[]]"
+        elif kind == "key" and current == "" and re.match(rf"^\s*{re.escape(name)}\s*[.=]", line):
+            raise ConfigError(f"{name} is set outside a [{name}] table; change it by hand")
+    if start is None:
+        out = text
+        if out and not out.endswith("\n"):
+            out += "\n"
+        if out and not out.endswith("\n\n"):
+            out += "\n"
+        out += f"[{name}]\n" + body
+    else:
+        end = len(lines)
+        for j in range(start + 1, len(lines)):
+            if lines[j][1].startswith("header:") or lines[j][1] == "array":
+                end = j
+                break
+        kept = [lines[start][0]]
+        placed = False
+        for line, kind in lines[start + 1:end]:
+            if kind in ("key", "more"):
+                if not placed:
+                    kept.append(body)
+                    placed = True
+                continue
+            kept.append(line)
+        if not placed:
+            # No keys yet: right after the header (before trailing comments, which
+            # usually belong to the next table).
+            kept.insert(1, body)
+        if not kept[0].endswith("\n"):
+            kept[0] += "\n"
+        out = "".join(line for line, _ in lines[:start]) + "".join(kept) + "".join(line for line, _ in lines[end:])
+    try:
+        tomllib.loads(out)
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"the changed file wouldn't load ({e}); change [{name}] by hand") from None
+    return out

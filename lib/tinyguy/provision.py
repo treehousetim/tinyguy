@@ -28,6 +28,15 @@ Operations
   github_recheck {login, id?}                  -> test their token(s) against the server's repositories again
   upgrade_check {actor, role}                  -> compare this machine with the repository's releases now (admins)
   upgrade_start {actor, role, to?}             -> install the newest release (or `to`) in the background (admins)
+  dns_get       {actor, role}                  -> the DNS provider, which of its variables are set (names
+                                                  only), the certificate, the last apply; the providers (admins)
+  dns_check     {actor, role, provider, values} -> try credentials against the domain's zone; saves nothing
+  dns_set       {actor, role, provider, values} -> [dns] in the config and /etc/edge/dns.env (an empty
+                                                  value keeps the saved one when the provider stays)
+  dns_apply     {actor, role}                  -> install.sh in the background: the edge image with the
+                                                  provider's module, then the certificates (lib/tinyguy/dnsjob.py)
+  dns_records   {actor, role}                  -> `dev dns --apply`: the records, through the API or listed
+                                                  to create by hand (dns_*: admins; values never logged)
   doppler_list  {login, role}                   -> Doppler tokens they can see (theirs, shared; admins: all names)
   doppler_add   {login, name, token, shared, repos} -> a new token, checked against what each repository reads
   doppler_update {login, id, name?, shared?, repos?} -> its owner changes it
@@ -89,6 +98,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import config as cfg
+from . import dnsjob
+from . import dnsprovider
 from . import mail
 from . import serve as srv
 from . import users as usr
@@ -426,13 +437,28 @@ def account_exists(unix: str) -> bool:
         return False
 
 
+# Where Caddy keeps the certificates (the edge container's /data).
+CERT_DIR = Path(os.environ.get("TINYGUY_CERT_DIR", "/var/lib/edge-caddy/data/caddy/certificates"))
+# A DNS credential: printable, no spaces, and nothing that a KEY=value line, docker
+# compose's env_file (which expands $) or a shell would read differently.
+DNS_VALUE_RE = re.compile(r"^[\x21-\x7e]{1,512}$")
+DNS_VALUE_BAD = set("=\"'`\\$#")
+
+
 class Helper:
     def __init__(self, load_config=None, registry_path: Path | None = None, dry_run: bool = False,
-                 projects_d: Path | None = None):
+                 projects_d: Path | None = None, dns_files: dict | None = None):
         self._load_config = load_config or cfg.load
         self.registry_path = registry_path
         self.projects_d = projects_d or cfg.PROJECTS_D
         self.dry_run = dry_run      # tests: decide everything, run nothing
+        # The DNS section's files (tests: temporary ones, which dns_set writes even in dry_run).
+        f = dns_files or {}
+        self.dns_config = Path(f.get("config", cfg.MACHINE_CONFIG))
+        self.dns_env = Path(f.get("env", dnsprovider.DNS_ENV))
+        self.dns_legacy = Path(f.get("legacy", dnsprovider.LEGACY_DO_ENV))
+        self.dns_state = Path(f.get("state", dnsjob.STATE))
+        self.dns_writes = dns_files is not None or not dry_run
 
     # ----------------------------------------------------------- plumbing
     def config(self) -> cfg.Config:
@@ -446,7 +472,7 @@ class Helper:
     # (the helper answers several connections at once), so two changes can't overwrite each
     # other's file (a revoke undone by an invite saved at the same moment).
     READ_ONLY_OPS = {"status", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
-                     "watch_sessions", "list", "recipe", "upgrade_check"}
+                     "watch_sessions", "list", "recipe", "upgrade_check", "dns_get"}
     _change_lock = threading.Lock()
 
     def handle(self, req: dict) -> dict:
@@ -815,6 +841,8 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             raise Refused("that isn't a release (vX.Y.Z)")
         if up.read_state().get("running"):
             raise Refused("an upgrade is already running")
+        if not self.dry_run and dnsjob.running(self.dns_state):
+            raise Refused("a DNS provider change is being applied; upgrade after it finishes")
         if self.dry_run:
             return {"ok": True}
         cmd = ["systemd-run", "--quiet", "--collect", "--unit=tinyguy-upgrade-run", "--property=TimeoutStartSec=3600",
@@ -826,6 +854,184 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             raise Refused("couldn't start the upgrade: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
         audit("upgrade", f"start to={to or 'newest'}", actor)
         return {"ok": True}
+
+    # ----------------------------------------------------------- DNS provider (the admin page's DNS section)
+    # Credentials come in, are checked or written to /etc/edge/dns.env (root, 600), and
+    # never go back out: answers and the audit log name variables, never values.
+    def _dns_saved(self, c: cfg.Config) -> dict[str, str]:
+        """The saved credentials, for the provider in the config."""
+        try:
+            return dnsprovider.read_env(dnsprovider.env_file(c.dns, self.dns_env, self.dns_legacy))
+        except OSError:
+            return {}
+
+    def _dns_request(self, req: dict, c: cfg.Config) -> tuple[dnsprovider.Provider, dict[str, str]]:
+        """The provider and its values, validated. An empty value keeps the saved one when
+        the provider is the one in the config."""
+        p = dnsprovider.PROVIDERS.get(str(req.get("provider", "")))
+        if p is None:
+            raise Refused("pick one of the built-in DNS providers")
+        vals = req.get("values")
+        if not isinstance(vals, dict):
+            raise Refused("values must name each variable")
+        unknown = set(vals) - set(p.env)
+        if unknown:
+            shown = [k for k in sorted(unknown) if re.fullmatch(r"[A-Z0-9_]{1,40}", str(k))][:5]
+            raise Refused(f"{p.label} doesn't use {', '.join(shown) or 'those variables'}")
+        keep = self._dns_saved(c) if (p.name == c.dns.provider and not c.dns.caddy_dns) else {}
+        out = {}
+        for k in p.env:
+            v = vals.get(k, "")
+            if not isinstance(v, str):
+                raise Refused(f"{k} must be text")
+            v = v.strip()
+            if not v:
+                if keep.get(k):
+                    out[k] = keep[k]
+                    continue
+                raise Refused(f"{k} is needed")
+            if len(v) > 512:
+                raise Refused(f"{k} is longer than 512 characters")
+            if not DNS_VALUE_RE.fullmatch(v) or DNS_VALUE_BAD & set(v):
+                raise Refused(f"{k} may contain only printable characters, without spaces, quotes, "
+                              "backslashes, =, $ or #")
+            out[k] = v
+        return p, out
+
+    def _cert_status(self, c: cfg.Config) -> dict:
+        """The wildcard certificate Caddy holds for *.<domain>: when it expires."""
+        name = f"wildcard_.{c.domain}"
+        found = sorted(CERT_DIR.glob(f"*/{name}/{name}.crt"))
+        if not found:
+            return {"name": f"*.{c.domain}", "found": False}
+        r = subprocess.run(["openssl", "x509", "-enddate", "-noout", "-in", str(found[-1])],
+                           capture_output=True, text=True, timeout=10, check=False)
+        try:
+            expires = int(time.mktime(time.strptime(r.stdout.strip().split("=", 1)[1], "%b %d %H:%M:%S %Y %Z")))
+        except (IndexError, ValueError):
+            return {"name": f"*.{c.domain}", "found": True}
+        return {"name": f"*.{c.domain}", "found": True, "expires": expires, "valid": expires > time.time()}
+
+    def op_dns_get(self, req: dict) -> dict:
+        self._admin(req)
+        from tinyguy import upgrade as up
+        c = self.config()
+        d = c.dns
+        p = dnsprovider.provider(d)
+        saved = self._dns_saved(c)
+        custom = bool(d.caddy_dns)
+        return {
+            "ok": True, "provider": d.provider, "label": dnsprovider.label(d), "custom": custom,
+            "records": "api" if (p and p.records and not custom) else "manual",
+            "variables": [{"name": v, "set": bool(saved.get(v))} for v in dnsprovider.env_vars(d)],
+            "domain": c.domain, "dashboard": c.dashboard_fqdn,
+            "certificate": None if self.dry_run else self._cert_status(c),
+            "job": dnsjob.read_state(self.dns_state),
+            "upgrading": bool(up.read_state().get("running")) and not self.dry_run,
+            "providers": [{"name": x.name, "label": x.label, "env": list(x.env), "credentials": x.credentials,
+                           "records": "api" if x.records else "manual"} for x in dnsprovider.PROVIDERS.values()],
+        }
+
+    def op_dns_check(self, req: dict) -> dict:
+        actor = self._admin(req)
+        c = self.config()
+        p, env = self._dns_request(req, c)
+        r = dnsprovider.check(p.name, env, c.domain)
+        audit("dns", f"check provider={p.name} ok={r['ok']}", actor)
+        return {"ok": True, "result": r["ok"], "message": r["message"]}
+
+    @staticmethod
+    def _write_root_file(path: Path, text: str, mode: int) -> None:
+        """<path> replaced in one step (a temporary file beside it, renamed), root's, <mode>."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+        try:
+            os.fchmod(fd, mode)
+            if os.geteuid() == 0:
+                os.fchown(fd, 0, 0)
+            with os.fdopen(fd, "w") as fh:
+                fh.write(text)
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+    def op_dns_set(self, req: dict) -> dict:
+        actor = self._admin(req)
+        import tomllib
+        from tinyguy import upgrade as up
+        c = self.config()
+        p, env = self._dns_request(req, c)
+        if (not self.dry_run and up.read_state().get("running")) or dnsjob.running(
+                self.dns_state, active=(lambda: True) if self.dry_run else dnsjob.unit_active):
+            raise Refused("an upgrade or a DNS change is running; try again when it has finished")
+        if not self.dns_config.is_file():
+            raise Refused(f"this machine has no {self.dns_config}; run install.sh once first")
+        old_conf = self.dns_config.read_text()
+        try:
+            new_conf = cfg.replace_table(old_conf, "dns", f"provider = {toml_str(p.name)}\n")
+            cfg.parse_dns(tomllib.loads(new_conf).get("dns"))
+        except (cfg.ConfigError, tomllib.TOMLDecodeError) as e:
+            raise Refused(f"{self.dns_config}: {e}") from None
+        # Other lines of the credentials file (AWS_REGION beside Route 53's keys, say) stay
+        # while the provider does.
+        extra = []
+        if p.name == c.dns.provider and self.dns_env.is_file():
+            for line in self.dns_env.read_text().splitlines():
+                key = line.split("=", 1)[0].strip()
+                if line.strip() and key not in p.env:
+                    extra.append(line + "\n")
+        env_text = "".join(f"{k}={v}\n" for k, v in env.items()) + "".join(extra)
+        if self.dns_writes:
+            for f in (self.dns_config, self.dns_env):
+                if f.is_file():                     # one step back: <file>.bak (root, 600)
+                    self._write_root_file(f.with_name(f.name + ".bak"), f.read_text(), 0o600)
+            self._write_root_file(self.dns_env, env_text, 0o600)
+            if new_conf != old_conf:
+                self._write_root_file(self.dns_config, new_conf, 0o644)
+        audit("dns", f"set provider={p.name} (was {c.dns.provider})", actor)
+        return {"ok": True, "provider": p.name, "label": p.label, "changed": p.name != c.dns.provider}
+
+    def op_dns_apply(self, req: dict) -> dict:
+        """install.sh as its own background job (a transient unit), so it carries on while
+        install.sh restarts this helper and the dashboard."""
+        actor = self._admin(req)
+        from tinyguy import upgrade as up
+        if self.dry_run:
+            return {"ok": True}
+        if up.read_state().get("running"):
+            raise Refused("an upgrade is running; apply the DNS change after it finishes")
+        if dnsjob.running(self.dns_state):
+            raise Refused("a DNS change is already being applied")
+        # Marked running before the unit starts, so the page that follows it never reads the previous job's end.
+        dnsjob.write_state({"running": True, "started": int(time.time()), "finished": 0, "error": "", "output": ""},
+                           self.dns_state)
+        cmd = ["systemd-run", "--quiet", "--collect", f"--unit={dnsjob.UNIT}", "--property=TimeoutStartSec=1800",
+               f"--setenv=PYTHONPATH={cfg.REPO_ROOT / 'lib'}", "/usr/bin/python3", "-m", "tinyguy.dnsjob", "run"]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        if r.returncode:
+            why = (r.stderr.strip().splitlines() or ["?"])[-1][:200]
+            dnsjob.write_state({"running": False, "finished": int(time.time()), "error": f"couldn't start: {why}",
+                                "output": ""}, self.dns_state)
+            raise Refused("couldn't start applying the DNS change: " + why)
+        audit("dns", "apply start", actor)
+        return {"ok": True}
+
+    def op_dns_records(self, req: dict) -> dict:
+        actor = self._admin(req)
+        from tinyguy import dns
+        c = self.config()
+        p = dnsprovider.provider(c.dns)
+        kind = "api" if (p and p.records and not c.dns.caddy_dns) else "manual"
+        if self.dry_run:
+            return {"ok": True, "records": kind, "problems": False, "lines": []}
+        lines: list[str] = []
+        try:
+            rc = dns.run(c, True, lines.append, path=dnsprovider.env_file(c.dns, self.dns_env, self.dns_legacy))
+        except SystemExit as e:              # no tailnet address, or no credentials
+            raise Refused(str(e)) from None
+        audit("dns", f"records provider={c.dns.provider} rc={rc}", actor)
+        return {"ok": True, "records": kind, "problems": rc != 0, "lines": lines}
 
     # ----------------------------------------------------------- GitHub tokens
     # A fine-grained token covers one owner's repositories (an organization's, or a

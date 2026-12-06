@@ -49,8 +49,8 @@ browser / Claude app (tailnet devices only)
   [caddy-dns](https://github.com/caddy-dns) module works through `caddy_module` and
   `caddy_dns` (see [DNS providers](#dns-providers)). The DNS records point at the
   machine's tailnet addresses, so only tailnet devices can connect. `dev dns --apply`
-  creates them through the API for DigitalOcean and Cloudflare; for the others it prints
-  them, and you create them in the provider's control panel.
+  creates them through the API for DigitalOcean, Cloudflare, Hetzner, Porkbun and Gandi;
+  for the others it prints them, and you create them in the provider's control panel.
 - **GitHub.** People's copies come from GitHub. Each person adds their own fine-grained
   token for the repositories they work on.
 - **Claude Code.** Each person signs in with their own Claude subscription.
@@ -61,7 +61,8 @@ Optional:
   adds their own token).
 - **Resend**, for e-mail from the machine: alerts to the admins and invitations
   (`dev mail setup`; it puts the sending domain's records in DNS through the provider's
-  API for DigitalOcean and Cloudflare, and prints them to create by hand for the others).
+  API for DigitalOcean, Cloudflare, Hetzner, Porkbun and Gandi, and prints them to create by
+  hand for the others).
 - **A network printer or scanner** that supports AirPrint / IPP Everywhere or eSCL
   (docs/PRINTERS.md).
 
@@ -76,8 +77,10 @@ less install-tinyguy.sh            # read it first
 bash install-tinyguy.sh
 ```
 
-It asks for the domain for the dev sites, the dashboard's name, the DNS provider and its
-credentials ([DNS providers](#dns-providers); typing hidden), then:
+It asks for the domain for the dev sites, the dashboard's name, the DNS provider (a
+numbered menu) and its credentials ([DNS providers](#dns-providers); typing hidden). For a
+provider with a records client it tries the credentials against the domain's zone and asks
+again when the provider refuses them (3 tries). Then it:
 
 1. creates the machine account (`tinyguy`) and clones this repository into
    `/home/tinyguy/tinyguy`, at the newest release;
@@ -98,8 +101,8 @@ Then:
 
 - In the Tailscale admin console, turn off key expiry for the machine.
 - Create the DNS records, as `tinyguy`: `dev dns --apply` (a wildcard `*.<domain>` and the
-  dashboard's name, at the tailnet addresses; for providers other than DigitalOcean and
-  Cloudflare it prints the records to create).
+  dashboard's name, at the tailnet addresses; for providers without a records client it
+  prints the records to create), or **Create records** in the admin page's DNS section.
 - Open `https://<dashboard_host>` from a device on the tailnet. While no admin is listed,
   only the machine's Tailscale owner gets in. Invite yourself as an admin (the Users page,
   or `dev users invite <your login> --admin`) and follow the welcome wizard: your account,
@@ -153,6 +156,12 @@ only a comment.
 
 ### DNS providers
 
+> **Untested on real accounts:** only DigitalOcean is in use on real machines. The other
+> providers (Cloudflare, Route 53, Hetzner, Porkbun, Namecheap, Gandi) are written from
+> their API documentation and tested against recorded answers, not against real accounts,
+> and stay that way until people use them. If you use one, please report what works and
+> what doesn't in a [GitHub issue](https://github.com/treehousetim/tinyguy/issues).
+
 The optional `[dns]` table in the machine's config names the domain's DNS provider. Without
 it the provider is `digitalocean`.
 
@@ -177,13 +186,39 @@ names any variable the file is missing.
 | `digitalocean` | `github.com/caddy-dns/digitalocean` | `DO_AUTH_TOKEN`: API token, **domain** scope | API |
 | `cloudflare` | `github.com/caddy-dns/cloudflare` | `CF_API_TOKEN`: API token with Zone:Read and DNS:Edit on the zone | API |
 | `route53` | `github.com/caddy-dns/route53` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`: an IAM key allowed to change the hosted zone's records (`AWS_REGION` optional, default `us-east-1`) | by hand |
-| `hetzner` | `github.com/caddy-dns/hetzner/v2` | `HETZNER_API_TOKEN`: Hetzner Console API token, read and write | by hand |
-| `porkbun` | `github.com/caddy-dns/porkbun` | `PORKBUN_API_KEY`, `PORKBUN_API_SECRET_KEY`, with API access turned on for the domain | by hand |
+| `hetzner` | `github.com/caddy-dns/hetzner/v2` | `HETZNER_API_TOKEN`: API token (read and write) of the Hetzner Console project that holds the zone. The module and the records client both use the Hetzner Cloud API (`api.hetzner.cloud`), so zones in the older DNS Console (`dns.hetzner.com`) don't work | API |
+| `porkbun` | `github.com/caddy-dns/porkbun` | `PORKBUN_API_KEY`, `PORKBUN_API_SECRET_KEY`, with API access turned on for the domain | API |
 | `namecheap` | `github.com/caddy-dns/namecheap` | `NAMECHEAP_API_KEY`, `NAMECHEAP_API_USER`, `NAMECHEAP_CLIENT_IP` (the machine's public IPv4 address, on Namecheap's API allow-list) | by hand |
-| `gandi` | `github.com/caddy-dns/gandi` | `GANDI_BEARER_TOKEN`: personal access token with the domain's technical configuration | by hand |
+| `gandi` | `github.com/caddy-dns/gandi` | `GANDI_BEARER_TOKEN`: personal access token with the domain's technical configuration | API |
 
-"By hand": `dev dns` and `dev mail setup` print each record (name, type, value, TTL) to
-create in the provider's control panel, and `dev dns --apply` changes nothing.
+"API": `dev dns --apply` and `dev mail setup` create and correct the records through the
+provider's API, and the credentials can be checked before they are saved
+(`sudo python3 -m tinyguy.dns check`, the installer, the admin page). Porkbun's records get a
+TTL of at least 600 seconds (its minimum). "By hand": `dev dns` and `dev mail setup` print
+each record (name, type, value, TTL) to create in the provider's control panel,
+`dev dns --apply` changes nothing, and the credentials are first tried when Caddy requests
+the certificate.
+
+**On the admin page.** Admin → Users has a **DNS and certificates** section (admins only).
+It shows the provider, which of its variables are set (names only: a saved value is never
+shown again) and when the certificate expires. **Change provider or credentials** picks a
+built-in provider and takes its credentials in password fields; **Check** tries them against
+the domain's zone without saving them. **Save and apply** writes `[dns]` in
+`/etc/tinyguy/config.toml` (only that table; the rest of the file stays as it is) and
+`/etc/edge/dns.env`, keeping the previous files as `config.toml.bak` and `dns.env.bak`
+(root, 600), then runs `install.sh` in the background: it rebuilds the edge web server with
+the provider's Caddy module and checks the certificates. HTTPS stops for every site,
+the dashboard included, for about a minute while the image is rebuilt; the page keeps
+asking until the job has finished. A field left empty keeps the saved value when the
+provider stays the same. **Create records** does what `dev dns --apply` does, or lists the
+records to create by hand.
+
+To switch providers: add the domain at the new provider and move the domain's nameservers
+to it (at the registrar) first, and wait until the new nameservers answer for the domain;
+the certificate's DNS challenge and the records go to the new provider from then on. Then
+save the new provider on the admin page, and **Create records**. A Caddy module that isn't
+built in (below) is set by editing `[dns]` in the config file; the admin page sets the
+built-in providers only.
 
 Any other provider with a Caddy DNS module: give the module and the text that follows `dns`
 inside a `tls` block (the module's README shows it). Every `{env.NAME}` and `{$NAME}` in
@@ -205,13 +240,15 @@ caddy_dns = """desec {
 A one-line form, when the module has one, fits in a plain string:
 `caddy_dns = "gandi {env.GANDI_BEARER_TOKEN}"`.
 
-After changing `[dns]`: `dev upgrade` (or `./install.sh`), then `dev dns`.
+After changing `[dns]` by hand: `dev upgrade` (or `./install.sh`), then `dev dns`.
 
 ### On the machine but never in this repository
 
 | Path | What |
 |---|---|
 | `/etc/edge/dns.env` | The DNS provider's credentials ([DNS providers](#dns-providers)), used for the DNS challenge and by `dev dns`. Mode 600, root. A DigitalOcean machine without it uses `/etc/edge/do.env` (`DO_AUTH_TOKEN=…`). |
+| `/etc/edge/dns.env.bak`, `/etc/tinyguy/config.toml.bak` | The files as they were before the admin page last saved a DNS change (root, 600). |
+| `/var/lib/tinyguy/dns-apply.json` | The last DNS change applied from the admin page: running, finished, error, the end of `install.sh`'s output (credential values replaced by `[hidden]`). |
 | `/etc/edge/edge.env` | Tailnet addresses, domain, where the dashboard and terminals listen (written by `install.sh`). |
 | `/etc/tinyguy/listen.env` | The dashboard's and the admin terminal's Unix sockets (written by `install.sh`). |
 | `/var/lib/edge-caddy/` | Certificates and Caddy state. |

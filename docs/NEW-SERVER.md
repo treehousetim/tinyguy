@@ -78,12 +78,24 @@ setup/new-machine.sh <LAN IP> [--key ~/.ssh/<key>] [--ssh-name <name>]
 ```
 
 It asks for the domain, the dashboard's name, the DNS provider and its credentials (typing
-hidden), installs the packages, prints the **Tailscale login link** (approve it with the
+hidden). The provider question is a numbered menu of the built-in providers; Enter picks
+DigitalOcean. Each entry says whether Tiny Guy creates the records through the provider's API
+("certificates and records") or prints them for you to create ("certificates; records by
+hand"). For a provider with records support, the installer then tries the credentials
+against the domain's zone: when the provider refuses them, or they can't see the zone, it
+shows why (for example "Token works, but it can't see example.com: give it Zone:Read and
+DNS:Edit on that zone") and asks again, up to 3 times, then stops. With `--yes` (no
+questions: `--dns-provider` and `--dns-credential` give the answers) the check runs too, and
+the installer stops when it fails. An existing `/etc/edge/dns.env` is checked the same way.
+
+Then it installs the packages, prints the **Tailscale login link** (approve it with the
 right Tailscale account) and waits, turns the firewall on (tailnet only), and installs the
 dashboard. The machine's config is `/etc/tinyguy/config.toml` (every key:
 `config/TEMPLATE.toml.example`). Then create the DNS records: `dev dns --apply` as the
-machine account (DigitalOcean and Cloudflare; for other providers `dev dns` prints the
-records to create by hand).
+machine account, or **Create records** in the admin page's DNS section (DigitalOcean,
+Cloudflare, Hetzner, Porkbun and Gandi; for other providers it prints the records to create
+by hand). The provider and its credentials can be changed later in that section
+(README, DNS providers).
 
 ## 5. Secrets (you create them, and paste them without passing them through any chat)
 
@@ -98,8 +110,15 @@ records to create by hand).
   the permission Zone → Zone → Read beside Zone → DNS → Edit; Zone Resources: the domain's
   zone only. The installer asks for it.
 
-- **Another provider**: the variables in README, DNS providers, one `NAME=value` line each
-  in `/etc/edge/dns.env`.
+- **Hetzner**: Hetzner Console → the project that holds the zone → Security → API Tokens →
+  Generate API token, **Read & Write**. The installer asks for it.
+- **Porkbun**: Account → API Access → Create API Key (the key and the secret key); then
+  Domain Management → the domain → Details → **API Access** on. The installer asks for them.
+- **Gandi**: a personal access token (created in Gandi's account settings), limited to the
+  domain, with the permission to manage the domain's technical configuration. The installer
+  asks for it.
+- **Another provider**: the variables in README, DNS providers. The installer asks for
+  them, or put one `NAME=value` line each in `/etc/edge/dns.env`.
 
 **GitHub and Claude** (per person): each person sets up their own GitHub token, git name
 and e-mail, and Claude login in the dashboard's welcome wizard, from their invitation link.
@@ -122,5 +141,5 @@ the machine reports nothing to change, the dashboard opens at `https://<dashboar
 | Update a machine | the dashboard's upgrade banner, or `dev upgrade` (the newest release, its migrations, `setup/base.sh`, `install.sh`) |
 | Another Wi-Fi network | on the machine, as root: `setup/add-wifi.sh "<SSID>"` (restores the previous settings if it can't reach the router) |
 | Restart Wi-Fi | `systemctl restart ifup@<iface>`. **Never `ifup`/`ifdown` from a login shell**: the Wi-Fi then belongs to that login and stops at logout. |
-| DNS | `dev dns` (report), `dev dns --apply` (DigitalOcean and Cloudflare; other providers: the records to create by hand) |
+| DNS | `dev dns` (report), `dev dns --apply` (DigitalOcean, Cloudflare, Hetzner, Porkbun, Gandi; other providers: the records to create by hand); `sudo PYTHONPATH=lib python3 -m tinyguy.dns check` tries the saved credentials. The admin page's DNS section does the same and changes the provider or its credentials |
 | Firmware | `setup/base.sh --admin tinyguy --firmware`, then a cold power cycle |

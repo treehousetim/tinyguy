@@ -41,6 +41,13 @@ protections assume that, and are these:
 - **Work in people's home folders runs as that person.** The root helper doesn't open,
   create or change files inside a home folder as root, so a link placed there can't
   point it at system files.
+- **DNS credentials stay with root.** The DNS provider's credentials are entered by admins,
+  on the admin page's DNS section (or in the installer), and stored in `/etc/edge/dns.env`
+  (root, 600) through the root helper. They are never shown again: the page shows only
+  which variables are set. Neither the dashboard's log nor the helper's audit log records
+  them (the audit log names the provider), and the output the page shows while a change is
+  applied has every credential value replaced by `[hidden]`. The previous file is kept as
+  `/etc/edge/dns.env.bak` (root, 600).
 - **Caddy's admin interface** is a Unix socket only root can open.
 - **Upgrades install published releases only**: a release GitHub lists as published (not
   a draft or prerelease), whose commit is on `main`. Downloads are pinned: the Caddy

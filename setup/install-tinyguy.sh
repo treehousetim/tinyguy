@@ -10,7 +10,9 @@
 #   2. installs git, curl and sudo, and creates the machine account (tinyguy);
 #   3. clones the repository into /home/tinyguy/tinyguy, at its newest release;
 #   4. writes this machine's config, /etc/tinyguy/config.toml, and the DNS provider's
-#      credentials, /etc/edge/dns.env, from your answers (or the options below);
+#      credentials, /etc/edge/dns.env, from your answers (or the options below), and tries
+#      the credentials against the domain's zone at the provider (providers that have a
+#      records client: README, DNS providers); credentials that don't work stop it;
 #   5. runs setup/base.sh: packages (Docker, Tailscale, GitHub CLI, Node), SSH and kernel
 #      hardening, automatic security updates, the firewall once Tailscale is up;
 #   6. connects the machine to your tailnet (prints a login link, or uses --tailscale-authkey);
@@ -21,7 +23,8 @@
 # Options (each answers a question, for installing without prompts):
 #   --domain <name>               the domain for the dev sites (*.<domain>), e.g. example.com
 #   --dashboard-host <name>       the dashboard's name (default tinyguy.<domain>)
-#   --dns-provider <name>         digitalocean, cloudflare, … (docs: README, DNS providers)
+#   --dns-provider <name>         digitalocean (the default), cloudflare, route53, hetzner,
+#                                 porkbun, namecheap or gandi (README, DNS providers)
 #   --dns-credential KEY=VALUE    a credential for the provider; repeat for each. It shows in
 #                                 the process list and shell history: on a shared machine,
 #                                 write /etc/edge/dns.env yourself instead (root, 600)
@@ -29,13 +32,16 @@
 #                                 TS_AUTHKEY in the environment)
 #   --repo <url>                  default https://github.com/treehousetim/tinyguy.git
 #   --ref <tag|branch>            default: the newest release
-#   --yes                         use the defaults, ask nothing
+#   --yes                         use the defaults, ask nothing (the credentials are still
+#                                 checked, and the installer stops when they don't work)
 #   --check                       report what it would do; change nothing
 #   --no-tailscale                skip steps 6 and 7 (for testing in a container)
+#   --skip-dns-check              don't try the DNS credentials against the provider (for
+#                                 testing offline, or with credentials made up for a test)
 set -euo pipefail
 
 REPO_URL=https://github.com/treehousetim/tinyguy.git
-REF=; DOMAIN=; DASH=; DNS_PROVIDER=; AUTHKEY=${TS_AUTHKEY:-}; YES=0; CHECK=0; NO_TS=0
+REF=; DOMAIN=; DASH=; DNS_PROVIDER=; AUTHKEY=${TS_AUTHKEY:-}; YES=0; CHECK=0; NO_TS=0; SKIP_DNS_CHECK=0
 CREDS=()
 ACCOUNT=tinyguy
 while [ $# -gt 0 ]; do
@@ -50,7 +56,8 @@ while [ $# -gt 0 ]; do
     --yes) YES=1 ;;
     --check) CHECK=1 ;;
     --no-tailscale) NO_TS=1 ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    --skip-dns-check) SKIP_DNS_CHECK=1 ;;
+    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -115,12 +122,42 @@ else
 fi
 
 step "4. This machine's config"
+# The built-in DNS providers, from the registry (lib/tinyguy/dnsprovider.py): one
+# "name<TAB>label<TAB>api|manual" line each. Empty in --check mode before the clone.
+PROVIDERS=(); PROVIDER_NAMES=()
+if [ -d "$DEST/lib/tinyguy" ]; then
+  mapfile -t PROVIDERS < <(PYTHONPATH="$DEST/lib" python3 -m tinyguy.render dns-providers)
+  for line in "${PROVIDERS[@]}"; do PROVIDER_NAMES+=("${line%%$'\t'*}"); done
+fi
+known_provider() { local n; for n in "${PROVIDER_NAMES[@]}"; do [ "$n" = "$1" ] && return 0; done; return 1; }
+if [ -n "$DNS_PROVIDER" ] && [ ${#PROVIDER_NAMES[@]} -gt 0 ] && ! known_provider "$DNS_PROVIDER"; then
+  die "--dns-provider $DNS_PROVIDER isn't a built-in provider (${PROVIDER_NAMES[*]}); another Caddy DNS module goes in [dns] by hand (README, DNS providers)"
+fi
+choose_provider() {  # the provider question: a numbered menu, digitalocean the default
+  local i=0 def=1 n l r ans
+  if [ -n "$DNS_PROVIDER" ]; then return; fi
+  if [ $YES = 1 ] || [ ! -r /dev/tty ] || [ ${#PROVIDERS[@]} = 0 ]; then DNS_PROVIDER=digitalocean; return; fi
+  echo "  DNS provider for $DOMAIN (it serves the domain's DNS; the certificate comes through it):"
+  for line in "${PROVIDERS[@]}"; do
+    i=$((i + 1)); IFS=$'\t' read -r n l r <<<"$line"
+    [ "$n" = digitalocean ] && def=$i
+    if [ "$r" = api ]; then r="certificates and records"; else r="certificates; records by hand"; fi
+    printf '    %d) %s: %s\n' "$i" "$l" "$r"
+  done
+  while :; do
+    read -r -p "  Number [$def]: " ans </dev/tty || true
+    ans=${ans:-$def}
+    if [[ $ans =~ ^[0-9]+$ ]] && [ "$ans" -ge 1 ] && [ "$ans" -le $i ]; then DNS_PROVIDER=${PROVIDER_NAMES[$((ans - 1))]}; return; fi
+    if known_provider "$ans"; then DNS_PROVIDER=$ans; return; fi
+    echo "  Enter a number from 1 to $i."
+  done
+}
 if [ -f /etc/tinyguy/config.toml ]; then ok "/etc/tinyguy/config.toml (kept as it is)"
 else
   ask DOMAIN "Domain for the dev sites (*.<domain>)" "example.com"
   [[ $DOMAIN =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "$DOMAIN isn't a domain name"
   ask DASH "The dashboard's name" "tinyguy.$DOMAIN"
-  ask DNS_PROVIDER "DNS provider for $DOMAIN (digitalocean, cloudflare, …)" "digitalocean"
+  choose_provider
   if [ $CHECK = 1 ]; then note "would write /etc/tinyguy/config.toml (domain $DOMAIN, dashboard $DASH, DNS $DNS_PROVIDER)"
   else
     install -d -m 755 /etc/tinyguy
@@ -137,27 +174,57 @@ else
     ok "wrote /etc/tinyguy/config.toml"
   fi
 fi
-if [ -f /etc/edge/dns.env ]; then ok "/etc/edge/dns.env (kept as it is)"
+# Try the credentials in a file against the domain's zone (python3 -m tinyguy.dns check).
+# Sets DNS_CHECK_MSG to its answer; fails when the provider refuses them. Providers without
+# a records client can't be tried before the certificate is requested: those pass.
+DNS_CHECK_MSG=
+dns_check() {
+  local rc=0
+  if [ $SKIP_DNS_CHECK = 1 ]; then DNS_CHECK_MSG="DNS credentials not checked (--skip-dns-check)"; return 0; fi
+  DNS_CHECK_MSG=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$DEST/lib" \
+    python3 -m tinyguy.dns check --env-file "$1" 2>&1) || rc=$?
+  [ $rc = 0 ] || [ $rc = 3 ]
+}
+if [ -f /etc/edge/dns.env ]; then
+  ok "/etc/edge/dns.env (kept as it is)"
+  if [ $CHECK = 0 ] && [ -f /etc/tinyguy/config.toml ]; then
+    dns_check /etc/edge/dns.env || die "the DNS credentials in /etc/edge/dns.env don't work: ${DNS_CHECK_MSG#* } (fix the file, or remove it to be asked)"
+    ok "$DNS_CHECK_MSG"
+  fi
 elif [ ${#CREDS[@]} -gt 0 ]; then
-  if [ $CHECK = 1 ]; then note "would write /etc/edge/dns.env (${#CREDS[@]} value(s))"
+  if [ $CHECK = 1 ]; then note "would write /etc/edge/dns.env (${#CREDS[@]} value(s)) and check them"
   else
     install -d -m 755 /etc/edge
-    ( umask 077; printf '%s\n' "${CREDS[@]}" > /etc/edge/dns.env )
+    ( umask 077; printf '%s\n' "${CREDS[@]}" > /etc/edge/dns.env.new )
+    dns_check /etc/edge/dns.env.new || { rm -f /etc/edge/dns.env.new; die "the DNS credentials don't work: ${DNS_CHECK_MSG#* }"; }
+    mv /etc/edge/dns.env.new /etc/edge/dns.env
     ok "wrote /etc/edge/dns.env (root only)"
+    ok "$DNS_CHECK_MSG"
   fi
 elif [ $CHECK = 0 ] && [ $YES = 0 ] && [ -r /dev/tty ] && [ -f /etc/tinyguy/config.toml ]; then
   # Ask for each variable the provider needs; typing isn't shown, and nothing is put on
-  # a command line.
+  # a command line. Credentials that don't work are asked for again, up to 3 times.
   read -ra need_vars < <(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$DEST/lib" python3 -m tinyguy.render dns-env-vars)
   install -d -m 755 /etc/edge
-  ( umask 077; : > /etc/edge/dns.env.new )
-  for v in "${need_vars[@]}"; do
-    read -rsp "  $v (typing is hidden): " val </dev/tty; echo
-    [ -n "$val" ] || { rm -f /etc/edge/dns.env.new; die "$v is needed (README, DNS providers)"; }
-    printf '%s=%s\n' "$v" "$val" >> /etc/edge/dns.env.new
+  for try in 1 2 3; do
+    ( umask 077; : > /etc/edge/dns.env.new )
+    for v in "${need_vars[@]}"; do
+      read -rsp "  $v (typing is hidden): " val </dev/tty; echo
+      [ -n "$val" ] || { rm -f /etc/edge/dns.env.new; die "$v is needed (README, DNS providers)"; }
+      printf '%s=%s\n' "$v" "$val" >> /etc/edge/dns.env.new
+    done
+    unset val
+    if dns_check /etc/edge/dns.env.new; then
+      mv /etc/edge/dns.env.new /etc/edge/dns.env
+      ok "wrote /etc/edge/dns.env (root only): ${need_vars[*]}"
+      ok "$DNS_CHECK_MSG"
+      break
+    fi
+    rm -f /etc/edge/dns.env.new
+    [ "$try" = 3 ] && die "the DNS credentials don't work: ${DNS_CHECK_MSG#* }"
+    note "those don't work: ${DNS_CHECK_MSG#* }"
+    note "enter them again (try $((try + 1)) of 3)"
   done
-  unset val; mv /etc/edge/dns.env.new /etc/edge/dns.env
-  ok "wrote /etc/edge/dns.env (root only): ${need_vars[*]}"
 else
   note "no DNS credentials yet: put the provider's KEY=value lines in /etc/edge/dns.env (root, 600)"
   note "  (the README lists each provider's keys); install.sh checks them"
