@@ -1062,3 +1062,13 @@ td[data-label]::before { content: none; }
 
 .upgrade-failed { flex-basis: 100%; font-size: 12.5px; }
 .upgrade-failed b { font-weight: 600; }
+
+/* A repository card's title: owner (muted, smaller) then the repository's name (bold). When
+   space runs short the owner gives way first, so the name stays readable. */
+.repo-card .card-title h2.repo-label { display: flex; align-items: baseline; min-width: 0; }
+.repo-card .card-title h2.repo-label .repo-owner { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-weight: 400; font-size: .8em; color: var(--muted); }
+.repo-card .card-title h2.repo-label .repo-short { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.repo-card .card-title h2.repo-label.whole { flex-wrap: wrap; }
+.repo-card .card-title h2.repo-label.whole .repo-owner, .repo-card .card-title h2.repo-label.whole .repo-short { white-space: normal; overflow: visible; }

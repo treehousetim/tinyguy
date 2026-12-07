@@ -532,7 +532,10 @@ function renderRepoGroups(state, list) {
     fold.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
     const count = el("span", { class: "muted copy-count", text: `${cards.length} ${cards.length === 1 ? "copy" : "copies"}` });
     const head = el("header", {},
-      el("div", { class: "card-title", title: "Drag to reorder" }, fold, trunc(el("h2", { class: "label", text: `${owner}/${name}`, title: repo })), count),
+      el("div", { class: "card-title", title: "Drag to reorder" }, fold, trunc(el("h2", { class: "label repo-label", title: repo, "aria-label": repo },
+        // the repository's name is what tells cards apart: the owner shrinks (then hides) first
+        el("span", { class: "repo-owner", "aria-hidden": "true", text: `${owner}/` }),
+        el("span", { class: "repo-short", "aria-hidden": "true", text: name }))), count),
       el("div", { class: "card-actions" }));
     const gh = el("a", { class: "icon-btn button desk-only", href: `https://github.com/${repo}`, target: "_blank", rel: "noopener",
       title: `Open ${repo} on GitHub`, "aria-label": `Open ${repo} on GitHub` });
