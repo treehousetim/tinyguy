@@ -24,16 +24,18 @@
       if (!following) follow();
       return;
     }
+    const avail = s.available || [];
+    // A failed upgrade: said on its own while nothing newer is available; with a newer release
+    // (a fix, say), the offer comes first and the failure is a line under it.
+    let failed = null;
     if (s.error) {
-      box.hidden = false;
       const out = el("pre", { class: "upgrade-output", hidden: "", text: stripAnsi(s.output) });
       const more = el("button", { type: "button", class: "rc-switch", text: "Output" });
       more.addEventListener("click", () => { out.hidden = !out.hidden; });
-      box.append(el("b", { text: "The last upgrade failed; the machine went back to the version it was on. " }),
-        el("span", { text: s.error.split("\n")[0] }), " ", more, out);
-      return;
+      failed = [el("b", { text: "The last upgrade failed; the machine went back to the version it was on. " }),
+        el("span", { text: s.error.split("\n")[0] }), " ", more, out];
+      if (!avail.length) { box.hidden = false; box.append(...failed); return; }
     }
-    const avail = s.available || [];
     const requested = s.plugin_requested || [];
     if (!avail.length) {
       // a plugin to install (agent messaging after the upgrade that made it a plugin, say)
@@ -61,6 +63,7 @@
     box.append(el("b", { text: `Tiny Guy ${newest.tag} is available` }),
       el("span", { class: "muted", text: ` (this machine: ${s.current}${avail.length > 1 ? `; ${avail.length} releases` : ""}) ` }),
       showNotes, " ", go, notes);
+    if (failed) box.append(el("div", { class: "upgrade-failed muted" }, ...failed));
   }
 
   // While the upgrade runs, the dashboard restarts: keep asking until the job reports.

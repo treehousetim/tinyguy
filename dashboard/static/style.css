@@ -1059,3 +1059,6 @@ td[data-label]::before { content: none; }
 @media (prefers-reduced-motion: reduce) {
   .repo-card .collapse svg, .viz-ring .arc { transition: none; }
 }
+
+.upgrade-failed { flex-basis: 100%; font-size: 12.5px; }
+.upgrade-failed b { font-weight: 600; }
