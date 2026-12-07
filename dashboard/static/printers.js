@@ -7,6 +7,7 @@
   if (!panel) return;
 
   const box = (title, ...kids) => el("div", { class: "pr-box" }, el("h3", { text: title }), ...kids);
+  const wide = (b) => { b.classList.add("wide"); return b; };   // a table: the page's full width
   const btn = (text, title, fn) => {
     const b = el("button", { type: "button", class: "rc-switch", text, title: title || "" });
     b.addEventListener("click", () => fn(b));
@@ -25,8 +26,8 @@
   // The page is built once; the refresh redraws only the queues and the jobs, so a search
   // for printers or a scan being set up stays as it is.
   let latest = { manage: false, queues: [] };
-  const qbox = box("Print queues");
-  const jbox = box("Jobs");
+  const qbox = wide(box("Print queues"));
+  const jbox = wide(box("Jobs"));
   const qbody = el("div");
   const jbody = el("div");
   qbox.append(qbody);
@@ -53,23 +54,25 @@
         el("td", {}, el("b", { text: q.info || q.name }), q.default ? el("span", { class: "badge", text: " default" }) : null,
           el("div", { class: "muted", text: `${q.name}${q.location ? ` · ${q.location}` : ""}${q.shared ? " · shared on the tailnet" : ""}` }),
           el("div", { class: "muted" }, el("code", { text: q.device }))),
-        el("td", { text: q.state }), el("td", {}, acts)));
+        el("td", { class: "short", text: q.state }), el("td", {}, acts)));
     }
-    qbody.replaceChildren(r.queues.length ? queues : el("p", { class: "muted", text: "No printers are set up." }));
+    qbody.replaceChildren(r.queues.length ? el("div", { class: "pr-table" }, queues) : el("p", { class: "muted", text: "No printers are set up." }));
     if (r.queues.length) qbody.append(el("p", { class: "muted" }, "Print from any device on your tailnet to ",
       el("code", { text: `ipp://${location.hostname.split(".")[0]}:631/printers/<queue>` }), "."));
     // jobs
-    const jl = el("table", {});
+    const jl = el("table", {}, el("tr", {}, ...["Job", "Sent by", "Time", "State"].map((t) => el("th", { text: t }))));
     const all = [...r.jobs.active.map((j) => ({ ...j, active: true })), ...r.jobs.recent];
     for (const j of all) {
       const canCancel = j.active && (r.manage || j.user === r.me);
-      jl.append(el("tr", {}, el("td", { text: j.id }), el("td", { text: j.user }), el("td", { class: "muted", text: j.when }),
-        el("td", {}, j.active ? (canCancel ? btn("Cancel", "", async (b) => {
+      jl.append(el("tr", {}, el("td", { class: "short", text: j.id }),
+        el("td", { class: "short", text: j.user === "unknown" ? "not recorded" : j.user, title: j.user === "unknown" ? "The device that sent it didn't say who it was" : "" }),
+        el("td", { class: "muted", text: j.when }),
+        el("td", { class: "short" }, j.active ? (canCancel ? btn("Cancel", "", async (b) => {
           busy(b, true, "…"); const x = await api("/api/printers/cancel", { job: j.id }); busy(b, false);
           if (!x.ok) say(x.error, "bad"); else load();
         }) : el("span", { text: "printing" })) : el("span", { class: "muted", text: "done" }))));
     }
-    jbody.replaceChildren(all.length ? jl : el("p", { class: "muted", text: "No jobs." }));
+    jbody.replaceChildren(all.length ? el("div", { class: "pr-table" }, jl) : el("p", { class: "muted", text: "No jobs." }));
     if (!built) build();
   }
 

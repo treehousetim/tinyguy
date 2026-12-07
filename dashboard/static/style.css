@@ -540,11 +540,20 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .printers h3 { margin: 0 0 6px; font-size: 14px; }
 .printers .pr-box { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
 .printers table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.printers td, .printers th { text-align: left; padding: 3px 6px 3px 0; vertical-align: top; overflow-wrap: anywhere; }
+.printers .pr-box.wide { grid-column: 1 / -1; }
+.printers td, .printers th { text-align: left; padding: 4px 12px 4px 0; vertical-align: top; }
+.printers th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.printers td.short { white-space: nowrap; }
+.printers td code { overflow-wrap: anywhere; }
+.printers .pr-box > button { justify-self: start; }
 .printers .pr-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .printers form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .printers select, .printers input { font: inherit; font-size: 12.5px; max-width: 100%; }
-.printers td:last-child { white-space: nowrap; }
+.printers .pr-table { overflow-x: auto; max-width: 100%; }   /* a wide table scrolls inside its box, never the page */
+@media (max-width: 560px) {
+  .printers td, .printers th { padding-right: 8px; }
+  .printers .pr-box { padding: 10px; }
+}
 
 /* groups of repository cards (drop a card on the middle of another) */
 .repo-group { grid-column: 1 / -1; border: 1px dashed var(--border); border-radius: 14px; padding: 8px 10px 10px; display: grid; gap: 8px; min-width: 0; }
