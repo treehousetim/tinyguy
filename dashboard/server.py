@@ -139,7 +139,7 @@ class Identity:
 # "invited" people see only the welcome wizard and what its page needs.
 STATIC_ASSET = (".css", ".js", ".svg", ".png", ".ico", ".webmanifest")
 PATH_RULES: list[tuple[str, tuple[str, ...]]] = [
-    ("/admin", ("admin",)),          # Admin → Users page and its API
+    ("/admin", ("admin",)),          # the Users and System pages (/admin, /admin/system)
     ("/api/admin", ("admin",)),
     ("/term-admin", ("admin",)),     # the admin terminal (admin_account)
     ("/term-watch", ("admin",)),     # watching someone's terminal (read-only attach)
@@ -615,6 +615,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._helper({"op": "list", **self._actor()})
         if path == "/api/admin/dns":
             return self._helper({"op": "dns_get", **self._actor()})
+        if path == "/api/admin/system":
+            return self._helper({"op": "system_get", **self._actor()})
+        if path == "/api/admin/mail":
+            return self._helper({"op": "mail_status", **self._actor()})
         if path == "/api/admin/dns/job":       # the DNS change being applied (read here: the helper restarts meanwhile)
             from tinyguy import dnsjob
             if self.headers.get("X-Tinyguy-Role", "") != "admin":
@@ -692,12 +696,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._doc(f, self._doc_title(f)) if f.is_file() else self._send(404, b"Not found\n", "text/plain; charset=utf-8")
         if path in ("/admin", "/admin/", "/admin/users"):
             return self._static("/admin.html")
+        if path in ("/admin/system", "/admin/system/"):
+            return self._static("/system.html")
         if path == "/api/version":
             return self._json(VERSION)
         if path == "/api/whoami":
             # Set by Caddy from /auth's answer (copy_headers), never from the browser.
+            login = self.headers.get("X-Tailnet-User", "")
             return self._json({
-                "login": self.headers.get("X-Tailnet-User", ""),
+                "login": login,
+                "name": self._display_name(login),
                 "device": self.headers.get("X-Tailnet-Device", ""),
                 "user": self.headers.get("X-Tinyguy-User", ""),
                 "role": self.headers.get("X-Tinyguy-Role", ""),
@@ -706,6 +714,24 @@ class Handler(BaseHTTPRequestHandler):
                 "actor": self.headers.get("X-Tinyguy-Actor", ""),
             })
         return self._static(path)
+
+    def _display_name(self, login: str) -> str:
+        """The person's name for the profile menu: Tailscale's display name for the device
+        that is asking (when that device belongs to <login>; not while an admin acts as
+        someone), or the name on the user list."""
+        if not login:
+            return ""
+        try:
+            who = self.identity.lookup(self._client_ip())
+        except (OSError, ValueError):           # tailscale unavailable: the name is optional
+            who = None
+        if who and who.get("login", "").lower() == login.lower() and who.get("name"):
+            return who["name"]
+        try:
+            u = self.access._settings()[1].by_login(login)
+        except (AttributeError, usr.UsersError):
+            u = None
+        return u.name if u else ""
 
     # ------------------------------------------------ the account helper
     # Who is asking comes from Caddy, which copied it from /auth's answer and
@@ -773,6 +799,9 @@ class Handler(BaseHTTPRequestHandler):
         "/api/projects/migrate": lambda self, b: {"op": "migrate", "login": self._login(), "name": b.get("name", "")},
         "/api/admin/upgrade": lambda self, b: {"op": "upgrade_start", **self._actor(), "to": b.get("to", "")},
         "/api/admin/upgrade/check": lambda self, b: {"op": "upgrade_check", **self._actor()},
+        "/api/admin/upgrade/settings": lambda self, b: {"op": "upgrade_settings", **self._actor(),
+                                                        "channel": b.get("channel"), "auto": b.get("auto")},
+        "/api/admin/mail/test": lambda self, b: {"op": "mail_test", **self._actor()},
         # DNS provider: the credentials in these bodies go to the helper only; neither this
         # log (request lines) nor the helper's audit log has them.
         "/api/admin/dns/check": lambda self, b: {"op": "dns_check", **self._actor(), "provider": b.get("provider", ""),

@@ -286,15 +286,20 @@ def parse_dns(raw) -> DnsConfig:
     return DnsConfig(provider, module, line)
 
 
-def parse(raw: dict) -> Config:
-    domain = raw.get("domain")
-    up = raw.get("upgrade", {})
+def parse_upgrade(up) -> dict:
+    """[upgrade]: channel ("release" or "main") and auto (true or false)."""
     if not isinstance(up, dict) or set(up) - {"channel", "auto"}:
         raise ConfigError("[upgrade] takes channel (\"release\" or \"main\") and auto (true or false)")
     if up.get("channel", "release") not in ("release", "main"):
         raise ConfigError("[upgrade] channel must be \"release\" or \"main\"")
     if not isinstance(up.get("auto", False), bool):
         raise ConfigError("[upgrade] auto must be true or false")
+    return {"channel": up.get("channel", "release"), "auto": up.get("auto", False)}
+
+
+def parse(raw: dict) -> Config:
+    domain = raw.get("domain")
+    parse_upgrade(raw.get("upgrade", {}))
     if not isinstance(domain, str) or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
         raise ConfigError("domain must be a domain name such as example.com")
     dashboard_host = raw.get("dashboard_host", "")
@@ -358,8 +363,8 @@ def parse(raw: dict) -> Config:
 
 
 # ------------------------------------------------------------------ rewriting one table
-# The root helper changes [dns] in /etc/tinyguy/config.toml (the admin page's DNS
-# section). Everything else in the file stays as it was written, comments included.
+# The root helper changes [dns] and [upgrade] in /etc/tinyguy/config.toml (the System page's
+# DNS and Upgrades sections). Everything else in the file stays as it was written, comments included.
 
 _HEADER_RE = re.compile(r"^\s*\[\s*([A-Za-z0-9_.\"' -]+?)\s*\]\s*(#.*)?$")
 _ARRAY_HEADER_RE = re.compile(r"^\s*\[\[")

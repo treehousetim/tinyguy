@@ -28,6 +28,13 @@ Operations
   github_recheck {login, id?}                  -> test their token(s) against the server's repositories again
   upgrade_check {actor, role}                  -> compare this machine with the repository's releases now (admins)
   upgrade_start {actor, role, to?}             -> install the newest release (or `to`) in the background (admins)
+  upgrade_settings {actor, role, channel, auto} -> [upgrade] in the config: "release" or "main", and
+                                                  whether the daily check installs new releases (admins)
+  system_get    {actor, role}                  -> the machine's domain, dashboard name, tailnet name and
+                                                  config file (admins)
+  mail_status   {actor, role}                  -> whether alert mail is set up, the sending address and the
+                                                  recipients; never the key (admins)
+  mail_test     {actor, role}                  -> one test message to the recipients (admins)
   dns_get       {actor, role}                  -> the DNS provider, which of its variables are set (names
                                                   only), the certificate, the last apply; the providers (admins)
   dns_check     {actor, role, provider, values} -> try credentials against the domain's zone; saves nothing
@@ -458,6 +465,7 @@ class Helper:
         self.dns_env = Path(f.get("env", dnsprovider.DNS_ENV))
         self.dns_legacy = Path(f.get("legacy", dnsprovider.LEGACY_DO_ENV))
         self.dns_state = Path(f.get("state", dnsjob.STATE))
+        self.mail_env = Path(f.get("mail_env", mail.MAIL_ENV))
         self.dns_writes = dns_files is not None or not dry_run
 
     # ----------------------------------------------------------- plumbing
@@ -472,7 +480,7 @@ class Helper:
     # (the helper answers several connections at once), so two changes can't overwrite each
     # other's file (a revoke undone by an invite saved at the same moment).
     READ_ONLY_OPS = {"status", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
-                     "watch_sessions", "list", "recipe", "upgrade_check", "dns_get"}
+                     "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status"}
     _change_lock = threading.Lock()
 
     def handle(self, req: dict) -> dict:
@@ -855,7 +863,87 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         audit("upgrade", f"start to={to or 'newest'}", actor)
         return {"ok": True}
 
-    # ----------------------------------------------------------- DNS provider (the admin page's DNS section)
+    def op_upgrade_settings(self, req: dict) -> dict:
+        """[upgrade] in the machine's config (the System page). The previous file is kept as
+        config.toml.bak, as dns_set does."""
+        actor = self._admin(req)
+        import tomllib
+        channel, auto = req.get("channel"), req.get("auto")
+        try:
+            want = cfg.parse_upgrade({"channel": channel, "auto": auto})
+        except cfg.ConfigError as e:
+            raise Refused(str(e)) from None
+        if not self.dns_config.is_file():
+            raise Refused(f"this machine has no {self.dns_config}; run install.sh once first")
+        old_conf = self.dns_config.read_text()
+        try:
+            old_up = cfg.parse_upgrade(tomllib.loads(old_conf).get("upgrade", {}))
+        except (cfg.ConfigError, tomllib.TOMLDecodeError):
+            old_up = {"channel": "?", "auto": "?"}
+        try:
+            new_conf = cfg.replace_table(old_conf, "upgrade", f"channel = {toml_str(want['channel'])}\n"
+                                                              f"auto = {'true' if want['auto'] else 'false'}\n")
+            cfg.parse_upgrade(tomllib.loads(new_conf).get("upgrade", {}))
+        except (cfg.ConfigError, tomllib.TOMLDecodeError) as e:
+            raise Refused(f"{self.dns_config}: {e}") from None
+        if self.dns_writes and new_conf != old_conf:
+            self._write_root_file(self.dns_config.with_name(self.dns_config.name + ".bak"), old_conf, 0o600)
+            self._write_root_file(self.dns_config, new_conf, 0o644)
+        audit("upgrade", f"settings channel={want['channel']} auto={str(want['auto']).lower()} "
+                         f"(was channel={old_up['channel']} auto={str(old_up['auto']).lower()})", actor)
+        return {"ok": True, **want, "changed": new_conf != old_conf}
+
+    # ----------------------------------------------------------- the System page
+    def op_system_get(self, req: dict) -> dict:
+        self._admin(req)
+        c = self.config()
+        tailnet = ""
+        if not self.dry_run:
+            try:
+                r = subprocess.run(["tailscale", "status", "--json", "--peers=false"], capture_output=True,
+                                   text=True, timeout=10, check=False)
+                tailnet = str(json.loads(r.stdout).get("Self", {}).get("DNSName", "")).rstrip(".")
+            except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+                tailnet = ""
+        return {"ok": True, "domain": c.domain, "dashboard": c.dashboard_fqdn, "tailnet": tailnet,
+                "config": str(self.dns_config)}
+
+    def op_mail_status(self, req: dict) -> dict:
+        """What `dev mail status` reports, without the key and without asking DNS or the journal."""
+        self._admin(req)
+        c = self.config()
+        env = mail.read_env(self.mail_env)
+        ready = mail.configured(env)
+        out = {"ok": True, "configured": ready, "mail_domain": c.mail_domain,
+               "from": env.get("MAIL_FROM", ""), "name": env.get("MAIL_NAME", "")}
+        if ready:
+            out["recipients"], out["recipients_from"] = mail.recipients(env), "ALERTS_TO"
+            stale = [str(p) for p, (t, _) in mail.system_files(env).items()
+                     if not p.exists() or p.read_text() != t] if not self.dry_run else []
+            out["system_files"] = stale
+        else:
+            admins = [u.login for u in self.registry().users if u.role == "admin" and u.status == "active"]
+            out["recipients"], out["recipients_from"] = [a for a in admins if "@" in a], "admins"
+        return out
+
+    def op_mail_test(self, req: dict) -> dict:
+        actor = self._admin(req)
+        c = self.config()
+        env = mail.read_env(self.mail_env)
+        to = mail.recipients(env)
+        if not mail.configured(env):
+            raise Refused("this machine doesn't send mail yet; set it up with `dev mail setup` as the machine account")
+        if not self.dry_run:
+            try:
+                mail.send(to, f"[{socket.getfqdn()}] test message",
+                          f"This is a test from {c.dashboard_fqdn}, sent from the System page by {actor}.\n"
+                          "Alerts (failed services, disk, certificate) and invitations come from this address.\n", env)
+            except mail.MailError as e:
+                raise Refused(f"the test message wasn't sent: {e}") from None
+        audit("mail", f"test to={','.join(to)}", actor)
+        return {"ok": True, "to": to}
+
+    # ----------------------------------------------------------- DNS provider (the System page's DNS section)
     # Credentials come in, are checked or written to /etc/edge/dns.env (root, 600), and
     # never go back out: answers and the audit log name variables, never values.
     def _dns_saved(self, c: cfg.Config) -> dict[str, str]:

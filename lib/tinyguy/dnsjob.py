@@ -1,6 +1,6 @@
 """Applying a DNS provider change: install.sh as the machine account, in the background.
 
-The admin page's DNS section saves the provider ([dns] in /etc/tinyguy/config.toml) and
+The System page's DNS section saves the provider ([dns] in /etc/tinyguy/config.toml) and
 its credentials (/etc/edge/dns.env), then starts this job through the account helper
 (op dns_apply), as its own transient systemd unit (tinyguy-dns-apply), because
 install.sh restarts the helper and the dashboard while it runs. install.sh rebuilds the
@@ -10,8 +10,8 @@ included.
 
 The job's state is /var/lib/tinyguy/dns-apply.json (root's, mode 644: the dashboard
 reads it): running, started, finished, error, and the last lines of install.sh's output.
-Every credential value in the credentials file is replaced by "[hidden]" in that output
-before it is written.
+Every credential value in the credentials file is replaced by "[hidden]" in that output,
+and terminal colour codes are removed, before it is written.
 
     python3 -m tinyguy.dnsjob run | status
 """
@@ -28,6 +28,7 @@ from pathlib import Path
 
 from . import config as cfg
 from . import dnsprovider
+from .upgrade import strip_ansi
 
 STATE = Path(os.environ.get("TINYGUY_DNS_APPLY_STATE", "/var/lib/tinyguy/dns-apply.json"))
 UNIT = "tinyguy-dns-apply"
@@ -94,7 +95,7 @@ def run(state: Path | None = None, cmd: list[str] | None = None, hidden: list[st
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                               errors="replace") as proc:
             for line in proc.stdout:
-                lines.append(scrub(line.rstrip("\n"), hidden))
+                lines.append(scrub(strip_ansi(line.rstrip("\n")), hidden))
                 if time.time() - last > 2:
                     st["output"] = "\n".join(lines)[-OUTPUT_TAIL:]
                     write_state(st, state)

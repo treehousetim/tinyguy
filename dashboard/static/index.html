@@ -12,6 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="tinyguy">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="style.css">
+  <script src="profile.js" defer></script>
   <script src="app.js" defer></script>
   <script src="live.js" defer></script>
   <script src="mirror.js" defer></script>
@@ -26,20 +27,21 @@
       <span>tinyguy</span>
     </div>
     <div class="host" id="host" aria-live="polite"></div>
-    <button type="button" class="sysviz-toggle" id="sysviz-toggle" aria-expanded="false" aria-controls="sysviz">
-      <span class="chev" aria-hidden="true">▸</span> System
-    </button>
     <button type="button" class="sysviz-toggle" id="printers-toggle" aria-expanded="false" aria-controls="printers">
       <span class="chev" aria-hidden="true">▸</span> Printers
     </button>
     <div class="account-buttons" id="account-buttons" hidden></div>
     <div class="who" id="who"></div>
     <button type="button" class="icon reload" id="reload" title="Reload the dashboard" aria-label="Reload the dashboard">↻</button>
+    <button type="button" class="icon-btn monitor-btn" id="sysviz-toggle" aria-expanded="false" aria-controls="sysviz"
+      title="Machine monitor: CPU, memory, disk, network" aria-label="Machine monitor: CPU, memory, disk, network">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M7.5 15l3.5-4.5 3 2.5 5-6.5"/></svg>
+    </button>
   </header>
 
   <section class="printers-panel" id="printers" hidden aria-label="Printers and scanners"></section>
 
-  <section class="sysviz" id="sysviz" hidden aria-label="System monitor">
+  <section class="sysviz" id="sysviz" hidden aria-label="Machine monitor">
     <div class="hud-head"><span class="hud-title">SYSTEM // TINYGUY</span><span class="hud-stamp" id="sysviz-stamp">connecting…</span></div>
     <div class="health" id="health" aria-label="Health checks"></div>
     <div class="tiles">

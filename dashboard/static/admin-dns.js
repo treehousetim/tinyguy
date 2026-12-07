@@ -1,4 +1,4 @@
-// Admin → DNS and certificates: the DNS provider, which of its credentials are set (names
+// System → DNS and certificates: the DNS provider, which of its credentials are set (names
 // only; values are never sent back), the certificate; change the provider or its
 // credentials (Check, then Save and apply); create the records.
 // Applying runs install.sh as a background job. It rebuilds the web server, so this page's
@@ -78,7 +78,7 @@
   function showJob(s, text) {
     const box = $("#dns-job");
     box.hidden = false;
-    const out = el("pre", { class: "upgrade-output", text: s.output || "" });
+    const out = el("pre", { class: "upgrade-output", text: stripAnsi(s.output) });
     if (s.running || text) {
       box.replaceChildren(el("div", { class: "msg", text: text || "Applying the DNS change…" }), out);
     } else if (s.error) {

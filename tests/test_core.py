@@ -7,6 +7,7 @@ import copy
 import http.client
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -326,6 +327,18 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(r.status, 200)
         self.assertIn(b"<title>tinyguy</title>", body)
         self.assertIn("script-src 'self'", r.getheader("Content-Security-Policy"))
+
+    def test_admin_pages(self):
+        for path, title in (("/admin", b"<title>Users"), ("/admin/users", b"<title>Users"),
+                            ("/admin/system", b"<title>System"), ("/admin/system/", b"<title>System")):
+            with self.subTest(path):
+                r, body = self.get(path)
+                self.assertEqual(r.status, 200)
+                self.assertIn(title, body)
+                # Scripts and styles by absolute path: /admin/system's relative "x.js" would be /admin/x.js.
+                for ref in re.findall(rb'(?:src|href)="([^"]+\.(?:js|css|svg))"', body):
+                    self.assertTrue(ref.startswith(b"/"), ref)
+                    self.assertEqual(self.get(ref.decode())[0].status, 200, ref)
 
     def test_static_traversal(self):
         for p in ("/../server.py", "/%2e%2e/server.py", "/../../lib/tinyguy/config.py"):

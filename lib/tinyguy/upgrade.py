@@ -47,6 +47,15 @@ STATE = Path(os.environ.get("TINYGUY_UPGRADE_STATE", "/var/lib/tinyguy/upgrade.j
 DONE = Path(os.environ.get("TINYGUY_MIGRATIONS_DONE", "/var/lib/tinyguy/migrations.done"))
 MIGRATIONS = cfg.REPO_ROOT / "migrations"
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+# Terminal colour and cursor codes (install.sh and setup/base.sh colour their output): CSI
+# sequences such as ESC[32m, OSC sequences, character-set choices such as ESC(B (tput
+# sgr0 writes one), and two-character escapes.
+ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]|\x1b[@-Z\\-_]")
+
+
+def strip_ansi(text: str) -> str:
+    """<text> without terminal escape codes, for output that is stored and shown on a page."""
+    return ANSI_RE.sub("", text)
 
 
 class UpgradeError(Exception):
@@ -195,7 +204,7 @@ def _run_setup(owner: str, log) -> None:
     for cmd in (["bash", str(cfg.REPO_ROOT / "setup" / "base.sh"), "--admin", owner],
                 ["sudo", "-u", owner, "-H", "bash", "-lc", f"cd {cfg.REPO_ROOT} && ./install.sh"]):
         r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
-        out = r.stdout.strip()
+        out = strip_ansi(r.stdout).strip()
         log(out)                                  # all of it; the state file keeps the last 8000 characters
         if r.returncode:
             tail = "\n".join(out.splitlines()[-15:])
@@ -213,7 +222,7 @@ def run(to: str = "", log=print) -> dict:
     st.update(running=True, started=int(time.time()), error="", output="")
     write_state(st)
     lines: list[str] = []
-    say = lambda m: (lines.append(m), log(m))                         # noqa: E731
+    say = lambda m: (lines.append(strip_ansi(m)), log(m))             # noqa: E731
     try:
         _git("fetch", "--tags", "--prune", "--quiet", "origin", as_user=owner)
         if s["channel"] == "main" and not to:

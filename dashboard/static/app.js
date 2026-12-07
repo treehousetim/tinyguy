@@ -178,17 +178,28 @@ function usersMenu(w) {
   return wrap;
 }
 
-// The name at the top right opens a small menu: your setup, your Doppler tokens.
-function profileMenu(who) {
-  const btn = el("button", { type: "button", class: "who-btn", "aria-haspopup": "menu", "aria-expanded": "false", text: who.textContent });
-  const menu = el("div", { class: "who-menu", role: "menu", hidden: "" },
-    el("a", { role: "menuitem", href: "/welcome", text: "My setup" }),
-    el("a", { role: "menuitem", href: "/welcome#doppler", text: "Doppler tokens" }));
-  who.replaceChildren(btn, menu);
-  const set = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
-  btn.addEventListener("click", (e) => { e.stopPropagation(); set(menu.hidden); });
-  document.addEventListener("click", () => set(false));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+// The terminal button: a menu with My terminal and, for admins, the Admin terminal, each
+// with what it is a shell as.
+const ICON_TERMINAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>';
+function terminalMenu(w) {
+  const wrap = el("div", { class: "menu-wrap" });
+  const btn = el("button", { type: "button", class: "icon-btn term-menu-btn", title: "Terminals", "aria-label": "Terminals" });
+  btn.innerHTML = ICON_TERMINAL;
+  const menu = el("div", { class: "who-menu term-menu" });
+  const item = (label, desc, name) => {
+    const b = el("button", { type: "button", role: "menuitem", class: "menu-item", title: desc },
+      el("span", { class: "menu-item-name", text: label }), el("span", { class: "menu-item-desc", text: desc }));
+    b.addEventListener("click", () => openTerminal(name, label));
+    return b;
+  };
+  menu.append(item("My terminal", `A shell as ${w.user}: your files, your copies, your tokens.`, "~home"));
+  if (w.role === "admin") {
+    menu.append(item("Admin terminal", `A shell as ${w.admin_account}, the machine account: Tiny Guy's code, ` +
+      "services and sudo for the whole machine.", "~admin"));
+  }
+  wrap.append(btn, menu);
+  tgDropMenu(btn, menu);
+  return wrap;
 }
 
 async function whoami() {
@@ -197,25 +208,16 @@ async function whoami() {
     const r = await fetch("/api/whoami", { cache: "no-store" });
     w = await r.json();
   } catch { return; }
-  if (w.login) $("#who").textContent = `${w.login}${w.user ? ` · ${w.user}` : ""}${w.device ? ` · ${w.device}` : ""}`;
-  if (w.login) profileMenu($("#who"));
+  if (w.login) tgProfile($("#who"), w);
   // Everyone gets their own terminal; admins also the admin account's terminal (for
-  // managing the machine) and the Users page.
+  // managing the machine) and the people menu.
   me = w;
   $("#add-project").hidden = false;
   loadCopies();
   const bar = $("#account-buttons");
   bar.replaceChildren();
-  const btn = (text, title, name) => {
-    const b = el("button", { type: "button", text, title });
-    b.addEventListener("click", () => openTerminal(name, text));
-    return b;
-  };
-  bar.append(btn("My terminal", `A shell as ${w.user}`, "~home"));
-  if (w.role === "admin") {
-    bar.append(btn("Admin terminal", `A shell as ${w.admin_account}, for managing the server`, "~admin"));
-    bar.append(usersMenu(w));
-  }
+  if (w.role === "admin") bar.append(usersMenu(w));
+  bar.append(terminalMenu(w));
   bar.hidden = false;
   const want = new URLSearchParams(location.search).get("open");
   if (want === "~home") { openTerminal("~home", "My terminal"); history.replaceState(null, "", "/"); }

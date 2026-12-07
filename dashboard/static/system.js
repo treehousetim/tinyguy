@@ -1,0 +1,192 @@
+// Admin → System: the machine's names and version, upgrades (check, upgrade, the [upgrade]
+// settings, the last upgrade) and alert mail. The DNS and certificates section is admin-dns.js.
+"use strict";
+(() => {
+  const fmtTime = (t) => (t ? new Date(t * 1000).toLocaleString() : "");
+  let following = false;
+
+  function facts(box, rows) {
+    box.replaceChildren(...rows.filter(Boolean).flatMap(([k, v]) =>
+      [el("dt", { text: k }), el("dd", {}, ...(Array.isArray(v) ? v : [v]))]));
+  }
+
+  // ---------------------------------------------------------------- Machine
+  async function loadMachine() {
+    const m = await api("/api/admin/system");
+    if (m.ok === false) { say($("#top-msg"), m.error, "bad"); return; }
+    const v = versionInfo;
+    const shown = v.version ? `${v.version}` + (v.commit ? ` (commit ${v.commit}${v.date ? `, ${v.date}` : ""})` : "") : "unknown";
+    facts($("#machine-facts"), [
+      ["Domain for dev sites", el("code", { text: m.domain })],
+      ["Dashboard's name", el("code", { text: m.dashboard })],
+      ["Tailnet name", m.tailnet ? el("code", { text: m.tailnet }) : el("span", { class: "muted", text: "unknown (tailscale didn't answer)" })],
+      ["Tiny Guy version", shown],
+      ["Config file", el("code", { text: m.config })],
+    ]);
+    $("#machine-config").textContent = m.config;
+  }
+
+  // ---------------------------------------------------------------- Upgrades
+  async function upgradeState() {
+    try { return await (await fetch("/api/upgrade", { cache: "no-store" })).json(); } catch { return null; }
+  }
+
+  function showLast(s) {
+    const box = $("#upgrade-last");
+    if (s.running) {
+      box.replaceChildren(el("div", { class: "msg", text: `An upgrade is running (started ${fmtTime(s.started)}). ` +
+        "The dashboard restarts during it; this page keeps asking and reloads when it has finished." }));
+      return;
+    }
+    if (!s.finished) { box.replaceChildren(el("span", { class: "muted", text: "No upgrade is recorded on this machine." })); return; }
+    const out = el("pre", { class: "upgrade-output", text: stripAnsi(s.output) });
+    if (s.error) {
+      box.replaceChildren(
+        el("div", { class: "msg bad", text: `Failed on ${fmtTime(s.finished)}; the machine went back to the version it was on.` }),
+        el("pre", { class: "upgrade-output", text: stripAnsi(s.error) }),
+        el("div", { class: "muted", text: "Output:" }), out);
+      return;
+    }
+    out.hidden = true;
+    const more = el("button", { type: "button", text: "Output", onclick: () => { out.hidden = !out.hidden; } });
+    box.replaceChildren(el("div", { class: "msg ok", text: `Finished on ${fmtTime(s.finished)} without errors.` }),
+      s.output ? more : null, out);
+  }
+
+  function showUpgrade(s, version) {
+    const avail = s.available || [];
+    facts($("#upgrade-facts"), [
+      ["This machine", version || s.current || "unknown"],
+      ["Newest release", s.latest || el("span", { class: "muted", text: "unknown (not checked yet)" })],
+      ["Last checked", s.checked ? [fmtTime(s.checked)] : el("span", { class: "muted", text: "never" })],
+      s.check_error ? ["Check failed", el("span", { class: "bad", text: s.check_error })] : null,
+      ["Following", s.channel === "main" ? "the main branch" : "releases"],
+    ]);
+    const go = $("#b-upgrade-go");
+    const label = s.channel === "main" ? "Upgrade to the newest commit on main" : (avail.length ? `Upgrade to ${avail[0].tag}` : "");
+    go.hidden = !label || !!s.running;
+    go.textContent = label;
+    go.dataset.label = label;
+    const notes = $("#upgrade-notes");
+    notes.replaceChildren();
+    if (avail.length) {
+      const list = el("div", { class: "upgrade-notes", hidden: "" },
+        ...avail.map((r) => el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
+          el("pre", { text: r.notes || "(no notes)" }))));
+      notes.append(el("button", { type: "button", text: `Release notes (${avail.length})`, onclick: () => { list.hidden = !list.hidden; } }), list);
+    }
+    $("#up-auto").checked = !!s.auto;
+    for (const r of document.querySelectorAll("#f-upgrade [name=channel]")) r.checked = r.value === (s.channel || "release");
+    $("#up-main-warn").hidden = s.channel !== "main";
+    showLast(s);
+    if (s.running && !following) follow(null);
+  }
+
+  let version = "", versionInfo = {};
+  async function loadUpgrade() {
+    const s = await upgradeState();
+    if (!s || s.ok === false) { say($("#m-upgrade"), (s && s.error) || "couldn't read the upgrade state", "bad"); return; }
+    showUpgrade(s, version);
+  }
+
+  // As upgrade.js: the upgrade restarts the dashboard, so keep asking until the job reports.
+  // <before>: when the previous job started (null: any job that has finished counts).
+  async function follow(before) {
+    following = true;
+    showLast({ running: true, started: Math.floor(Date.now() / 1000) });
+    $("#b-upgrade-go").hidden = true;
+    for (;;) {
+      await new Promise((ok) => setTimeout(ok, 4000));
+      const s = await upgradeState();
+      if (!s || !s.ok || s.running || !s.finished || (before !== null && s.started === before)) continue;
+      following = false;
+      if (s.error) { showUpgrade(s, version); return; }
+      location.reload();
+      return;
+    }
+  }
+
+  $("#b-upgrade-check").addEventListener("click", async (e) => {
+    busy(e.target, true, "Checking…");
+    const r = await api("/api/admin/upgrade/check", {});
+    busy(e.target, false);
+    if (!r.ok) { say($("#m-upgrade"), r.error, "bad"); return; }
+    say($("#m-upgrade"), r.check_error ? `The check failed: ${r.check_error}` : "Checked.", r.check_error ? "bad" : "ok");
+    loadUpgrade();
+  });
+
+  $("#b-upgrade-go").addEventListener("click", async (e) => {
+    const before = ((await upgradeState()) || {}).started || 0;
+    busy(e.target, true, "Starting…");
+    const r = await api("/api/admin/upgrade", {});
+    busy(e.target, false);
+    if (!r.ok) { say($("#m-upgrade"), r.error, "bad"); return; }
+    say($("#m-upgrade"), "");
+    follow(before);
+  });
+
+  for (const r of document.querySelectorAll("#f-upgrade [name=channel]")) {
+    r.addEventListener("change", () => { $("#up-main-warn").hidden = r.value !== "main" || !r.checked; });
+  }
+
+  $("#b-upgrade-save").addEventListener("click", async (e) => {
+    const channel = ($("#f-upgrade [name=channel]:checked") || {}).value || "release";
+    busy(e.target, true, "Saving…");
+    const r = await api("/api/admin/upgrade/settings", { channel, auto: $("#up-auto").checked });
+    busy(e.target, false);
+    if (!r.ok) { say($("#m-upgrade-save"), r.error, "bad"); return; }
+    say($("#m-upgrade-save"), `Saved: follows ${r.channel === "main" ? "the main branch" : "releases"}; new releases are ` +
+      (r.auto ? "installed by the daily check." : "installed only when an admin upgrades."), "ok");
+    loadUpgrade();
+  });
+
+  // ---------------------------------------------------------------- E-mail
+  async function loadMail() {
+    const m = await api("/api/admin/mail");
+    const box = $("#mail-now");
+    if (m.ok === false) { say($("#m-mail"), m.error, "bad"); box.replaceChildren(); return; }
+    const to = (m.recipients || []).join(", ");
+    if (m.configured) {
+      const dl = el("dl", { class: "facts" });
+      facts(dl, [
+        ["Sending address", m.name ? `${m.name} <${m.from}>` : m.from],
+        ["Recipients", [to || el("span", { class: "muted", text: "none" }), el("span", { class: "muted", text: " (ALERTS_TO in /etc/tinyguy/mail.env)" })]],
+        (m.system_files || []).length ? ["System files", el("span", { class: "bad", text: `out of date: ${m.system_files.join(", ")} (dev upgrade)` })] : null,
+      ]);
+      box.replaceChildren(el("div", { class: "msg ok", text: "Alert mail is set up: failed services, disk space, the certificate's expiry, and invitations." }), dl,
+        el("p", { class: "muted dns-help" }, "To change the recipients or the key, run ", el("code", { text: "dev mail setup" }),
+          " in the Admin terminal (", el("code", { text: "--alerts-to a@x,b@y" }), ", ", el("code", { text: "--new-key" }), ")."));
+      $("#mail-actions").hidden = false;
+      $("#b-mail-test").textContent = to ? `Send a test to ${to}` : "Send a test";
+    } else {
+      const dl = el("dl", { class: "facts" });
+      facts(dl, [
+        ["Sending domain", m.mail_domain ? el("code", { text: m.mail_domain }) : el("span", { class: "muted", text: "not set (mail_domain in the config file)" })],
+        ["Recipients", to ? [to, el("span", { class: "muted", text: " (the active admins; setup uses these unless given --alerts-to)" })]
+          : el("span", { class: "muted", text: "no admin login is an e-mail address; setup asks for the addresses" })],
+      ]);
+      box.replaceChildren(el("div", { class: "msg bad", text: "Alert mail isn't set up: this machine sends no alerts, and invitations are copied by hand." }), dl,
+        el("p", { class: "muted dns-help" }, "Set it up in the Admin terminal with ", el("code", { text: "dev mail setup" }),
+          " (it asks for a Resend API key once), then ", el("code", { text: "dev mail test" }), " sends a test message."));
+      $("#mail-actions").hidden = true;
+    }
+  }
+
+  $("#b-mail-test").addEventListener("click", async (e) => {
+    busy(e.target, true, "Sending…");
+    const r = await api("/api/admin/mail/test", {});
+    busy(e.target, false);
+    say($("#m-mail"), r.ok ? `Sent to ${(r.to || []).join(", ")}.` : r.error, r.ok ? "ok" : "bad");
+  });
+
+  async function load() {
+    const w = await api("/api/whoami");
+    $("#who").textContent = w.login || "";
+    versionInfo = await api("/api/version");
+    version = versionInfo.version || "";
+    loadMachine();
+    loadUpgrade();
+    loadMail();
+  }
+  load();
+})();

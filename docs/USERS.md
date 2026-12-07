@@ -10,9 +10,12 @@ overrides it. A person's account is always named from their Tailscale login
 | | Signs in with | Works as | Gets |
 |---|---|---|---|
 | **Member** | their Tailscale login | **their own Linux account** | dashboard, **My terminal**, their own GitHub token and Claude subscription, no sudo |
-| **Admin** | their Tailscale login | **their own Linux account** | all of the above, plus **Admin terminal** (as `admin_account`, for managing the machine: sudo, Docker, `dev upgrade`) and the **Users** page |
+| **Admin** | their Tailscale login | **their own Linux account** | all of the above, plus **Admin terminal** (as `admin_account`, for managing the machine: sudo, Docker, `dev upgrade`) and the **Users** and **System** pages |
 | Invited | their Tailscale login | (no account yet) | only the welcome wizard |
 | Anyone else on the tailnet | | | a refusal that names their login, so they can ask for an invite |
+
+The **System** page (the machine's names and version, DNS and certificates, upgrades, alert mail) is at
+`/admin/system`: the profile button (the round initial at the top right) → **System settings…**, or **System** at the top of the Users page.
 
 No passwords: the identity is the Tailscale login of the connecting device
 (`tailscale whois`). Reaching the machine at all needs the Tailscale network, which

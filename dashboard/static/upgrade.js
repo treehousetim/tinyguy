@@ -6,6 +6,8 @@
   const box = document.getElementById("upgrade-banner");
   if (!box) return;
   let following = false;
+  // Program output without terminal colour codes (as stripAnsi in accounts.js, which this page doesn't load).
+  const stripAnsi = (t) => String(t || "").replace(/\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]|\x1b[@-Z\\-_]/g, "");
 
   async function state() {
     try { return await (await fetch("/api/upgrade", { cache: "no-store" })).json(); } catch { return null; }
@@ -24,7 +26,7 @@
     }
     if (s.error) {
       box.hidden = false;
-      const out = el("pre", { class: "upgrade-output", hidden: "", text: s.output || "" });
+      const out = el("pre", { class: "upgrade-output", hidden: "", text: stripAnsi(s.output) });
       const more = el("button", { type: "button", class: "rc-switch", text: "Output" });
       more.addEventListener("click", () => { out.hidden = !out.hidden; });
       box.append(el("b", { text: "The last upgrade failed; the machine went back to the version it was on. " }),

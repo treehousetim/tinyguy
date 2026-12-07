@@ -97,7 +97,7 @@ function showPresence() {
   for (const w of presence.watching || []) parts.push(w.session === "~page" ? `${w.admin} is viewing your screen`
     : `${w.admin} is ${w.mode === "help" ? "helping in" : "watching"} ${w.session}`);
   if (!parts.length) { if (pill) pill.remove(); return; }
-  if (!pill) { pill = el("span", { id: "live-pill", class: "live-pill" }); $("#who").after(pill); }
+  if (!pill) { pill = el("span", { id: "live-pill", class: "live-pill" }); $("#who").before(pill); }
   pill.textContent = parts.join(" · ");
   pill.title = "An admin is helping you. It's logged.";
   watchActivity();

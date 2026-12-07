@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>System · tinyguy</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/accounts.js" defer></script>
+  <script src="/profile.js" defer></script>
+  <script src="/system.js" defer></script>
+  <script src="/admin-dns.js" defer></script>
+</head>
+<body class="page">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9l3 2-3 2M12 13h4"/></svg><span>tinyguy</span></div>
+    <a class="button" href="/">Dashboard</a>
+    <div class="who" id="who"></div>
+  </header>
+  <main class="narrow">
+    <nav class="admin-nav" aria-label="Admin pages"><a href="/admin">Users</a><a href="/admin/system" aria-current="page">System</a></nav>
+    <h1>System</h1>
+    <div class="msg bad" id="top-msg" hidden></div>
+
+    <section class="card" id="machine-card">
+      <h2>Machine</h2>
+      <dl class="facts" id="machine-facts"><dt>Loading…</dt><dd></dd></dl>
+      <p class="muted">The domain and the dashboard's name are set in <code id="machine-config">/etc/tinyguy/config.toml</code>
+        (<code>domain</code> and <code>dashboard_host</code>). To change them, edit that file in the Admin terminal,
+        then run <code>dev upgrade</code>. The web server then requests a certificate for the new names, and
+        <code>dev dns --apply</code> (or <b>Create records</b> below) creates their DNS records.</p>
+    </section>
+
+    <section class="card" id="dns-card">
+      <h2>DNS and certificates</h2>
+      <p class="muted">The DNS provider that serves this machine's domain. The web server gets its HTTPS
+        certificate through it (a DNS challenge), and the dev sites' and the dashboard's records are kept there.</p>
+      <div id="dns-now"><span class="muted">Loading…</span></div>
+      <div class="msg" id="m-dns" hidden></div>
+      <div class="dns-actions">
+        <button type="button" id="b-dns-change">Change provider or credentials</button>
+        <button type="button" id="b-dns-records">Create records</button>
+      </div>
+      <form class="form dns-form" id="f-dns" hidden autocomplete="off">
+        <label>Provider <select name="provider" id="dns-provider"></select></label>
+        <p class="muted dns-help" id="dns-help"></p>
+        <div class="dns-fields" id="dns-fields"></div>
+        <p class="muted dns-help">Before switching providers, move the domain's nameservers to the new provider
+          (at the domain's registrar), and wait until they answer for it. A Caddy DNS module that isn't in this
+          list is set by editing <code>[dns]</code> in <code>/etc/tinyguy/config.toml</code> (README, DNS providers).</p>
+        <div class="dns-actions">
+          <button type="button" id="b-dns-check">Check</button>
+          <button type="button" class="primary" id="b-dns-save">Save and apply</button>
+          <button type="button" id="b-dns-cancel">Cancel</button>
+        </div>
+        <div class="msg bad dns-confirm" id="dns-confirm" hidden>
+          <p>Saving rebuilds the web server with this provider's module. HTTPS stops for every site on this
+            machine, this page included, for about a minute while it rebuilds. This page keeps asking until it
+            has finished.</p>
+          <div class="dns-actions">
+            <button type="button" class="danger" id="b-dns-go">Yes, save and apply</button>
+            <button type="button" id="b-dns-back">Back</button>
+          </div>
+        </div>
+      </form>
+      <div id="dns-job" hidden></div>
+      <pre class="upgrade-output" id="dns-records-out" hidden></pre>
+    </section>
+
+    <section class="card" id="upgrade-card">
+      <h2>Upgrades</h2>
+      <dl class="facts" id="upgrade-facts"><dt>Loading…</dt><dd></dd></dl>
+      <div class="msg" id="m-upgrade" hidden></div>
+      <div class="dns-actions">
+        <button type="button" id="b-upgrade-check">Check now</button>
+        <button type="button" class="primary" id="b-upgrade-go" hidden></button>
+      </div>
+      <div id="upgrade-notes"></div>
+      <form class="form sys-settings" id="f-upgrade" autocomplete="off">
+        <label class="check"><input type="checkbox" name="auto" id="up-auto"> Install new releases automatically</label>
+        <p class="muted dns-help">The daily check installs each newer release it finds, without anyone reviewing it
+          first. Release tags aren't signed (SECURITY.md): a release published from the repository's GitHub
+          account is installed as it is.</p>
+        <fieldset>
+          <legend>Follow</legend>
+          <label class="check"><input type="radio" name="channel" value="release"> Releases (vX.Y.Z tags)</label>
+          <label class="check"><input type="radio" name="channel" value="main"> The main branch</label>
+        </fieldset>
+        <p class="msg bad dns-help" id="up-main-warn" hidden>Following main installs every commit on main, including
+          ones no release has included yet. They have no release notes, and an upgrade can stop at a change that
+          isn't finished.</p>
+        <div class="dns-actions"><button type="button" class="primary" id="b-upgrade-save">Save</button></div>
+        <div class="msg" id="m-upgrade-save" hidden></div>
+      </form>
+      <h3>Last upgrade</h3>
+      <div id="upgrade-last"><span class="muted">Loading…</span></div>
+    </section>
+
+    <section class="card" id="mail-card">
+      <h2>E-mail</h2>
+      <div id="mail-now"><span class="muted">Loading…</span></div>
+      <div class="dns-actions" id="mail-actions" hidden>
+        <button type="button" id="b-mail-test">Send a test</button>
+      </div>
+      <div class="msg" id="m-mail" hidden></div>
+    </section>
+  </main>
+</body>
+</html>

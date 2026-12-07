@@ -1,4 +1,4 @@
-// Shared by welcome.html and admin.html: tiny DOM and API helpers. No dependencies.
+// Shared by welcome.html, admin.html and system.html: tiny DOM and API helpers. No dependencies.
 "use strict";
 const $ = (sel, root = document) => root.querySelector(sel);
 function el(tag, attrs = {}, ...kids) {
@@ -26,22 +26,26 @@ function busy(button, on, label) {
   else { button.textContent = button.dataset.label || button.textContent; button.disabled = false; }
 }
 function say(node, text, kind = "") { node.textContent = text; node.className = `msg ${kind}`; node.hidden = !text; }
+// Program output without terminal colour codes (ESC[32m and the like), as lib/tinyguy/upgrade.py's strip_ansi.
+const ANSI_RE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]|\x1b[@-Z\\-_]/g;
+function stripAnsi(text) { return String(text || "").replace(ANSI_RE, ""); }
 
-// The name at the top right opens a small menu (as on the dashboard).
-function profileMenu(who) {
-  const btn = el("button", { type: "button", class: "who-btn", "aria-haspopup": "menu", "aria-expanded": "false", text: who.textContent });
-  const menu = el("div", { class: "who-menu", role: "menu", hidden: true },
-    el("a", { role: "menuitem", href: "/", text: "Dashboard" }),
-    el("a", { role: "menuitem", href: "/welcome", text: "My setup" }),
-    el("a", { role: "menuitem", href: "/welcome#doppler", text: "Doppler tokens" }));
-  who.replaceChildren(btn, menu);
-  const set = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
-  btn.addEventListener("click", (e) => { e.stopPropagation(); set(menu.hidden); });
-  document.addEventListener("click", () => set(false));
+// The page puts the login in #who; it becomes the profile button (profile.js), with the
+// details from /api/whoami. Without profile.js the login stays as plain text.
+let whoamiOnce = null;
+async function attachProfile(who) {
+  if (typeof tgProfile !== "function" || who.dataset.profilePending) return;
+  who.dataset.profilePending = "1";
+  const login = who.textContent;
+  whoamiOnce = whoamiOnce || fetch("/api/whoami", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const w = { ...(await whoamiOnce) };
+  if (!w.login) w.login = login;
+  delete who.dataset.profilePending;
+  if (!who.querySelector(".avatar-btn")) tgProfile(who, w);
 }
 const whoObserver = new MutationObserver(() => {
   const who = document.getElementById("who");
-  if (who && who.textContent && !who.querySelector(".who-btn")) profileMenu(who);
+  if (who && who.textContent && !who.querySelector(".avatar-btn")) attachProfile(who);
 });
 document.addEventListener("DOMContentLoaded", () => {
   const who = document.getElementById("who");

@@ -102,7 +102,7 @@ Then:
 - In the Tailscale admin console, turn off key expiry for the machine.
 - Create the DNS records, as `tinyguy`: `dev dns --apply` (a wildcard `*.<domain>` and the
   dashboard's name, at the tailnet addresses; for providers without a records client it
-  prints the records to create), or **Create records** in the admin page's DNS section.
+  prints the records to create), or **Create records** in the System page's DNS section.
 - Open `https://<dashboard_host>` from a device on the tailnet. While no admin is listed,
   only the machine's Tailscale owner gets in. Invite yourself as an admin (the Users page,
   or `dev users invite <your login> --admin`) and follow the welcome wizard: your account,
@@ -114,6 +114,21 @@ account (`--check` to preview). An upgrade runs the release's migrations, `setup
 and `install.sh`, and goes back to the previous version if a step fails. With
 `[upgrade] auto = true` in the config, the daily check installs new releases itself;
 `channel = "main"` follows the main branch instead of releases.
+
+**The System page** (admins: the profile button at the top right → **System settings…**, or
+`/admin/system`; the Users page and the System page link to each other) shows:
+- **Machine**: the domain for dev sites, the dashboard's name, the machine's tailnet name,
+  the Tiny Guy version and the config file. They are read here, not edited: to change the
+  domain or the dashboard's name, edit `/etc/tinyguy/config.toml`, run `dev upgrade`, then
+  create the DNS records (`dev dns --apply`, or **Create records**).
+- **DNS and certificates** ([below](#dns-providers)).
+- **Upgrades**: this machine's version, the newest release and when it was last checked;
+  **Check now**; **Upgrade to vX.Y.Z** when a newer release is available; the `[upgrade]`
+  settings (**Install new releases automatically** is `auto`, **Follow** is `channel`),
+  saved to the config file with the previous file kept as `config.toml.bak` (root, 600);
+  and the last upgrade: when it finished, and on failure its error and output.
+- **E-mail**: whether alert mail is set up, the sending address and the recipients (never
+  the key), and **Send a test**. Setting it up stays in the terminal: `dev mail setup`.
 
 **E-mail:** `dev mail setup` once per machine (needs `mail_domain` in its config): alerts
 to the admins when a service fails, a disk or the certificate is in trouble, or an update
@@ -193,13 +208,13 @@ names any variable the file is missing.
 
 "API": `dev dns --apply` and `dev mail setup` create and correct the records through the
 provider's API, and the credentials can be checked before they are saved
-(`sudo python3 -m tinyguy.dns check`, the installer, the admin page). Porkbun's records get a
+(`sudo python3 -m tinyguy.dns check`, the installer, the System page). Porkbun's records get a
 TTL of at least 600 seconds (its minimum). "By hand": `dev dns` and `dev mail setup` print
 each record (name, type, value, TTL) to create in the provider's control panel,
 `dev dns --apply` changes nothing, and the credentials are first tried when Caddy requests
 the certificate.
 
-**On the admin page.** Admin → Users has a **DNS and certificates** section (admins only).
+**On the System page.** The System page (`/admin/system`) has a **DNS and certificates** section (admins only).
 It shows the provider, which of its variables are set (names only: a saved value is never
 shown again) and when the certificate expires. **Change provider or credentials** picks a
 built-in provider and takes its credentials in password fields; **Check** tries them against
@@ -216,8 +231,8 @@ records to create by hand.
 To switch providers: add the domain at the new provider and move the domain's nameservers
 to it (at the registrar) first, and wait until the new nameservers answer for the domain;
 the certificate's DNS challenge and the records go to the new provider from then on. Then
-save the new provider on the admin page, and **Create records**. A Caddy module that isn't
-built in (below) is set by editing `[dns]` in the config file; the admin page sets the
+save the new provider on the System page, and **Create records**. A Caddy module that isn't
+built in (below) is set by editing `[dns]` in the config file; the System page sets the
 built-in providers only.
 
 Any other provider with a Caddy DNS module: give the module and the text that follows `dns`
@@ -247,8 +262,8 @@ After changing `[dns]` by hand: `dev upgrade` (or `./install.sh`), then `dev dns
 | Path | What |
 |---|---|
 | `/etc/edge/dns.env` | The DNS provider's credentials ([DNS providers](#dns-providers)), used for the DNS challenge and by `dev dns`. Mode 600, root. A DigitalOcean machine without it uses `/etc/edge/do.env` (`DO_AUTH_TOKEN=…`). |
-| `/etc/edge/dns.env.bak`, `/etc/tinyguy/config.toml.bak` | The files as they were before the admin page last saved a DNS change (root, 600). |
-| `/var/lib/tinyguy/dns-apply.json` | The last DNS change applied from the admin page: running, finished, error, the end of `install.sh`'s output (credential values replaced by `[hidden]`). |
+| `/etc/edge/dns.env.bak`, `/etc/tinyguy/config.toml.bak` | The files as they were before the System page last saved a DNS change or the `[upgrade]` settings (root, 600). |
+| `/var/lib/tinyguy/dns-apply.json` | The last DNS change applied from the System page: running, finished, error, the end of `install.sh`'s output (credential values replaced by `[hidden]`). |
 | `/etc/edge/edge.env` | Tailnet addresses, domain, where the dashboard and terminals listen (written by `install.sh`). |
 | `/etc/tinyguy/listen.env` | The dashboard's and the admin terminal's Unix sockets (written by `install.sh`). |
 | `/var/lib/edge-caddy/` | Certificates and Caddy state. |

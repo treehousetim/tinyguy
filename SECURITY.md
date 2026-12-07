@@ -42,7 +42,7 @@ protections assume that, and are these:
   create or change files inside a home folder as root, so a link placed there can't
   point it at system files.
 - **DNS credentials stay with root.** The DNS provider's credentials are entered by admins,
-  on the admin page's DNS section (or in the installer), and stored in `/etc/edge/dns.env`
+  in the System page's DNS section (or in the installer), and stored in `/etc/edge/dns.env`
   (root, 600) through the root helper. They are never shown again: the page shows only
   which variables are set. Neither the dashboard's log nor the helper's audit log records
   them (the audit log names the provider), and the output the page shows while a change is
@@ -80,4 +80,5 @@ What it doesn't protect against:
   person who copied the repository.
 - **A compromised GitHub account.** Upgrades trust what the repository's GitHub account
   publishes as a release (on `main`); release tags aren't signed. Machines with
-  `[upgrade] auto = true` install a new release without anyone looking at it first.
+  `[upgrade] auto = true` (the System page's **Install new releases automatically**) install a
+  new release without anyone looking at it first.
