@@ -91,7 +91,10 @@ the installer stops when it fails. An existing `/etc/edge/dns.env` is checked th
 Then it asks which coding agents to install besides Claude Code (a numbered list: Gemini CLI,
 Codex CLI, Grok Build; numbers separated by spaces, Enter for none) and whether they may send
 each other messages (Enter for no). `--agents gemini,codex,grok` and `--agent-messaging` give
-the answers; with `--yes`, none and no. They can be changed later in System settings → Agents.
+the answers; with `--yes`, none and no. The agents can be changed later in System settings →
+Agents. Messaging between them is the messaging plugin: a yes requests it, and the daily check
+installs it and turns it on once tinyguy-plugins has a release of it (System settings → Plugins
+shows the request until then; docs/PLUGINS.md).
 
 Then it installs the packages, prints the **Tailscale login link** (approve it with the
 right Tailscale account) and waits, turns the firewall on (tailnet only), and installs the

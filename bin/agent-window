@@ -11,7 +11,7 @@
 #       end <agent>'s window (the session ends with its last window)
 #
 # A session made before its windows had names has one window running Claude: it is
-# named "claude" here, so Remote Control and tg-tell find it.
+# named "claude" here, so Remote Control and the messaging plugin's commands find it.
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 

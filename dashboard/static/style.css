@@ -146,11 +146,35 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .agent-close { border: 0; background: transparent; color: var(--muted); font-size: 14px; line-height: 1; padding: 2px 5px; border-radius: 999px; }
 .agent-close:hover { color: var(--text); background: var(--chip); }
 .agent-close.armed { color: #fff; background: #dc2626; font-size: 11.5px; padding: 3px 7px; }
-.agent-pause { flex: 0 0 auto; padding: 3px 10px; font-size: 12px; white-space: nowrap; }
-.agent-pause[aria-pressed="true"] { color: var(--warn); border-color: var(--warn); }
+/* A plugin's agent-terminal panel: its button in the agent tab row (with a count, such as
+   asks waiting), and the panel beside the terminal (app.js openSidePanel; the whole screen on
+   a phone). The panel's page is a sandboxed frame (plugins.js). */
+.agent-panel-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; font-size: 12px; white-space: nowrap; }
+.agent-panel-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.agent-panel-btn[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+/* dark text on amber, in both themes (at least 4.5:1) */
+.panel-badge { min-width: 18px; padding: 0 5px; border-radius: 999px; background: #fbbf24; color: #1b1f24; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+/* while a side panel is open, the compose row and key bar (which type into the terminal) are hidden */
+.terminals.side-open > .compose, .terminals.side-open > .keys { display: none !important; }
 .frames { grid-column: 1 / -1; position: relative; min-height: 0; }
-.frames iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--term-bg); }
-.frames iframe[hidden] { display: none; }
+.frames > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--term-bg); }
+.frames > iframe[hidden] { display: none; }
+.frames.side-open > iframe { width: auto; right: min(380px, 42%); }
+.plugin-side { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: min(380px, 42%); display: flex; flex-direction: column;
+  background: var(--panel); border-left: 1px solid var(--border); }
+.plugin-side > header, .plugin-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--border); }
+.plugin-side-body { position: relative; flex: 1 1 auto; min-height: 0; }
+.plugin-side-body .plugin-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--panel); }
+.plugin-note { margin: 6px 8px; }
+/* A card panel: a button under a copy's agent buttons, and a dialog over the page. */
+.plugin-card-btn { padding: 3px 10px; font-size: 12px; border-radius: 999px; }
+.nav-backdrop.plugin-backdrop { z-index: 89; }
+.plugin-dialog { position: fixed; z-index: 90; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.plugin-dialog-body { min-height: 0; overflow: auto; }
+.plugin-dialog-body .plugin-frame { display: block; width: 100%; height: 420px; border: 0; }
+/* A system-tab panel (system.js). */
+.sys-plugin-frame { display: block; width: 100%; height: 560px; border: 0; }
 
 .terminals .back { display: none; }
 .term-tools button svg { display: none; }
@@ -166,6 +190,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .layout.list-view .terminals { display: none; }
   #term-max { display: none; }
   .terminals { border-left: 0; }
+  /* the whole screen on a phone, over the terminal's tabs, compose row and key bar */
+  .plugin-side { position: fixed; top: var(--vvtop, 0px); left: 0; right: 0; bottom: auto; height: var(--vvh, 100dvh);
+    width: auto; z-index: 95; border-left: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .frames.side-open > iframe { right: 0; }
+  .agent-panel-btn .panel-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .agent-panel-btn { padding: 3px 8px; }
   .grid { grid-template-columns: 1fr; }
   .projects { padding: 12px max(12px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 }
@@ -672,6 +702,20 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 [role="tabpanel"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agent-setting { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .agent-setting:last-child { border-bottom: 0; }
+/* System → Plugins (admin-plugins.js) */
+.badge.ok { color: var(--ok); }
+.agent-setting.plugin { padding: 10px 0; }
+.agent-setting.plugin .agent-version-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.plugin-points { margin: 4px 0 8px; padding-left: 20px; font-size: 13px; }
+.plugin-settings fieldset { margin: 6px 0; }
+.plugin-sources { margin: 4px 0 8px; padding-left: 20px; }
+.plugin-sources li { margin: 4px 0; overflow-wrap: anywhere; }
+.plugin-origin, .plugin-request, .agent-setting.plugin .agent-version-line { overflow-wrap: anywhere; min-width: 0; }
+.plugin-request { margin: 8px 0; }
+#plugins-card button:disabled { opacity: .5; cursor: not-allowed; }
+#plugins-card button:disabled:hover { border-color: var(--border); }
+#plugins-card select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+@media (max-width: 760px) { #plugins-card select, #plugins-card input[type="text"] { font-size: 16px; min-height: 44px; } }
 .agent-setting .badge { margin-left: 6px; }
 .agent-versions { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; font-size: 13px; }
 .agent-version-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
@@ -799,7 +843,7 @@ td[data-label]::before { content: none; }
   .agent-tab { min-height: 40px; padding: 6px 14px; font-size: 14px; }
   .agent-close { min-width: 36px; min-height: 40px; font-size: 18px; }
   .agent-close.armed { font-size: 13px; }
-  .agent-pause { min-height: 40px; font-size: 13px; }
+  .agent-panel-btn { min-height: 40px; font-size: 13px; }
   .sys-tabs [role="tab"] { min-height: 48px; padding: 8px 16px; }
   .nav-item { min-height: 48px; }
   .nav-mini { min-height: 40px; display: inline-flex; align-items: center; padding: 0 12px; }

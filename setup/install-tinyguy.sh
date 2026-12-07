@@ -32,7 +32,9 @@
 #                                 write /etc/edge/dns.env yourself instead (root, 600)
 #   --agents <list>               coding agents to install besides Claude Code (which is always
 #                                 installed), separated by commas: gemini, codex, grok
-#   --agent-messaging             let the agents send each other messages (tg-tell)
+#   --agent-messaging             let the agents send each other messages: requests the
+#                                 messaging plugin, installed and turned on by the daily
+#                                 check once tinyguy-plugins has a release of it
 #   --tailscale-authkey <key>     join the tailnet without a login link (same caution; or set
 #                                 TS_AUTHKEY in the environment)
 #   --repo <url>                  default https://github.com/treehousetim/tinyguy.git
@@ -66,7 +68,7 @@ while [ $# -gt 0 ]; do
     --check) CHECK=1 ;;
     --no-tailscale) NO_TS=1 ;;
     --skip-dns-check) SKIP_DNS_CHECK=1 ;;
-    -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,48p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -275,16 +277,18 @@ choose_agents() {
 agent_on() { [[ ,$AGENTS_CSV, == *",$1,"* ]] && echo true || echo false; }
 if [ $WROTE_CONFIG = 1 ] || { [ $CHECK = 1 ] && [ ! -f /etc/tinyguy/config.toml ]; }; then
   choose_agents
-  if [ $CHECK = 1 ]; then note "would add [agents] to /etc/tinyguy/config.toml (${AGENTS_CSV:-none}; messaging ${AGENT_MSG:-n})"
+  if [ $CHECK = 1 ]; then note "would add [agents] to /etc/tinyguy/config.toml (${AGENTS_CSV:-none}; messaging plugin ${AGENT_MSG:-n})"
   else
     {
       echo
       echo "# Coding agents besides Claude Code (always installed): System settings → Agents."
       echo "[agents]"
       for a in "${AGENT_NAMES[@]}"; do echo "$a = $(agent_on "$a")"; done
-      if [ "$AGENT_MSG" = y ]; then echo "messaging = true"; else echo "messaging = false"; fi
     } >> /etc/tinyguy/config.toml
-    ok "coding agents: Claude Code${AGENTS_CSV:+, ${AGENTS_CSV//,/, }}; messaging between them $([ "$AGENT_MSG" = y ] && echo on || echo off)"
+    ok "coding agents: Claude Code${AGENTS_CSV:+, ${AGENTS_CSV//,/, }}"
+    if [ "$AGENT_MSG" = y ]; then
+      PYTHONPATH="$DEST/lib" python3 -m tinyguy.pluginjob request messaging --actor installer | sed 's/^/  /'
+    fi
   fi
 elif [ $AGENTS_GIVEN = 1 ] || [ -n "$AGENT_MSG" ]; then
   note "/etc/tinyguy/config.toml was already there: set the agents in System settings → Agents instead"

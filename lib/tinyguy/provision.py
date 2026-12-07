@@ -45,19 +45,32 @@ Operations
   dns_records   {actor, role}                  -> `dev dns --apply`: the records, through the API or listed
                                                   to create by hand (dns_*: admins; values never logged)
   agents_get    {actor, role}                  -> each coding agent: on or off, installed version, what it
-                                                  needs; messaging between agents; the last version check
-                                                  and the last apply (admins)
-  agents_set    {actor, role, gemini, codex, grok, messaging, auto_update?} -> [agents] in the config,
-                                                  then a background job installs / removes agents and
-                                                  messaging files (lib/tinyguy/agentjob.py) (admins)
+                                                  needs; the last version check and the last apply (admins)
+  agents_set    {actor, role, gemini, codex, grok, auto_update?} -> [agents] in the config, then a
+                                                  background job installs / removes agents and writes
+                                                  each person's plugin files (lib/tinyguy/agentjob.py) (admins)
   agents_check  {actor, role}                  -> each agent's installed and newest published version, now
                                                   (agents.check_versions) (admins)
   agents_update {actor, role, agent?, version?} -> [agents] <agent>_version: that version, or the newest
                                                   published, of one agent or of every turned-on one; then
                                                   the same background job installs it (admins)
   agents_status {login}                        -> their turned-on agents, each signed in or not (checked as them)
-  agents_session {login, name}                 -> their agent terminal for a copy or group: messaging paused?
-  agents_pause  {login, name, paused}          -> pause or resume messaging in that terminal
+  agents_session {login, name}                 -> their agent terminal for a copy or group: which agents run
+  plugins_list  {actor, role}                  -> plugin sources, the plugins and versions they offer, what is
+                                                  installed and on, settings, updates, the last job (admins)
+  plugins_check {actor, role}                  -> fetch every source again (background job)
+  plugins_install {actor, role, source, id, version, commit} -> install that version, refused unless its
+                                                  tag still points to <commit>, the one the admin saw
+                                                  (background job; applied when the plugin is on or requested)
+  plugins_update {actor, role, id, version, commit} -> install its newest compatible version, when that is
+                                                  still <version> at <commit> (background job)
+  plugins_remove {actor, role, id}             -> turn it off, delete it (background job)
+  plugins_on    {actor, role, id, on}          -> apply or undo its extension points for everyone (job)
+  plugins_settings {actor, role, id, values}   -> its settings; everyone's files written again when it is on
+  plugins_sources {actor, role, sources}       -> [plugins] sources in the config, then a check
+                (plugins_*: admins; lib/tinyguy/pluginjob.py does the work, in tinyguy-plugins-job)
+  plugin_call   {login, id, name?, request}    -> a turned-on plugin's handler, run as that person, with
+                                                  request (a panel's call); admin_actions need an admin
   doppler_list  {login, role}                   -> Doppler tokens they can see (theirs, shared; admins: all names)
   doppler_add   {login, name, token, shared, repos} -> a new token, checked against what each repository reads
   doppler_update {login, id, name?, shared?, repos?} -> its owner changes it
@@ -98,6 +111,8 @@ Projects (any active person; each uses their *own* GitHub login, from the wizard
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import grp
 import hashlib
 import json
@@ -124,6 +139,9 @@ from . import config as cfg
 from . import dnsjob
 from . import dnsprovider
 from . import mail
+from . import pluginapply as pa
+from . import pluginjob
+from . import plugins as pl
 from . import serve as srv
 from . import users as usr
 
@@ -468,9 +486,22 @@ DNS_VALUE_RE = re.compile(r"^[\x21-\x7e]{1,512}$")
 DNS_VALUE_BAD = set("=\"'`\\$#")
 
 
+def _config_writer(fn):
+    """Hold the config lock (config.config_lock) while <fn> reads, changes and writes the
+    machine's config.toml."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapped(self, *a, **kw):
+        with cfg.config_lock(self.dns_config):
+            return fn(self, *a, **kw)
+    return wrapped
+
+
 class Helper:
     def __init__(self, load_config=None, registry_path: Path | None = None, dry_run: bool = False,
-                 projects_d: Path | None = None, dns_files: dict | None = None):
+                 projects_d: Path | None = None, dns_files: dict | None = None,
+                 plugin_where: "pluginjob.Where | None" = None, jobs_inline: bool = False):
         self._load_config = load_config or cfg.load
         self.registry_path = registry_path
         self.projects_d = projects_d or cfg.PROJECTS_D
@@ -485,6 +516,8 @@ class Helper:
         self.agents_state = Path(f.get("agents_state", agentjob.STATE))
         self.agents_versions = Path(f.get("agents_versions", ag.VERSIONS))
         self.fetch_latest = ag.fetch_latest       # tests: a fake one
+        self.plugin_where = plugin_where or pluginjob.Where()
+        self.jobs_inline = jobs_inline             # tests: run the plugins job here, not as a unit
         self.dns_writes = dns_files is not None or not dry_run
 
     # ----------------------------------------------------------- plumbing
@@ -500,7 +533,10 @@ class Helper:
     # other's file (a revoke undone by an invite saved at the same moment).
     READ_ONLY_OPS = {"status", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
-                     "agents_get", "agents_status", "agents_session"}
+                     "agents_get", "agents_status", "agents_session", "plugins_list",
+                     # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
+                     # helper's own (at most CALL_SLOTS at once)
+                     "plugin_call"}
     _change_lock = threading.Lock()
 
     def handle(self, req: dict) -> dict:
@@ -508,10 +544,13 @@ class Helper:
         fn = getattr(self, f"op_{op}", None)
         if not callable(fn):
             raise Refused(f"unknown operation {op!r}")
-        if op in self.READ_ONLY_OPS:
-            return fn(req)
-        with self._change_lock:
-            return fn(req)
+        try:
+            if op in self.READ_ONLY_OPS:
+                return fn(req)
+            with self._change_lock:
+                return fn(req)
+        except pl.PluginError as e:          # plugins' refusals (plugins.json unreadable, a bad manifest)
+            raise Refused(str(e)) from None
 
     def _admin(self, req: dict) -> str:
         if req.get("role") != "admin" or not req.get("actor"):
@@ -728,21 +767,13 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
                     " | ".join((r.stderr or r.stdout).strip().splitlines()[-3:]))
         return "NOT OK: Grok Build didn't install"
 
-    def sync_messaging(self, u: usr.User, c: cfg.Config) -> str:
-        """Their messaging files (a skill and a /tell command per turned-on agent) written
-        or removed, as them, in their home folder."""
-        want = ag.messaging_files([a.id for a in ag.turned_on(c)], c.agents.messaging)
+    def sync_plugins(self, u: usr.User, c: cfg.Config) -> list[str]:
+        """Their turned-on plugins' files (skills and commands for each turned-on agent)
+        written, and those of plugins turned off removed: as them, in their home folder."""
+        st = pl.read_state(self.plugin_where.state)
         if self.dry_run:
-            return f"messaging files: {len(want)}"
-        res = run_as(u.unix, ag.u_sync_files, str(self._home(u)), want, list(ag.ALL_FILES), timeout=30)
-        parts = []
-        if res["written"]:
-            parts.append(f"wrote {', '.join('~/' + f for f in res['written'])}")
-        if res["removed"]:
-            parts.append(f"removed {', '.join('~/' + f for f in res['removed'])}")
-        if res["kept"]:
-            parts.append(f"left their own {', '.join('~/' + f for f in res['kept'])}")
-        return "messaging files: " + ("; ".join(parts) if parts else "up to date")
+            return [f"plugin files: {len(pa.person_plan(c, st, u.login, self.plugin_where.root))} plugin(s)"]
+        return pa.sync_person(u.unix, str(self._home(u)), u.login, c, st, run_as, self.plugin_where.root)
 
     def sync_update_settings(self, u: usr.User, c: cfg.Config) -> str:
         """Each turned-on agent's own update check turned off in their settings files, and
@@ -761,9 +792,9 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         return "agents' own update checks: " + ("; ".join(parts) if parts else "up to date")
 
     def ensure_person_agents(self, u: usr.User, c: cfg.Config) -> list[str]:
-        """The agents installed per person (Grok Build), the messaging files, and the
-        agents' own update checks turned off."""
-        return [self.ensure_grok(u.unix, c.agents.grok, ag.wanted(ag.AGENTS["grok"], c)), self.sync_messaging(u, c),
+        """The agents installed per person (Grok Build), the plugins' files for the turned-on
+        agents, and the agents' own update checks turned off."""
+        return [self.ensure_grok(u.unix, c.agents.grok, ag.wanted(ag.AGENTS["grok"], c)), *self.sync_plugins(u, c),
                 self.sync_update_settings(u, c)]
 
     def agents_people_versions(self, c: cfg.Config) -> dict:
@@ -805,7 +836,7 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             if a.install == "machine":
                 d["installed"] = "" if self.dry_run else ag.npm_installed_version(a)
             out.append(d)
-        return {"ok": True, "agents": out, "messaging": c.agents.messaging, "auto_update": c.agents.auto_update,
+        return {"ok": True, "agents": out, "auto_update": c.agents.auto_update,
                 "versions": ag.read_versions(self.agents_versions),
                 "job": agentjob.read_state(self.agents_state),
                 "busy": False if self.dry_run else bool(up.read_state().get("running") or dnsjob.running(self.dns_state))}
@@ -816,7 +847,10 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             raise Refused("an upgrade or a DNS change is running; try again when it has finished")
         if agentjob.running(self.agents_state, active=(lambda: True) if self.dry_run else agentjob.unit_active):
             raise Refused("the agents are being installed; try again when that has finished")
+        if pluginjob.running(self.plugin_where.job, active=(lambda: True) if self.dry_run else pluginjob.unit_active):
+            raise Refused("plugins are being changed; try again when that has finished")
 
+    @_config_writer
     def _save_agents(self, change, actor: str, what: str) -> tuple[cfg.AgentsConfig, bool]:
         """[agents] in the machine's config: change(old AgentsConfig) -> the new one. The
         previous file is kept as config.toml.bak, as upgrade_settings does. Audited as
@@ -971,7 +1005,7 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         on = ag.turned_on(c)
         signed = {} if self.dry_run else run_as(u.unix, ag.u_signed_in, str(self._home(u)), [a.id for a in on],
                                                  timeout=30)
-        return {"ok": True, "messaging": c.agents.messaging,
+        return {"ok": True,
                 "agents": [{"id": a.id, "label": a.label, "signed_in": bool(signed.get(a.id)),
                             "untested": a.untested, "needs": a.needs} for a in on]}
 
@@ -984,16 +1018,15 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         return u, s.tmux_session
 
     def op_agents_session(self, req: dict) -> dict:
-        """The agent terminal's state: messaging paused, and which agents' windows run."""
+        """The agent terminal's state: which agents' windows run."""
         u, session = self._agent_session(req)
         if self.dry_run:
-            return {"ok": True, "session": session, "paused": False, "running": []}
-        r = as_user(u.unix, ["tmux", "show-options", "-q", "-v", "-t", f"={session}", "@tg_messaging_paused"], timeout=10)
+            return {"ok": True, "session": session, "running": []}
         w = as_user(u.unix, ["tmux", "list-windows", "-t", f"={session}", "-F", "#{window_name}"], timeout=10)
         from tinyguy import agents as ag
         ids = {a.id for a in ag.turned_on(self.config())}
         running = [n for n in w.stdout.split() if n in ids] if w.returncode == 0 else []
-        return {"ok": True, "session": session, "paused": r.stdout.strip() == "1", "running": running}
+        return {"ok": True, "session": session, "running": running}
 
     def op_agents_close(self, req: dict) -> dict:
         """End one agent's window in a copy's (or group's) agent terminal. Claude's
@@ -1014,18 +1047,267 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         audit("agents", f"close {agent} session={session}", u.login)
         return {"ok": True}
 
-    def op_agents_pause(self, req: dict) -> dict:
-        u, session = self._agent_session(req)
-        paused = req.get("paused")
-        if not isinstance(paused, bool):
-            raise Refused("paused must be true or false")
-        if not self.dry_run:
-            r = as_user(u.unix, ["tmux", "set-option", "-t", f"={session}", "@tg_messaging_paused",
-                                 "1" if paused else "0"], timeout=10)
-            if r.returncode:
-                raise Refused("that agent terminal isn't running")
-        audit("agents", f"messaging {'paused' if paused else 'resumed'} session={session}", u.login)
-        return {"ok": True, "paused": paused}
+    # ----------------------------------------------------------- plugins (lib/tinyguy/plugins.py, pluginjob.py)
+    CALL_SLOTS = 8                                  # plugin handlers running at once, machine-wide
+    CALLS_PER_LOGIN = 2                             # and for one person
+    _call_slots = threading.BoundedSemaphore(CALL_SLOTS)
+    _calls_by_login: dict = {}
+    _calls_lock = threading.Lock()
+
+    @_config_writer
+    def save_plugins_config(self, change, what: str, detail: str = "", actor: str = "plugins job") -> bool:
+        """[plugins] in the machine's config: change(old PluginsConfig) -> the new one. The
+        previous file is kept as config.toml.bak, as _save_agents does. Audited."""
+        import tomllib
+        if not self.dns_config.is_file():
+            raise Refused(f"this machine has no {self.dns_config}; run install.sh once first")
+        old_conf = self.dns_config.read_text()
+        try:
+            old = cfg.parse_plugins(tomllib.loads(old_conf).get("plugins"))
+        except (cfg.ConfigError, tomllib.TOMLDecodeError):
+            old = cfg.PluginsConfig()
+        want = change(old)
+        try:
+            new_conf = cfg.replace_table(old_conf, "plugins", cfg.plugins_toml(want))
+            cfg.parse_plugins(tomllib.loads(new_conf).get("plugins"))
+        except (cfg.ConfigError, tomllib.TOMLDecodeError) as e:
+            raise Refused(f"{self.dns_config}: {e}") from None
+        if self.dns_writes and new_conf != old_conf:
+            self._write_root_file(self.dns_config.with_name(self.dns_config.name + ".bak"), old_conf, 0o600)
+            self._write_root_file(self.dns_config, new_conf, 0o644)
+        audit("plugins", f"{what} {detail} sources={len(want.sources)} on={','.join(want.on) or '-'}".replace("  ", " "),
+              actor)
+        return new_conf != old_conf
+
+    def _plugins_not_busy(self) -> None:
+        """Refused while an upgrade, a DNS change, the agents' job or a plugins job runs."""
+        self._agents_not_busy()
+
+    def _start_plugin_job(self, actor: str, kind: str, pid: str = "", source: str = "", version: str = "",
+                          commit: str = "") -> None:
+        """The plugins job (lib/tinyguy/pluginjob.py) as its own transient unit; in tests
+        (jobs_inline), here. Every argument was checked against a strict pattern first."""
+        audit("plugins", f"{kind} start id={pid or '-'} version={version or '-'} commit={commit[:12] or '-'} "
+                         f"source={source or '-'}", actor)
+        if self.jobs_inline:
+            pluginjob.run(self, self.plugin_where, kind, pid, source, version, actor, commit)
+            return
+        if self.dry_run:
+            return
+        pluginjob.write_job({"running": True, "kind": kind, "id": pid, "started": int(time.time()), "finished": 0,
+                             "error": "", "output": ""}, self.plugin_where.job)
+        cmd = ["systemd-run", "--quiet", "--collect", f"--unit={pluginjob.UNIT}", "--property=TimeoutStartSec=3600",
+               f"--setenv=PYTHONPATH={cfg.REPO_ROOT / 'lib'}", "/usr/bin/python3", "-m", "tinyguy.pluginjob", "run",
+               "--kind", kind, "--id", pid, "--source", source, "--version", version, "--commit", commit,
+               "--actor", actor]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        if r.returncode:
+            why = (r.stderr.strip().splitlines() or ["?"])[-1][:200]
+            pluginjob.write_job({"running": False, "kind": kind, "id": pid, "finished": int(time.time()),
+                                 "error": f"couldn't start: {why}", "output": ""}, self.plugin_where.job)
+            raise Refused("the plugins job didn't start: " + why)
+
+    def _plugin_id(self, req: dict, installed: bool = True) -> str:
+        pid = req.get("id")
+        if not isinstance(pid, str) or not pl.ID_RE.fullmatch(pid):
+            raise Refused("that isn't a plugin id")
+        if installed and pid not in pl.read_state(self.plugin_where.state)["installed"]:
+            raise Refused(f"{pid} isn't installed")
+        return pid
+
+    def op_plugins_list(self, req: dict) -> dict:
+        """Everything the Plugins tab shows; read from files, nothing fetched."""
+        self._admin(req)
+        from tinyguy import upgrade as up
+        w = self.plugin_where
+        c, st = self.config(), pl.read_state(w.state)
+        index = pl.read_json(w.index)
+        installed = {}
+        for pid, rec in st["installed"].items():
+            d = {k: rec.get(k) for k in ("version", "commit", "source", "installed", "by")}
+            d["previous"] = (rec.get("previous") or {}).get("version", "")
+            d["on"] = pid in c.plugins.on
+            try:
+                m = pl.installed_manifest(pid, rec["version"], w.root)
+                d["manifest"], d["settings"] = m.summary(), pl.effective_settings(m, st["settings"].get(pid))
+                d["compatible"] = pl.compatible(m)
+            except pl.PluginError as e:
+                d["error"] = str(e)
+            installed[pid] = d
+        busy = not self.dry_run and bool(up.read_state().get("running") or dnsjob.running(self.dns_state))
+        return {"ok": True, "api": pl.API, "tinyguy": ".".join(map(str, pl.tinyguy_version())),
+                "builtin": cfg.BUILTIN_PLUGIN_SOURCE, "sources": list(c.plugins.sources), "on": list(c.plugins.on),
+                "installed": installed, "pending": st["pending"], "index": index,
+                "updates": pluginjob.updates(index, st) if index else [],
+                "requests": pluginjob.requests(index, st), "request_days": pl.REQUEST_DAYS,
+                "blocked": st["blocked"],
+                "job": pluginjob.read_job(w.job), "busy": busy}
+
+    def op_plugins_check(self, req: dict) -> dict:
+        actor = self._admin(req)
+        self._plugins_not_busy()
+        self._start_plugin_job(actor, "check")
+        return {"ok": True}
+
+    @staticmethod
+    def _version_and_commit(req: dict) -> tuple[str, str]:
+        """The version and the commit an admin chose (and saw): both required, both strict."""
+        version, commit = req.get("version"), req.get("commit")
+        if not isinstance(version, str) or not pl.VERSION_RE.fullmatch(version):
+            raise Refused("that isn't a version (three numbers, such as 1.0.0)")
+        from tinyguy import pluginstore
+        if not isinstance(commit, str) or not pluginstore.COMMIT_RE.fullmatch(commit):
+            raise Refused("an install names the commit shown for it (check again)")
+        return version, commit
+
+    def op_plugins_install(self, req: dict) -> dict:
+        """Install one version from one of this machine's sources, at the commit the admin
+        saw (the job checks the pins, the manifest and the files)."""
+        actor = self._admin(req)
+        pid = self._plugin_id(req, installed=False)
+        try:
+            source = cfg.normalize_source(req.get("source"))
+        except cfg.ConfigError:
+            source = ""
+        if source not in self.config().plugins.sources:
+            raise Refused("that isn't one of this machine's plugin sources")
+        version, commit = self._version_and_commit(req)
+        self._plugins_not_busy()
+        self._start_plugin_job(actor, "install", pid, source, version, commit)
+        return {"ok": True}
+
+    def op_plugins_update(self, req: dict) -> dict:
+        actor = self._admin(req)
+        pid = self._plugin_id(req)
+        version, commit = self._version_and_commit(req)
+        self._plugins_not_busy()
+        self._start_plugin_job(actor, "update", pid, version=version, commit=commit)
+        return {"ok": True}
+
+    def op_plugins_remove(self, req: dict) -> dict:
+        actor = self._admin(req)
+        pid = self._plugin_id(req)
+        self._plugins_not_busy()
+        self._start_plugin_job(actor, "remove", pid)
+        return {"ok": True}
+
+    def op_plugins_on(self, req: dict) -> dict:
+        actor = self._admin(req)
+        pid = self._plugin_id(req)
+        on = req.get("on")
+        if not isinstance(on, bool):
+            raise Refused("on must be true or false")
+        self._plugins_not_busy()
+        self._start_plugin_job(actor, "on" if on else "off", pid)
+        return {"ok": True, "on": on}
+
+    def op_plugins_settings(self, req: dict) -> dict:
+        """Save a plugin's settings now (checked against its manifest); when it is on, a job
+        writes everyone's files again. The audit log names the keys, not the values."""
+        actor = self._admin(req)
+        pid = self._plugin_id(req)
+        values = req.get("values")
+        self._plugins_not_busy()
+        try:
+            with pl.locked(self.plugin_where.state, wait=False):
+                saved = pluginjob.save_settings(self.plugin_where, pid, values)
+        except pl.PluginError as e:
+            raise Refused(str(e)) from None
+        audit("plugins", f"settings id={pid} keys={','.join(sorted(values))}", actor)
+        if pid in pl.on_plugins(self.config(), pl.read_state(self.plugin_where.state)):
+            self._start_plugin_job(actor, "settings", pid)
+        return {"ok": True, "settings": saved}
+
+    def op_plugins_sources(self, req: dict) -> dict:
+        """[plugins] sources, then a check. A source an installed or requested plugin comes
+        from can't be taken out."""
+        actor = self._admin(req)
+        try:
+            sources = list(cfg.parse_plugins({"sources": req.get("sources")}).sources)
+        except cfg.ConfigError as e:
+            raise Refused(str(e)) from None
+        from tinyguy import pluginstore
+        for url in sources:
+            if url.startswith("file://"):
+                pluginstore.check_file_source(url)
+        st = pl.read_state(self.plugin_where.state)
+        used = {r.get("source") for r in st["installed"].values()} | {r.get("source") for r in st["pending"].values()}
+        missing = sorted(u for u in used if u and u not in sources)
+        if missing:
+            raise Refused(f"{missing[0]} has an installed or requested plugin; remove that plugin first")
+        self._plugins_not_busy()
+        changed = self.save_plugins_config(lambda p: dataclasses.replace(p, sources=tuple(sources)), "sources", "", actor)
+        self._start_plugin_job(actor, "check")
+        return {"ok": True, "sources": sources, "changed": changed}
+
+    def op_plugin_call(self, req: dict) -> dict:
+        """A panel's call: the plugin's handler, run as the person asking (their account,
+        uid, groups and home; a clean environment; 20 s; a 256 KB answer). The role checked
+        against the plugin's admin_actions is the person's role on the user list."""
+        u = self._active(req)
+        pid = self._plugin_id(req, installed=False)
+        c, st = self.config(), pl.read_state(self.plugin_where.state)
+        if pid not in pl.on_plugins(c, st):
+            raise Refused(f"the plugin {pid} isn't on")
+        rec = st["installed"][pid]
+        try:
+            m = pl.installed_manifest(pid, rec["version"], self.plugin_where.root)
+        except pl.PluginError as e:
+            raise Refused(str(e)) from None
+        request = req.get("request")
+        if not m.handle or not isinstance(request, dict) or len(json.dumps(request)) > pa.MAX_REQUEST:
+            raise Refused("that plugin takes no such call")
+        action = request.get("action")
+        if not isinstance(action, str) or not pl.ACTION_RE.fullmatch(action):
+            raise Refused("a call names its action (lower-case letters, digits, _ and -)")
+        if action in m.admin_actions and u.role != "admin":
+            raise Refused("admins only")
+        payload = {"api": pl.API, "plugin": {"id": pid, "version": rec["version"]}, "request": request,
+                   "context": {"login": u.login, "unix": u.unix, "role": u.role, "session": self._call_session(c, req),
+                               "settings": pl.effective_settings(m, st["settings"].get(pid)),
+                               "agents": [{"id": a.id, "label": a.label} for a in ag.turned_on(c)]}}
+        with self._call_slot(u.login):
+            try:
+                answer = pa.call_handler(u.unix, pid, pl.plugin_dir(pid, rec["version"], self.plugin_where.root), payload)
+            except pl.PluginError as e:
+                audit("plugins", f"call id={pid} action={action} failed", u.login)
+                raise Refused(str(e)) from None
+        if action not in {p.badge_action for p in m.panels}:      # the dashboard asks for a badge every few seconds
+            audit("plugins", f"call id={pid} action={action}", u.login)
+        if isinstance(answer.get("error"), str):
+            return {"ok": False, "error": clean_label(answer["error"], 500)}
+        return {"ok": True, "answer": answer}
+
+    @contextlib.contextmanager
+    def _call_slot(self, login: str):
+        """One of CALL_SLOTS handler runs, and one of CALLS_PER_LOGIN for <login>; Refused
+        when either is taken."""
+        with self._calls_lock:
+            if self._calls_by_login.get(login, 0) >= self.CALLS_PER_LOGIN:
+                raise Refused("too many plugin calls of yours at once; try again in a moment")
+            if not self._call_slots.acquire(blocking=False):
+                raise Refused("too many plugin calls at once; try again in a moment")
+            self._calls_by_login[login] = self._calls_by_login.get(login, 0) + 1
+        try:
+            yield
+        finally:
+            with self._calls_lock:
+                self._calls_by_login[login] -= 1
+                if not self._calls_by_login[login]:
+                    del self._calls_by_login[login]
+            self._call_slots.release()
+
+    @staticmethod
+    def _call_session(c: cfg.Config, req: dict) -> dict | None:
+        """The copy's or group's agent terminal a call is about ({name, label, tmux}), or None."""
+        name = req.get("name") or ""
+        if not name:
+            return None
+        try:
+            s = c.session(str(name))
+        except KeyError:
+            raise Refused("no such project or group") from None
+        return {"name": s.name, "label": s.label, "tmux": s.tmux_session}
 
     def op_git(self, req: dict) -> dict:
         u = self._active(req)
@@ -1216,6 +1498,7 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         audit("upgrade", f"start to={to or 'newest'}", actor)
         return {"ok": True}
 
+    @_config_writer
     def op_upgrade_settings(self, req: dict) -> dict:
         """[upgrade] in the machine's config (the System page). The previous file is kept as
         config.toml.bak, as dns_set does."""
@@ -1397,6 +1680,7 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             Path(tmp).unlink(missing_ok=True)
             raise
 
+    @_config_writer
     def op_dns_set(self, req: dict) -> dict:
         actor = self._admin(req)
         import tomllib

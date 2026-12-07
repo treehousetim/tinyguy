@@ -15,7 +15,10 @@ notes of every release between them. The dashboard shows admins a banner from th
   1. note the commit the machine is on;
   2. fetch, and switch the checkout to the release (or fast-forward main);
   3. run every migration in migrations/ not yet done on this machine, in order
-     (each is recorded in /var/lib/tinyguy/migrations.done);
+     (each is recorded in /var/lib/tinyguy/migrations.done); when one ran and a plugin is
+     requested (migration 0001: agent messaging is a plugin), check the plugin sources and
+     handle the requests (plugins_requests: offered in System settings → Plugins, or
+     installed with [upgrade] auto = true), saying so in the output and upgrade.json;
   4. run setup/base.sh (as root) and install.sh (as the machine account).
 If a step fails, the checkout goes back to the commit from step 1, install.sh runs again
 there, and upgrade.json records the failure and its output. A machine several releases
@@ -24,8 +27,10 @@ run in order and every install step makes the machine match the release, whateve
 
 `auto` (the daily timer) runs `check`, installs a newer release when [upgrade] auto =
 true, and then, after that step has ended, the coding agents' step (agentjob.daily): their
-version check, and with [agents] auto_update = true, their newer versions. The two never
-run at the same time.
+version check, and with [agents] auto_update = true, their newer versions; then the
+plugins' step (pluginjob.daily): every plugin source fetched, newer plugin versions counted
+for the dashboard, and a requested plugin installed once its source has a compatible
+release. The steps never run at the same time.
 
     python3 -m tinyguy.upgrade check | status | run [--to vX.Y.Z] | auto
 """
@@ -252,7 +257,9 @@ def run(to: str = "", log=print) -> dict:
                 raise UpgradeError(f"the release {target} isn't on main") from None
             _git("checkout", "--quiet", f"refs/tags/{target}", as_user=owner)
         say(f"switched to {target}")
-        run_migrations(log=say)
+        if run_migrations(log=say):
+            st["plugin_notes"] = plugins_requests(say)
+            write_state(st)
         _run_setup(owner, say)
     except (UpgradeError, OSError, ValueError) as e:      # OSError/ValueError: GitHub didn't answer properly
         e = e if isinstance(e, UpgradeError) else UpgradeError(f"couldn't read the releases: {e}")
@@ -288,6 +295,39 @@ def agents_daily(log=print) -> None:
         log(f"agents: the daily check failed (exit {r.returncode})")
 
 
+def plugins_requests(log=print) -> list[str]:
+    """Right after an upgrade's migrations: when a plugin is requested (plugins.json
+    "pending"), `python3 -m tinyguy.pluginjob requests` (the plugin sources checked; each
+    request offered to admins, or installed with [upgrade] auto = true), in a new process
+    running the release just checked out. Returns its lines about requests, which the
+    upgrade banner shows. A failure here is logged; it doesn't stop the upgrade."""
+    from . import plugins as pl
+    if not pl.read_state_or_empty()["pending"]:
+        return []
+    r = subprocess.run([sys.executable, "-m", "tinyguy.pluginjob", "requests"], stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, text=True, check=False, cwd="/",
+                       env={**os.environ, "PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+    out = strip_ansi(r.stdout).strip()
+    if out:
+        log(out)
+    if r.returncode:
+        log(f"plugins: the check after the migrations failed (exit {r.returncode})")
+    return [line for line in out.splitlines() if "System settings → Plugins" in line or " installed" in line][:10]
+
+
+def plugins_daily(log=print) -> None:
+    """The daily timer's third step: `python3 -m tinyguy.pluginjob daily`, in a new process,
+    after the agents' step. A failure here is logged; it doesn't change the upgrade's result."""
+    r = subprocess.run([sys.executable, "-m", "tinyguy.pluginjob", "daily"], stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, text=True, check=False, cwd="/",
+                       env={**os.environ, "PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+    out = strip_ansi(r.stdout).strip()
+    if out:
+        log(out)
+    if r.returncode:
+        log(f"plugins: the daily check failed (exit {r.returncode})")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tinyguy-upgrade")
     ap.add_argument("what", choices=["check", "status", "run", "auto"])
@@ -307,6 +347,7 @@ def main(argv: list[str] | None = None) -> int:
                     run()
             finally:
                 agents_daily()
+                plugins_daily()
         else:
             run(a.to)
     except UpgradeError as e:

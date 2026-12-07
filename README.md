@@ -84,8 +84,9 @@ numbered menu) and its credentials ([DNS providers](#dns-providers); typing hidd
 provider with a records client it tries the credentials against the domain's zone and asks
 again when the provider refuses them (3 tries). It also asks which other coding agents to
 install besides Claude Code (Gemini CLI, Codex CLI, Grok Build; [Agents](#agents)) and
-whether they may send each other messages (`--agents gemini,codex,grok` and
-`--agent-messaging` answer in advance; `--yes` means none, and no messaging). Then it:
+whether they may send each other messages, which requests the messaging plugin
+([Plugins](#plugins)) (`--agents gemini,codex,grok` and `--agent-messaging` answer in
+advance; `--yes` means none, and no messaging). Then it:
 
 1. creates the machine account (`tinyguy`) and clones this repository into
    `/home/tinyguy/tinyguy`, at the newest release;
@@ -147,10 +148,9 @@ fails; invitations from the Users page. `dev mail status`, `dev mail test`. See
 | `config/TEMPLATE.toml.example` | The starting point for a machine's config, `/etc/tinyguy/config.toml`. |
 | `bin/dev` | The terminal command: your copies' sites as yourself; upgrades, people, mail, DNS, printers as the machine account. |
 | `bin/claude-term`, `bin/claude-shell`, `bin/agent-window` | What the web terminals run: tmux, with a window per coding agent (Claude and the others turned on) in your copy. |
-| `bin/tg-tell`, `bin/tg-ask`, `bin/tg-reply`, `bin/tg-read` | Messages between the agents in one agent terminal (when messaging is on). |
 | `dashboard/` | Dashboard and access check. Python standard library only, no build step. |
 | `edge/` | The front Caddy: Dockerfile (Caddy + the DNS provider's module), compose file, Caddyfile. |
-| `lib/tinyguy/` | Config, users, the root helper (`provision`), serving copies (`serve`), mail, DNS, printers. |
+| `lib/tinyguy/` | Config, users, the root helper (`provision`), serving copies (`serve`), mail, DNS, printers, plugins (`plugins`, `pluginstore`, `pluginapply`, `pluginjob`; `pluginapi` for plugins' own code). |
 | `systemd/` | Unit templates (`systemd/user/`: each person's own). `install.sh` fills in user and paths. |
 | `tests/` | Unit tests (`make test`). |
 | `setup/base.sh` | The machine's base setup (root): packages, SSH and kernel hardening, Wi-Fi/Ethernet, updates, Docker, Tailscale, firewall. Safe to run again. |
@@ -396,42 +396,10 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
   or not. **Sign in** opens that agent's sign-in command in a window of your home
   folder's terminal (My terminal), so it doesn't need a copy. Each agent runs as you,
   with the copy's environment and tokens, the same as Claude.
-- **Messaging between agents** (off by default; **System settings → Agents**). The
-  agents in one agent terminal can type into each other's windows. Each message carries
-  the command that answers it:
-  - `tg-ask <agent> [--wait SECONDS] <question>` types
-    `[from <me>, ask <id>: answer with  tg-reply <id> '<answer>'  (or  tg-reply <id> -  with the answer on stdin)] <question>`
-    and Enter into that agent's window, then waits for the answer and prints it after a
-    line `[answer from <agent>]`. It waits 600 seconds unless `--wait` says otherwise (at
-    most 1800). With no answer in time, or when interrupted (Ctrl-C), it says so and exits with status 3;
-    a later answer is typed into the asker's window as
-    `[late answer from <agent> to ask <id>] <answer>` (one line, at most 2000 characters).
-  - `tg-reply <id> <answer>` (or `tg-reply <id> -` with the answer on stdin, up to 64 KB)
-    answers an ask. Only the agent that was asked, in the same terminal, can answer it.
-  - `tg-tell <agent> <message>` types
-    `[from <me>: to answer, run  tg-tell <me> '<answer>'] <message>` and returns at once;
-    for messages that need no answer. An answer, if any, arrives as a new message.
-  - `tg-read <agent> [lines]` prints the end of an agent's window.
-
-  `<me>` is the sending agent's window name. Each turned-on agent gets `/ask` and `/tell`
-  commands and a skill that describes this (below), in your home folder. Pending asks are
-  kept in `$XDG_RUNTIME_DIR/tinyguy-asks/` (or `/tmp/tinyguy-tell-<uid>/tinyguy-asks/`;
-  folder 700, files 600) and removed when answered, or after a day. Messages stay inside
-  one person's agent terminal, and you see each one. At most one message every 3 seconds
-  and 10 a minute per terminal (an answer from tg-reply waits for its turn); the switch
-  in the tab row pauses messaging there. While messaging is off, these commands refuse to
-  run, and the files below are removed.
-
-  | Agent | `/ask` | `/tell` | Skill |
-  |---|---|---|---|
-  | Claude Code | `/ask <agent> <question>` (`~/.claude/commands/ask.md`) | `/tell <agent> <message>` (`~/.claude/commands/tell.md`) | `~/.claude/skills/tinyguy-messaging/` |
-  | Codex CLI | `/prompts:ask <agent> <question>` (`~/.codex/prompts/ask.md`) | `/prompts:tell <agent> <message>` (`~/.codex/prompts/tell.md`) | `~/.agents/skills/tinyguy-messaging/` (`$tinyguy-messaging`) |
-  | Gemini CLI | `/ask <agent> <question>` (`~/.gemini/commands/ask.toml`) | `/tell <agent> <message>` (`~/.gemini/commands/tell.toml`) | `~/.agents/skills/tinyguy-messaging/` |
-  | Grok Build | `/ask <agent> <question>` (`~/.grok/skills/ask/`) | `/tell <agent> <message>` (`~/.grok/skills/tell/`) | `~/.agents/skills/tinyguy-messaging/` |
-
-  Each of these files carries the line `tinyguy:messaging`; only files with it are
-  changed or removed, so an `/ask` or `/tell` of your own stays as it is. Nothing is
-  written into a repository.
+- **Messaging between agents** is the messaging plugin ([Plugins](#plugins)): `tg-ask`,
+  `tg-reply`, `tg-tell` and `tg-read`, the agents' `/ask` and `/tell`, and a **Messages**
+  panel beside the agent terminal. Its documentation is in
+  [tinyguy-plugins/messaging](https://github.com/treehousetim/tinyguy-plugins/tree/main/messaging).
 - **Remote Control is Claude's only.** The card's Remote Control switch restarts only the
   Claude window; the other agents keep running.
 
@@ -444,6 +412,39 @@ working on all of them and links to hand-written files in
 `/etc/tinyguy/workspaces/<name>/` (a `CLAUDE.md` that says how the repositories fit
 together, e.g. `/etc/tinyguy/workspaces/shop/CLAUDE.md`). A config file can also define
 fixed ones as `[[workspace]]` (name, label, projects).
+
+## Plugins
+
+Plugins add commands, the agents' skills and slash commands, and panels on the dashboard,
+for everyone on the machine. They come from plugin sources: git repositories laid out as
+[treehousetim/tinyguy-plugins](https://github.com/treehousetim/tinyguy-plugins), the
+built-in source (one folder per plugin, a `catalog.toml`, versions as tags
+`<plugin>/vX.Y.Z`). Only admins install them and turn them on, in **System settings →
+Plugins**; the list of sources and the plugins turned on are `[plugins]` in
+`/etc/tinyguy/config.toml`.
+
+- **Installing** copies the plugin's folder at its tag's commit into
+  `/opt/tinyguy/plugins/<id>/<version>/` (root's) and records `{id, version, commit, source}`
+  in `/var/lib/tinyguy/plugins.json`. The commit a tag points to is recorded the first time
+  this machine sees the tag; a tag that later points elsewhere is refused.
+- **Turning on** applies the plugin's extension points: its commands linked into
+  `/opt/tinyguy/bin` (at the end of people's PATH only), its skills and commands written for each turned-on agent in each
+  person's home folder (as the person), its panels shown, its handler callable from them
+  (run as the person using the panel). **Turning off** undoes each of them.
+- **Updating** installs the newest version this Tiny Guy can run. The previous version is
+  kept until the new one is turned on without a failure; when applying it fails, the
+  previous one is put back.
+- The daily check (`tinyguy-upgrade.timer`) fetches every source; plugin updates, and
+  requested plugins to install, show in the ☰ menu's dot with Tiny Guy's and the agents'.
+- **Requested** plugins (agent messaging, on a machine that had it on before it was a
+  plugin, or with the installer's `--agent-messaging`) are offered in System settings →
+  Plugins with the version and commit to install; only with `[upgrade] auto = true` are they
+  installed without an admin. A request expires after 30 days.
+
+How to use them: [docs/PLUGINS.md](docs/PLUGINS.md). How to write one (the manifest, the
+plugin API, the panel messages): the
+[tinyguy-plugins README](https://github.com/treehousetim/tinyguy-plugins#writing-a-plugin).
+What a plugin can and can't do: [SECURITY.md](SECURITY.md).
 
 ## Security model
 
@@ -468,6 +469,9 @@ fixed ones as `[[workspace]]` (name, label, projects).
   for the rest (Unix sockets only, identity headers only from `/auth`).
 - **No secrets in git.** Tokens live in `/etc/edge/*.env`, mode 600, root-owned.
   `.gitignore` excludes `*.env` and key files, so they are not committed by mistake.
+- **Plugins** are installed and turned on by admins only, at the commit their tag pointed
+  to when the machine first saw it. Their code runs as the people using it, never as root;
+  their panels run in a sandboxed frame with no network. SECURITY.md has the details.
 
 ## Development
 

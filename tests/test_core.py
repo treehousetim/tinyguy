@@ -836,14 +836,14 @@ class MultiUserHttpTests(unittest.TestCase):
             self.assertEqual((r.status, r.getheader("X-Tinyguy-User")), (204, "pat"))
             r, _ = self.auth("100.64.0.2", "/term/?arg=~signin:codex", route="term")      # sign-in, own home
             self.assertEqual((r.status, r.getheader("X-Tinyguy-User")), (204, "pat"))
-        conf = cfg.parse({**MULTI, "agents": {"codex": True, "messaging": True}})
+        conf = cfg.parse({**MULTI, "agents": {"codex": True}})
         with mock.patch.object(cfg, "load", return_value=conf):
             conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
             conn.request("GET", "/api/agents")
             body = json.loads(conn.getresponse().read())
             conn.close()
         self.assertEqual([a["id"] for a in body["agents"]], ["claude", "codex"])
-        self.assertTrue(body["messaging"])
+        self.assertNotIn("messaging", body)
 
     def test_member_cant_reach_admin_by_spelling(self):
         """Caddy routes on a decoded, case-insensitive, cleaned path: /auth must judge the same."""

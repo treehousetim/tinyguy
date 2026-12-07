@@ -7,7 +7,7 @@ check:
 	bash -n install.sh bin/dev bin/claude-term bin/claude-shell setup/*.sh setup/usb/build-usb.sh
 	@if command -v shellcheck >/dev/null; then shellcheck -S warning install.sh bin/dev bin/claude-term bin/claude-shell setup/*.sh setup/usb/build-usb.sh && shellcheck -S warning -s sh setup/usb/late.sh; else echo "(shellcheck not installed: CI runs it)"; fi
 	@if command -v actionlint >/dev/null; then actionlint; else echo "(actionlint not installed)"; fi
-	python3 -m py_compile dashboard/*.py lib/tinyguy/*.py
+	python3 -m py_compile dashboard/*.py lib/tinyguy/*.py migrations/*.py
 	$(MAKE) test
 
 dashboard:

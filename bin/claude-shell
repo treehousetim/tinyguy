@@ -10,9 +10,13 @@ name=$1
 agent=${2:-claude}
 [[ $agent =~ ^[a-z]{1,20}$ ]] || { echo "That isn't an agent."; exit 1; }
 export PATH="$HOME/.grok/bin:$HOME/.local/bin:$PATH"
+# Plugins' commands (tg-*), last; not for root or the machine account (it owns this checkout).
+here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+if [ "$(id -u)" != 0 ] && [ "$(stat -c %U "$here" 2>/dev/null)" != "$(id -un)" ]; then
+  case ":$PATH:" in *:/opt/tinyguy/bin:*) ;; *) PATH="$PATH:/opt/tinyguy/bin" ;; esac
+fi
 # The copy's own environment, as its site's commands get it: PORT, SITE_URL, the other
 # copies' COPY_<COPY>_URL / _PORT, the repository's [env], and your options for it.
-here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 while IFS='=' read -r k v; do
   [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] && export "$k=$v"
 done < <(PYTHONPATH="$here/lib" python3 -m tinyguy.serve env "$name" 2>/dev/null)

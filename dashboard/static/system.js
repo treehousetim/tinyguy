@@ -4,13 +4,17 @@
 "use strict";
 
 // The page's tabs (the WAI-ARIA tabs pattern): one tab per section, each with its own
-// address (/admin/system#machine, #dns, #upgrades, #mail, #agents), so the back button
-// goes to the tab before. Left / Right / Home / End move between the tabs and show each.
+// address (/admin/system#machine, #dns, #upgrades, #mail, #agents, #plugins, and
+// #plugin-<id> for a plugin's system-tab panel), so the back button goes to the tab before.
+// Left / Right / Home / End move between the tabs and show each. tgAddSystemTab() adds a
+// tab and its section (a plugin's panel; admin-plugins.js).
+let tgAddSystemTab = null;
 (() => {
-  const tabs = [...document.querySelectorAll('#sys-tabs [role="tab"]')];
-  if (!tabs.length) return;
+  const list = () => [...document.querySelectorAll('#sys-tabs [role="tab"]')];
+  if (!list().length) return;
   const panel = (t) => document.getElementById(t.getAttribute("aria-controls"));
   function show(hash, focus) {
+    const tabs = list();
     const tab = tabs.find((t) => t.dataset.hash === hash) || tabs[0];
     for (const t of tabs) {
       const on = t === tab;
@@ -25,8 +29,9 @@
     if (location.hash !== `#${tab.dataset.hash}`) history.pushState(null, "", `#${tab.dataset.hash}`);
     show(tab.dataset.hash, focus);
   }
-  for (const t of tabs) t.addEventListener("click", () => go(t, false));
+  for (const t of list()) t.addEventListener("click", () => go(t, false));
   document.getElementById("sys-tabs").addEventListener("keydown", (e) => {
+    const tabs = list();
     const i = tabs.indexOf(document.activeElement);
     if (i < 0) return;
     let j = null;
@@ -41,6 +46,18 @@
   window.addEventListener("popstate", () => show(location.hash.slice(1), false));
   window.addEventListener("hashchange", () => show(location.hash.slice(1), false));
   show(location.hash.slice(1), false);
+  // A tab and its (hidden) section, after the others; returns the section.
+  tgAddSystemTab = (hash, label) => {
+    const tab = el("button", { type: "button", role: "tab", id: `tab-${hash}`, "aria-controls": `${hash}-card`,
+      "aria-selected": "false", tabindex: "-1", "data-hash": hash, text: label });
+    const section = el("section", { class: "card", id: `${hash}-card`, role: "tabpanel", "aria-labelledby": `tab-${hash}`,
+      tabindex: "0", hidden: true });
+    document.getElementById("sys-tabs").append(tab);
+    document.querySelector("main").append(section);
+    tab.addEventListener("click", () => go(tab, false));
+    if (location.hash === `#${hash}`) show(hash, false);
+    return section;
+  };
 })();
 
 (() => {

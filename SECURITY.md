@@ -54,15 +54,83 @@ protections assume that, and are these:
   and tokens (its GitHub and Doppler tokens, its `[env]`), the same as Claude. Each person
   signs in to each agent with their own account; the credentials stay in their home
   folder.
-- **Messages between agents stay with one person.** With messaging on, `tg-tell` and
-  `tg-ask` type a message into another agent's window only in the same tmux session: one
-  person's agent terminal for one copy or group, which only that person (and an admin
-  watching, who is shown) can open. It reaches nobody else's agents. The message goes to
-  tmux on standard input, not in a command's arguments, and the person sees it in both
-  windows. An answer from `tg-reply` goes to the waiting `tg-ask` through a file in the
-  person's runtime folder (`tinyguy-asks/`, mode 700, files 600); tg-reply accepts only
-  an ask made in the same terminal for its own window's agent. At most one message every
-  3 seconds and 10 a minute per terminal, and the person can pause it there.
+- **Plugins: admins only, pinned, never root.** Only admins install plugins and turn them
+  on, for the whole machine (System settings → Plugins; the root helper's `plugins_*`
+  operations, each checked, run one at a time and recorded in its audit log). A plugin comes
+  from a plugin source, a git repository an admin listed: https://, or file:// when every
+  folder of its path is root's and writable by no one else. Each source is kept under one
+  spelling (scheme and host in lower case, no trailing `.git` or `/`).
+  - **Fetching.** The root helper fetches each source as root into a bare clone in a folder
+    only root can open (700), never checked out, with limits: 120 seconds a fetch, at most
+    2000 tags, at most 100 MB (a larger clone is deleted). It reads each version's manifest
+    with `git cat-file`; git runs with no hooks, no system or global config and only the
+    https and file transports.
+  - **Pinning.** The first time the machine sees a source's plugin version, it records the
+    commit of its tag, by source, plugin id and version, and the folder the catalog gives
+    for that id. A tag that later points elsewhere, or a plugin whose folder changed, is
+    refused (and shown as moved). An install or update carries the commit the admin was
+    shown, and is refused when the tag points to another one by the time it runs. When
+    `/var/lib/tinyguy/plugins.json` can't be read, installs and updates are refused; the
+    pins are never started again from scratch.
+  - **Installing** copies the plugin's folder at that commit (`git archive`) into
+    `/opt/tinyguy/plugins/<id>/<version>/`, root's (folders 755, files 644 or 755). Only
+    plain files and folders are copied: a link, a special file or a name with a `.` or `..`
+    part refuses the whole plugin. The manifest (`plugin.toml`, plugin API 1) is checked
+    against allow-lists, key by key; a manifest the parser can't read is a refusal, never a
+    crash. The admin sees what the plugin will do (its extension points) before installing.
+  - **Requests.** A plugin can be requested (migration 0001 for agent messaging, the
+    installer's `--agent-messaging`). A request is shown to admins in System settings →
+    Plugins with the version and commit it would install, and in the ☰ menu's dot and the
+    upgrade banner; it is installed when an admin selects Install. Only on a machine with
+    `[upgrade] auto = true` does the daily check (or the upgrade that made the request)
+    install it by itself, recorded in the audit log. A request expires after 30 days.
+
+  What a plugin can do is its extension points, and nothing else:
+  - **commands**: links in `/opt/tinyguy/bin` (root's, 755) to programs in its folder, named
+    `tg-*`. That folder is at the end of people's PATH only (`/etc/profile.d`, the
+    terminals), never on root's, sudo's or the machine account's, and never in a system
+    unit's: a plugin command can't stand in for a program root or the machine account runs.
+    A name that is a program in any folder of root's PATH (`/usr/local/sbin`,
+    `/usr/local/bin`, `/usr/sbin`, `/usr/bin`, `/sbin`, `/bin`), or another plugin's, refuses
+    turning it on; the daily check looks again and unlinks a name that has since become a
+    program there (recorded and shown).
+  - **agent files**: skills and slash commands written in each person's home folder by
+    Tiny Guy, as the person (run_as), at the fixed paths each agent reads, each with a marker
+    line (`tinyguy:<id>: written by Tiny Guy ...`; the whole line is compared); turning the
+    plugin off removes exactly the files with that line. A person's own file at the same
+    path, or a link there, is left as it is.
+  - **panels**: static pages served by the dashboard at `/plugins/<id>/<version>/panel/...`
+    (only while the plugin is on; a system-tab panel's pages only to admins), in an iframe
+    with `sandbox="allow-scripts"` (no `allow-same-origin`; `allow="clipboard-write"` for
+    its Copy), and with their own Content-Security-Policy: `default-src 'none'; script-src
+    'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none';
+    frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts`. The
+    `sandbox` directive gives the page an opaque origin even when it is opened on its own, so
+    it can't read the dashboard, its cookies or its API, and it has no network. It talks to
+    the dashboard only with a fixed set of postMessage messages (tg.v1: call, context,
+    openAgent, notify, resize); the dashboard reads a message only from that panel's own
+    frame, with the opaque origin, in one of those shapes, at most a burst of 10 calls and 2
+    a second, 4 waiting, and one note every 5 seconds, shown as the plugin's; it closes a
+    panel that navigates its frame elsewhere.
+  - **handle**: a program the dashboard calls for a panel, through the root helper's
+    `plugin_call`. It runs as the person using the panel (their uid, gid and groups; cwd
+    `/`; umask 077; an environment of their own names, a system PATH and where Tiny Guy is,
+    nothing from the root helper's), in a transient scope of their user slice (at most 512 MB
+    of memory, 64 tasks, 25 seconds), with the request on stdin; it answers within 20 seconds
+    with at most 256 KB of JSON. Whatever it leaves running is killed when it ends; its stderr
+    is discarded. The person, the session and the role are set by Tiny Guy, never by the
+    panel; actions the manifest marks admin-only are refused for anyone whose role on the
+    user list isn't admin. At most 8 run at once, and 2 for one person.
+  - **settings**: values an admin sets, kept in `/var/lib/tinyguy/plugins.json`, which
+    everyone on the machine can read. They are not for secrets (the settings form says so).
+
+  `user_services` and `hooks` are reserved for a later plugin API and refused. Removing a
+  plugin turns it off first, then deletes its folder. Every change to
+  `/etc/tinyguy/config.toml` (the root helper's, the plugins job's, migrations') holds one
+  lock, `/etc/tinyguy/.config.lock`. The plugins job's output, which the dashboard shows,
+  counts people and doesn't name them. The built-in source is treehousetim/tinyguy-plugins;
+  agent messaging is its messaging plugin (`tg-tell`, `tg-ask`, `tg-reply`, `tg-read`),
+  whose messages stay inside one person's agent terminal (its README says how).
 - **Upgrades install published releases only**: a release GitHub lists as published (not
   a draft or prerelease), whose commit is on `main`. Downloads are pinned: the Caddy
   images by digest, each DNS module and ttyd at an exact version (ttyd by checksum), and
@@ -104,6 +172,13 @@ What it doesn't protect against:
   publishes as a release (on `main`); release tags aren't signed. Machines with
   `[upgrade] auto = true` (the System page's **Install new releases automatically**) install a
   new release without anyone looking at it first.
+- **A plugin's code.** A plugin's commands and handler run as the people who use them, with
+  everything those people can read and do, network included. Tiny Guy confines what a
+  plugin installs and when its code runs, not what that code does as a person. Admins
+  install only plugins they trust, from sources they trust; a compromised plugin source
+  (or its GitHub account) can publish a new version, which a machine installs when an admin
+  updates the plugin. The daily check only reports it, except on a machine with `[upgrade]
+  auto = true`, where it installs a requested plugin's first version by itself.
 - **Automatic agent updates.** With `[agents] auto_update = true` (System settings →
   Agents → **Keep agents up to date automatically**, off by default), the daily check
   installs each turned-on agent's newest published version (npm's registry for Gemini

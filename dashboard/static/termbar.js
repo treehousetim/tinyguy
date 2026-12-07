@@ -168,9 +168,9 @@ function termKeyData(key, { ctrl = false, appCursor = false } = {}) {
     if (hook(frame) || tries <= 0) return;
     setTimeout(() => whenReady(frame, tries - 1), 250);
   }
-  // (load doesn't bubble, but it passes #frames on its way to the iframe)
+  // (load doesn't bubble, but it passes #frames on its way to the iframe; a plugin's panel isn't a terminal)
   document.getElementById("frames").addEventListener("load", (e) => {
-    if (e.target.tagName === "IFRAME") { termFocus = false; whenReady(e.target); }
+    if (e.target.tagName === "IFRAME" && !e.target.classList.contains("plugin-frame")) { termFocus = false; whenReady(e.target); }
   }, true);
 
   // ---------------------------------------------------------------- the screen

@@ -12,6 +12,8 @@
   <script src="/system.js" defer></script>
   <script src="/admin-dns.js" defer></script>
   <script src="/admin-agents.js" defer></script>
+  <script src="/plugins.js" defer></script>
+  <script src="/admin-plugins.js" defer></script>
 </head>
 <body class="page">
   <header class="top">
@@ -30,6 +32,7 @@
       <button type="button" role="tab" id="tab-upgrades" aria-controls="upgrade-card" aria-selected="false" tabindex="-1" data-hash="upgrades">Upgrades</button>
       <button type="button" role="tab" id="tab-mail" aria-controls="mail-card" aria-selected="false" tabindex="-1" data-hash="mail">E-mail</button>
       <button type="button" role="tab" id="tab-agents" aria-controls="agents-card" aria-selected="false" tabindex="-1" data-hash="agents">Agents</button>
+      <button type="button" role="tab" id="tab-plugins" aria-controls="plugins-card" aria-selected="false" tabindex="-1" data-hash="plugins">Plugins</button>
     </div>
 
     <section class="card" id="machine-card" role="tabpanel" aria-labelledby="tab-machine" tabindex="0">
@@ -131,17 +134,7 @@
           <legend>Agents</legend>
           <div id="agents-list"><span class="muted">Loading…</span></div>
         </fieldset>
-        <fieldset>
-          <legend>Messaging between agents</legend>
-          <label class="check"><input type="checkbox" role="switch" name="messaging" id="ag-messaging"> Let the agents send each other messages</label>
-          <p class="muted dns-help">The agents in one copy's (or group's) agent terminal can type a message into another
-            agent's window (<code>tg-tell</code>), ask one a question and wait for its answer (<code>tg-ask</code>,
-            answered with <code>tg-reply</code>) and read the end of its screen (<code>tg-read</code>), and each turned-on
-            agent gets <code>/ask</code> and <code>/tell</code> commands and a skill that describes this. A message reaches only the same
-            person's agents in the same terminal, the person sees it there, and each agent is told to send one only
-            when the person asks or the task needs another agent. At most one message every 3 seconds and 10 a minute
-            per terminal; the person can pause messaging from the terminal's agent tabs. Off by default.</p>
-        </fieldset>
+        <p class="muted dns-help">Messaging between agents is the messaging plugin (the <a href="#plugins">Plugins</a> tab).</p>
         <fieldset>
           <legend>Updates</legend>
           <label class="check"><input type="checkbox" role="switch" name="auto_update" id="ag-auto-update"> Keep agents up to date automatically</label>
@@ -151,6 +144,34 @@
         <div class="msg" id="m-agents" hidden></div>
       </form>
       <div id="agents-job" hidden></div>
+    </section>
+
+    <section class="card" id="plugins-card" role="tabpanel" aria-labelledby="tab-plugins" tabindex="0" hidden>
+      <h2>Plugins</h2>
+      <p class="muted">Plugins add commands, agent skills and panels to this machine, for everyone. Each comes from a
+        plugin source (a git repository), at the commit its version's tag pointed to when this machine first saw it.
+        A plugin's programs run as the person using them, never as root. Install only plugins you trust: what each
+        one can do is listed before it is installed (<a href="/docs/plugins">Plugins</a>).</p>
+      <div class="msg" id="m-plugins" hidden></div>
+      <div id="plugins-requested"></div>
+      <h3>Installed</h3>
+      <div id="plugins-installed"><span class="muted">Loading…</span></div>
+      <h3>Available</h3>
+      <div class="dns-actions">
+        <button type="button" id="b-plugins-check">Check now</button>
+        <span class="muted dns-help" id="plugins-checked"></span>
+      </div>
+      <div id="plugins-available"><span class="muted">Loading…</span></div>
+      <h3>Sources</h3>
+      <ul class="plugin-sources" id="plugins-sources"></ul>
+      <form class="form sys-settings" id="f-plugin-source" autocomplete="off">
+        <label>Add a source <input type="text" id="plugin-source" placeholder="https://github.com/owner/repository.git"
+          autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
+        <p class="muted dns-help">A git repository laid out as treehousetim/tinyguy-plugins: a <code>catalog.toml</code>, one
+          folder per plugin, and tags <code>&lt;plugin&gt;/vX.Y.Z</code>. https:// or file:// addresses only.</p>
+        <div class="dns-actions"><button type="submit" id="b-plugin-source-add">Add</button></div>
+      </form>
+      <div id="plugins-job" hidden></div>
     </section>
   </main>
 </body>

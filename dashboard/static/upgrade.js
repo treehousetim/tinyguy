@@ -34,7 +34,16 @@
       return;
     }
     const avail = s.available || [];
-    if (!avail.length) { box.hidden = true; return; }
+    const requested = s.plugin_requested || [];
+    if (!avail.length) {
+      // a plugin to install (agent messaging after the upgrade that made it a plugin, say)
+      if (!requested.length) { box.hidden = true; return; }
+      box.hidden = false;
+      box.append(el("b", { text: `${requested.join(", ")}: a plugin to install. ` }),
+        el("span", { class: "muted", text: ((s.plugin_notes || [])[0] || "") + " " }),
+        el("a", { href: "/admin/system#plugins", text: "System settings → Plugins" }));
+      return;
+    }
     box.hidden = false;
     const newest = avail[0];
     const notes = el("div", { class: "upgrade-notes", hidden: "" },

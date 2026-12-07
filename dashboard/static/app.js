@@ -26,9 +26,11 @@ let me = {};
 let copies = null;
 let access = null;          // the repositories your GitHub tokens reach (null: not known yet: show all)
 let claudeReady = true;   // logged in to Claude (needed for Remote Control)
-// The coding agents turned on on this machine (/api/agents), Claude first; and whether
-// they may send each other messages.
-let agentsInfo = { agents: [{ id: "claude", label: "Claude Code" }], messaging: false };
+// The coding agents turned on on this machine (/api/agents), Claude first.
+let agentsInfo = { agents: [{ id: "claude", label: "Claude Code" }] };
+// The turned-on plugins' panels (/api/plugins/panels, plugins.js): agent-terminal ones get a
+// button in the agent tab row, card ones a button under each copy's agent buttons.
+let pluginPanels = [];
 // Whether you are signed in to each agent (/api/agents/status, checked as you): read once
 // when the page loads, and again whenever the profile menu's Agents list reads it. Empty
 // until it is known; an agent missing from it is treated as signed in.
@@ -1234,8 +1236,107 @@ function agentButtons(name, label) {
     b.addEventListener("click", () => (out ? openSignin(a.id) : openAgent(name, label, a.id)));
     box.append(b);
   }
+  for (const p of pluginPanels.filter((x) => x.location === "card")) {
+    const b = el("button", { type: "button", class: "plugin-card-btn", text: p.label,
+      title: `${p.label} for ${label} (the ${p.name} plugin)`, "aria-haspopup": "dialog" });
+    b.addEventListener("click", () => openCardPanel(p, name, label, b));
+    box.append(b);
+  }
   return box;
 }
+
+// ---------------------------------------------------------------- plugins' panels
+// A card panel opens in a dialog over the page; an agent-terminal panel beside the agent
+// terminal (the whole screen on a phone). plugins.js hosts the sandboxed frame.
+// A note under a panel (its notify message, or why it closed).
+function panelNote(node, text, kind = "") { say(node, text, kind); node.classList.add("plugin-note"); }
+
+function panelContext(name, label, location) {
+  return { login: me.login || "", role: me.role || "", location,
+    session: name ? { name, label } : null, agents: agentsInfo.agents.map((a) => ({ id: a.id, label: a.label })) };
+}
+
+function openCardPanel(p, name, label, opener) {
+  const box = el("div", { class: "plugin-dialog-body" });
+  const note = el("div", { class: "msg plugin-note", hidden: true, "aria-live": "polite" });
+  const close = el("button", { type: "button", class: "icon-btn", "aria-label": `Close ${p.label}`, text: "✕" });
+  const dlg = el("div", { class: "plugin-dialog", role: "dialog", "aria-modal": "true", "aria-label": `${p.label}: ${label}` },
+    el("header", {}, el("h2", { text: `${p.label} · ${label}` }), close), box, note);
+  const back = el("div", { class: "nav-backdrop plugin-backdrop" });
+  let host = null;
+  const done = () => { if (host) host.close(); dlg.remove(); back.remove(); document.removeEventListener("keydown", esc); opener.focus(); };
+  const esc = (e) => { if (e.key === "Escape") done(); };
+  close.addEventListener("click", done);
+  back.addEventListener("click", done);
+  document.addEventListener("keydown", esc);
+  document.body.append(back, dlg);
+  host = tgMountPanel(box, p, { session: name, context: () => panelContext(name, label, "card"),
+    openAgent: (id) => { if (!agentsInfo.agents.some((a) => a.id === id)) return false; done(); openAgent(name, label, id); return true; },
+    notify: (text) => panelNote(note, text), resize: (h) => { host.frame.style.height = `${h}px`; },
+    gone: (why) => panelNote(note, why, "bad") });
+  close.focus();
+}
+
+const PANEL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+// The side panel of the active agent terminal: {panel, name, host} while one is open.
+let side = null;
+const narrow = () => matchMedia("(max-width: 760px)").matches;
+function closeSidePanel(focusBack) {
+  if (!side) return;
+  side.host.close();
+  const plugin = side.panel.plugin;
+  side = null;
+  $("#plugin-side").hidden = true;
+  $("#frames").classList.remove("side-open");
+  $("#terminals").classList.remove("side-open");
+  renderAgentTabs();
+  // renderAgentTabs made the toggle again: focus the new one
+  if (focusBack) $(`#agent-tabs [data-panel="${plugin}"]`)?.focus();
+}
+// Escape closes the side panel from its header, its ✕ and its toggle (keys typed inside the
+// panel's own frame stay with the panel's page).
+const sideEscape = (e) => { if (e.key === "Escape" && side) { e.preventDefault(); closeSidePanel(true); } };
+$("#plugin-side").addEventListener("keydown", sideEscape);
+function openSidePanel(p, name) {
+  if (side) closeSidePanel(false);
+  const t = open.get(name);
+  const aside = $("#plugin-side");
+  const body = el("div", { class: "plugin-side-body" });
+  const note = el("div", { class: "msg plugin-note", hidden: true, "aria-live": "polite" });
+  const close = el("button", { type: "button", class: "icon-btn", "aria-label": `Close ${p.label}`, text: "✕" });
+  close.addEventListener("click", () => closeSidePanel(true));
+  const heading = el("h2", { text: p.label, tabindex: "-1" });
+  aside.replaceChildren(el("header", {}, heading, close), body, note);
+  aside.setAttribute("aria-label", `${p.label}: ${t ? t.label : name}`);
+  aside.hidden = false;
+  $("#frames").classList.add("side-open");
+  $("#terminals").classList.add("side-open");       // the compose row and key bar type into the terminal: hidden
+  const host = tgMountPanel(body, p, { session: name, context: () => panelContext(name, t ? t.label : name, "agent-terminal"),
+    openAgent: (id) => {
+      if (!agentsInfo.agents.some((a) => a.id === id) || !open.has(name)) return false;
+      activate(name); selectAgent(name, id);
+      if (narrow()) closeSidePanel(false);
+      return true;
+    },
+    notify: (text) => panelNote(note, text), gone: (why) => { side = null; panelNote(note, why, "bad"); } });
+  side = { panel: p, name, host };
+  renderAgentTabs();
+  heading.focus();
+}
+
+// Each agent-terminal panel's badge (its handler's count, such as asks waiting), read every
+// 15 seconds for the terminal on screen while the page is visible.
+const panelBadges = new Map();     // `${plugin}\n${terminal}` -> count
+async function readBadges() {
+  const name = active;
+  if (!name || !isAgentTerm(name) || document.hidden) return;
+  for (const p of pluginPanels.filter((x) => x.location === "agent-terminal" && x.badge)) {
+    const n = await tgPanelBadge(p, name);
+    const key = `${p.plugin}\n${name}`;
+    if (n !== panelBadges.get(key)) { panelBadges.set(key, n); if (active === name) renderAgentTabs(); }
+  }
+}
+setInterval(readBadges, 15000);
 
 // A copy's (or group's) agent terminal, on <id>'s window.
 function openAgent(name, label, id) {
@@ -1264,22 +1365,21 @@ window.tgOpenSignin = openSignin;
 // ---------------------------------------------------------------- agent tabs
 // Above an agent terminal: a tab per turned-on agent (Claude first), the current one
 // selected. Choosing one switches the terminal to that agent's tmux window, starting it
-// the first time. With messaging on, a switch pauses messages between them here.
+// the first time. After them, a button for each turned-on plugin's agent-terminal panel.
 async function loadAgents() {
-  const [r, s] = await Promise.all([api("/api/agents"), api("/api/agents/status")]);
+  const [r, s, panels] = await Promise.all([api("/api/agents"), api("/api/agents/status"), tgLoadPanels()]);
+  pluginPanels = panels;
   if (r.ok === false || !Array.isArray(r.agents) || !r.agents.length) return;
-  agentsInfo = { agents: r.agents, messaging: !!r.messaging };
+  agentsInfo = { agents: r.agents };
   setSignedIn(s);
   renderAgentTabs();
   if (lastState) renderProjects(lastState, true);
 }
 
-const pauseState = new Map();    // terminal name -> paused (true / false), as last read
 const runningState = new Map();  // terminal name -> Set of agent ids whose windows run, as last read
-async function readPause(name) {
+async function readRunning(name) {
   const r = await api(`/api/agents/session?name=${encodeURIComponent(name)}`);
   if (r.ok !== false) {
-    pauseState.set(name, !!r.paused);
     runningState.set(name, new Set(r.running || []));
     if (active === name) renderAgentTabs();
   }
@@ -1303,7 +1403,7 @@ async function closeAgent(name, id, label, btn) {
     t.agent = null;
     selectAgent(name, left || "claude");
   } else renderAgentTabs();
-  setTimeout(() => readPause(name), 1500);
+  setTimeout(() => readRunning(name), 1500);
 }
 
 function selectAgent(name, id) {
@@ -1330,7 +1430,7 @@ function renderAgentTabs() {
     const b = el("button", { type: "button", role: "tab", class: "agent-tab", "aria-selected": String(on),
       "aria-controls": t.frame.id, tabindex: on ? "0" : "-1", "data-agent": a.id,
       title: a.untested ? `${a.label} (untested on real accounts)` : a.label, text: a.label });
-    b.addEventListener("click", () => { selectAgent(name, a.id); setTimeout(() => readPause(name), 2500); });
+    b.addEventListener("click", () => { selectAgent(name, a.id); setTimeout(() => readRunning(name), 2500); });
     return b;
   });
   const running = runningState.get(name) || new Set();
@@ -1364,25 +1464,25 @@ function renderAgentTabs() {
   row.append(list);
   const current = tabs.find((b) => b.getAttribute("aria-selected") === "true");
   if (current) list.scrollLeft = Math.max(0, current.offsetLeft - list.offsetLeft - 8);    // in view on a phone
-  if (agentsInfo.messaging && agentsInfo.agents.length > 1) {
-    const paused = pauseState.get(name);
-    const sw = el("button", { type: "button", class: "agent-pause", "aria-pressed": String(!!paused),
-      title: "Messages between the agents in this terminal (tg-tell)",
-      text: paused ? "Messaging paused" : "Messaging on" });
-    sw.addEventListener("click", async () => {
-      sw.disabled = true;
-      const r = await api("/api/agents/pause", { name, paused: !pauseState.get(name) });
-      sw.disabled = false;
-      if (r.ok === false) { sw.title = r.error || "it didn't change"; return; }
-      pauseState.set(name, !!r.paused);
-      renderAgentTabs();
-    });
-    row.append(sw);
+  for (const p of pluginPanels.filter((x) => x.location === "agent-terminal")) {
+    const shown = !!side && side.panel.plugin === p.plugin && side.name === name;
+    const n = panelBadges.get(`${p.plugin}\n${name}`);
+    // a speech bubble, and the label (hidden on a narrow screen, where it is the button's name)
+    const b = el("button", { type: "button", class: "agent-panel-btn", "data-panel": p.plugin, "aria-expanded": String(shown),
+      "aria-controls": "plugin-side", "aria-label": n ? `${p.label}, ${n} waiting` : p.label,
+      title: `${p.label} (the ${p.name} plugin)` });
+    b.innerHTML = PANEL_ICON;                       // constant SVG, not data
+    b.append(el("span", { class: "panel-label", text: p.label }));
+    if (n) b.append(el("span", { class: "panel-badge", "aria-hidden": "true", text: String(n) }));
+    b.addEventListener("click", () => (shown ? closeSidePanel(true) : openSidePanel(p, name)));
+    b.addEventListener("keydown", sideEscape);
+    row.append(b);
   }
-  if (!runningState.has(name)) readPause(name);
+  if (!runningState.has(name)) readRunning(name);
 }
 
 function activate(name) {
+  if (side && side.name !== name) closeSidePanel(false);
   active = name;
   layout.classList.remove("list-view");
   for (const [n, t] of open) {
@@ -1394,11 +1494,13 @@ function activate(name) {
   $("#terminals").hidden = open.size === 0;
   layout.classList.toggle("term-open", open.size > 0);
   renderAgentTabs();
+  setTimeout(readBadges, 300);
   save();
 }
 
 function closeTerminal(name) {
   const t = open.get(name); if (!t) return;
+  if (side && side.name === name) closeSidePanel(false);
   if (name.startsWith("~watch:") && typeof endWatch === "function") endWatch(name);
   t.tab.remove(); t.frame.remove(); open.delete(name);
   if (active === name) active = open.size ? [...open.keys()].at(-1) : null;

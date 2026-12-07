@@ -17,7 +17,7 @@ Environment=LANG=C.UTF-8
 RuntimeDirectory=tinyguy-term/%i
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
-ExecStart=/bin/sh -c 'export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"; \
+ExecStart=/bin/sh -c 'export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:/opt/tinyguy/bin"; \
   exec /usr/local/bin/ttyd -i /run/tinyguy-term/%i/ttyd.sock -b /term -a -W -O \
     -t fontSize=14 -t disableLeaveAlert=true -t macOptionClickForcesSelection=true -t titleFixed=tinyguy \
     @REPO@/bin/claude-term'

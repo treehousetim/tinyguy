@@ -20,9 +20,11 @@
 #      provider's credentials file, /etc/edge/dns.env (or /etc/edge/do.env on a
 #      DigitalOcean machine); the credentials are never in this repository
 #   4. installs the systemd units from systemd/, filling in your user and paths
-#   5. links bin/dev as ~/.local/bin/dev and /usr/local/bin/dev, and bin/tg-tell,
-#      bin/tg-ask, bin/tg-reply and bin/tg-read as /usr/local/bin/tg-tell, tg-ask,
-#      tg-reply and tg-read (for everyone)
+#   5. links bin/dev as ~/.local/bin/dev and /usr/local/bin/dev (for everyone), and
+#      /opt/tinyguy/core to this checkout (where plugins find tinyguy.pluginapi); makes
+#      /opt/tinyguy/bin (plugins' commands) and puts it at the end of people's PATH
+#      (/etc/profile.d/tinyguy-plugins.sh; never root's or the machine account's); removes
+#      links in /usr/local/bin to bin/tg-* or into /opt/tinyguy/plugins
 #   6. `dev sync`: the dashboard's HTTPS route from this machine's config file
 #   7. (re)starts the edge Caddy, the dashboard, the admin terminal and the account helper
 #   8. checks the dashboard answers on the tailnet
@@ -235,12 +237,41 @@ else ln -sfn "$REPO/bin/dev" "$HOME/.local/bin/dev"; ok "linked ~/.local/bin/dev
 if [ "$(readlink -f /usr/local/bin/dev 2>/dev/null)" = "$REPO/bin/dev" ]; then ok "/usr/local/bin/dev → bin/dev (for everyone)"
 elif [ $CHECK = 1 ]; then note "would link /usr/local/bin/dev → bin/dev"
 else sudo ln -sfn "$REPO/bin/dev" /usr/local/bin/dev; ok "linked /usr/local/bin/dev → bin/dev (for everyone)"; fi
-# tg-tell, tg-ask, tg-reply and tg-read: messages between the agents in one agent
-# terminal. They refuse to run while [agents] messaging is off (lib/tinyguy/tell.py).
-for t in tg-tell tg-ask tg-reply tg-read; do
-  if [ "$(readlink -f "/usr/local/bin/$t" 2>/dev/null)" = "$REPO/bin/$t" ]; then ok "/usr/local/bin/$t → bin/$t"
-  elif [ $CHECK = 1 ]; then note "would link /usr/local/bin/$t → bin/$t"
-  else sudo ln -sfn "$REPO/bin/$t" "/usr/local/bin/$t"; ok "linked /usr/local/bin/$t → bin/$t (for everyone)"; fi
+# Plugins (lib/tinyguy/plugins.py): installed in /opt/tinyguy/plugins (root's); their
+# programs find Tiny Guy's plugin API through /opt/tinyguy/core -> this checkout.
+if [ "$(readlink /opt/tinyguy/core 2>/dev/null)" = "$REPO" ]; then ok "/opt/tinyguy/core → $REPO"
+elif [ $CHECK = 1 ]; then note "would link /opt/tinyguy/core → $REPO"
+else
+  sudo install -d -m 755 -o root -g root /opt/tinyguy /opt/tinyguy/plugins
+  sudo ln -sfn "$REPO" /opt/tinyguy/core; ok "linked /opt/tinyguy/core → $REPO (plugins use its lib/)"
+fi
+# Plugins' commands (tg-*) are links in /opt/tinyguy/bin, which is last on people's PATH
+# only: never on root's, sudo's or this account's, so a plugin can't stand in for a program
+# they run. (The terminals add it too: systemd/tinyguy-term@.service, bin/claude-shell.)
+if [ $CHECK = 1 ]; then note "would make /opt/tinyguy/bin and /etc/profile.d/tinyguy-plugins.sh"
+else
+  sudo install -d -m 755 -o root -g root /opt/tinyguy/bin
+  # shellcheck disable=SC2016  # $PATH and $(id -un) are for the profile script, written as they are
+  profile=$(printf '%s\n' \
+    "# Tiny Guy (install.sh): plugins' commands, last on PATH, for people only (not root, not $USER)." \
+    "case \"\$(id -un 2>/dev/null)\" in" \
+    "  root|$USER) ;;" \
+    '  *) case ":$PATH:" in *:/opt/tinyguy/bin:*) ;; *) PATH="$PATH:/opt/tinyguy/bin"; export PATH ;; esac ;;' \
+    "esac")
+  if [ "$(cat /etc/profile.d/tinyguy-plugins.sh 2>/dev/null)" = "$profile" ]; then ok "/etc/profile.d/tinyguy-plugins.sh"
+  else printf '%s\n' "$profile" | sudo tee /etc/profile.d/tinyguy-plugins.sh >/dev/null
+    sudo chmod 644 /etc/profile.d/tinyguy-plugins.sh; ok "wrote /etc/profile.d/tinyguy-plugins.sh"; fi
+fi
+# Links in /usr/local/bin that a plugin's command must never be: the tg-* links into bin/
+# from before agent messaging was a plugin, and any link into /opt/tinyguy/plugins.
+for l in /usr/local/bin/*; do
+  [ -L "$l" ] || continue
+  target=$(readlink "$l")
+  case $target in
+    "$REPO/bin/tg-"*|/opt/tinyguy/plugins/*)
+      if [ $CHECK = 1 ]; then note "would remove $l (→ $target)"
+      else sudo rm -f "$l"; ok "removed $l (→ $target): plugins' commands are in /opt/tinyguy/bin"; fi ;;
+  esac
 done
 # The old shell hook (shell/dev-env.sh: a machine site's settings inside its folder) is gone.
 if grep -qF 'shell/dev-env.sh" ]' "$HOME/.bashrc" 2>/dev/null; then

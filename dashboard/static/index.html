@@ -13,6 +13,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="style.css">
   <script src="nav.js" defer></script>
+  <script src="plugins.js" defer></script>
   <script src="app.js" defer></script>
   <script src="live.js" defer></script>
   <script src="mirror.js" defer></script>
@@ -111,7 +112,7 @@
         <button type="button" class="icon" id="term-max" title="Full width">Expand</button>
       </div>
       <div class="agent-tabs" id="agent-tabs"></div>
-      <div class="frames" id="frames"></div>
+      <div class="frames" id="frames"><aside class="plugin-side" id="plugin-side" hidden></aside></div>
       <form class="compose" id="compose" autocomplete="off">
         <textarea id="compose-text" rows="1" placeholder="Type or dictate here, then Send" aria-label="Message for the terminal" enterkeyhint="send"></textarea>
         <button type="button" id="compose-insert" title="Put the text at the prompt without pressing Enter">Insert</button>

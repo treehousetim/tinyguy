@@ -7,6 +7,7 @@ in front of it:
   GET  /api/state     JSON: projects, groups, host load
   GET  /api/whoami    JSON: the tailnet identity Caddy's /auth check resolved
   GET  /api/system    JSON: live system metrics with 5 minutes of history (visualizer)
+  GET  /plugins/<id>/<version>/panel/...   a turned-on plugin's panel files (PANEL_CSP)
   GET  /*             the static page in ./static
 
 Who may use it is decided by Tailscale identity, not a password: /auth asks
@@ -145,6 +146,7 @@ PATH_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("/term-watch", ("admin",)),     # watching someone's terminal (read-only attach)
     ("/api/impersonate", ("admin",)),
     ("/printers", ("admin", "member")),  # the Printers page
+    ("/plugins", ("admin", "member")),   # plugins' panel files (sandboxed: PANEL_CSP)
     ("/welcome", ("invited", "admin", "member")),
     ("/docs", ("invited", "admin", "member")),        # the documentation (the ☰ menu's only page for invited people)
     ("/api/version", ("invited", "admin", "member")), # the version at the foot of the ☰ menu
@@ -551,6 +553,63 @@ SECURITY_HEADERS = {
 }
 
 
+# A plugin's panel files: a sandboxed document (the `sandbox` directive gives it an opaque
+# origin even when opened on its own), only its own scripts and styles, no network.
+PANEL_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+             "connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts")
+PANEL_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+               ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+               ".jpg": "image/jpeg", ".webp": "image/webp", ".json": "application/json"}
+PANEL_PATH_RE = re.compile(r"/plugins/([a-z][a-z0-9-]{1,40})/([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})/(panel/[A-Za-z0-9._/-]{1,200})")
+PANEL_MAX = 5 * 1024 * 1024
+
+
+def requested_plugins(index: dict, st: dict) -> list[str]:
+    """The names of the plugins requested and not expired (plugins.json "pending"), for the
+    ☰ dot and the upgrade banner."""
+    from tinyguy import pluginjob
+    names = {r.get("id"): r.get("name") for r in index.get("requests", []) if isinstance(r, dict)}
+    return [str(names.get(pid) or pid) for pid, want in sorted(st["pending"].items())
+            if isinstance(want, dict) and not pluginjob.expired(want)]
+
+
+def panel_file(path: str, c: "cfg.Config", st: dict, root: Path | None = None,
+               admin: bool = False) -> tuple[Path, str] | None:
+    """The file a /plugins/<id>/<version>/panel/... address names, and its type: only of a
+    plugin that is on, at its installed version, a plain file (no links on the way), of an
+    allowed type. A system-tab panel's page, and every file of a plugin whose panels are all
+    system-tab ones, only for <admin>. None for anything else."""
+    from tinyguy import plugins as pl
+    m = PANEL_PATH_RE.fullmatch(path)
+    if not m or m[1] not in pl.on_plugins(c, st) or st["installed"][m[1]].get("version") != m[2]:
+        return None
+    rel = pl.safe_rel(m[3])
+    ctype = PANEL_TYPES.get(Path(m[3]).suffix.lower())
+    if rel is None or ctype is None or any(x.startswith(".") for x in rel.parts):
+        return None
+    if not admin:
+        try:
+            panels = pl.installed_manifest(m[1], m[2], root).panels
+        except pl.PluginError:
+            return None
+        if all(x.location == "system-tab" for x in panels) or m[3] in {x.page for x in panels if x.location == "system-tab"}:
+            return None
+    base = pl.plugin_dir(m[1], m[2], root)
+    f = base
+    for part in rel.parts:
+        f = f / part
+        if f.is_symlink():
+            return None
+    try:
+        st_ = f.lstat()
+    except OSError:
+        return None
+    import stat as stat_
+    if not stat_.S_ISREG(st_.st_mode) or st_.st_size > PANEL_MAX:
+        return None
+    return f, ctype
+
+
 # The /docs pages' head and header: the stylesheet, the ☰ menu (nav.js) and the profile button.
 DOC_HEAD = (
     "<link rel=stylesheet href=/style.css><script src=/nav.js defer></script>"
@@ -652,9 +711,20 @@ class Handler(BaseHTTPRequestHandler):
                 c = cfg.load()
             except (OSError, cfg.ConfigError) as e:
                 return self._json({"ok": False, "error": str(e)}, 500)
-            return self._json({"ok": True, "messaging": c.agents.messaging,
+            return self._json({"ok": True,
                                "agents": [{"id": a.id, "label": a.label, "remote_control": a.remote_control,
                                            "untested": a.untested} for a in ag.turned_on(c)]})
+        if path == "/api/plugins/panels":       # the turned-on plugins' panels (agent tabs, cards, System)
+            return self._json(self._panels())
+        if path == "/api/admin/plugins":
+            return self._helper({"op": "plugins_list", **self._actor()})
+        if path == "/api/admin/plugins/job":   # the plugins job (read here, as the agents job)
+            from tinyguy import pluginjob
+            if self.headers.get("X-Tinyguy-Role", "") != "admin":
+                return self._json({"ok": False, "error": "admins only"}, 403)
+            return self._json({"ok": True, **pluginjob.read_job()})
+        if path.startswith("/plugins/"):
+            return self._plugin_file(path)
         if path == "/api/agents/status":
             return self._helper({"op": "agents_status", "login": self._login()})
         if path == "/api/agents/session":
@@ -699,9 +769,14 @@ class Handler(BaseHTTPRequestHandler):
             from tinyguy import upgrade as up
             if self.headers.get("X-Tinyguy-Role", "") != "admin":
                 return self._json({"ok": True})
-            # and the coding agents with a newer published version (the daily check's file)
+            # and the coding agents and plugins with a newer version (the daily check's files)
+            from tinyguy import plugins as pl
+            index = pl.read_json(pl.INDEX)
             return self._json({"ok": True, **up.read_state(), **up.settings(),
-                               "agent_updates": [ag.AGENTS[i].label for i in ag.updates_available(ag.read_versions())]})
+                               "agent_updates": [ag.AGENTS[i].label for i in ag.updates_available(ag.read_versions())],
+                               "plugin_updates": [str(u.get("name", "")) for u in index.get("updates", [])
+                                                  if isinstance(u, dict)],
+                               "plugin_requested": requested_plugins(index, pl.read_state_or_empty())})
         if path == "/api/printers":          # queues and jobs (anyone signed in)
             from tinyguy import printers as pr
             return self._json({"ok": True, "queues": pr.queues(), "jobs": pr.jobs(),
@@ -755,6 +830,44 @@ class Handler(BaseHTTPRequestHandler):
                 "actor": self.headers.get("X-Tinyguy-Actor", ""),
             })
         return self._static(path)
+
+    def _panels(self) -> dict:
+        """The panels of the turned-on plugins: plugin, name, version, location, label, src
+        (its page's address) and badge (an action the dashboard calls for a count). A
+        system-tab panel only for admins."""
+        from tinyguy import plugins as pl
+        try:
+            c = cfg.load()
+        except (OSError, cfg.ConfigError) as e:
+            return {"ok": False, "error": str(e)}
+        st, out = pl.read_state_or_empty(), []
+        admin = self.headers.get("X-Tinyguy-Role", "") == "admin"
+        for pid in pl.on_plugins(c, st):
+            version = st["installed"][pid]["version"]
+            try:
+                m = pl.installed_manifest(pid, version)
+            except pl.PluginError:
+                continue
+            for p in m.panels:
+                if p.location == "system-tab" and not admin:
+                    continue
+                out.append({"plugin": pid, "name": m.name, "version": version, "location": p.location,
+                            "label": p.label, "src": f"/plugins/{pid}/{version}/{p.page}", "badge": p.badge_action})
+        return {"ok": True, "panels": out}
+
+    def _plugin_file(self, path: str):
+        from tinyguy import plugins as pl
+        try:
+            found = panel_file(path, cfg.load(), pl.read_state_or_empty(),
+                               admin=self.headers.get("X-Tinyguy-Role", "") == "admin")
+        except (OSError, cfg.ConfigError, pl.PluginError):
+            found = None
+        if found is None:
+            return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+        f, ctype = found
+        # No Cross-Origin-Resource-Policy: the panel's own document has an opaque origin, so
+        # same-origin would stop it loading its scripts and styles. PANEL_CSP keeps it sandboxed.
+        self._send(200, f.read_bytes(), ctype, {"Content-Security-Policy": PANEL_CSP})
 
     def _display_name(self, login: str) -> str:
         """The person's name for the profile menu: Tailscale's display name for the device
@@ -852,12 +965,23 @@ class Handler(BaseHTTPRequestHandler):
         "/api/admin/dns/apply": lambda self, b: {"op": "dns_apply", **self._actor()},
         "/api/admin/agents/set": lambda self, b: {"op": "agents_set", **self._actor(), "gemini": b.get("gemini"),
                                                   "codex": b.get("codex"), "grok": b.get("grok"),
-                                                  "messaging": b.get("messaging"), "auto_update": b.get("auto_update")},
+                                                  "auto_update": b.get("auto_update")},
         "/api/admin/agents/check": lambda self, b: {"op": "agents_check", **self._actor()},
         "/api/admin/agents/update": lambda self, b: {"op": "agents_update", **self._actor(), "agent": b.get("agent", ""),
                                                      "version": b.get("version", "")},
-        "/api/agents/pause": lambda self, b: {"op": "agents_pause", "login": self._login(), "name": b.get("name", ""),
-                                              "paused": b.get("paused")},
+        "/api/plugins/call": lambda self, b: {"op": "plugin_call", "login": self._login(), "id": b.get("plugin", ""),
+                                              "name": b.get("name", ""), "request": b.get("request")},
+        "/api/admin/plugins/check": lambda self, b: {"op": "plugins_check", **self._actor()},
+        "/api/admin/plugins/install": lambda self, b: {"op": "plugins_install", **self._actor(), "id": b.get("id", ""),
+                                                       "source": b.get("source", ""), "version": b.get("version", "")},
+        "/api/admin/plugins/update": lambda self, b: {"op": "plugins_update", **self._actor(), "id": b.get("id", "")},
+        "/api/admin/plugins/remove": lambda self, b: {"op": "plugins_remove", **self._actor(), "id": b.get("id", "")},
+        "/api/admin/plugins/on": lambda self, b: {"op": "plugins_on", **self._actor(), "id": b.get("id", ""),
+                                                  "on": b.get("on")},
+        "/api/admin/plugins/settings": lambda self, b: {"op": "plugins_settings", **self._actor(), "id": b.get("id", ""),
+                                                        "values": b.get("values")},
+        "/api/admin/plugins/sources": lambda self, b: {"op": "plugins_sources", **self._actor(),
+                                                       "sources": b.get("sources")},
         "/api/agents/close": lambda self, b: {"op": "agents_close", "login": self._login(), "name": b.get("name", ""),
                                               "agent": b.get("agent", "")},
         "/api/admin/dns/records": lambda self, b: {"op": "dns_records", **self._actor()},

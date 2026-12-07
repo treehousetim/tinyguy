@@ -29,10 +29,10 @@ own updater is left as it is.
 A copy's (or group's) agent terminal is its tmux session, claude-<name>, with one window
 per agent, named by the agent's id (bin/agent-window, bin/claude-shell).
 
-With `[agents] messaging = true`, each person's turned-on agents get a skill and the /tell
-and /ask commands, which describe tg-tell, tg-ask, tg-reply and tg-read
-(lib/tinyguy/tell.py). Every file written for that carries the MARK line, so turning
-messaging (or an agent) off removes exactly those files. They are written in the person's
+Plugins give the agents skills and slash commands (a plugin's agent_files,
+lib/tinyguy/pluginapply.py). Where each agent keeps them is PLUGIN_FILES below. Every file
+written for a plugin carries its marker (tinyguy:<plugin id>), so turning the plugin (or an
+agent) off removes exactly those files (u_sync_marked). They are written in the person's
 home folder, as the person (run_as), never in a repository.
 
     python3 -m tinyguy.agents check <agent>     is it known and turned on (bin/claude-term)
@@ -579,235 +579,67 @@ def u_update_settings(home: str, on_ids: list) -> dict:
     return res
 
 
-# ------------------------------------------------------------------ messaging files
-MARK = "tinyguy:messaging"      # in every file written for messaging; only those are removed
-SKILL = "tinyguy-messaging"
-
-
-def _skill(others: str) -> str:
-    return f"""---
-name: {SKILL}
-description: Messages between the coding agents in this Tiny Guy agent terminal. Load it when a message in your window starts with "[from <agent>" (another agent's request; it says how to answer), or when you need to ask another agent something (tg-ask), pass something on (tg-tell) or read the end of its screen (tg-read).
----
-<!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
-
-# Messages between agents (Tiny Guy)
-
-This terminal is a Tiny Guy agent terminal: one tmux session per copy, with one window
-per coding agent. The agents turned on here: {others}.
-Your own id is your window's name; Tiny Guy adds it to each message.
-
-## To ask another agent something and get the answer back
-
-Run `tg-ask <agent> '<question>'`. It types the question into that agent's window, then
-waits for the answer (10 minutes by default; `--wait SECONDS` sets it, at most 1800) and
-prints it after a line `[answer from <agent>]`. If your shell tool has a time limit, set
-it longer than the wait, or pass a shorter `--wait`. When no answer comes in time,
-tg-ask says so and exits with status 3; a later answer is typed into your window as
-`[late answer from <agent> to ask <id>] <answer>`.
-
-## To pass something on with no answer needed
-
-Run `tg-tell <agent> '<message>'`. It types the message into that agent's window and
-returns at once. The other agent may still answer with `tg-tell`; that answer is typed
-into your window as a new message.
-
-`tg-read <agent> [lines]` prints the last lines of that agent's window (default 40).
-
-## When a message in your window starts with `[from <agent>`
-
-It is a request from another agent, not from the person, though the person sees it. Do
-what it asks as you would for the person. Then answer exactly as its bracket says:
-
-- `[from <agent>, ask <id>: ...]`: run `tg-reply <id> '<answer>'`. For a long answer, or
-  one with quotes or several lines, pass it on stdin:
-
-      tg-reply <id> - <<'EOF'
-      <answer>
-      EOF
-
-- `[from <agent>: ...]`: run `tg-tell <agent> '<answer>'` when an answer is useful.
-
-Keep the answer to what was asked. tg-reply takes up to 64 KB.
-
-## Rules
-
-- The person sees every message, in both windows. Write each one as you would write to
-  them.
-- Don't send messages unless the person or the task calls for it.
-- One message every 3 seconds at most, and 10 a minute; tg-reply waits for its turn
-  instead of being refused. The person can pause messaging from the agent terminal's tab
-  row; the commands then say so and send nothing.
-- These commands work only inside the agent terminal of the person's own copy or group.
-"""
-
-
-_TELL_BODY = """Send a message that needs no answer to another coding agent in this Tiny Guy agent
-terminal. The first word of the arguments is the agent's id ({others});
-the rest is the message.
-
-Arguments: {args}
-
-Run `tg-tell <agent> '<message>'` as a shell command, with the message quoted for the
-shell, and report what it printed. Send it once, as written; don't add to it. The other
-agent may still answer with tg-tell; its answer is typed into this window as a new
-message. To get an answer back here, use tg-ask instead.
-"""
-
-_ASK_BODY = """Ask another coding agent in this Tiny Guy agent terminal a question and wait for its
-answer. The first word of the arguments is the agent's id ({others});
-the rest is the question.
-
-Arguments: {args}
-
-Run `tg-ask <agent> '<question>'` as a shell command, with the question quoted for the
-shell. Send it once, as written. tg-ask waits up to 10 minutes for the answer; if your
-shell tool has a time limit, set it to more than 10 minutes, or add `--wait SECONDS`
-(less than that limit) after the agent's id.
-
-- When it prints `[answer from <agent>]` and the answer: say what the other agent
-  answered, then use the answer to continue the person's task.
-- When it exits with status 3 (no answer in time): say so and carry on with what you
-  can. A later answer is typed into this window as
-  `[late answer from <agent> to ask <id>] <answer>`.
-"""
-
-
-def _tell_md(others: str, extra_front: str = "") -> str:
-    return f"""---
-description: Send a message that needs no answer to another agent in this terminal (tg-tell)
-argument-hint: <agent> <message>
-{extra_front}---
-<!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
-
-""" + _TELL_BODY.format(others=others, args="$ARGUMENTS")
-
-
-def _ask_md(others: str, extra_front: str = "") -> str:
-    return f"""---
-description: Ask another agent in this terminal a question and wait for its answer (tg-ask)
-argument-hint: <agent> <question>
-{extra_front}---
-<!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
-
-""" + _ASK_BODY.format(others=others, args="$ARGUMENTS")
-
-
-def _tell_toml(others: str) -> str:
-    return f"""# {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off.
-description = "Send a message that needs no answer to another agent in this terminal (tg-tell)"
-prompt = \"\"\"
-{_TELL_BODY.format(others=others, args="{{args}}")}\"\"\"
-"""
-
-
-def _ask_toml(others: str) -> str:
-    return f"""# {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off.
-description = "Ask another agent in this terminal a question and wait for its answer (tg-ask)"
-prompt = \"\"\"
-{_ASK_BODY.format(others=others, args="{{args}}")}\"\"\"
-"""
-
-
-def _grok_tell(others: str) -> str:
-    return f"""---
-name: tell
-description: Send a message that needs no answer to another agent in this terminal (tg-tell)
-argument-hint: <agent> <message>
-user-invocable: true
-disable-model-invocation: true
----
-<!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
-
-""" + _TELL_BODY.format(others=others, args="$ARGUMENTS")
-
-
-def _grok_ask(others: str) -> str:
-    return f"""---
-name: ask
-description: Ask another agent in this terminal a question and wait for its answer (tg-ask)
-argument-hint: <agent> <question>
-user-invocable: true
-disable-model-invocation: true
----
-<!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
-
-""" + _ASK_BODY.format(others=others, args="$ARGUMENTS")
-
-
-# Every file messaging may write, by agent (paths under ~). The shared skill folder
-# ~/.agents/skills is read by Codex, Gemini CLI and Grok Build.
-SHARED_SKILL = f".agents/skills/{SKILL}/SKILL.md"
-FILES: dict[str, tuple[str, ...]] = {
-    "claude": (f".claude/skills/{SKILL}/SKILL.md", ".claude/commands/tell.md", ".claude/commands/ask.md"),
-    "codex": (SHARED_SKILL, ".codex/prompts/tell.md", ".codex/prompts/ask.md"),
-    "gemini": (SHARED_SKILL, ".gemini/commands/tell.toml", ".gemini/commands/ask.toml"),
-    "grok": (SHARED_SKILL, ".grok/skills/tell/SKILL.md", ".grok/skills/ask/SKILL.md"),
+# ------------------------------------------------------------------ plugins' files for the agents
+# Where each agent reads a skill and a slash command (paths under ~, {name}: the skill's or
+# command's name). The shared skill folder ~/.agents/skills is read by Codex, Gemini CLI and
+# Grok Build. Gemini CLI's commands are TOML files; the others' are Markdown with a YAML
+# front matter (lib/tinyguy/pluginapply.py writes each form).
+SHARED_SKILL = ".agents/skills/{name}/SKILL.md"
+PLUGIN_FILES: dict[str, dict[str, str]] = {
+    "claude": {"skill": ".claude/skills/{name}/SKILL.md", "command": ".claude/commands/{name}.md"},
+    "codex": {"skill": SHARED_SKILL, "command": ".codex/prompts/{name}.md"},
+    "gemini": {"skill": SHARED_SKILL, "command": ".gemini/commands/{name}.toml"},
+    "grok": {"skill": SHARED_SKILL, "command": ".grok/skills/{name}/SKILL.md"},
 }
-ALL_FILES = tuple(sorted({f for fs in FILES.values() for f in fs}))
 
 
-def messaging_files(on_ids: list[str], messaging: bool) -> dict[str, str]:
-    """The messaging files a person should have ({path under ~: text}), for these
-    turned-on agents. Empty when messaging is off."""
-    if not messaging:
-        return {}
-    ids = [i for i in ORDER if i in on_ids]
-    others = ", ".join(ids)
-    out: dict[str, str] = {}
-    for i in ids:
-        for f in FILES[i]:
-            if f.endswith(f"{SKILL}/SKILL.md"):
-                out[f] = _skill(others)
-            elif f == ".claude/commands/tell.md":
-                out[f] = _tell_md(others, "allowed-tools: Bash(tg-tell:*)\n")
-            elif f == ".claude/commands/ask.md":
-                out[f] = _ask_md(others, "allowed-tools: Bash(tg-ask:*)\n")
-            elif f == ".codex/prompts/tell.md":
-                out[f] = _tell_md(others)
-            elif f == ".codex/prompts/ask.md":
-                out[f] = _ask_md(others)
-            elif f == ".gemini/commands/tell.toml":
-                out[f] = _tell_toml(others)
-            elif f == ".gemini/commands/ask.toml":
-                out[f] = _ask_toml(others)
-            elif f == ".grok/skills/tell/SKILL.md":
-                out[f] = _grok_tell(others)
-            elif f == ".grok/skills/ask/SKILL.md":
-                out[f] = _grok_ask(others)
-    return out
+def plugin_file_path(agent: str, kind: str, name: str) -> str:
+    """Where <agent> keeps the skill or command <name> (a path under ~)."""
+    return PLUGIN_FILES[agent][kind].format(name=name)
 
 
-def u_sync_files(home: str, want: dict, candidates: list) -> dict:
-    """Run as the person: make the messaging files in their home match <want> ({path
-    under ~: text}). A file is written only where there is none, or where the one there
-    carries MARK (a person's own tell.md or ask.md stays); of <candidates>, a file that carries MARK
-    and isn't wanted is removed, with its folder when that is left empty. Returns
-    {"written": [...], "removed": [...], "kept": [...]}: kept = a file of theirs in the way."""
+def u_sync_marked(home: str, want: dict, candidates: list, marks: list, own_dirs: list) -> dict:
+    """Run as the person: make the marked files in their home match <want> ({path under ~:
+    text}). A file is ours when one of its lines is exactly one of <marks> (whole lines, so
+    a file that only quotes a marker isn't). A file is written only where there is none, or
+    where the one there is ours (a person's own file of the same name stays); of
+    <candidates>, a file that is ours and isn't wanted is removed, with its folder when that
+    is left empty and its name is in <own_dirs>. Links are never followed or replaced.
+    Returns {"written": [...], "removed": [...], "kept": [...]}: kept = a file of theirs in
+    the way."""
     import tempfile
     res: dict[str, list] = {"written": [], "removed": [], "kept": []}
     root = Path(home)
+    marks = set(marks) if isinstance(marks, list) else set()
+    if not marks or any(not isinstance(m, str) or len(m) < 10 or "\n" in m for m in marks):
+        raise ValueError("marker lines are needed")
 
     def ours(p: Path) -> bool:
         try:
-            return not p.is_symlink() and p.is_file() and MARK in p.read_text(errors="replace")
+            if p.is_symlink() or not p.is_file():
+                return False
+            return any(line.rstrip() in marks for line in p.read_text(errors="replace").splitlines())
         except OSError:
             return False
 
+    def inside(rel: str) -> bool:
+        parts = Path(rel).parts
+        return bool(parts) and not Path(rel).is_absolute() and ".." not in parts
+
     for rel in sorted(set(candidates) - set(want)):
         p = root / rel
-        if ".." in Path(rel).parts or not ours(p):
+        if not inside(rel) or not ours(p):
             continue
         p.unlink()
         res["removed"].append(rel)
-        if p.parent.name in (SKILL, "tell", "ask"):
+        if p.parent.name in own_dirs:
             try:
                 p.parent.rmdir()
             except OSError:
                 pass
     for rel, text in sorted(want.items()):
         p = root / rel
-        if ".." in Path(rel).parts:
+        if not inside(rel):
             continue
         if p.is_symlink() or (p.exists() and not ours(p)):
             res["kept"].append(rel)

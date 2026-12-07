@@ -1,7 +1,7 @@
-// Admin → System → Agents: which coding agents are installed besides Claude Code, messaging
-// between them, their versions and updates ([agents] in /etc/tinyguy/config.toml). Save
-// writes the table and starts a background job (lib/tinyguy/agentjob.py) that installs and
-// removes the agents and each person's messaging files; Update records a version
+// Admin → System → Agents: which coding agents are installed besides Claude Code, their
+// versions and updates ([agents] in /etc/tinyguy/config.toml). Save writes the table and
+// starts a background job (lib/tinyguy/agentjob.py) that installs and removes the agents
+// and writes each person's plugin files for them; Update records a version
 // ([agents] <agent>_version) and starts the same job. This page follows the job until it
 // reports its end. The versions come from the daily check (agents-versions.json), or from
 // Check now.
@@ -78,7 +78,6 @@
         el("div", { class: "muted dns-help", text: `${a.needs} ${where}` }),
         versionsBlock(a, vs[a.id] || {}));
     }));
-    $("#ag-messaging").checked = !!info.messaging;
     $("#ag-auto-update").checked = !!info.auto_update;
     const checked = info.versions && info.versions.checked;
     $("#agents-checked").textContent = checked ? `Versions checked ${fmtTime(checked)}.` : "Versions not checked yet.";
@@ -169,7 +168,7 @@
 
   $("#b-agents-save").addEventListener("click", async (e) => {
     if (!info) return;
-    const body = { messaging: $("#ag-messaging").checked, auto_update: $("#ag-auto-update").checked };
+    const body = { auto_update: $("#ag-auto-update").checked };
     for (const a of info.agents) if (!a.always) body[a.id] = $(`#ag-${a.id}`).checked;
     busy(e.target, true, "Saving…");
     const before = (await jobState() || {}).started ?? 0;
@@ -177,8 +176,7 @@
     busy(e.target, false);
     if (!r.ok) { say($("#m-agents"), r.error, "bad"); return; }
     const on = info.agents.filter((a) => a.always || r[a.id]).map((a) => a.label);
-    say($("#m-agents"), `Saved: ${on.join(", ")}; messaging between agents ${r.messaging ? "on" : "off"}; `
-      + `automatic updates ${r.auto_update ? "on" : "off"}.`, "ok");
+    say($("#m-agents"), `Saved: ${on.join(", ")}; automatic updates ${r.auto_update ? "on" : "off"}.`, "ok");
     follow(before);
   });
 

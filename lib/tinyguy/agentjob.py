@@ -9,10 +9,10 @@ its own transient systemd unit (tinyguy-agents-apply). It:
      their wanted versions, agents.wanted()) and removes the turned-off ones
      (lib/tinyguy/agents.py);
   2. for each active person, as the person: installs Grok Build with xAI's script at its
-     wanted version when it is on (removes it when it is off), writes or removes their
-     messaging files (a skill and a /tell command per agent), and turns off each
-     turned-on agent's own update check in their settings (removing Tiny Guy's setting
-     for the turned-off ones);
+     wanted version when it is on (removes it when it is off), writes or removes the
+     turned-on plugins' files for each turned-on agent (lib/tinyguy/pluginapply.py), and
+     turns off each turned-on agent's own update check in their settings (removing Tiny
+     Guy's setting for the turned-off ones);
   3. checks the versions again (agents.check_versions), for the Agents tab.
 
 The job's state is /var/lib/tinyguy/agents-apply.json (root's, mode 644: the dashboard
@@ -75,7 +75,7 @@ def running(path: Path | None = None, active=unit_active) -> bool:
 
 
 def person(helper, u, c: cfg.Config, say) -> int:
-    """One person's agents: Grok Build installed or removed, and their messaging files.
+    """One person's agents: Grok Build installed or removed, and their plugins' files.
     Returns the number of steps that failed."""
     failed = 0
     try:

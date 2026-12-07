@@ -18,6 +18,8 @@ next upgrade.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import os
 import re
 import tomllib
@@ -116,13 +118,12 @@ class DnsConfig:
 @dataclass(frozen=True)
 class AgentsConfig:
     """The [agents] table: which coding agents besides Claude Code (always installed) are
-    turned on, whether they may send each other messages (tg-tell), whether the daily
-    check installs their newer releases (auto_update), and the version an admin chose for
-    each (<agent>_version, "" = none chosen: the version pinned in lib/tinyguy/agents.py)."""
+    turned on, whether the daily check installs their newer releases (auto_update), and
+    the version an admin chose for each (<agent>_version, "" = none chosen: the version
+    pinned in lib/tinyguy/agents.py)."""
     gemini: bool = False
     codex: bool = False
     grok: bool = False
-    messaging: bool = False
     auto_update: bool = False
     gemini_version: str = ""
     codex_version: str = ""
@@ -145,6 +146,47 @@ class AgentsConfig:
         return {k: getattr(self, k) for k in AGENTS_VERSION_KEYS}
 
 
+# The plugin source everyone starts with: one plugin per directory (lib/tinyguy/plugins.py).
+BUILTIN_PLUGIN_SOURCE = "https://github.com/treehousetim/tinyguy-plugins"
+# A plugin's id: its directory in /opt/tinyguy/plugins, its marker, its commands' prefix.
+PLUGIN_ID_RE = re.compile(r"[a-z][a-z0-9-]{1,40}")
+# A plugin source: a git repository over https, or a local one (file://, for testing and
+# for machines that keep their own copy). Nothing that git or a shell would read as an
+# option, another transport (ext::, ssh) or a path outside the folder named.
+PLUGIN_SOURCE_RE = re.compile(
+    r"(?=.{1,300}$)(?!.*/\.\.?(?:/|$))"
+    r"(?:https://[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~+-]+)+/?"
+    r"|file:///[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*/?)")
+
+
+def normalize_source(url: str) -> str:
+    """A plugin source's one spelling (PLUGIN_SOURCE_RE first): the scheme and host in
+    lower case; for https, no trailing ".git" or "/"; for file://, no trailing "/". So
+    one repository can't be listed (or pinned) twice under two spellings."""
+    if not isinstance(url, str) or not PLUGIN_SOURCE_RE.fullmatch(url):
+        raise ConfigError(f"{url!r} isn't a plugin source (https://... or file:///...)")
+    if url.startswith("file://"):
+        return url.rstrip("/") or "file:///"
+    head, _, path = url[len("https://"):].partition("/")
+    path = path.rstrip("/")
+    if path.endswith(".git"):
+        path = path[:-4]
+    path = path.rstrip("/")
+    if not path:
+        raise ConfigError(f"{url!r} names no repository")
+    return f"https://{head.lower()}/{path}"
+
+
+@dataclass(frozen=True)
+class PluginsConfig:
+    """The [plugins] table: the git repositories plugins are installed from (sources, in
+    order; default: the built-in one) and the plugins turned on for the whole machine (on).
+    An id in `on` takes effect only for an installed plugin; the root helper writes it
+    once the plugin's extension points are applied (lib/tinyguy/pluginjob.py)."""
+    sources: tuple[str, ...] = (BUILTIN_PLUGIN_SOURCE,)
+    on: tuple[str, ...] = ()
+
+
 @dataclass(frozen=True)
 class Config:
     domain: str
@@ -164,9 +206,10 @@ class Config:
     mail_domain: str = ""
     # Certificates' DNS challenge and `dev dns` / `dev mail setup` records.
     dns: DnsConfig = field(default_factory=DnsConfig)
-    # [agents]: the coding agents besides Claude Code, and messaging between them
-    # (lib/tinyguy/agents.py).
+    # [agents]: the coding agents besides Claude Code (lib/tinyguy/agents.py).
     agents: AgentsConfig = field(default_factory=lambda: AgentsConfig())
+    # [plugins]: where plugins come from, and which are turned on (lib/tinyguy/plugins.py).
+    plugins: PluginsConfig = field(default_factory=lambda: PluginsConfig())
 
     @property
     def dashboard_fqdn(self) -> str:
@@ -276,6 +319,21 @@ def load(path: Path | str | None = None, projects_d: Path | None = None) -> Conf
     return parse(raw)
 
 
+@contextlib.contextmanager
+def config_lock(config: Path | None = None):
+    """Hold the lock beside the machine's config (.config.lock): every read-modify-write of
+    config.toml (the root helper's DNS, Upgrades, Agents and Plugins changes, the plugins
+    job, migrations) holds it, so two writers never lose each other's change."""
+    lock = (config or MACHINE_CONFIG).with_name(".config.lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def group_file(name: str, groups_d: Path | None = None) -> Path:
     return (groups_d or GROUPS_D) / f"{name}.toml"
 
@@ -321,19 +379,23 @@ def parse_dns(raw) -> DnsConfig:
     return DnsConfig(provider, module, line)
 
 
-AGENTS_ORDER = ("gemini", "codex", "grok", "messaging", "auto_update")
+AGENTS_ORDER = ("gemini", "codex", "grok", "auto_update")
 AGENTS_VERSION_KEYS = ("gemini_version", "codex_version", "grok_version")
-AGENTS_KEYS = set(AGENTS_ORDER) | set(AGENTS_VERSION_KEYS)
+# Read only by migrations/0001-messaging-plugin.py (agent messaging is a plugin): accepted
+# here and ignored, so the release that moves it loads a config the migration hasn't
+# rewritten yet.
+AGENTS_RETIRED = ("messaging",)
+AGENTS_KEYS = set(AGENTS_ORDER) | set(AGENTS_VERSION_KEYS) | set(AGENTS_RETIRED)
 # An agent's version: three numbers, and an optional pre-release part (1.2.3-beta.1). The
 # same shape Grok Build's installer accepts; nothing a shell or npm would read as more.
 AGENT_VERSION_RE = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-[0-9A-Za-z][0-9A-Za-z._]{0,39})?")
 
 
 def parse_agents(raw) -> AgentsConfig:
-    """[agents]: gemini, codex, grok, messaging and auto_update, each true or false
-    (default false); gemini_version, codex_version and grok_version, each a version such
-    as "0.73.0" (the Agents tab's Update writes them). Claude Code is always installed
-    and has no key."""
+    """[agents]: gemini, codex, grok and auto_update, each true or false (default false);
+    gemini_version, codex_version and grok_version, each a version such as "0.73.0" (the
+    Agents tab's Update writes them). Claude Code is always installed and has no key.
+    `messaging` (AGENTS_RETIRED) is accepted and ignored."""
     if raw is None:
         return AgentsConfig()
     if not isinstance(raw, dict):
@@ -348,13 +410,45 @@ def parse_agents(raw) -> AgentsConfig:
                 raise ConfigError(f"[agents] {k} must be a version such as \"1.2.3\"")
         elif not isinstance(v, bool):
             raise ConfigError(f"[agents] {k} must be true or false")
-    return AgentsConfig(**raw)
+    return AgentsConfig(**{k: v for k, v in raw.items() if k not in AGENTS_RETIRED})
 
 
 def agents_toml(a: AgentsConfig) -> str:
     """The [agents] table's lines for <a>: every switch, and the chosen versions."""
     return ("".join(f"{k} = {'true' if getattr(a, k) else 'false'}\n" for k in AGENTS_ORDER)
             + "".join(f'{k} = "{getattr(a, k)}"\n' for k in AGENTS_VERSION_KEYS if getattr(a, k)))
+
+
+PLUGINS_KEYS = ("sources", "on")
+
+
+def parse_plugins(raw) -> PluginsConfig:
+    """[plugins]: sources (a list of git repository addresses, PLUGIN_SOURCE_RE; default:
+    the built-in source) and on (a list of plugin ids, PLUGIN_ID_RE). Nothing else."""
+    if raw is None:
+        return PluginsConfig()
+    if not isinstance(raw, dict):
+        raise ConfigError("plugins must be a table: [plugins]")
+    unknown = sorted(set(raw) - set(PLUGINS_KEYS))
+    if unknown:
+        raise ConfigError(f"[plugins]: unknown key(s) {', '.join(unknown)} (known: sources, on)")
+    sources = raw.get("sources", [BUILTIN_PLUGIN_SOURCE])
+    on = raw.get("on", [])
+    if not isinstance(sources, list) or not all(isinstance(x, str) and PLUGIN_SOURCE_RE.fullmatch(x) for x in sources):
+        raise ConfigError("[plugins] sources must be a list of git addresses (https://... or file:///...)")
+    sources = [normalize_source(x) for x in sources]
+    if len(set(sources)) != len(sources) or len(sources) > 20:
+        raise ConfigError("[plugins] sources: each repository once (however it is spelled), at most 20")
+    if not isinstance(on, list) or not all(isinstance(x, str) and PLUGIN_ID_RE.fullmatch(x) for x in on):
+        raise ConfigError("[plugins] on must be a list of plugin ids (lower-case letters, digits and -)")
+    return PluginsConfig(tuple(sources), tuple(dict.fromkeys(on)))
+
+
+def plugins_toml(p: PluginsConfig) -> str:
+    """The [plugins] table's lines for <p>."""
+    def arr(xs) -> str:
+        return "[" + ", ".join(f'"{x}"' for x in xs) + "]"   # every value matched a strict pattern
+    return f"sources = {arr(p.sources)}\non = {arr(p.on)}\n"
 
 
 def parse_upgrade(up) -> dict:
@@ -430,12 +524,12 @@ def parse(raw: dict) -> Config:
         workspaces.append(Workspace(name, w.get("label") or name, [by_name[m] for m in members],
                                     str(w.get("_source", "")), str(w.get("added_by", "")), formerly))
     return Config(domain, projects, workspaces, dashboard_host, admin_account, mail_domain,
-                  parse_dns(raw.get("dns")), parse_agents(raw.get("agents")))
+                  parse_dns(raw.get("dns")), parse_agents(raw.get("agents")), parse_plugins(raw.get("plugins")))
 
 
 # ------------------------------------------------------------------ rewriting one table
-# The root helper changes [dns], [upgrade] and [agents] in /etc/tinyguy/config.toml (the System page's
-# DNS, Upgrades and Agents tabs). Everything else in the file stays as it was written, comments included.
+# The root helper changes [dns], [upgrade], [agents] and [plugins] in /etc/tinyguy/config.toml (the
+# System page's DNS, Upgrades, Agents and Plugins tabs). Everything else in the file stays as it was written, comments included.
 
 _HEADER_RE = re.compile(r"^\s*\[\s*([A-Za-z0-9_.\"' -]+?)\s*\]\s*(#.*)?$")
 _ARRAY_HEADER_RE = re.compile(r"^\s*\[\[")

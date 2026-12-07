@@ -182,7 +182,7 @@ function tgNavCurrent(href) {
 
   let me = { role: "invited" };
   const badges = {};               // badge name -> text ("v0.18.0 available · 2 agent updates")
-  let systemTab = "upgrades";      // System settings opens on this tab: agents when only agent updates wait
+  let systemTab = "upgrades";      // System settings opens on this tab: agents or plugins when only theirs wait
   const ACTIONS = {
     async stopImpersonating() { await json("/api/impersonate/stop", {}); location.href = "/"; },
   };
@@ -323,12 +323,16 @@ function tgNavCurrent(href) {
       const s = await json("/api/upgrade");
       const avail = (s && !s.running && s.available) || [];
       const agents = (s && s.agent_updates) || [];
+      const plugins = (s && s.plugin_updates) || [];
+      const requested = (s && s.plugin_requested) || [];
       const parts = [];
       if (avail.length) parts.push(`${avail[0].tag} available`);
       if (agents.length) parts.push(agents.length === 1 ? `${agents[0]} update` : `${agents.length} agent updates`);
+      if (plugins.length) parts.push(plugins.length === 1 ? `${plugins[0]} plugin update` : `${plugins.length} plugin updates`);
+      if (requested.length) parts.push(requested.length === 1 ? `${requested[0]} to install` : `${requested.length} plugins to install`);
       if (parts.length) {
         badges.upgrade = parts.join(" · ");
-        if (!avail.length) systemTab = "agents";
+        if (!avail.length) systemTab = agents.length && !requested.length ? "agents" : "plugins";
         dotNote.textContent = badges.upgrade;
         opener.append(dot, dotNote);
         opener.setAttribute("aria-describedby", "nav-btn-note");

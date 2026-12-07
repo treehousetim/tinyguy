@@ -15,8 +15,8 @@ overrides it. A person's account is always named from their Tailscale login
 | Anyone else on the tailnet | | | a refusal that names their login, so they can ask for an invite |
 
 The **System** page is at `/admin/system`, in tabs: **Machine** (its names and version), **DNS and
-certificates**, **Upgrades**, **E-mail** and **Agents** (the coding agents besides Claude Code, and messaging
-between them). Each tab has its own address (`/admin/system#agents`). Open it from the ☰ menu (top left of
+certificates**, **Upgrades**, **E-mail**, **Agents** (the coding agents besides Claude Code) and **Plugins**
+(docs/PLUGINS.md). Each tab has its own address (`/admin/system#agents`). Open it from the ☰ menu (top left of
 every page) → **System settings** (it opens on Upgrades), or **System** at the top of the Users page.
 
 The ☰ menu lists the pages each person can use: Dashboard, Printers and Documentation for
@@ -62,34 +62,11 @@ tab when it says you're signed in. Claude Code: type `/login` in Claude.
 **Remote Control** (the Claude app, claude.ai/code) is Claude's only; switching it on or
 off restarts only the Claude window.
 
-**Messages between agents** (only when an admin turns messaging on). In an agent's
-window, ask it to involve another agent, or type the command yourself:
-
-| Agent | Ask and wait for the answer | Pass on, no answer needed |
-|---|---|---|
-| Claude Code | `/ask <agent> <question>` | `/tell <agent> <message>` |
-| Codex CLI | `/prompts:ask <agent> <question>` | `/prompts:tell <agent> <message>` |
-| Gemini CLI | `/ask <agent> <question>` | `/tell <agent> <message>` |
-| Grok Build | `/ask <agent> <question>` | `/tell <agent> <message>` |
-
-`<agent>` is `claude`, `gemini`, `codex` or `grok`.
-
-- **`/ask`** types the question into that agent's window, starting with
-  `[from <agent>, ask <id>: answer with  tg-reply <id> ...]`. The other agent does what
-  it asks and answers with `tg-reply`. The asking agent waits (up to 10 minutes), then
-  gets the answer back as the output of its command, says what the other agent answered,
-  and carries on. If no answer comes in time, it says so; a later answer is typed into
-  its window as `[late answer from <agent> to ask <id>] <answer>`.
-- **`/tell`** types the message into that agent's window, starting with
-  `[from <agent>: to answer, run  tg-tell <agent> '<answer>']`, and returns at once. If
-  the other agent answers, the answer arrives in the sender's window as a new message.
-
-From a shell in the agent terminal: `tg-ask <agent> [--wait SECONDS] <question>`,
-`tg-reply <id> <answer>` (or `tg-reply <id> -` with the answer on stdin),
-`tg-tell <agent> <message>`, and `tg-read <agent> [lines]`, which prints the end of an
-agent's window. At most one message every 3 seconds and 10 a minute. **Messaging on**
-in the tab row pauses it for that terminal (it then reads **Messaging paused**; select
-it again to resume).
+**Plugins' panels.** A turned-on plugin can add a button to the agent tab row (its panel
+opens beside the terminal, the whole screen on a phone; a number on the button counts what
+waits for you, such as unanswered asks) or under a copy's agent buttons. **Messages between
+agents** is the messaging plugin: its **Messages** panel lists the messages between the
+agents in that terminal and pauses them there (docs/PLUGINS.md).
 
 ## Inviting someone
 
