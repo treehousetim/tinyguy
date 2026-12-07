@@ -1156,3 +1156,13 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .md li + li { margin-top: 3px; }
 .md h4, .md h5, .md h6 { margin: 10px 0 4px; font-size: 13px; }
 .md code { font-size: 12px; background: var(--panel); padding: 0 4px; border-radius: 4px; }
+
+/* New group (admins) */
+.group-dialog { width: min(460px, calc(100vw - 32px)); }
+.group-dialog input[type=text] { width: 100%; margin: 4px 0 10px; }
+.group-pick { display: grid; gap: 6px; max-height: 45vh; overflow: auto; margin-bottom: 10px; }
+.group-pick .check { display: flex; gap: 8px; align-items: baseline; }
+.section-head .head-actions { display: flex; gap: 8px; align-items: center; }
+.section-head .head-actions .add-project { margin-left: 0; }
+.group-pick .ng-repo { display: block; font-size: 12px; }
+@media (max-width: 760px) { .section-head .head-actions { margin-left: auto; } }

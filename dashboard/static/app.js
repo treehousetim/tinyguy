@@ -279,6 +279,7 @@ async function whoami() {
   // managing the machine). The profile button and the ☰ menu are nav.js's.
   me = w;
   $("#add-project").hidden = false;
+  $("#new-group").hidden = w.role !== "admin";      // groups move everyone's copies: admins make them
   loadCopies();
   const bar = $("#account-buttons");
   bar.replaceChildren();
@@ -384,6 +385,50 @@ async function groupCall(path, body, okText) {
   await refresh();
   return r;
 }
+// New group (admins): a name, and two or more repositories that aren't in a group yet.
+function newGroupDialog() {
+  const free = (lastState && lastState.projects || []).filter((p) => p.session === p.name)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const d = el("dialog", { class: "confirm-dialog group-dialog", "aria-labelledby": "ng-title" });
+  const name = el("input", { type: "text", maxlength: "60", spellcheck: "false", "aria-label": "Group name",
+    placeholder: "Group name", autocomplete: "off" });
+  const boxes = free.map((p) => {
+    const b = el("input", { type: "checkbox", value: p.name, id: `ng-${p.name}` });
+    return el("label", { class: "check", for: `ng-${p.name}` }, b,
+      el("span", {}, el("span", { text: p.name }), p.repo ? el("span", { class: "muted ng-repo", text: p.repo }) : null));
+  });
+  const msg = el("div", { class: "msg bad", hidden: true });
+  const make = el("button", { type: "submit", class: "primary", text: "Make the group" });
+  const form = el("form", { method: "dialog" },
+    el("h2", { id: "ng-title", text: "New group" }),
+    el("p", { class: "muted", text: "The repositories share one folder and one agent terminal, for everyone. " +
+      "Each person's copies of them move into the group's folder." }),
+    name,
+    free.length >= 2 ? el("div", { class: "group-pick" }, ...boxes)
+      : el("p", { text: "Every repository is already in a group, or there are fewer than two." }),
+    msg,
+    el("div", { class: "row" }, el("button", { type: "button", text: "Cancel", onclick: () => d.close() }), make));
+  make.disabled = free.length < 2;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const projects = boxes.map((l) => l.querySelector("input")).filter((b) => b.checked).map((b) => b.value);
+    if (projects.length < 2) { msg.textContent = "Pick two or more repositories."; msg.hidden = false; return; }
+    make.disabled = true; make.textContent = "Making…";
+    const r = await api("/api/groups/create", { label: name.value.trim() || `${projects[0]} Group`, projects });
+    if (!r.ok) { make.disabled = false; make.textContent = "Make the group"; msg.textContent = r.error; msg.hidden = false; return; }
+    d.close();
+    showError((r.notes || []).join("; "));
+    await refresh();
+    focusGroup = r.name; renderProjects(lastState, true);
+  });
+  d.append(form);
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  name.focus();
+}
+$("#new-group").addEventListener("click", newGroupDialog);
+
 async function createGroup(target, moving) {
   const label = `${repoShort(keyOf(target))} Group`;
   const r = await groupCall("/api/groups/create", { label, projects: [...projectsOf(target), ...projectsOf(moving)] });

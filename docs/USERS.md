@@ -158,9 +158,10 @@ Control name (`tg-<group>`). A group is defined once on the machine, and each pe
 their own instance of it. Admins make, rename and ungroup groups, because each of those
 moves everyone's copies; everyone uses them.
 
-- **Make one** on the dashboard: drag a repository's card onto the **middle** of another's
-  ("Drop to make a group"). Its name field gets the cursor, filled in as `<repository> Group`.
-  Drop more cards in to add them; drag a card out to take it out.
+- **Make one** on the dashboard: **New group** (beside Add repository; admins), then a name and
+  two or more repositories. Or drag a repository's card by its title onto the **middle** of
+  another's ("Drop to make a group"). Drop more cards in to add them; drag a card out to take
+  it out.
 - **Your instance** is `~/projects/<group>/`. Your copies of its repositories are moved into
   it, and `~/projects/<copy>` is a symbolic link to each moved copy, so sites, terminals and
   git keep using the same paths. Claude runs in that folder and sees every repository in it.
