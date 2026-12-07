@@ -1332,3 +1332,22 @@ class UpgradeStepTests(unittest.TestCase):
         self.assertEqual(run.call_args[0][0][1:], ["-m", "tinyguy.pluginjob", "requests"])
         self.assertEqual(lines, ["messaging is a plugin: install it in System settings → Plugins (1.0.0, commit 0123456789ab)"])
         self.assertIn("plugins: up to date", said[0])
+
+
+class PluginRouteTests(unittest.TestCase):
+    """The dashboard passes on what the account helper requires: an install or an update
+    names the version and the commit the admin was shown (without them it is refused:
+    'an install names the commit shown for it')."""
+
+    def test_install_and_update_pass_the_commit(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dashboard"))
+        import server
+        h = server.Handler.__new__(server.Handler)
+        h._actor = lambda: {"actor": "a@example.com", "role": "admin"}
+        commit = "3165a8c863d2324757ff052b6b3599b802d6d6dd"
+        body = {"id": "messaging", "source": "https://github.com/treehousetim/tinyguy-plugins",
+                "version": "1.0.0", "commit": commit}
+        for path in ("/api/admin/plugins/install", "/api/admin/plugins/update"):
+            with self.subTest(path):
+                req = server.Handler.POSTS[path](h, body)
+                self.assertEqual((req["version"], req["commit"]), ("1.0.0", commit))
