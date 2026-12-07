@@ -9,7 +9,8 @@ Rules for anyone changing this repository, people and coding agents alike.
   helper).
 - During the rapid iteration of initial development, work goes to `main`. Feature branches
   come later.
-- Releases happen only when the project owner says so. They are point releases (v0.18.x).
+- Each finished change is released once its tests and CI pass, without waiting to be asked.
+  Releases are point releases (v0.18.x).
 - When a release needs a plugin release, the plugin is tagged first (`<plugin>/vX.Y.Z` in
   treehousetim/tinyguy-plugins), then core.
 
