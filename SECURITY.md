@@ -4,7 +4,7 @@
 
 Please report security problems privately, through GitHub: this repository's
 **Security** tab → **Report a vulnerability**. Include what you found, how to reproduce
-it, and which release (shown in the dashboard's footer, or `dev version`). Please don't
+it, and which release (shown at the foot of the dashboard's ☰ menu, or `dev version`). Please don't
 open a public issue for a security problem.
 
 You'll get an answer within a week. Fixes are released as a patch release (vX.Y.Z+1), and

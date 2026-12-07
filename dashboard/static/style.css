@@ -131,7 +131,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .back { display: inline-block; }
   #term-max { display: none; }
   .terminals { border-left: 0; }
-  .who { margin-left: 0; }
   .grid { grid-template-columns: 1fr; }
   .projects { padding: 12px 16px; }
 }
@@ -140,10 +139,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
    Always dark: a deliberate "instrument panel" look in both page themes. Data
    colours follow the reference palette (blue #338ced, orange #e76624); status
    colours are reserved for state and always come with a word. */
-.sysviz-toggle { margin-left: 4px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; }
-.sysviz-toggle .chev { display: inline-block; transition: transform .2s; }
-.sysviz-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
-.sysviz-toggle[aria-expanded="true"] { border-color: #338ced; color: #338ced; }
 
 .sysviz {
   --hud-bg: #060a10; --hud-panel: #0b121c; --hud-line: #16314f; --hud-ink: #dbe7f5; --hud-dim: #7f93ab;
@@ -264,14 +259,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .reload { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; font-size: 17px; line-height: 1; }
 
 @media (max-width: 760px) {
-  /* Phone: the brand and the right-side buttons on the first row; host, printers and the
-     live pill below. The menus open under the header, full width. */
+  /* Phone: ☰, the brand and the right-side buttons on the first row; the host's numbers
+     and the live pill below. The terminal menu opens under the header, full width. */
   .top { gap: 8px; position: relative; }
   .top > * { order: 2; }
-  .top > .brand { order: 0; }
+  .top > .nav-btn, .top > .brand { order: 0; }
   .top > .account-buttons, .top > .account-buttons ~ .who, .top > .reload, .top > .monitor-btn { order: 1; }
   .top .icon-btn, .top .reload { width: 32px; height: 32px; }
-  .top .users-btn { padding: 5px 8px; }
   .top > .live-pill { max-width: 100%; }
 }
 
@@ -497,18 +491,6 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .badge.shared { color: var(--live, #e8590c); }
 .dop-edit { display: grid; gap: 6px; }
 
-/* Header: Users dropdown (admins): people with Watch and Impersonate */
-.users-menu-wrap { position: relative; display: inline-block; }
-.users-btn::after { content: " ▾"; color: var(--muted); }
-.users-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 70; min-width: 16em; display: grid; gap: 2px; padding: 4px;
-  background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
-.users-row { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; border-radius: 6px; }
-.users-row:hover { background: var(--chip); }
-.users-login { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
-.icon-btn.tiny { width: 26px; height: 26px; border-radius: 6px; }
-.icon-btn.tiny svg { width: 15px; height: 15px; }
-.users-manage { padding: 6px 8px; border-top: 1px solid var(--border); margin-top: 2px; color: var(--text); text-decoration: none; font-size: 13px; }
-.users-manage:hover { background: var(--chip); border-radius: 6px; }
 
 /* a copy's options: stacked blocks that fit a narrow card */
 .recipe.options { margin-top: 8px; min-width: 0; }
@@ -548,28 +530,21 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .repo-card.maximized .copy-line { flex-wrap: wrap; }
 .repo-card.maximized .repo-card .card-title h2.label, .repo-card.maximized > header .card-title h2.label { white-space: normal; overflow: visible; }
 
-/* footer bar: links that aren't part of the work */
-.footbar { flex: 0 0 auto; display: flex; gap: 16px; justify-content: space-between; align-items: center; padding: 4px 16px;
-  border-top: 1px solid var(--border); font-size: 12.5px; background: var(--card, transparent); }
-.footbar a { color: var(--muted); text-decoration: none; }
-.footbar a:hover { color: var(--accent); text-decoration: underline; }
 
 /* a copy's named entry points ([links]) */
 .site-links { flex-basis: 100%; font-size: 12.5px; padding-left: 14px; overflow-wrap: anywhere; }
 .recipe-links { margin: 0; padding-left: 18px; }
-.footbar .version { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* printers and scanners (printers.js) */
-.printers-panel { border-bottom: 1px solid var(--border); padding: 12px 16px 16px; display: grid; gap: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; background: var(--bg); }
-.printers-panel h3 { margin: 0 0 6px; font-size: 14px; }
-.printers-panel .pr-box { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
-.printers-panel table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.printers-panel td, .printers-panel th { text-align: left; padding: 3px 6px 3px 0; vertical-align: top; overflow-wrap: anywhere; }
-.printers-panel .pr-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.printers-panel form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.printers-panel select, .printers-panel input { font: inherit; font-size: 12.5px; max-width: 100%; }
-.printers-panel td:last-child { white-space: nowrap; }
+/* the Printers page (printers.js) */
+.printers { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; }
+.printers h3 { margin: 0 0 6px; font-size: 14px; }
+.printers .pr-box { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
+.printers table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.printers td, .printers th { text-align: left; padding: 3px 6px 3px 0; vertical-align: top; overflow-wrap: anywhere; }
+.printers .pr-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.printers form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.printers select, .printers input { font: inherit; font-size: 12.5px; max-width: 100%; }
+.printers td:last-child { white-space: nowrap; }
 
 /* groups of repository cards (drop a card on the middle of another) */
 .repo-group { grid-column: 1 / -1; border: 1px dashed var(--border); border-radius: 14px; padding: 8px 10px 10px; display: grid; gap: 8px; min-width: 0; }
@@ -623,7 +598,7 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .sys-settings fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
 .sys-settings label.check { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: var(--text); }
 .narrow h3 { margin: 6px 0 0; font-size: 14px; }
-/* Header, right side: people (admins), terminals, live pill, profile, reload, machine monitor */
+/* Header, right side: terminals, live pill, profile, reload, machine monitor */
 .menu-wrap { position: relative; display: inline-block; }
 .term-menu { min-width: 19em; max-width: min(24em, calc(100vw - 32px)); gap: 2px; }
 .menu-item { display: grid; gap: 2px; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; color: var(--text); }
@@ -642,13 +617,48 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .who-facts dd { margin: 0; overflow-wrap: anywhere; }
 .who-actor { font-size: 12px; color: var(--bad); margin-top: 4px; }
 .menu-sep { border-top: 1px solid var(--border); margin: 4px 0; }
-.menu-group { display: grid; }
-.menu-label { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 4px 10px 2px; }
 .monitor-btn[aria-expanded="true"] { border-color: #338ced; color: #338ced; }
 
 @media (max-width: 760px) {
-  /* Phone: the terminal and people menus open under the header, full width (after the
-     menus' own rules, which this overrides). */
-  .menu-wrap, .users-menu-wrap { position: static; }
-  .term-menu, .users-menu { left: 16px; right: 16px; top: calc(100% + 4px); min-width: 0; max-width: none; }
+  /* Phone: the terminal menu opens under the header, full width (after the menus' own
+     rules, which this overrides). */
+  .menu-wrap { position: static; }
+  .term-menu { left: 16px; right: 16px; top: calc(100% + 4px); min-width: 0; max-width: none; }
 }
+
+/* The ☰ menu (nav.js): a drawer from the left on every page */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.nav-btn { position: relative; flex: 0 0 auto; }
+.top > .nav-btn { margin-right: -6px; }
+.nav-btn > .nav-dot { position: absolute; top: 4px; right: 4px; }
+.nav-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--live, #e8590c); box-shadow: 0 0 0 2px var(--panel); }
+html.nav-open, html.nav-open body { overflow: hidden; }
+.nav-backdrop { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.35); }
+.nav-drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 91; width: min(300px, 100vw); display: flex; flex-direction: column;
+  background: var(--panel); border-right: 1px solid var(--border); box-shadow: 0 0 32px rgba(0,0,0,.25);
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; }
+.nav-drawer.open { transform: none; visibility: visible; transition: transform .2s ease; }
+.nav-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--border); }
+.nav-title { font-weight: 600; font-size: 15px; }
+.nav-close { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; font-size: 16px; line-height: 1; }
+.nav-list { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; }
+.nav-group, .nav-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.nav-section { border-top: 1px solid var(--border); padding-top: 6px; }
+.nav-heading { margin: 2px 10px 4px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.nav-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 9px 10px;
+  border-radius: 8px; border: 1px solid transparent; background: none; color: var(--text); text-decoration: none; font-size: 14px; }
+.nav-item:hover, .nav-item:focus { background: var(--chip); }
+.nav-item[aria-current="page"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent); }
+.nav-action { color: var(--bad); font-weight: 600; }
+.nav-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; }
+.nav-person { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 8px; }
+.nav-person:hover { background: var(--chip); }
+.nav-person-login { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.nav-mini { font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); text-decoration: none; white-space: nowrap; }
+.nav-mini:hover { border-color: var(--accent); }
+.nav-note { padding: 6px 10px; color: var(--muted); font-size: 13px; }
+.nav-foot { padding: 10px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .nav-drawer { width: 100vw; border-right: 0; } }
+@media (prefers-reduced-motion: reduce) { .nav-drawer, .nav-drawer.open { transition: none; } }

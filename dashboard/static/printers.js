@@ -1,12 +1,10 @@
 "use strict";
 // Printers and scanners (docs/PRINTERS.md): the box's print queues and jobs, printers found
-// on the local network (admins add them), and scanning to a file you download. Uses el(),
-// api(), busy() and $ from app.js.
+// on the local network (admins add them), and scanning to a file you download. The
+// /printers page (printers.html); uses el(), api() and busy() from accounts.js.
 (() => {
   const panel = document.getElementById("printers");
-  const toggle = document.getElementById("printers-toggle");
-  if (!panel || !toggle) return;
-  let timer = null;
+  if (!panel) return;
 
   const box = (title, ...kids) => el("div", { class: "pr-box" }, el("h3", { text: title }), ...kids);
   const btn = (text, title, fn) => {
@@ -24,9 +22,21 @@
     if (!r.ok) say(r.error, "bad"); else { say(action === "test" ? "Test page sent." : "Done.", "ok"); load(); }
   }
 
+  // The page is built once; the refresh redraws only the queues and the jobs, so a search
+  // for printers or a scan being set up stays as it is.
+  let latest = { manage: false, queues: [] };
+  const qbox = box("Print queues");
+  const jbox = box("Jobs");
+  const qbody = el("div");
+  const jbody = el("div");
+  qbox.append(qbody);
+  jbox.append(jbody);
+  let built = false;
+
   async function load() {
     const r = await api("/api/printers");
-    if (!r.ok) { panel.replaceChildren(el("p", { class: "msg bad", text: r.error })); return; }
+    if (!r.ok) { qbody.replaceChildren(el("p", { class: "msg bad", text: r.error })); if (!built) build(); return; }
+    latest = r;
     const queues = el("table", {}, el("tr", {}, el("th", { text: "Queue" }), el("th", { text: "State" }), el("th", { text: "" })));
     for (const q of r.queues) {
       const acts = el("div", { class: "pr-actions" });
@@ -45,8 +55,8 @@
           el("div", { class: "muted" }, el("code", { text: q.device }))),
         el("td", { text: q.state }), el("td", {}, acts)));
     }
-    const qbox = box("Print queues", r.queues.length ? queues : el("p", { class: "muted", text: "No printers are set up." }));
-    if (r.queues.length) qbox.append(el("p", { class: "muted" }, "Print from any device on your tailnet to ",
+    qbody.replaceChildren(r.queues.length ? queues : el("p", { class: "muted", text: "No printers are set up." }));
+    if (r.queues.length) qbody.append(el("p", { class: "muted" }, "Print from any device on your tailnet to ",
       el("code", { text: `ipp://${location.hostname.split(".")[0]}:631/printers/<queue>` }), "."));
     // jobs
     const jl = el("table", {});
@@ -59,7 +69,12 @@
           if (!x.ok) say(x.error, "bad"); else load();
         }) : el("span", { text: "printing" })) : el("span", { class: "muted", text: "done" }))));
     }
-    const jbox = box("Jobs", all.length ? jl : el("p", { class: "muted", text: "No jobs." }));
+    jbody.replaceChildren(all.length ? jl : el("p", { class: "muted", text: "No jobs." }));
+    if (!built) build();
+  }
+
+  function build() {
+    built = true;
     // find printers (admins add them)
     const found = el("div");
     const fbox = box("Printers on the network", found,
@@ -73,10 +88,10 @@
         for (const p of x.printers) {
           const row = el("div", { class: "pr-actions" }, el("b", { text: p.model }), el("span", { class: "muted", text: p.address || p.host }));
           if (p.queue) row.append(el("span", { class: "badge", text: `set up as ${p.queue}` }));
-          else if (r.manage) {
+          else if (latest.manage) {
             const name = el("input", { value: p.suggested_name, size: "16", pattern: "[A-Za-z0-9][A-Za-z0-9_-]*", title: "Queue name" });
             row.append(name, btn("Add", "Add it as a driverless queue, shared on the tailnet", (bb) =>
-              admin("add", { name: name.value, uri: p.uri, info: p.model, default: !r.queues.length }, bb, "Adding…")));
+              admin("add", { name: name.value, uri: p.uri, info: p.model, default: !latest.queues.length }, bb, "Adding…")));
           }
           found.append(row);
         }
@@ -118,11 +133,6 @@
     sbox.append(el("p", { class: "muted", text: "Put the page on the glass, then Scan. The file downloads to this device; the machine keeps no copy." }), f);
   }
 
-  toggle.addEventListener("click", () => {
-    const on = panel.hidden;
-    panel.hidden = !on;
-    toggle.setAttribute("aria-expanded", String(on));
-    clearInterval(timer);
-    if (on) { load(); timer = setInterval(() => { if (!document.hidden) load(); }, 15000); }
-  });
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 15000);
 })();

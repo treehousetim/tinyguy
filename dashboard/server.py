@@ -144,7 +144,10 @@ PATH_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("/term-admin", ("admin",)),     # the admin terminal (admin_account)
     ("/term-watch", ("admin",)),     # watching someone's terminal (read-only attach)
     ("/api/impersonate", ("admin",)),
+    ("/printers", ("admin", "member")),  # the Printers page
     ("/welcome", ("invited", "admin", "member")),
+    ("/docs", ("invited", "admin", "member")),        # the documentation (the ☰ menu's only page for invited people)
+    ("/api/version", ("invited", "admin", "member")), # the version at the foot of the ☰ menu
     ("/api/welcome", ("invited", "admin", "member")),
     ("/api/whoami", ("invited", "admin", "member")),
 ]
@@ -548,6 +551,18 @@ SECURITY_HEADERS = {
 }
 
 
+# The /docs pages' head and header: the stylesheet, the ☰ menu (nav.js) and the profile button.
+DOC_HEAD = (
+    "<link rel=stylesheet href=/style.css><script src=/nav.js defer></script>"
+    "<body class=page><header class=top>"
+    "<button type=button class='icon-btn nav-btn' id=nav-btn aria-label=Menu aria-expanded=false aria-controls=nav-drawer>"
+    "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M4 7h16M4 12h16M4 17h16'/></svg></button>"
+    "<div class=brand><svg viewBox='0 0 24 24' aria-hidden=true><rect x=3 y=4 width=18 height=13 rx=2/>"
+    "<path d='M8 21h8M12 17v4M7 9l3 2-3 2M12 13h4'/></svg><span>tinyguy</span></div>"
+    "<div class=who id=who></div></header>"
+)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "tinyguy-dashboard"
     sys_version = ""
@@ -698,6 +713,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._static("/admin.html")
         if path in ("/admin/system", "/admin/system/"):
             return self._static("/system.html")
+        if path in ("/printers", "/printers/"):
+            return self._static("/printers.html")
         if path == "/api/version":
             return self._json(VERSION)
         if path == "/api/whoami":
@@ -1072,8 +1089,8 @@ class Handler(BaseHTTPRequestHandler):
         items = "".join(f"<li><a href='/docs/{f.stem.lower()}'>{h.escape(self._doc_title(f))}</a></li>"
                         for f in sorted((cfg.REPO_ROOT / "docs").glob("*.md")))
         page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                f"<title>Docs · tinyguy</title><link rel=stylesheet href=/style.css>"
-                f"<main class='doc'><p><a href='/'>← Dashboard</a></p><article class='md'><h1>Documentation</h1>"
+                f"<title>Docs · tinyguy</title>{DOC_HEAD}"
+                f"<main class='doc'><article class='md'><h1>Documentation</h1>"
                 f"<ul>{items}</ul></article></main>")
         return self._send(200, page.encode(), "text/html; charset=utf-8")
 
@@ -1085,8 +1102,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
         from tinyguy import markdown
         page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                f"<title>{title} · tinyguy</title><link rel=stylesheet href=/style.css>"
-                f"<main class='doc'><p><a href='/'>← Dashboard</a> · <a href='/docs'>All docs</a></p><article class='md'>{markdown.render(text)}</article></main>")
+                f"<title>{title} · tinyguy</title>{DOC_HEAD}"
+                f"<main class='doc'><article class='md'>{markdown.render(text)}</article></main>")
         return self._send(200, page.encode(), "text/html; charset=utf-8")
 
     def _static(self, path: str):

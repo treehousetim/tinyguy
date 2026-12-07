@@ -115,7 +115,7 @@ and `install.sh`, and goes back to the previous version if a step fails. With
 `[upgrade] auto = true` in the config, the daily check installs new releases itself;
 `channel = "main"` follows the main branch instead of releases.
 
-**The System page** (admins: the profile button at the top right → **System settings…**, or
+**The System page** (admins: the ☰ menu at the top left → **System settings**, or
 `/admin/system`; the Users page and the System page link to each other) shows:
 - **Machine**: the domain for dev sites, the dashboard's name, the machine's tailnet name,
   the Tiny Guy version and the config file. They are read here, not edited: to change the
@@ -345,7 +345,7 @@ make dashboard   # run the dashboard on 127.0.0.1:18801 (loopback TCP, for devel
 Releases are git tags on `main`, numbered one step per release from zero: `v0.1.0`,
 `v0.2.0`, … `v0.99.0`, then `v1.0.0` (the 100th release). A release with only fixes moves
 the last number (`v0.4.0` -> `v0.4.1`). When a release needs something done by hand on a
-machine, its release notes say so at the top. The dashboard's footer and `dev version`
+machine, its release notes say so at the top. The foot of the ☰ menu and `dev version`
 show what a machine runs:
 
 | Shown | Means |

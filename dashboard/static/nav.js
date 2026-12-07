@@ -1,0 +1,272 @@
+// Navigation on every page: the ☰ button (#nav-btn, in the page's header) opens a drawer
+// from the left with the pages each person can use, listed once in NAV below. Also the
+// header's menus: tgDropMenu (a button that opens a role="menu" list, used by the profile
+// button and the dashboard's terminal menu) and tgProfile (the round profile button).
+// No dependencies: it builds its own elements. Who is asking comes from /api/whoami.
+"use strict";
+
+function tgMake(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "text") n.textContent = v;
+    else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+}
+
+// ------------------------------------------------------------------ dropdown menus
+const tgMenus = [];      // every menu's set(): opening one closes the others
+
+// <button> opens <menu> (role="menu", its items role="menuitem"). Closes on a click
+// outside, on Escape (focus goes back to the button) and after an item is chosen. Arrow
+// keys, Home and End move between the items. Returns set(open).
+function tgDropMenu(button, menu) {
+  button.setAttribute("aria-haspopup", "menu");
+  button.setAttribute("aria-expanded", "false");
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+  const items = () => [...menu.querySelectorAll('[role="menuitem"]')];
+  const set = (on, focusFirst) => {
+    if (on) for (const other of tgMenus) if (other !== set) other(false);
+    menu.hidden = !on;
+    button.setAttribute("aria-expanded", String(on));
+    if (on && focusFirst) items()[0]?.focus();
+  };
+  button.addEventListener("click", (e) => { e.stopPropagation(); set(menu.hidden, e.detail === 0); });
+  button.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); set(true, true); }
+  });
+  menu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (e.target.closest('[role="menuitem"]')) set(false);
+  });
+  menu.addEventListener("keydown", (e) => {
+    const list = items();
+    const i = list.indexOf(document.activeElement);
+    let next = null;
+    if (e.key === "ArrowDown") next = list[(i + 1) % list.length];
+    else if (e.key === "ArrowUp") next = list[(i - 1 + list.length) % list.length];
+    else if (e.key === "Home") next = list[0];
+    else if (e.key === "End") next = list[list.length - 1];
+    else if (e.key === "Tab") set(false);
+    if (next) { e.preventDefault(); next.focus(); }
+  });
+  document.addEventListener("click", () => set(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !menu.hidden) { set(false); button.focus(); }
+  });
+  tgMenus.push(set);
+  return set;
+}
+
+// The profile button in <who>: a round initial (from the name, else the login) with the
+// login as its tooltip. Its menu: who you are, then My setup and Doppler tokens.
+// <w> is /api/whoami's answer (login, name, user, device, role, actor).
+function tgProfile(who, w) {
+  const login = w.login || "";
+  const initial = ((w.name || login).trim()[0] || "?").toUpperCase();
+  const btn = tgMake("button", { type: "button", class: "avatar-btn", title: login, "aria-label": `Profile: ${login}` },
+    tgMake("span", { "aria-hidden": "true", text: initial }));
+  const menu = tgMake("div", { class: "who-menu profile-menu" });
+  const card = tgMake("div", { class: "who-card", role: "none" });
+  if (w.name) card.append(tgMake("div", { class: "who-name", text: w.name }));
+  card.append(tgMake("div", { class: "who-login", text: login }));
+  const facts = tgMake("dl", { class: "who-facts" });
+  const fact = (k, v) => { if (v) facts.append(tgMake("dt", { text: k }), tgMake("dd", { text: v })); };
+  fact("Account", w.user);
+  fact("Device", w.device);
+  fact("Role", w.role);
+  if (facts.childElementCount) card.append(facts);
+  if (w.actor) card.append(tgMake("div", { class: "who-actor", text: `You are ${w.actor}, impersonating this person.` }));
+  const item = (href, text) => tgMake("a", { role: "menuitem", href, text });
+  menu.append(card, tgMake("div", { class: "menu-sep", role: "separator" }),
+    item("/welcome", "My setup"), item("/welcome#doppler", "Doppler tokens"));
+  who.replaceChildren(btn, menu);
+  tgDropMenu(btn, menu);
+}
+
+// ------------------------------------------------------------------ the navigation drawer
+// One entry per destination. roles: who sees it ("invited" is someone who hasn't finished
+// the welcome steps). href: a page; action: a function run when chosen; rows: entries made
+// from data when the drawer opens. badge: a note the item shows when something there needs
+// an admin. impersonating: shown only while an admin acts as someone.
+const NAV = [
+  { group: "", label: "Stop impersonating", action: "stopImpersonating", roles: ["admin", "member"], impersonating: true },
+  { group: "", label: "Dashboard", href: "/", roles: ["admin", "member"] },
+  { group: "", label: "Printers", href: "/printers", roles: ["admin", "member"] },
+  { group: "", label: "Documentation", href: "/docs", roles: ["admin", "member", "invited"] },
+  { group: "People", rows: "people", roles: ["admin"] },
+  { group: "People", label: "Manage users", href: "/admin", roles: ["admin"] },
+  { group: "Machine", label: "System settings", href: "/admin/system", roles: ["admin"], badge: "upgrade" },
+];
+
+// Which entry is the page being shown: /admin/users is Manage users, /docs/<name> is Documentation.
+function tgNavCurrent(href) {
+  const p = location.pathname.replace(/\/+$/, "") || "/";
+  if (href === "/") return p === "/";
+  if (href === "/admin") return p === "/admin" || p === "/admin/users";
+  return p === href || (href === "/docs" && p.startsWith("/docs/"));
+}
+
+(() => {
+  const opener = document.getElementById("nav-btn");
+  if (!opener) return;
+  const json = (path, body) => fetch(path, body === undefined ? { cache: "no-store" }
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then((r) => r.json()).catch(() => ({ ok: false }));
+
+  let me = { role: "invited" };
+  const badges = {};               // badge name -> text ("v0.16.0 available")
+  const ACTIONS = {
+    async stopImpersonating() { await json("/api/impersonate/stop", {}); location.href = "/"; },
+  };
+
+  const backdrop = tgMake("div", { class: "nav-backdrop", hidden: true });
+  const close = tgMake("button", { type: "button", class: "nav-close", "aria-label": "Close the menu", text: "✕" });
+  const nav = tgMake("nav", { class: "nav-list", "aria-label": "Pages" });
+  const foot = tgMake("div", { class: "nav-foot" });
+  const drawer = tgMake("div", { class: "nav-drawer", id: "nav-drawer", role: "dialog", "aria-modal": "true",
+    "aria-label": "Navigation", tabindex: "-1" },
+    tgMake("div", { class: "nav-head" }, tgMake("span", { class: "nav-title", text: "tinyguy" }), close), nav, foot);
+  document.body.append(backdrop, drawer);
+  opener.setAttribute("aria-label", "Menu");
+  opener.setAttribute("aria-controls", "nav-drawer");
+  opener.setAttribute("aria-expanded", "false");
+  const dotNote = tgMake("span", { class: "visually-hidden", id: "nav-btn-note", text: "upgrade available" });
+  const dot = tgMake("span", { class: "nav-dot", "aria-hidden": "true" });
+
+  function visible(entry) {
+    const role = ["admin", "member"].includes(me.role) ? me.role : "invited";
+    return entry.roles.includes(role) && (!entry.impersonating || !!me.actor);
+  }
+
+  function link(entry) {
+    const current = entry.href && tgNavCurrent(entry.href);
+    const kids = [tgMake("span", { class: "nav-label", text: entry.label })];
+    if (entry.badge && badges[entry.badge]) {
+      kids.push(tgMake("span", { class: "nav-badge" }, tgMake("span", { class: "nav-dot", "aria-hidden": "true" }),
+        badges[entry.badge]));
+    }
+    const a = entry.href
+      ? tgMake("a", { class: "nav-item", href: entry.href, "aria-current": current ? "page" : null }, ...kids)
+      : tgMake("button", { type: "button", class: "nav-item nav-action" }, ...kids);
+    a.addEventListener("click", (e) => {
+      if (entry.action) { e.preventDefault(); setOpen(false); ACTIONS[entry.action](); }
+      else { if (current) e.preventDefault(); setOpen(false); }
+    });
+    return a;
+  }
+
+  // People: a row per active person other than you, with Watch and Impersonate.
+  function peopleRows(box) {
+    box.replaceChildren(tgMake("li", { class: "nav-note", text: "Loading…" }));
+    json("/api/admin/users").then((r) => {
+      const self = [me.login, me.actor].filter(Boolean).map((x) => x.toLowerCase());
+      const people = (r.users || []).filter((u) => u.status === "active" && !self.includes(u.login.toLowerCase()))
+        .sort((a, b) => a.login.localeCompare(b.login));
+      box.replaceChildren();
+      if (!people.length) box.append(tgMake("li", { class: "nav-note", text: r.ok === false ? (r.error || "The list didn't load.") : "No other people on this server." }));
+      for (const u of people) {
+        const watch = tgMake("a", { class: "nav-mini", href: `/?watch=${encodeURIComponent(u.unix)}`, text: "Watch",
+          title: `Follow ${u.login}'s terminals live, point things out, or help (they're told; logged)` });
+        watch.addEventListener("click", () => setOpen(false));
+        const imp = tgMake("button", { type: "button", class: "nav-mini", text: "Impersonate",
+          title: `See and use tinyguy as ${u.login} (they're told; logged)` });
+        imp.addEventListener("click", async () => {
+          imp.disabled = true;
+          const x = await json("/api/impersonate/start", { login: u.login });
+          if (x.ok) { location.href = "/"; return; }
+          imp.disabled = false;
+          imp.textContent = "Impersonate (failed)";
+          imp.title = x.error || "it didn't start";
+        });
+        box.append(tgMake("li", { class: "nav-person" },
+          tgMake("span", { class: "nav-person-login", text: u.login, title: `${u.login} (${u.unix}, ${u.role})` }), watch, imp));
+      }
+    });
+  }
+
+  function render() {
+    nav.replaceChildren();
+    const groups = new Map();
+    for (const entry of NAV.filter(visible)) {
+      if (!groups.has(entry.group)) {
+        const list = tgMake("ul", { class: "nav-group" });
+        const section = entry.group
+          ? tgMake("section", { class: "nav-section", "aria-label": entry.group }, tgMake("h2", { class: "nav-heading", text: entry.group }), list)
+          : list;
+        nav.append(section);
+        groups.set(entry.group, list);
+      }
+      const list = groups.get(entry.group);
+      if (entry.rows === "people") {
+        const box = tgMake("li", { class: "nav-rows" }, tgMake("ul", { class: "nav-people" }));
+        list.append(box);
+        peopleRows(box.firstChild);
+      } else {
+        list.append(tgMake("li", {}, link(entry)));
+      }
+    }
+  }
+
+  const focusables = () => [...drawer.querySelectorAll("a[href], button:not([disabled])")];
+  let isOpen = false;
+  function setOpen(on) {
+    if (on === isOpen) return;
+    isOpen = on;
+    opener.setAttribute("aria-expanded", String(on));
+    drawer.classList.toggle("open", on);
+    backdrop.hidden = !on;
+    document.documentElement.classList.toggle("nav-open", on);
+    if (on) {
+      for (const other of tgMenus) other(false);
+      render();
+      const here = nav.querySelector('[aria-current="page"]') || nav.querySelector(".nav-item") || close;
+      here.focus();
+    } else {
+      opener.focus();
+    }
+  }
+
+  opener.addEventListener("click", (e) => { e.stopPropagation(); setOpen(!isOpen); });
+  close.addEventListener("click", () => setOpen(false));
+  backdrop.addEventListener("click", () => setOpen(false));
+  drawer.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); setOpen(false); return; }
+    if (e.key !== "Tab") return;
+    const list = focusables();
+    if (!list.length) return;
+    const first = list[0], last = list[list.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  // Focus that leaves the open drawer (a click on the page behind is caught by the backdrop) comes back.
+  document.addEventListener("focusin", (e) => {
+    if (isOpen && !drawer.contains(e.target)) (focusables()[0] || close).focus();
+  });
+
+  async function start() {
+    const w = await json("/api/whoami");
+    if (w && w.role) me = w;
+    const who = document.getElementById("who");
+    if (who && me.login) tgProfile(who, me);
+    if (me.role === "admin") {
+      const s = await json("/api/upgrade");
+      const avail = (s && s.available) || [];
+      if (avail.length && !s.running) {
+        badges.upgrade = `${avail[0].tag} available`;
+        opener.append(dot, dotNote);
+        opener.setAttribute("aria-describedby", "nav-btn-note");
+      }
+    }
+    const v = await json("/api/version");
+    foot.textContent = v && v.version ? `Tiny Guy ${v.version}` : "";
+    if (v && v.version) {
+      foot.title = [v.commit && `commit ${v.commit}`, v.date, v.ahead ? `${v.ahead} commit(s) after ${v.tag}` : "",
+        v.modified ? "files changed on this machine" : ""].filter(Boolean).join(" · ");
+    }
+    if (isOpen) render();
+  }
+  start();
+})();

@@ -38,7 +38,6 @@ async function refresh() {
   const s = await api("/api/welcome/status");
   if (s.ok === false) { say($("#top-msg"), s.error, "bad"); return; }
   st = s;
-  if (!$("#who").textContent) $("#who").textContent = s.login;   // once: it becomes the profile button
   $("#acct").textContent = s.account;
   $("#tok-name").textContent = `${s.dashboard} (${s.account})`;
   const owners = [...new Set(s.repos.map((r) => r.split("/")[0]))];

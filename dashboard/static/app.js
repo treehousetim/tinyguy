@@ -138,46 +138,6 @@ async function refresh() {
   }
 }
 
-// Admins: "Users" opens a list of people, each with Watch (eye) and Impersonate (spy).
-const ICON_EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-const ICON_SPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5h18M6 10.5l1.4-5.2c.2-.7.9-1 1.6-.8L12 5.5l3-1c.7-.2 1.4.1 1.6.8l1.4 5.2"/><circle cx="7.5" cy="16" r="3"/><circle cx="16.5" cy="16" r="3"/><path d="M10.5 16c1-.8 2-.8 3 0"/></svg>';
-function usersMenu(w) {
-  const wrap = el("div", { class: "users-menu-wrap" });
-  const btn = el("button", { type: "button", class: "users-btn", "aria-haspopup": "menu", "aria-expanded": "false", text: "Users" });
-  const menu = el("div", { class: "users-menu", role: "menu", hidden: "" });
-  wrap.append(btn, menu);
-  const set = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
-  const icon = (svg, label, onClick) => {
-    const b = el("button", { type: "button", class: "icon-btn tiny", title: label, "aria-label": label });
-    b.innerHTML = svg; b.addEventListener("click", onClick); return b;
-  };
-  btn.addEventListener("click", async (e) => {
-    e.stopPropagation();
-    if (!menu.hidden) return set(false);
-    set(true);
-    menu.replaceChildren(el("div", { class: "muted users-row", text: "Loading…" }));
-    const r = await api("/api/admin/users");
-    menu.replaceChildren();
-    const people = (r.users || []).filter((u) => u.status === "active" && u.login.toLowerCase() !== (w.login || "").toLowerCase())
-      .sort((a, b) => a.login.localeCompare(b.login));
-    if (!people.length) menu.append(el("div", { class: "muted users-row", text: "No other people on this server." }));
-    for (const u of people) {
-      menu.append(el("div", { class: "users-row", role: "menuitem" },
-        el("span", { class: "users-login", text: u.login, title: `${u.login} (${u.unix}, ${u.role})` }),
-        icon(ICON_EYE, `Watch ${u.login}`, () => { location.href = `/?watch=${encodeURIComponent(u.unix)}`; }),
-        icon(ICON_SPY, `Impersonate ${u.login}`, async () => {
-          const x = await api("/api/impersonate/start", { login: u.login });
-          if (x.ok) location.href = "/"; else { set(false); const e2 = $("#error"); e2.hidden = false; e2.textContent = x.error; }
-        })));
-    }
-    menu.append(el("a", { class: "users-manage", role: "menuitem", href: "/admin", text: "Manage users…" }));
-  });
-  menu.addEventListener("click", (e) => e.stopPropagation());
-  document.addEventListener("click", () => set(false));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
-  return wrap;
-}
-
 // The terminal button: a menu with My terminal and, for admins, the Admin terminal, each
 // with what it is a shell as.
 const ICON_TERMINAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>';
@@ -208,15 +168,13 @@ async function whoami() {
     const r = await fetch("/api/whoami", { cache: "no-store" });
     w = await r.json();
   } catch { return; }
-  if (w.login) tgProfile($("#who"), w);
   // Everyone gets their own terminal; admins also the admin account's terminal (for
-  // managing the machine) and the people menu.
+  // managing the machine). The profile button and the ☰ menu are nav.js's.
   me = w;
   $("#add-project").hidden = false;
   loadCopies();
   const bar = $("#account-buttons");
   bar.replaceChildren();
-  if (w.role === "admin") bar.append(usersMenu(w));
   bar.append(terminalMenu(w));
   bar.hidden = false;
   const want = new URLSearchParams(location.search).get("open");
@@ -1213,15 +1171,3 @@ refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
 setInterval(() => { if (!document.hidden && me.login) loadCopies(); }, 3 * REFRESH_MS);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-
-// The footer's version (left): this Tiny Guy's release, with the commit on hover.
-(async () => {
-  const box = document.getElementById("version");
-  if (!box) return;
-  try {
-    const v = await (await fetch("/api/version", { cache: "no-store" })).json();
-    box.textContent = `tinyguy ${v.version}`;
-    box.title = [v.commit && `commit ${v.commit}`, v.date, v.ahead ? `${v.ahead} commit(s) after ${v.tag}` : "",
-      v.modified ? "files changed on this machine" : ""].filter(Boolean).join(" · ");
-  } catch { /* leave it empty */ }
-})();

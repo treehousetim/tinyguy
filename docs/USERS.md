@@ -11,11 +11,17 @@ overrides it. A person's account is always named from their Tailscale login
 |---|---|---|---|
 | **Member** | their Tailscale login | **their own Linux account** | dashboard, **My terminal**, their own GitHub token and Claude subscription, no sudo |
 | **Admin** | their Tailscale login | **their own Linux account** | all of the above, plus **Admin terminal** (as `admin_account`, for managing the machine: sudo, Docker, `dev upgrade`) and the **Users** and **System** pages |
-| Invited | their Tailscale login | (no account yet) | only the welcome wizard |
+| Invited | their Tailscale login | (no account yet) | only the welcome wizard and the documentation |
 | Anyone else on the tailnet | | | a refusal that names their login, so they can ask for an invite |
 
 The **System** page (the machine's names and version, DNS and certificates, upgrades, alert mail) is at
-`/admin/system`: the profile button (the round initial at the top right) → **System settings…**, or **System** at the top of the Users page.
+`/admin/system`: the ☰ menu (top left of every page) → **System settings**, or **System** at the top of the Users page.
+
+The ☰ menu lists the pages each person can use: Dashboard, Printers and Documentation for
+everyone; for admins also **People** (each active person, with **Watch** and **Impersonate**,
+then **Manage users**) and **Machine** (**System settings**, marked when a newer release is
+available). While an admin impersonates someone, it lists that person's pages, with **Stop
+impersonating** at the top.
 
 No passwords: the identity is the Tailscale login of the connecting device
 (`tailscale whois`). Reaching the machine at all needs the Tailscale network, which
@@ -27,7 +33,7 @@ so they get a personal account.
 
 ## Inviting someone
 
-Dashboard → **Users** → enter their Tailscale login → **Create invitation**. With mail set up
+☰ menu → **Manage users** → enter their Tailscale login → **Create invitation**. With mail set up
 (`dev mail setup`) and **E-mail it to them** ticked, it's sent to that login; it's shown to
 **Copy** either way. Or on the machine: `dev users invite alice@example.com [--admin]`.
 

@@ -330,7 +330,8 @@ class HttpTests(unittest.TestCase):
 
     def test_admin_pages(self):
         for path, title in (("/admin", b"<title>Users"), ("/admin/users", b"<title>Users"),
-                            ("/admin/system", b"<title>System"), ("/admin/system/", b"<title>System")):
+                            ("/admin/system", b"<title>System"), ("/admin/system/", b"<title>System"),
+                            ("/printers", b"<title>Printers"), ("/printers/", b"<title>Printers")):
             with self.subTest(path):
                 r, body = self.get(path)
                 self.assertEqual(r.status, 200)
@@ -339,6 +340,18 @@ class HttpTests(unittest.TestCase):
                 for ref in re.findall(rb'(?:src|href)="([^"]+\.(?:js|css|svg))"', body):
                     self.assertTrue(ref.startswith(b"/"), ref)
                     self.assertEqual(self.get(ref.decode())[0].status, 200, ref)
+
+    def test_every_page_has_the_menu(self):
+        for path in ("/", "/admin", "/admin/system", "/printers", "/welcome", "/docs", "/docs/users"):
+            with self.subTest(path):
+                r, body = self.get(path)
+                self.assertEqual(r.status, 200)
+                self.assertIn(b'id=nav-btn' if path.startswith("/docs") else b'id="nav-btn"', body)
+                self.assertRegex(body, rb'<script src=["]?/?nav\.js')
+        r, _ = self.get("/nav.js")
+        self.assertEqual(r.status, 200)
+        r, body = self.get("/")
+        self.assertNotIn(b"printers-toggle", body)
 
     def test_static_traversal(self):
         for p in ("/../server.py", "/%2e%2e/server.py", "/../../lib/tinyguy/config.py"):
@@ -706,6 +719,24 @@ class UsersTests(unittest.TestCase):
         self.assertFalse(allowed("invited", "/api/state"))
         self.assertFalse(server.path_allowed("invited", "/administrator"))
         self.assertTrue(allowed("member", "/administrator"), "/admin matches whole path segments only")
+
+    def test_printers_page_rules(self):
+        allowed = server.path_allowed
+        for path in ("/printers", "/printers/", "/PRINTERS", "/%70rinters"):
+            with self.subTest(path):
+                self.assertTrue(allowed("admin", path))
+                self.assertTrue(allowed("member", path))
+                self.assertFalse(allowed("invited", path))
+        self.assertFalse(allowed("invited", "/api/printers"))
+
+    def test_invited_see_the_docs_and_version_only(self):
+        allowed = server.path_allowed
+        for path in ("/docs", "/docs/users", "/api/version", "/nav.js"):
+            with self.subTest(path):
+                self.assertTrue(allowed("invited", path))
+        for path in ("/", "/printers", "/admin", "/api/upgrade", "/api/admin/users"):
+            with self.subTest(path):
+                self.assertFalse(allowed("invited", path))
 
 
 class MultiUserHttpTests(unittest.TestCase):

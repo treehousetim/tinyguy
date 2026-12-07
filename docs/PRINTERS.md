@@ -6,7 +6,9 @@ support AirPrint / IPP Everywhere or eSCL (most models from about the last ten y
 without them. The packages
 (CUPS, Avahi, SANE with sane-airscan) come with `dev upgrade`.
 
-## On the dashboard: Printers
+## The Printers page
+
+The ☰ menu at the top left of every page → **Printers** (`/printers`; admins and members).
 
 | | Who |
 |---|---|
@@ -46,4 +48,4 @@ dev printers remove Office
 dev printers scan 'airscan:e0:Office' --format pdf > scan.pdf
 ```
 
-The code: `lib/tinyguy/printers.py`; the dashboard's `dashboard/static/printers.js`.
+The code: `lib/tinyguy/printers.py`; the page's `dashboard/static/printers.html` and `printers.js`.

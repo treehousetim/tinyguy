@@ -180,8 +180,6 @@
   });
 
   async function load() {
-    const w = await api("/api/whoami");
-    $("#who").textContent = w.login || "";
     versionInfo = await api("/api/version");
     version = versionInfo.version || "";
     loadMachine();

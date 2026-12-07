@@ -18,7 +18,6 @@ function confirmButton(label, armedLabel, run) {
 
 async function load() {
   const w = await api("/api/whoami");
-  if (!$("#who").textContent) $("#who").textContent = w.login || "";   // once: it becomes the profile button
   const r = await api("/api/admin/users");
   if (r.ok === false) { say($("#top-msg"), r.error, "bad"); return; }
   canMail = !!r.mail; $("#l-email").hidden = !canMail;
