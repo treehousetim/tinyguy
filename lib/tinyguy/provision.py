@@ -1091,14 +1091,28 @@ rm -rf "$HOME/.local/share/claude"
         return agentjob.run(self, self.config(), self.agents_state, kind="auto")
 
     def op_agents_status(self, req: dict) -> dict:
-        """Their turned-on agents, each signed in or not: checked as them (run_as)."""
+        """Their turned-on agents, each installed for them or not, and signed in or not: checked
+        as them (run_as). installing: the agents job (Save on the Agents tab) is running."""
         u = self._active(req)
         c = self.config()
         on = ag.turned_on(c)
-        signed = {} if self.dry_run else run_as(u.unix, ag.u_signed_in, str(self._home(u)), [a.id for a in on],
-                                                 timeout=30)
-        return {"ok": True,
+        installed: dict[str, bool] = {}
+        if self.dry_run:
+            signed = {}
+            installed = {a.id: True for a in on}
+        else:
+            home = self._home(u)
+            signed = run_as(u.unix, ag.u_signed_in, str(home), [a.id for a in on], timeout=30)
+            mine = [a.id for a in on if a.id in ag.PERSON_PROGRAMS]
+            kinds = run_as(u.unix, u_kinds, [str(home / ag.PERSON_PROGRAMS[i]) for i in mine], timeout=30)
+            installed = dict(zip(mine, (k == "file" for k in kinds)))
+            for a in on:
+                if a.install == "machine":
+                    installed[a.id] = ag.npm_program(a).exists()
+        job = False if self.dry_run else agentjob.running(self.agents_state)
+        return {"ok": True, "installing": job,
                 "agents": [{"id": a.id, "label": a.label, "signed_in": bool(signed.get(a.id)),
+                            "installed": installed.get(a.id, True),
                             "untested": a.untested, "needs": a.needs} for a in on]}
 
     def _agent_session(self, req: dict) -> tuple[usr.User, str]:

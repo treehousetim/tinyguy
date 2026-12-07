@@ -36,6 +36,8 @@ let pluginPanels = [];
 // when the page loads, and again whenever the profile menu's Agents list reads it. Empty
 // until it is known; an agent missing from it is treated as signed in.
 let agentSignedIn = {};
+let agentInstalled = {};     // installed for you (false: not yet)
+let agentsInstalling = false; // the agents job (Save on the Agents tab) is running
 let lastState = null;
 // Clones in progress: project name -> start time. Kept apart from the cards,
 // which are redrawn every few seconds, so the indicator stays until it's done.
@@ -1263,13 +1265,16 @@ const AGENT_ICON = {
 function agentButtons(name, label) {
   const box = el("div", { class: "agent-btns", role: "group", "aria-label": `Agents in ${label}` });
   for (const a of agentsInfo.agents) {
-    const out = agentSignedIn[a.id] === false;
-    const text = `${a.label} in ${label}${out ? " (not signed in: opens its sign-in)" : ""}`;
+    const missing = agentInstalled[a.id] === false;
+    const out = !missing && agentSignedIn[a.id] === false;
+    const text = missing
+      ? `${a.label}: ${agentsInstalling ? "being installed for you" : "not installed for you (an admin's Save on System settings → Agents installs it)"}`
+      : `${a.label} in ${label}${out ? " (not signed in: opens its sign-in)" : ""}`;
     const mark = el("span", { "aria-hidden": "true", text: AGENT_ICON[a.id] ? "" : a.label.slice(0, 2) });
     if (AGENT_ICON[a.id]) mark.innerHTML = AGENT_ICON[a.id];   // constant SVG, not data
-    const b = el("button", { type: "button", class: `agent-btn agent-${a.id}${out ? " signed-out" : ""}`,
-      title: text, "aria-label": text, "data-agent": a.id }, mark);
-    b.addEventListener("click", () => (out ? openSignin(a.id) : openAgent(name, label, a.id)));
+    const b = el("button", { type: "button", class: `agent-btn agent-${a.id}${out ? " signed-out" : ""}${missing ? " installing" : ""}${missing && agentsInstalling ? " busy" : ""}`,
+      title: text, "aria-label": text, "data-agent": a.id, "aria-disabled": missing ? "true" : null }, mark);
+    b.addEventListener("click", () => { if (!missing) (out ? openSignin(a.id) : openAgent(name, label, a.id)); });
     box.append(b);
   }
   for (const p of pluginPanels.filter((x) => x.location === "card")) {
@@ -1382,11 +1387,19 @@ function openAgent(name, label, id) {
   openTerminal(name, label);
 }
 
+let statusTimer = null;
 function setSignedIn(r) {
   if (!r || r.ok === false || !Array.isArray(r.agents)) return;
   const next = Object.fromEntries(r.agents.map((a) => [a.id, !!a.signed_in]));
-  if (JSON.stringify(next) === JSON.stringify(agentSignedIn)) return;
-  agentSignedIn = next;
+  const inst = Object.fromEntries(r.agents.map((a) => [a.id, a.installed !== false]));
+  const busy = !!r.installing;
+  // Asked again every 5 s while the agents job runs, and every 30 s while an agent isn't installed.
+  clearTimeout(statusTimer);
+  if (busy || Object.values(inst).includes(false)) {
+    statusTimer = setTimeout(async () => setSignedIn(await api("/api/agents/status")), busy ? 5000 : 30000);
+  }
+  if (JSON.stringify([next, inst, busy]) === JSON.stringify([agentSignedIn, agentInstalled, agentsInstalling])) return;
+  agentSignedIn = next; agentInstalled = inst; agentsInstalling = busy;
   if (lastState) renderProjects(lastState, true);
 }
 // The profile menu's Agents list (nav.js) tells the page what it read.

@@ -375,6 +375,43 @@ class AgentsOpsTests(HelperCase):
             self.h.handle({"op": "agents_status", "login": "nobody@example.com"})
         self.assertEqual(self.h.handle({"op": "agents_session", "login": "pat@example.com", "name": "web"})["session"],
                          "claude-web")
+
+    def test_status_says_what_is_installed(self):
+        """Each agent installed for them or not (per-person ones: their program under ~, checked
+        as them; Codex CLI: npm's program), and whether the agents job is running."""
+        self.conf.write_text(self.text + "\n[agents]\ncodex = true\ngrok = true\nagy = true\n")
+        r = self.h.handle({"op": "agents_status", "login": "pat@example.com"})   # dry run: all installed
+        self.assertIs(r["installing"], False)
+        self.assertEqual({a["id"]: a["installed"] for a in r["agents"]},
+                         {"claude": True, "codex": True, "grok": True, "agy": True})
+        self.h.dry_run = False
+        home = Path(self.d.name) / "home"
+        prefix = Path(self.d.name) / "npm"
+        (prefix / "bin").mkdir(parents=True)
+        asked = []
+
+        def run_as(unix, fn, *args, timeout=0):
+            asked.append((unix, fn, args))
+            if fn is provision.u_kinds:
+                return ["file", "", ""]   # claude there; grok and agy not yet
+            return {"claude": True}
+
+        with mock.patch.object(provision, "run_as", run_as), \
+             mock.patch.object(provision.Helper, "_home", staticmethod(lambda u: home)), \
+             mock.patch.object(ag, "NPM_PREFIX", prefix), \
+             mock.patch.object(agentjob, "running", lambda path=None: True):
+            r = self.h.handle({"op": "agents_status", "login": "pat@example.com"})
+            self.assertIs(r["installing"], True)
+            self.assertEqual({a["id"]: (a["installed"], a["signed_in"]) for a in r["agents"]},
+                             {"claude": (True, True), "codex": (False, False), "grok": (False, False),
+                              "agy": (False, False)})
+            kinds = next(a for u, fn, a in asked if fn is provision.u_kinds)
+            self.assertEqual(kinds, ([str(home / ".local/bin/claude"), str(home / ".grok/bin/grok"),
+                                      str(home / ".local/bin/agy")],))
+            self.assertTrue(all(u == "pat" for u, _, _ in asked))
+            (prefix / "bin" / "codex").write_text("")
+            r = self.h.handle({"op": "agents_status", "login": "pat@example.com"})
+            self.assertTrue(next(a for a in r["agents"] if a["id"] == "codex")["installed"])
         for name in ("nope", "../web", ""):
             with self.subTest(name), self.assertRaises(provision.Refused):
                 self.h.handle({"op": "agents_session", "login": "pat@example.com", "name": name})
@@ -740,6 +777,8 @@ function openAgent(name, label, id) { calls.push(["agent", name, id]); }
 let agentsInfo = { agents: [{ id: "claude", label: "Claude Code" }, { id: "agy", label: "agy" },
                             { id: "codex", label: "Codex CLI" }, { id: "grok", label: "Grok Build" }] };
 let agentSignedIn = { claude: true, agy: false };
+let agentInstalled = { claude: true, agy: true };
+let agentsInstalling = false;
 function openCardPanel(p, name, label, b) { calls.push(["panel", p.plugin, name]); }
 let pluginPanels = [];
 """
@@ -789,6 +828,31 @@ console.log(JSON.stringify({ label: box.props["aria-label"], out, calls }));
         got = json.loads(r.stdout)
         self.assertEqual((got["n"], got["text"], got["calls"]), (5, "Notes", [["panel", "notes", "web"]]))
         self.assertEqual(got["title"], "Notes for web (the Notes plugin)")
+
+    def test_an_agent_being_installed(self):
+        """An agent not installed for you: its button says so and does nothing; while the agents
+        job runs it is marked busy (its border turns)."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node isn't installed")
+        src = (ROOT / "dashboard" / "static" / "app.js").read_text()
+        m = re.search(r"^const AGENT_ICON = .*?^}\n", src, re.M | re.S)
+        run = ('const box = agentButtons("web", "web"); box.kids[1].on.click(); box.kids[3].on.click();'
+               'console.log(JSON.stringify({ out: box.kids.map((b) => [b.props.class, b.props.title, b.props["aria-disabled"]]), calls }));')
+        for busy, title in ((True, "agy: being installed for you"),
+                            (False, "agy: not installed for you (an admin's Save on System settings → Agents installs it)")):
+            with self.subTest(busy=busy):
+                state = f"agentInstalled = {{ agy: false }}; agentsInstalling = {str(busy).lower()};\n"
+                r = subprocess.run([node, "-e", self.STUB + state + m[0] + run], capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                got = json.loads(r.stdout)
+                cls, t, disabled = got["out"][1]
+                self.assertEqual((t, disabled), (title, "true"))
+                self.assertIn("installing", cls)
+                self.assertNotIn("signed-out", cls)
+                self.assertEqual("busy" in cls.split(), busy)
+                self.assertIsNone(got["out"][0][2])
+                self.assertEqual(got["calls"], [["agent", "web", "grok"]])   # agy's click: nothing
 
 
 if __name__ == "__main__":

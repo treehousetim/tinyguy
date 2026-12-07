@@ -259,7 +259,9 @@ async function tgAgentsMenu(box) {
     });
     return tgMake("div", { class: "agent-row", role: "none" },
       tgMake("span", { class: "agent-name", text: a.label }),
-      tgMake("span", { class: `agent-state ${a.signed_in ? "ok" : "bad"}`, text: a.signed_in ? "signed in" : "not signed in" }),
+      tgMake("span", { class: `agent-state ${a.installed !== false && a.signed_in ? "ok" : "bad"}`,
+        text: a.installed === false ? (r.installing ? "being installed" : "not installed")
+          : a.signed_in ? "signed in" : "not signed in" }),
       signin);
   }));
   if (focused) box.querySelector(`[data-agent="${focused}"]`)?.focus();

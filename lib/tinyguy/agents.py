@@ -108,6 +108,9 @@ AGENTS: dict[str, Agent] = {a.id: a for a in (
           full_label="agy (Antigravity CLI)"),
 )}
 ORDER = tuple(AGENTS)
+# Each agent installed per person: its program, under the person's home folder (Codex CLI is
+# the machine's: npm_program()).
+PERSON_PROGRAMS = {"claude": ".local/bin/claude", "grok": ".grok/bin/grok", "agy": ".local/bin/agy"}
 OPTIONAL = ("codex", "grok", "agy")
 ID_RE = re.compile(r"^[a-z]{1,20}$")
 
@@ -133,6 +136,11 @@ LATEST_URLS: dict[str, tuple[str, ...]] = {
     "grok": ("https://x.ai/cli/stable", "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable"),
     "agy": (AGY_MANIFEST,),
 }
+
+
+def npm_program(a: Agent, prefix: Path | None = None) -> Path:
+    """A machine-wide agent's program (npm's bin folder)."""
+    return (prefix or NPM_PREFIX) / "bin" / a.command[0]
 
 
 def turned_on(c: cfg.Config) -> list[Agent]:
