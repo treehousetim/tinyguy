@@ -68,3 +68,23 @@ This applies to the interface, the documentation, release notes and commit messa
 - Work in a person's home folder runs as that person.
 - Read `SECURITY.md` before changing anything that touches sign-in, accounts, the account
   helper or the edge web server.
+
+## 8. User interface
+
+Follow "LLM UI Smells & How to Avoid Them":
+https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb (read it before changing a
+page). In short:
+
+- Every animation, colour, border and badge shows a state or what matters most on the page.
+  If it does neither, leave it out.
+- No decorative labels above headings (small monospace, numbered or `//` tags).
+- Badges and status dots only for states that aren't the normal one; animation only for
+  work in progress.
+- Text is about the person's task: not how Tiny Guy is built, and not the instructions the
+  page was written from.
+- Plain words. No marketing verbs, no slogans, no hint that repeats its button, no disabled
+  button whose label is an instruction.
+- Space and type size separate things before a box does; no cards inside cards without a
+  reason.
+- No emoji in controls or headings; icons from one consistent set, each with a meaning.
+- One accent colour on neutrals; no gradients where a flat colour works.
