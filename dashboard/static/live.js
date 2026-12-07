@@ -133,9 +133,13 @@ async function pollLoop() {
   let since = 0;
   for (;;) {
     if (document.hidden) { await whenVisible(); since = 0; }
+    const asked = Date.now();
     const r = await api(`/api/watch/poll?since=${since}`);
     if (!r.ok) { await new Promise((res) => setTimeout(res, 5000)); continue; }
-    since = r.seq;
+    // A later call waits on the server for news (up to 25 s); one that comes back at once with
+    // nothing new waits a second here, so a server that answers at once can't be asked in a loop.
+    if (since > 0 && !(r.events || []).length && Date.now() - asked < 1000) await new Promise((res) => setTimeout(res, 1000));
+    since = Math.max(1, r.seq || 0);
     for (const ev of r.events || []) {
       if (ev.type === "presence") { presence = ev; showPresence(); }
       else if (ev.type === "draw") {

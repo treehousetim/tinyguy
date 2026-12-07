@@ -2446,3 +2446,24 @@ class HardeningTests(unittest.TestCase):
                 self.assertEqual(usr.main(["revoke", "pat@example.com"]), 0)
             self.assertEqual(stop.call_args.args[0].unix, "pat")
             self.assertIn("sites off: web-pat", out.getvalue())
+
+
+class WatchPollLoopTests(unittest.TestCase):
+    """A page's watch poll: the first call (since=0) is answered at once; every later call
+    waits for news. The counter it hands back is never 0, so a page that has seen no events
+    doesn't ask with since=0 again and again (a dashboard tab did ~17 requests a second)."""
+
+    def test_counter_never_zero_and_later_calls_wait(self):
+        now = [1000.0]
+        hub = server.Hub(clock=lambda: now[0])
+        self.assertGreaterEqual(hub.seq, 1)
+        waited = []
+
+        def wait(t):
+            waited.append(t)
+            now[0] += t
+        hub.cond.wait = wait
+        seq, events = hub.poll("alice", hub.seq, timeout=25.0)
+        self.assertEqual(events, [])
+        self.assertGreaterEqual(sum(waited), 25.0)      # it waited the whole time for news
+        self.assertGreaterEqual(seq, 1)

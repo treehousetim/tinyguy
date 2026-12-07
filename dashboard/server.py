@@ -261,7 +261,7 @@ class Hub:
         self.imp: dict[str, dict] = {}
         self.watches: dict[str, dict] = {}
         self.events: list[tuple[int, str, dict]] = []
-        self.seq = 0
+        self.seq = 1     # never 0: since=0 is a page's first call (answered at once), so a later call never asks for it
         self.activity: dict[tuple[str, str], float] = {}
         # Screen mirror (Watch → Their screen): each person's latest page snapshot, kept only
         # while an admin watches their screen (session "~page"), in memory.
