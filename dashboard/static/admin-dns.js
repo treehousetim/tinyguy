@@ -48,7 +48,7 @@
     $("#dns-help").textContent = `${p.label}: ${HELP[name] || p.credentials}.`;
     $("#dns-fields").replaceChildren(...p.env.map((v) => {
       const saved = same && (info.variables.find((x) => x.name === v) || {}).set;
-      return el("label", {}, v, el("input", { type: "password", name: v, autocomplete: "new-password", spellcheck: "false",
+      return el("label", {}, v, el("input", { type: "password", name: v, autocomplete: "new-password", autocapitalize: "off", autocorrect: "off", spellcheck: "false",
         placeholder: saved ? "saved; leave empty to keep it" : "" }));
     }));
     say($("#m-dns"), "");

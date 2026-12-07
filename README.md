@@ -303,6 +303,13 @@ pause gives a shell instead.
 
 - **System** (`#system`): a live display of CPU, cores, memory, network, disk I/O, temperatures (°F), processes and containers. It also shows the OS, kernel, firmware, CPU mitigations and a health strip. All of it comes from `dashboard/sysmon.py`, which needs no root.
 - **Filtered view:** `?<project>=1` (e.g. `?web=1`) is the same dashboard, listing only that project (or group).
+- **On a phone:** a terminal opens over the whole screen; ← (or the phone's back gesture)
+  returns to the projects, and its tab stays open. While the on-screen keyboard is open, a key
+  bar above it has Esc, Tab, Ctrl (for the next key, from the bar or the keyboard), the arrow
+  keys, Enter, `|` `~` `/` `-`, Ctrl-C, and A− / A+ for the terminal's text size (kept in that
+  browser). The keyboard button beside **Send** keeps the key bar shown with the keyboard
+  closed. Dragging a finger up or down the terminal scrolls its history. A card's less used
+  buttons are in its ⋯ menu.
 
 ## Agents
 

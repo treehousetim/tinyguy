@@ -95,7 +95,10 @@ def render(md: str) -> str:
                 rows.append(_cells(lines[i]))
                 i += 1
             th = "".join(f"<th>{_inline(c)}</th>" for c in head)
-            trs = "".join("<tr>" + "".join(f"<td>{_inline(c)}</td>" for c in r) + "</tr>" for r in rows)
+            # each cell names its column (data-label), for a narrow screen that shows a row as lines
+            labels = [html.escape(html.unescape(re.sub(r"<[^>]+>", "", _inline(c))).strip(), quote=True) for c in head]
+            cell = lambda k, c: f'<td data-label="{labels[k]}">' if k < len(labels) and labels[k] else "<td>"
+            trs = "".join("<tr>" + "".join(f"{cell(k, c)}{_inline(c)}</td>" for k, c in enumerate(r)) + "</tr>" for r in rows)
             out.append(f"<div class=\"table\"><table><thead><tr>{th}</tr></thead><tbody>{trs}</tbody></table></div>")
             continue
         lm = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", line)

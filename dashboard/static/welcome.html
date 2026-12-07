@@ -52,7 +52,7 @@
           <li><b>Generate token</b>, copy it, paste it here. If it says "pending", an organization owner has to approve it first.</li>
         </ol>
         <form class="form" id="f-github">
-          <label>Token <input name="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required></label>
+          <label>Token <input name="token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…" required></label>
           <button class="primary" type="submit">Check and save</button>
         </form>
         <div class="msg" id="m-github" hidden></div>
@@ -67,7 +67,7 @@
           (<code>12345+you@users.noreply.github.com</code>, shown under "Keep my email addresses private").</p>
         <form class="form" id="f-git">
           <label>Name <input name="name" autocomplete="name" required maxlength="80"></label>
-          <label>E-mail <input name="email" type="email" autocomplete="email" required></label>
+          <label>E-mail <input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
           <button class="primary" type="submit">Save</button>
         </form>
         <div class="msg" id="m-git" hidden></div>
@@ -97,8 +97,8 @@
       <p class="muted" id="gh-uncovered"></p>
       <form class="form" id="f-gh-add" autocomplete="off">
         <h3>Add a token</h3>
-        <label>Name <input name="name" required maxlength="60" placeholder="personal repos"></label>
-        <label>Token <input name="token" type="password" required spellcheck="false" placeholder="github_pat_…"></label>
+        <label>Name <input name="name" required maxlength="60" placeholder="personal repos" autocomplete="off"></label>
+        <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></label>
         <button class="primary" type="submit">Check and save</button>
       </form>
       <div class="msg" id="gh-msg" hidden></div>
@@ -114,8 +114,8 @@
       <div id="dop-list"></div>
       <form class="form" id="f-doppler-add" autocomplete="off">
         <h3>Add a token</h3>
-        <label>Name <input name="name" required maxlength="60" placeholder="web dev"></label>
-        <label>Token <input name="token" type="password" required spellcheck="false" placeholder="dp.st.dev.…"></label>
+        <label>Name <input name="name" required maxlength="60" placeholder="web dev" autocomplete="off"></label>
+        <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="dp.st.dev.…"></label>
         <div class="dop-repo-list" id="dop-repos"></div>
         <label class="check"><input type="checkbox" name="shared"> Share with everyone on this server (anyone with an
           account here can read it)</label>

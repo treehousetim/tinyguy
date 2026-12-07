@@ -46,7 +46,7 @@
   }
 
   async function send(withHtml) {
-    if (document.hidden && watched) return;     // a tab in the background: the visible one reports
+    if (document.hidden) return;     // a tab in the background: the visible one reports (and this one when it is shown again)
     const body = view();
     if (withHtml) { body.html = snapshot(); dirty = false; lastHtml = Date.now(); }
     try {

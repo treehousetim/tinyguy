@@ -28,7 +28,7 @@
         once they've signed in, add them to this Tailscale network in the
         <a href="https://login.tailscale.com/admin/users" target="_blank" rel="noopener">Tailscale admin console</a>.</p>
       <form class="form row" id="f-invite">
-        <label class="grow">Tailscale login <input name="login" type="email" placeholder="alice@example.com" required autocomplete="off"></label>
+        <label class="grow">Tailscale login <input name="login" type="email" inputmode="email" placeholder="alice@example.com" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         <label class="check"><input name="admin" type="checkbox"> Admin</label>
         <label class="check" id="l-email" hidden><input name="email" type="checkbox" checked> E-mail it to them</label>
         <button class="primary" type="submit">Create invitation</button>

@@ -80,6 +80,67 @@ function busy(button, on, label) {
   else { button.textContent = button.dataset.label || button.textContent; button.disabled = false; }
 }
 function say(node, text, kind = "") { node.textContent = text; node.className = `msg ${kind}`; node.hidden = !text; }
+// "smooth" unless the person asked for less motion.
+const scrollBehavior = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
+// ---------------------------------------------------------------- row actions
+// On a narrow screen (style.css: .desk-only, .phone-only) a row's secondary buttons move
+// into a ⋯ menu, which opens as a sheet at the bottom of the screen; a primary action stays
+// a button. items: [{text, title, run(button), primary, disabled, href}].
+const ICON_MORE = '<svg class="filled" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+function moreMenu(label, items) {
+  const wrap = el("div", { class: "menu-wrap more-wrap phone-only" });
+  const btn = el("button", { type: "button", class: "icon-btn more-btn", title: label, "aria-label": label });
+  btn.innerHTML = ICON_MORE;
+  const menu = el("div", { class: "who-menu more-menu" });
+  for (const it of items) {
+    const name = el("span", { class: "menu-item-name", text: it.text });
+    const item = it.href
+      ? el("a", { role: "menuitem", class: "menu-item", href: it.href, target: "_blank", rel: "noopener", title: it.title || "" }, name)
+      : el("button", { type: "button", role: "menuitem", class: "menu-item", title: it.title || "", disabled: !!it.disabled }, name);
+    if (it.title && !it.href) item.append(el("span", { class: "menu-item-desc", text: it.title }));
+    if (it.run) item.addEventListener("click", () => it.run(btn));
+    menu.append(item);
+  }
+  wrap.append(btn, menu);
+  tgDropMenu(btn, menu);
+  return wrap;
+}
+// A row's actions: each one a button (on a narrow screen only the primary ones), and the
+// others in a ⋯ menu there.
+function actionRow(label, items) {
+  const row = el("span", { class: "row-actions" });
+  for (const it of items) {
+    const b = el("button", { type: "button", class: `rc-switch${it.primary ? "" : " desk-only"}`, text: it.text, title: it.title || "" });
+    if (it.disabled) b.disabled = true;
+    b.addEventListener("click", () => it.run(b));
+    row.append(" ", b);
+  }
+  const rest = items.filter((it) => !it.primary);
+  if (rest.length) row.append(" ", moreMenu(label, rest));
+  return row;
+}
+// A name, branch or commit cut short to fit (…): a tap or click shows all of it, and it
+// stays shown across the list's redraws. The text itself is whole for screen readers.
+const shownWhole = new Set();
+function trunc(node) {
+  node.classList.add("trunc");
+  if (shownWhole.has(node.textContent)) node.classList.add("whole");
+  return node;
+}
+$("#projects").addEventListener("click", (e) => {
+  const t = e.target.closest(".trunc");
+  if (!t || e.target.closest("a, button, input")) return;
+  const on = t.classList.toggle("whole");
+  if (on) shownWhole.add(t.textContent); else shownWhole.delete(t.textContent);
+});
+// A button shows that its action is running: its text changes, or (the ⋯ button) a spinner.
+function working(button, on, label) {
+  if (!button.classList.contains("more-btn")) { busy(button, on, label); return; }
+  button.classList.toggle("loading", on);
+  button.disabled = on;
+  if (on) button.setAttribute("aria-busy", "true"); else button.removeAttribute("aria-busy");
+}
 
 function renderHost(h) {
   const box = $("#host"); box.replaceChildren();
@@ -107,16 +168,49 @@ function copyAsGit(c) {
 // few seconds, and rebuilding identical cards made the page jump and closed menus.
 let shownKey = "";
 let draggingRepo = null, pendingRedraw = false;   // a repository card being dragged: redraws wait
+// A redraw also waits while the list is being scrolled, a menu in it is open or something in
+// it is being typed into, so nothing moves under the person's finger or cursor.
+let lastScroll = 0, redrawTimer = null;
+$(".projects").addEventListener("scroll", () => { lastScroll = Date.now(); }, { passive: true });
+$(".projects").addEventListener("touchmove", () => { lastScroll = Date.now(); }, { passive: true });
+function holdRedraw() {
+  const a = document.activeElement;
+  return Date.now() - lastScroll < 1200 || !!$("#projects .who-menu:not([hidden])")
+    || (a && a.closest("#projects") && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+}
+// What has the keyboard focus in the list, so the redrawn list can give it back.
+function focusedInList() {
+  const a = document.activeElement;
+  if (!a || a === document.body || !a.closest("#projects")) return null;
+  return { key: a.closest("[data-key]")?.dataset.key, row: a.closest(".copy-row")?.dataset.name,
+    tag: a.tagName, label: a.getAttribute("aria-label") || a.textContent };
+}
+function refocus(f) {
+  if (!f) return;
+  const found = [...$("#projects").querySelectorAll(f.tag)].find((x) => x.closest("[data-key]")?.dataset.key === f.key
+    && x.closest(".copy-row")?.dataset.name === f.row && (x.getAttribute("aria-label") || x.textContent) === f.label);
+  if (found) found.focus({ preventScroll: true });
+}
 function renderProjects(state, force = false) {
   const key = JSON.stringify([state.sessions, state.projects, state.error, copies, access, claudeReady, [...cloning.keys()]]);
   if (!force && key === shownKey) return;
   if (draggingRepo) { pendingRedraw = true; return; }      // after the drop
+  if (!force && holdRedraw()) {                              // a moment later, with the newest state
+    clearTimeout(redrawTimer);
+    redrawTimer = setTimeout(() => { if (lastState) renderProjects(lastState); }, 1500);
+    return;
+  }
   shownKey = key;
   const list = $("#projects");
   const err = $("#error");
   err.hidden = !state.error; err.textContent = state.error || "";
+  const scroller = $(".projects"), top = scroller.scrollTop, pageY = window.scrollY;
+  const had = focusedInList();
   list.replaceChildren();
   renderRepoGroups(state, list);
+  if (scroller.scrollTop !== top) scroller.scrollTop = top;
+  if (window.scrollY !== pageY) window.scrollTo(0, pageY);
+  refocus(had);
 }
 
 // A project that joined a workspace has no terminal of its own any more: a tab
@@ -186,9 +280,10 @@ async function whoami() {
   bar.append(terminalMenu(w));
   bar.hidden = false;
   const want = new URLSearchParams(location.search).get("open");
-  if (want === "~home") { openTerminal("~home", "My terminal"); history.replaceState(null, "", "/"); }
+  if (want) history.replaceState(null, "", "/");     // before the terminal opens (termbar.js adds a history entry on a phone)
+  if (want === "~home") openTerminal("~home", "My terminal");
   const signin = /^~signin:([a-z]{1,20})$/.exec(want || "");
-  if (signin) { openSignin(signin[1]); history.replaceState(null, "", "/"); }
+  if (signin) openSignin(signin[1]);
   if (typeof liveStart === "function") liveStart(w);     // live help (live.js)
 }
 
@@ -257,7 +352,7 @@ function setMaximized(card, repo, on) {
   b.title = on ? "Back to normal width" : "Full width";
   b.setAttribute("aria-pressed", String(on));
   if (on && card.classList.contains("collapsed")) setCollapsed(card, repo, false);
-  if (on) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (on) card.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
 }
 function repoRank(repos) {
   const saved = store.get(ORDER_KEY, []);
@@ -292,7 +387,7 @@ async function createGroup(target, moving) {
 // A group's card: its name (edit to rename), Claude and a terminal in its folder, Remote
 // Control for its one Claude, Ungroup; its repositories' cards inside.
 function groupBox(c) {
-  const name = el("input", { class: "group-name", value: c.label, maxlength: "60", "aria-label": "Group name", spellcheck: "false",
+  const name = el("input", { class: "group-name", value: c.label, maxlength: "60", "aria-label": "Group name", spellcheck: "false", enterkeyhint: "done",
     title: c.source.startsWith("groups.d/") ? "Rename (renames everyone's folder too)" : `Defined in ${c.source}` });
   // Groups are made, renamed and ungrouped by admins (they move everyone's copies).
   const admin = me.role === "admin";
@@ -311,14 +406,13 @@ function groupBox(c) {
     () => openTerminal(`~sh:${c.name}`, `${c.label} · terminal`));
   const acts = el("div", { class: "card-actions" }, shell);
   if (c.source.startsWith("groups.d/") && admin) {
-    const ungroup = el("button", { type: "button", class: "rc-switch", text: "Ungroup",
-      title: "Everyone's copies move back out of the group's folder; its Claude and Remote Control stop" });
-    ungroup.addEventListener("click", async () => {
-      const yes = await confirmTyped({ title: `Ungroup ${c.label}?`, word: c.label, action: "Ungroup",
-        body: `Everyone's copies of its repositories move back out of ~/projects/${c.name}, and the group's Claude and Remote Control stop (its conversation stays saved). The repositories and copies themselves are not changed. Type the group's name to confirm.` });
-      if (yes) groupCall("/api/groups/remove", { name: c.name });
-    });
-    acts.append(ungroup);
+    acts.append(actionRow(`More for the ${c.label} group`, [{ text: "Ungroup",
+      title: "Everyone's copies move back out of the group's folder; its Claude and Remote Control stop",
+      run: async () => {
+        const yes = await confirmTyped({ title: `Ungroup ${c.label}?`, word: c.label, action: "Ungroup",
+          body: `Everyone's copies of its repositories move back out of ~/projects/${c.name}, and the group's Claude and Remote Control stop (its conversation stays saved). The repositories and copies themselves are not changed. Type the group's name to confirm.` });
+        if (yes) groupCall("/api/groups/remove", { name: c.name });
+      } }]));
   }
   const rc = el("div", { class: "rc" });
   renderRc(rc, c, c.members.find((m) => (copies || {})[m.name] && copies[m.name].exists) || c.members[0]);
@@ -436,23 +530,30 @@ function renderRepoGroups(state, list) {
     fold.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
     const count = el("span", { class: "muted copy-count", text: `${cards.length} ${cards.length === 1 ? "copy" : "copies"}` });
     const head = el("header", {},
-      el("div", { class: "card-title", title: "Drag to reorder" }, fold, el("h2", { class: "label", text: `${owner}/${name}` }), count),
+      el("div", { class: "card-title", title: "Drag to reorder" }, fold, trunc(el("h2", { class: "label", text: `${owner}/${name}`, title: repo })), count),
       el("div", { class: "card-actions" }));
-    const gh = el("a", { class: "icon-btn button", href: `https://github.com/${repo}`, target: "_blank", rel: "noopener",
+    const gh = el("a", { class: "icon-btn button desk-only", href: `https://github.com/${repo}`, target: "_blank", rel: "noopener",
       title: `Open ${repo} on GitHub`, "aria-label": `Open ${repo} on GitHub` });
     gh.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
-    const add = el("button", { type: "button", class: "icon-btn new-copy", title: `New copy of ${repo}: another clone, on a branch you pick; it is cloned when you add it`,
+    const add = el("button", { type: "button", class: "icon-btn new-copy desk-only", title: `New copy of ${repo}: another clone, on a branch you pick; it is cloned when you add it`,
       "aria-label": `New copy of ${repo}` });
     // A git branch with a plus: another checkout of this repository.
     add.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="15" cy="9" r="2"/><path d="M6 7v10M15 11c0 3-4 3.5-8.2 6.4"/><path d="M19.5 15.5v6M16.5 18.5h6"/></svg>';
     add.addEventListener("click", () => openAddPanel(repo));
-    const serve = el("button", { type: "button", class: "icon-btn", title: "Serve settings: how this repository runs (worked out from it)", "aria-label": "Serve settings" });
+    const serve = el("button", { type: "button", class: "icon-btn desk-only", title: "Serve settings: how this repository runs (worked out from it)", "aria-label": "Serve settings" });
     serve.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></svg>';
     const big = maximized.has(repo);
-    const max = el("button", { type: "button", class: "icon-btn maximize", title: big ? "Back to normal width" : "Full width",
+    const max = el("button", { type: "button", class: "icon-btn maximize desk-only", title: big ? "Back to normal width" : "Full width",
       "aria-label": `Full width: ${repo}`, "aria-pressed": String(big) });
     max.innerHTML = big ? RESTORE_ICON : MAX_ICON;
-    $(".card-actions", head).append(add, gh, serve, max);
+    const toggleServe = () => { openRecipes.has(repo) ? openRecipes.delete(repo) : openRecipes.add(repo); toggleRecipe(card, repo); };
+    // (a phone: these in a ⋯ menu; full width is the only width there)
+    const more = moreMenu(`More for ${repo}`, [
+      { text: "New copy", title: "Another clone, on a branch you pick", run: () => openAddPanel(repo) },
+      { text: "Open on GitHub", href: `https://github.com/${repo}` },
+      { text: "Serve settings", title: "How this repository runs", run: toggleServe },
+    ]);
+    $(".card-actions", head).append(add, gh, serve, max, more);
     const rows = el("div", { class: "copies" });
     for (const { c, m } of cards) rows.append(renderCopyRow(c, m));
     const card = el("article", { class: `card repo-card${collapsed.has(repo) ? " collapsed" : ""}${big ? " maximized" : ""}`, "data-repo": repo,
@@ -460,7 +561,7 @@ function renderRepoGroups(state, list) {
     max.addEventListener("click", () => setMaximized(card, repo, !card.classList.contains("maximized")));
     fold.addEventListener("click", () => setCollapsed(card, repo, !card.classList.contains("collapsed")));
     makeDraggable(card, $(".card-title", head), fold, repo);
-    serve.addEventListener("click", () => { openRecipes.has(repo) ? openRecipes.delete(repo) : openRecipes.add(repo); toggleRecipe(card, repo); });
+    serve.addEventListener("click", toggleServe);
     if (openRecipes.has(repo) && recipePanels.has(repo)) rows.before(recipePanels.get(repo));   // the same panel, not rebuilt
     built.set(repo, card);
   }
@@ -493,10 +594,11 @@ function renderRepoGroups(state, list) {
 function renderCopyRow(c, m = c.members[0]) {
   const copy = (copies || {})[m.name] || {};
   const g = copyAsGit(copy);
-  const row = el("div", { class: "copy-row" });
-  const title = el("div", { class: "copy-title", title: m.branch ? `${m.name}: new copies start on ${m.branch}` : m.name },
-    el("b", { text: m.name }));
+  const row = el("div", { class: "copy-row", "data-name": m.name });
+  const title = trunc(el("div", { class: "copy-title", title: m.branch ? `${m.name}: new copies start on ${m.branch}` : m.name },
+    el("b", { text: m.name })));
   const actions = el("div", { class: "card-actions" });
+  const more = [];              // a narrow screen's ⋯ menu
   const line = el("div", { class: "copy-line" });
   const busyNow = cloning.has(m.name) || (copy.clone || {}).cloning;
   let agents = null;            // the agent buttons, under the name (a copy that exists)
@@ -520,22 +622,27 @@ function renderCopyRow(c, m = c.members[0]) {
       ic("btn-shell", "A terminal in this copy's folder",
         '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>',
         () => openTerminal(`~sh:${m.name}`, `${m.name} · terminal`)));
-    actions.append(
-      ic("btn-options", "Options this copy's site starts with",
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
-        () => toggleOptions(row, m.name)));
-    line.append(el("code", { class: "ref", text: g.ref || "?" }));
+    const opts = ic("btn-options desk-only", "Options this copy's site starts with",
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
+      () => toggleOptions(row, m.name));
+    actions.append(opts);
+    more.push({ text: "Options", title: "Settings this copy's site starts with", run: () => toggleOptions(row, m.name) });
+    line.append(trunc(el("code", { class: "ref", text: g.ref || "?", title: g.ref || "" })));
     if (g.changed) line.append(el("span", { class: "badge warn", text: `${g.changed} changed` }));
-    if (g.commit) line.append(el("span", { class: "muted commit-inline", text: `${g.commit.sha} ${g.commit.subject}`, title: `${g.commit.sha} ${g.commit.subject} · ${g.commit.when}` }));
+    if (g.commit) line.append(trunc(el("span", { class: "muted commit-inline", text: `${g.commit.sha} ${g.commit.subject}`, title: `${g.commit.sha} ${g.commit.subject} · ${g.commit.when}` })));
   }
   const removable = (m.source || "").startsWith("projects.d/")
     && (me.role === "admin" || (m.added_by || "").toLowerCase() === (me.login || "").toLowerCase());
-  if (removable) actions.append(removeButton(m));
+  if (removable) {
+    actions.append(removeButton(m));
+    more.push({ text: `Remove ${m.name}…`, title: "From this server's list; no copies are deleted", run: () => removeCopy(m) });
+  }
+  if (more.length) actions.append(moreMenu(`More for ${m.name}`, more));
   const rc = el("div", { class: "rc" });
   renderRc(rc, c, m);
   const sv = el("div", { class: "rc serve" });
   renderServe(sv, m, copy);
-  row.append(el("div", { class: "copy-head" }, title, actions), agents, line, rc, sv);
+  row.append(el("div", { class: "copy-head" }, title, actions), ...(agents ? [agents] : []), line, rc, sv);
   if (optionPanels.has(m.name)) row.append(optionPanels.get(m.name));   // the same panel, not rebuilt
   return row;
 }
@@ -554,7 +661,7 @@ function siteLinks(site, links) {
 function renderServe(box, m, copy) {
   if (!copy.exists) { box.hidden = true; return; }
   if (copy.serve_kind === "none") {
-    box.append(dot(""), "Site: not served (no .tinyguy.toml; see ⚙)");
+    box.append(el("span", { class: "rc-state" }, dot(""), "Site: not served (no .tinyguy.toml; see Serve settings)"));
     return;
   }
   const st = copy.serve || "inactive";
@@ -563,39 +670,36 @@ function renderServe(box, m, copy) {
   const sick = st === "active" && copy.health === "bad";
   const label = sick ? (copy.health_path ? `not responding (${copy.health_path})` : "not responding")
     : { active: "running", activating: "starting", reloading: "starting", failed: "failed", deactivating: "stopping" }[st] || "off";
-  box.append(dot(st === "active" && !sick ? "ok" : st === "failed" ? "bad" : running ? "warn" : ""), `Site: ${label}`);
+  box.append(el("span", { class: "rc-state" }, dot(st === "active" && !sick ? "ok" : st === "failed" ? "bad" : running ? "warn" : ""), `Site: ${label}`));
   const links = copy.links || [];
   if (copy.site && running) {
     // the address opens the first link (the repository's main entry point), else the site's root
     const first = links.length ? links[0][0] : "/";
+    const address = copy.site.replace(/^https:\/\//, "");
     box.append(" ", el("a", { href: copy.site + first, target: "_blank", rel: "noopener", class: "site-link",
-      text: copy.site.replace(/^https:\/\//, ""), title: links.length ? `${links[0][1]}: ${first}` : "" }));
+      text: address, title: links.length ? `${address}${first} (${links[0][1]})` : address }));
   }
-  const act = (text, on, title) => {
-    const b = el("button", { type: "button", class: "rc-switch", text, title: title || "" });
-    b.addEventListener("click", async () => {
-      busy(b, true, `${text}…`);
-      const r = await api("/api/projects/serve", { name: m.name, on });
-      busy(b, false);
-      if (!r.ok) showError(r.error); else loadCopies();
-    });
-    return b;
+  const serve = (on, label) => async (b) => {
+    working(b, true, label);
+    const r = await api("/api/projects/serve", { name: m.name, on });
+    working(b, false);
+    if (!r.ok) showError(r.error); else loadCopies();
   };
-  if (running) box.append(" ", act("Stop", "off"), " ", act("Restart", "restart"));
+  const items = [];
+  if (running) items.push({ text: "Stop", run: serve("off", "Stop…") }, { text: "Restart", run: serve("restart", "Restart…") });
   if (running && copy.migrate) {
-    const mg = el("button", { type: "button", class: "rc-switch", text: "Migrate", title: `Run ${copy.migrate}` });
-    mg.addEventListener("click", async () => {
-      busy(mg, true, "Migrating…");
+    items.push({ text: "Migrate", title: `Run ${copy.migrate}`, run: async (b) => {
+      working(b, true, "Migrating…");
       const r = await api("/api/projects/migrate", { name: m.name });
-      busy(mg, false);
-      if (!r.ok) showError(`${m.name}: ${r.error}`); else { showError(""); mg.textContent = "Migrated"; setTimeout(() => { mg.textContent = "Migrate"; }, 3000); }
-    });
-    box.append(" ", mg);
+      working(b, false);
+      if (!r.ok) { showError(`${m.name}: ${r.error}`); return; }
+      showError("");
+      if (!b.classList.contains("more-btn")) { b.textContent = "Migrated"; setTimeout(() => { b.textContent = "Migrate"; }, 3000); }
+    } });
   }
-  else box.append(" ", act("Start", "on", "Start this copy's dev site (its own ports and address)"));
-  const logs = el("button", { type: "button", class: "rc-switch", text: "Logs", title: "Follow this copy's site log" });
-  logs.addEventListener("click", () => openTerminal(`~log:${m.name}`, `${m.name} · site log`));
-  box.append(" ", logs);
+  if (!running) items.push({ text: "Start", title: "Start this copy's dev site (its own ports and address)", primary: true, run: serve("on", "Start…") });
+  items.push({ text: "Logs", title: "Follow this copy's site log", run: () => openTerminal(`~log:${m.name}`, `${m.name} · site log`) });
+  box.append(actionRow(`Site: ${m.name}`, items));
   if (copy.site && running && links.length) box.append(siteLinks(copy.site, links));
   if (copy.serve_note && st !== "active") box.append(el("div", { class: "rc-note", text: copy.serve_note }));
 }
@@ -654,7 +758,7 @@ async function fillOptions(panel, name, note) {
       ok.addEventListener("click", () => onPick(sel.value));
       return el("span", { class: "opt-ctl" }, sel, " ", ok);
     }
-    const inp = el("input", { type: "text", value: cur ?? "", spellcheck: "false", maxlength: "500" });
+    const inp = el("input", { type: "text", value: cur ?? "", spellcheck: "false", autocapitalize: "off", autocomplete: "off", autocorrect: "off", maxlength: "500", enterkeyhint: "done", "aria-label": "Value" });
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") onPick(inp.value); });
     const ok = el("button", { type: "button", class: "rc-switch", text: "Save" });
     ok.addEventListener("click", () => onPick(inp.value));
@@ -698,8 +802,10 @@ async function fillOptions(panel, name, note) {
   else panel.append(el("p", { class: "muted", text: "This repository declares no options, and none are set." }));
   // a free-form variable (works for any repository; its commands decide what it means)
   const f = el("form", { class: "opt-add" });
-  const key = el("input", { name: "key", placeholder: "NAME", spellcheck: "false", required: true, pattern: "[A-Z][A-Z0-9_]*", size: "18" });
-  const val = el("input", { name: "value", placeholder: "value", spellcheck: "false", size: "18" });
+  const key = el("input", { name: "key", placeholder: "NAME", spellcheck: "false", autocapitalize: "characters", autocomplete: "off", autocorrect: "off",
+    required: true, pattern: "[A-Z][A-Z0-9_]*", size: "18", "aria-label": "Variable name" });
+  const val = el("input", { name: "value", placeholder: "value", spellcheck: "false", autocapitalize: "off", autocomplete: "off", autocorrect: "off",
+    size: "18", "aria-label": "Variable value", enterkeyhint: "done" });
   // Variables the repository doesn't declare are for this copy only.
   f.append(el("span", { class: "muted", text: "Add a variable to this copy:" }), key, val, el("button", { type: "submit", class: "rc-switch", text: "Add" }));
   f.addEventListener("submit", (e) => { e.preventDefault(); save("copy", key.value.trim(), val.value); });
@@ -753,7 +859,8 @@ async function toggleRecipe(card, repo, reload = false) {
     const tb = el("tbody");
     for (const p of d.ports) {
       tb.append(el("tr", {}, el("td", { text: p.service + (p.service === d.site_service ? "  (the site)" : "") }),
-        el("td", { text: String(p.target) }), el("td", { text: p.offset === 0 ? "$PORT" : `$PORT_${p.offset}` })));
+        el("td", { text: String(p.target), "data-label": "Container port" }),
+        el("td", { text: p.offset === 0 ? "$PORT" : `$PORT_${p.offset}`, "data-label": "Copy's port" })));
     }
     t.append(tb);
     panel.append(el("p", { class: "muted", text: "Each published port is mapped to the copy's own port on 127.0.0.1 by an override file; the repository is not changed:" }), t);
@@ -790,42 +897,35 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null) {
     const ws = (copies || {})[c.name] || {};
     const need = (ws.members || []).filter((n) => !((copies || {})[n] || {}).exists);
     if (need.length) {
-      box.append(dot(""), `Claude: the ${c.label} group's (get a copy of ${need.join(" or ")} first)`);
+      box.append(el("span", { class: "rc-state" }, dot(""), `Claude: the ${c.label} group's (get a copy of ${need.join(" or ")} first)`));
       return;
     }
     copy = { ...ws, exists: true };
   }
   const st = copy.rc || "off";
   const on = st === "active" || st === "inactive";
-  box.append(dot(st === "active" ? "ok" : st === "inactive" ? "warn" : ""),
+  box.append(el("span", { class: "rc-state" }, dot(st === "active" ? "ok" : st === "inactive" ? "warn" : ""),
     `Remote Control: ${st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`,
-    c.workspace ? el("span", { class: "muted", text: ` (the ${c.label} group's Claude)` }) : "");
+    c.workspace ? el("span", { class: "muted", text: ` (the ${c.label} group's Claude)` }) : ""));
   box.title = "The same Claude as the Claude tab of Agents, also in the Claude app and on claude.ai/code";
-  const sw = el("button", { type: "button", class: "rc-switch", text: on ? "Turn off" : "Turn on" });
-  if (!on && !claudeReady) { sw.disabled = true; sw.title = "Log in to Claude first (My setup)"; }
-  sw.addEventListener("click", async () => {
-    busy(sw, true, on ? "Turning off…" : "Turning on…");
-    const r = await api("/api/projects/rc", { name: rcName, on: on ? "off" : "on" });
-    busy(sw, false);
+  const rc = (want, label) => async (b) => {
+    working(b, true, label);
+    const r = await api("/api/projects/rc", { name: rcName, on: want });
+    working(b, false);
     if (!r.ok) showError(r.error); else loadCopies();
-  });
-  box.append(" ", sw);
+  };
+  const items = on
+    ? [{ text: "Turn off", title: "Turn Remote Control off", run: rc("off", "Turning off…") },
+      { text: "Restart", title: "Restarts this copy's Claude in the same conversation; its Remote Control name is set from the current branch",
+        run: rc("restart", "Restarting…") }]
+    : [{ text: "Turn on", title: claudeReady ? "Turn Remote Control on" : "Log in to Claude first (My setup)", primary: true,
+      disabled: !claudeReady, run: rc("on", "Turning on…") }];
+  box.append(actionRow(`Remote Control: ${m ? m.name : c.label}`, items));
   if (copy.rc_note && st !== "active") {
     const tip = copy.rc_note.includes("Enable Remote Control?")
       ? "One-time question: in My terminal run  claude remote-control  and answer y, then Ctrl-C. After that, Remote Control starts automatically."
       : copy.rc_note;
     box.append(el("div", { class: "rc-note", text: tip }));
-  }
-  if (on) {
-    const rs = el("button", { type: "button", class: "rc-switch", text: "Restart",
-      title: "Restarts this copy's Claude in the same conversation; its Remote Control name is set from the current branch" });
-    rs.addEventListener("click", async () => {
-      busy(rs, true, "Restarting…");
-      const r = await api("/api/projects/rc", { name: rcName, on: "restart" });
-      busy(rs, false);
-      if (!r.ok) showError(r.error); else loadCopies();
-    });
-    box.append(" ", rs);
   }
 }
 
@@ -853,19 +953,20 @@ function confirmTyped({ title, body, word, action = "Remove" }) {
 }
 
 function removeButton(m) {
-  const b = el("button", { type: "button", class: "icon-btn remove", title: `Remove ${m.name} from this server's list`, "aria-label": `Remove ${m.name}` });
+  const b = el("button", { type: "button", class: "icon-btn remove desk-only", title: `Remove ${m.name} from this server's list`, "aria-label": `Remove ${m.name}` });
   b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>';
-  b.addEventListener("click", async () => {
-    const yes = await confirmTyped({
-      title: `Remove ${m.name}?`,
-      body: `It is removed from this server's list for everyone. No copies are deleted: each person's ~/projects/${m.name} stays as it is, with any changes in it.`,
-      word: m.name,
-    });
-    if (!yes) return;
-    const r = await api("/api/projects/remove", { name: m.name });
-    if (!r.ok) showError(r.error); else refresh();
-  });
+  b.addEventListener("click", () => removeCopy(m));
   return b;
+}
+async function removeCopy(m) {
+  const yes = await confirmTyped({
+    title: `Remove ${m.name}?`,
+    body: `It is removed from this server's list for everyone. No copies are deleted: each person's ~/projects/${m.name} stays as it is, with any changes in it.`,
+    word: m.name,
+  });
+  if (!yes) return;
+  const r = await api("/api/projects/remove", { name: m.name });
+  if (!r.ok) showError(r.error); else refresh();
 }
 
 function showError(text) { const e = $("#error"); e.hidden = !text; e.textContent = text || ""; }
@@ -995,7 +1096,7 @@ function openAddPanel(repo) {
   suggestName();
   say($("#ap-msg"), "");
   panel.hidden = false;
-  panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  panel.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
   loadBranches(repo);
   $("#ap-branch").focus();
 }
@@ -1064,6 +1165,9 @@ $("#add-panel").addEventListener("submit", async (e) => {
 // a window of your home folder's terminal; anything else: that project's agent terminal,
 // on <agent>'s window.
 function termUrl(name, agent) {
+  return termAddress(name, agent) + termFontParam();
+}
+function termAddress(name, agent) {
   if (name === "~admin") return "/term-admin/?arg=~home";
   if (name.startsWith("~watch:")) {                 // an admin watching someone (live.js)
     const [, unix, ...rest] = name.split(":");
@@ -1072,6 +1176,12 @@ function termUrl(name, agent) {
   const base = `/term/?arg=${encodeURIComponent(name)}`;
   return isAgentTerm(name) ? `${base}&arg=${encodeURIComponent(agent || "claude")}` : base;
 }
+// A phone's terminal text size (the key bar's A− and A+, termbar.js), remembered in this
+// browser. ttyd sets xterm.js options from the address's query (fontSize=12) after its own.
+const TERM_FONT_KEY = "tinyguy.termFont";
+const isPhone = () => matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+function termFontSize() { return isPhone() ? store.get(TERM_FONT_KEY, 12) : null; }
+function termFontParam() { const n = termFontSize(); return n ? `&fontSize=${n}` : ""; }
 const isAgentTerm = (name) => !name.startsWith("~");
 
 // The agent last used in a copy's (or group's) agent terminal, remembered per copy in this
@@ -1088,7 +1198,7 @@ function openTerminal(name, label) {
     const tab = el("button", { class: "tab", role: "tab", type: "button", "aria-selected": "false" });
     const close = el("span", { class: "close", role: "button", "aria-label": `Close ${label}`,
       title: agentTerm ? "Close tab (the agents keep running)" : "Close tab (it keeps running)", text: "×" });
-    tab.append(label, close);
+    tab.append(el("span", { class: "tab-label", text: label }), close);
     tab.addEventListener("click", (e) => { if (e.target === close) closeTerminal(name); else activate(name); });
     const agent = agentTerm ? agentFor(name) : null;
     const frame = el("iframe", { title: agentTerm ? `Agents: ${label}` : label, src: termUrl(name, agent),
@@ -1312,41 +1422,36 @@ $("#term-max").addEventListener("click", () => {
   $("#term-max").textContent = on ? "Show projects" : "Expand";
 });
 
-// Phone key bar: send keys straight into the active terminal. The iframe is
-// same-origin, and ttyd exposes its xterm.js instance as window.term.
-const KEYS = { esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D", enter: "\r", ctrlc: "\x03" };
-function sendKey(name) {
+// Input for the active terminal, as if typed there (the compose box below, and the phone's
+// key bar in termbar.js). The iframe is same-origin, and ttyd exposes its xterm.js instance
+// as window.term: term.input() (xterm.js 5) raises the terminal's onData, which ttyd sends on.
+function activeTerm() {
   const t = active && open.get(active);
-  const term = t && t.frame.contentWindow && t.frame.contentWindow.term;
-  if (!term) return;
-  const data = KEYS[name];
+  return t && t.frame.contentWindow && t.frame.contentWindow.term;
+}
+function termInput(data) {
+  const term = activeTerm();
+  if (!term) return false;
   if (typeof term.input === "function") term.input(data, true);
   else term._core?.coreService?.triggerDataEvent(data, true);
-}
-for (const b of document.querySelectorAll("#keys button")) {
-  // pointerdown + preventDefault keeps the on-screen keyboard and focus where they are.
-  b.addEventListener("pointerdown", (e) => { e.preventDefault(); sendKey(b.dataset.key); });
-  b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sendKey(b.dataset.key); } });
+  return true;
 }
 
 // Compose box: iOS dictation typed straight into xterm.js arrives twice, so on
 // phones you dictate into a normal text box and Send it as one paste (bracketed
 // paste, so Claude takes newlines as text), followed by Enter.
 const composeText = $("#compose-text");
-function activeTerm() {
-  const t = active && open.get(active);
-  return t && t.frame.contentWindow && t.frame.contentWindow.term;
-}
 function deliver(withEnter) {
   const term = activeTerm();
   const text = composeText.value.replace(/\s+$/, "");
   if (!term || !text) return;
   term.paste(text);
-  if (withEnter) setTimeout(() => sendKey("enter"), 60);
+  if (withEnter) setTimeout(() => termInput("\r"), 60);
   composeText.value = "";
   autosize();
 }
-function autosize() { composeText.style.height = "auto"; composeText.style.height = `${composeText.scrollHeight}px`; }
+// (empty: back to its one row; a long placeholder would otherwise count as text)
+function autosize() { composeText.style.height = "auto"; if (composeText.value) composeText.style.height = `${composeText.scrollHeight}px`; }
 composeText.addEventListener("input", autosize);
 composeText.addEventListener("keydown", (e) => {
   // Return sends (as the keyboard's "send" key says); Shift+Return adds a line.

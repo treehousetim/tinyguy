@@ -54,7 +54,7 @@
         el("td", {}, el("b", { text: q.info || q.name }), q.default ? el("span", { class: "badge", text: " default" }) : null,
           el("div", { class: "muted", text: `${q.name}${q.location ? ` · ${q.location}` : ""}${q.shared ? " · shared on the tailnet" : ""}` }),
           el("div", { class: "muted" }, el("code", { text: q.device }))),
-        el("td", { class: "short", text: q.state }), el("td", {}, acts)));
+        el("td", { class: "short", text: q.state, "data-label": "State" }), el("td", { class: "pr-acts" }, acts)));
     }
     qbody.replaceChildren(r.queues.length ? el("div", { class: "pr-table" }, queues) : el("p", { class: "muted", text: "No printers are set up." }));
     if (r.queues.length) qbody.append(el("p", { class: "muted" }, "Print from any device on your tailnet to ",
@@ -65,9 +65,9 @@
     for (const j of all) {
       const canCancel = j.active && (r.manage || j.user === r.me);
       jl.append(el("tr", {}, el("td", { class: "short", text: j.id }),
-        el("td", { class: "short", text: j.user === "unknown" ? "not recorded" : j.user, title: j.user === "unknown" ? "The device that sent it didn't say who it was" : "" }),
-        el("td", { class: "muted", text: j.when }),
-        el("td", { class: "short" }, j.active ? (canCancel ? btn("Cancel", "", async (b) => {
+        el("td", { class: "short", text: j.user === "unknown" ? "not recorded" : j.user, title: j.user === "unknown" ? "The device that sent it didn't say who it was" : "", "data-label": "Sent by" }),
+        el("td", { class: "muted", text: j.when, "data-label": "Time" }),
+        el("td", { class: "short", "data-label": "State" }, j.active ? (canCancel ? btn("Cancel", "", async (b) => {
           busy(b, true, "…"); const x = await api("/api/printers/cancel", { job: j.id }); busy(b, false);
           if (!x.ok) say(x.error, "bad"); else load();
         }) : el("span", { text: "printing" })) : el("span", { class: "muted", text: "done" }))));
@@ -92,7 +92,8 @@
           const row = el("div", { class: "pr-actions" }, el("b", { text: p.model }), el("span", { class: "muted", text: p.address || p.host }));
           if (p.queue) row.append(el("span", { class: "badge", text: `set up as ${p.queue}` }));
           else if (latest.manage) {
-            const name = el("input", { value: p.suggested_name, size: "16", pattern: "[A-Za-z0-9][A-Za-z0-9_-]*", title: "Queue name" });
+            const name = el("input", { value: p.suggested_name, size: "16", pattern: "[A-Za-z0-9][A-Za-z0-9_-]*", title: "Queue name", "aria-label": "Queue name",
+              autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
             row.append(name, btn("Add", "Add it as a driverless queue, shared on the tailnet", (bb) =>
               admin("add", { name: name.value, uri: p.uri, info: p.model, default: !latest.queues.length }, bb, "Adding…")));
           }
@@ -112,10 +113,10 @@
     const keep = sbox.firstChild;
     sbox.replaceChildren(keep);
     if (!r.ok || !r.scanners.length) { sbox.append(el("p", { class: "muted", text: "No scanners found on the network." })); scannerCache = null; return; }
-    const dev = el("select", {}, ...r.scanners.map((s) => el("option", { value: s.device, text: s.description })));
-    const mode = el("select", {}, el("option", { value: "Color", text: "Colour" }), el("option", { value: "Gray", text: "Grey" }));
-    const res = el("select", {}, ...[150, 200, 300, 600].map((d) => el("option", { value: String(d), text: `${d} dpi`, selected: d === 300 })));
-    const fmt = el("select", {}, el("option", { value: "pdf", text: "PDF" }), el("option", { value: "jpeg", text: "JPEG" }), el("option", { value: "png", text: "PNG" }));
+    const dev = el("select", { "aria-label": "Scanner" }, ...r.scanners.map((s) => el("option", { value: s.device, text: s.description })));
+    const mode = el("select", { "aria-label": "Colour" }, el("option", { value: "Color", text: "Colour" }), el("option", { value: "Gray", text: "Grey" }));
+    const res = el("select", { "aria-label": "Resolution" }, ...[150, 200, 300, 600].map((d) => el("option", { value: String(d), text: `${d} dpi`, selected: d === 300 })));
+    const fmt = el("select", { "aria-label": "File format" }, el("option", { value: "pdf", text: "PDF" }), el("option", { value: "jpeg", text: "JPEG" }), el("option", { value: "png", text: "PNG" }));
     const go = el("button", { type: "submit", class: "primary", text: "Scan" });
     const f = el("form", {}, dev, mode, res, fmt, go);
     f.addEventListener("submit", async (e) => {

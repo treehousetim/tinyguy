@@ -50,8 +50,8 @@ async function load() {
     if (u.status !== "active") {
       actions.append(el("button", { type: "button", text: "New invitation", onclick: () => invite(u.login, u.role === "admin", u.unix, canMail && $("#f-invite [name=email]").checked) }));
     }
-    body.append(el("tr", { class: u.status }, el("td", { text: u.login }), el("td", {}, el("code", { text: u.unix })),
-      el("td", { text: u.role }), el("td", { text: status }), actions));
+    body.append(el("tr", { class: u.status }, el("td", { text: u.login }), el("td", { "data-label": "Account" }, el("code", { text: u.unix })),
+      el("td", { text: u.role, "data-label": "Role" }), el("td", { text: status, "data-label": "Status" }), actions));
   }
 }
 

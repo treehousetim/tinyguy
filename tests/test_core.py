@@ -325,6 +325,18 @@ class HttpTests(unittest.TestCase):
                 r, _ = self.get("/auth?route=dashboard", {"X-Forwarded-For": ip})
                 self.assertEqual(r.status, 403)
 
+    def test_refusal_is_a_small_page_for_a_browser(self):
+        # Caddy hands /auth's 403 to the browser: a page for a browser (readable on a phone),
+        # the plain text for anything else.
+        r, body = self.get("/auth?route=dashboard", {"X-Forwarded-For": "100.64.0.2", "Accept": "text/html,*/*"})
+        self.assertEqual((r.status, r.getheader("Content-Type")), (403, "text/html; charset=utf-8"))
+        self.assertIn(b"<meta name=viewport content='width=device-width,initial-scale=1'>", body)
+        self.assertIn(b"<p>Not allowed: ", body)
+        self.assertNotIn(b"<script", body)
+        r, body = self.get("/auth?route=dashboard", {"X-Forwarded-For": "100.64.0.2"})
+        self.assertEqual((r.status, r.getheader("Content-Type")), (403, "text/plain; charset=utf-8"))
+        self.assertTrue(body.startswith(b"Not allowed: "), body)
+
     def test_auth_refuses_cross_origin(self):
         r, _ = self.get("/auth?route=dashboard", {"X-Forwarded-For": "100.64.0.1", "X-Forwarded-Host": "tinyguy:8800",
                                   "Origin": "https://evil.example"})
@@ -1821,7 +1833,9 @@ class MarkdownTests(unittest.TestCase):
         self.assertIn("<strong>bold</strong>", out)
         self.assertIn('<a href="/docs">a</a>', out)
         self.assertNotIn('href="javascript', out)
-        self.assertIn("<td><code>a|b</code></td><td>&lt;i&gt;no&lt;/i&gt;</td>", out)   # | inside code stays
+        self.assertIn('<td data-label="Key"><code>a|b</code></td><td>&lt;i&gt;no&lt;/i&gt;</td>', out)   # | inside code stays
+        cols = md.render('| A `<b>` "q" | B |\n|---|---|\n| 1 | 2 |\n')
+        self.assertIn('<td data-label="A &lt;b&gt; &quot;q&quot;">1</td><td data-label="B">2</td>', cols)   # the column's name, as text
         self.assertIn("<ol><li>one more</li><li>two</li></ol>", out)
         self.assertIn('<pre><code class="lang-toml">[x]\na = "&lt;b&gt;"</code></pre>', out)
 

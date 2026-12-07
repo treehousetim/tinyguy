@@ -557,7 +557,7 @@ DOC_HEAD = (
     "<body class=page><header class=top>"
     "<button type=button class='icon-btn nav-btn' id=nav-btn aria-label=Menu aria-expanded=false aria-controls=nav-drawer>"
     "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M4 7h16M4 12h16M4 17h16'/></svg></button>"
-    "<div class=brand><svg viewBox='0 0 24 24' aria-hidden=true><rect x=3 y=4 width=18 height=13 rx=2/>"
+    "<div class=brand><svg viewBox='0 0 24 24' aria-hidden=true><rect x=3 y=4 width=18 height=13 rx=2 />"
     "<path d='M8 21h8M12 17v4M7 9l3 2-3 2M12 13h4'/></svg><span>tinyguy</span></div>"
     "<div class=who id=who></div></header>"
 )
@@ -1036,17 +1036,17 @@ class Handler(BaseHTTPRequestHandler):
         # Caddy sets exactly one route on every /auth call; anything else didn't come from it.
         if len(q_auth.get("route") or []) != 1 or route not in AUTH_ROUTES:
             log.warning("refused %s: /auth without a known route (%r)", ip, self.path)
-            return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+            return self._refuse("Not allowed.\n")
         # A copy site's route is only for copy-site names (<copy>-<person>.<domain>), never the
         # dashboard's.
         if route == "site" and not self._is_site_host(host):
             log.warning("refused %s: route=site for %s", ip, host)
-            return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+            return self._refuse("Not allowed.\n")
         # Copy sites may call each other from the browser (their own CORS rules apply);
         # the dashboard and terminals accept only their own origin.
         if route != "site" and not same_origin(self.headers.get("Origin"), host):
             log.warning("refused %s: cross-origin request from %s", ip, self.headers.get("Origin"))
-            return self._send(403, b"Cross-origin request refused.\n", "text/plain; charset=utf-8")
+            return self._refuse("Cross-origin request refused.\n")
         # The path the browser asked for (Caddy's forward_auth passes it along), in the
         # form Caddy routes on; and, from the terminal routes, which terminal it is.
         path = canonical_path(self.headers.get("X-Forwarded-Uri", "/"))
@@ -1069,7 +1069,7 @@ class Handler(BaseHTTPRequestHandler):
                        "Open the link from your invitation: it looks like\n"
                        f"  https://{self.headers.get('Host', 'this-server')}/welcome?code=...\n"
                        "and walks you through the setup. Lost it, or it expired? Ask an admin for a new one.\n")
-            return self._send(403, msg.encode(), "text/plain; charset=utf-8")
+            return self._refuse(msg)
         headers = {
             "X-Tailnet-User": acc.login,
             "X-Tailnet-Device": (who or {}).get("device", ""),
@@ -1078,37 +1078,50 @@ class Handler(BaseHTTPRequestHandler):
         }
         if route == "site":
             if acc.role not in ("admin", "member"):
-                return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+                return self._refuse("Not allowed.\n")
             return self._send(204, b"", "text/plain", headers)
         uri = urlsplit(self.headers.get("X-Forwarded-Uri", "/"))
         if path.startswith("/term-watch"):
             # Watching someone: their own terminal (ttyd as them), read-only attach only.
             # Exactly one arg, so ttyd can't be handed a second one this check didn't see.
             if uri.query.count("arg=") > 1 or re.search(r"%(3d|26)", uri.query, re.I):
-                return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+                return self._refuse("Not allowed.\n")
             q = parse_qs(uri.query)
             t = self._target((q.get("u") or [""])[0]) if acc.role == "admin" else None
             arg = (q.get("arg") or [""])[0]
             if not t or not arg.startswith("~watch:"):
-                return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+                return self._refuse("Not allowed.\n")
             headers["X-Tinyguy-User"] = t["unix"]
             return self._send(204, b"", "text/plain", headers)
         imp = self.hub.impersonating(acc.login) if acc.role == "admin" and self.hub else None
         if imp and not any(path == p or path.startswith(p + "/") for p in REAL_IDENTITY_PATHS):
             # View as: everything else is theirs (their copies, their terminal, their role).
             if not path_allowed(imp["role"], path):
-                return self._send(403, b"Not allowed while viewing as someone.\n", "text/plain; charset=utf-8")
+                return self._refuse("Not allowed while viewing as someone.\n")
             headers.update({"X-Tailnet-User": imp["login"], "X-Tinyguy-User": imp["unix"],
                             "X-Tinyguy-Role": imp["role"], "X-Tinyguy-Actor": acc.login})
             acc = usr.Access(True, imp["login"], imp["unix"], imp["role"], "viewing as")
         # /term-admin is admins only (PATH_RULES) and Caddy's route to it is fixed; /term
         # goes to the socket of X-Tinyguy-User's own terminal.
         if path.startswith("/term-admin") and acc.role != "admin":
-            return self._send(403, b"Not allowed.\n", "text/plain; charset=utf-8")
+            return self._refuse("Not allowed.\n")
         if path.startswith("/term") and not path.startswith("/term-admin") \
                 and not has_terminal(acc.unix, admin_account):
-            return self._send(403, b"No terminal for this account yet.\n", "text/plain; charset=utf-8")
+            return self._refuse("No terminal for this account yet.\n")
         return self._send(204, b"", "text/plain", headers)
+
+    def _refuse(self, text: str):
+        """/auth's 403, which Caddy hands to the browser as it is: for a page (a browser asks for
+        text/html), a small page a phone shows at a readable size; otherwise the plain text."""
+        if "text/html" not in self.headers.get("Accept", ""):
+            return self._send(403, text.encode(), "text/plain; charset=utf-8")
+        import html as h
+        paras = "".join(f"<p>{h.escape(p).replace(chr(10), '<br>')}</p>" for p in text.strip().split("\n\n"))
+        page = ("<!doctype html><html lang=en><meta charset=utf-8>"
+                "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                "<meta name=color-scheme content='light dark'><title>Not allowed · tinyguy</title>"
+                f"<main>{paras}</main></html>")
+        return self._send(403, page.encode(), "text/html; charset=utf-8")
 
     @staticmethod
     def _doc_title(f: Path) -> str:
@@ -1122,8 +1135,8 @@ class Handler(BaseHTTPRequestHandler):
         import html as h
         items = "".join(f"<li><a href='/docs/{f.stem.lower()}'>{h.escape(self._doc_title(f))}</a></li>"
                         for f in sorted((cfg.REPO_ROOT / "docs").glob("*.md")))
-        page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                f"<title>Docs · tinyguy</title>{DOC_HEAD}"
+        page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>"
+                f"<meta name=color-scheme content='light dark'><title>Docs · tinyguy</title>{DOC_HEAD}"
                 f"<main class='doc'><article class='md'><h1>Documentation</h1>"
                 f"<ul>{items}</ul></article></main>")
         return self._send(200, page.encode(), "text/html; charset=utf-8")
@@ -1135,8 +1148,8 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
         from tinyguy import markdown
-        page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-                f"<title>{title} · tinyguy</title>{DOC_HEAD}"
+        page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>"
+                f"<meta name=color-scheme content='light dark'><title>{title} · tinyguy</title>{DOC_HEAD}"
                 f"<main class='doc'><article class='md'>{markdown.render(text)}</article></main>")
         return self._send(200, page.encode(), "text/html; charset=utf-8")
 

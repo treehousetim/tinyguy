@@ -122,9 +122,17 @@ function watchActivity() {
   }
 }
 
+// While the page is hidden it stops asking; back in view, it starts again from where things
+// stand now (since=0), so the notice is current.
+const whenVisible = () => new Promise((ok) => {
+  if (!document.hidden) { ok(); return; }
+  const go = () => { if (!document.hidden) { document.removeEventListener("visibilitychange", go); ok(); } };
+  document.addEventListener("visibilitychange", go);
+});
 async function pollLoop() {
   let since = 0;
   for (;;) {
+    if (document.hidden) { await whenVisible(); since = 0; }
     const r = await api(`/api/watch/poll?since=${since}`);
     if (!r.ok) { await new Promise((res) => setTimeout(res, 5000)); continue; }
     since = r.seq;
@@ -322,14 +330,19 @@ function drawLayer(w) {
   return layer;
 }
 
+// Redrawn only when the watch on screen or its mode changed (it is checked every second), so
+// its buttons keep their focus.
+let watchBarShown = "";
 function showWatchBar() {
   let bar = $("#watch-bar");
   const name = [...open.keys()].find((n) => !open.get(n).frame.hidden);
   const w = name && watches.get(name);
   for (const x of watches.values()) if (x.layer) x.layer.hidden = !(x === w && x.mode === "draw");
-  if (!w) { if (bar) bar.hidden = true; return; }
-  if (!bar) { bar = el("div", { id: "watch-bar", class: "watch-bar" }); $("#frames").append(bar); }
+  if (!w) { if (bar) bar.hidden = true; watchBarShown = ""; return; }
+  if (!bar) { bar = el("div", { id: "watch-bar", class: "watch-bar", role: "toolbar", "aria-label": "Watching" }); $("#frames").append(bar); }
   bar.hidden = false;
+  if (watchBarShown === `${w.id}:${w.mode}` && bar.childElementCount) return;
+  watchBarShown = `${w.id}:${w.mode}`;
   bar.replaceChildren();
   for (const [mode, text, tip] of [["view", "View", "Just watch"], ["draw", "Draw", "Scribble or click: fading marks on their screen"],
     ["help", "Help", "Type into their terminal (pauses while they use it)"]]) {
@@ -366,5 +379,5 @@ function liveStart(w) {
   pollLoop();
   const want = new URLSearchParams(location.search).get("watch");
   if (want && w.role === "admin") watchPanel(want);
-  setInterval(showWatchBar, 1000);                      // follows tab switches
+  setInterval(() => { if (!document.hidden) showWatchBar(); }, 1000);   // follows tab switches
 }

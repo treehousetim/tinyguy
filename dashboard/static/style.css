@@ -112,13 +112,30 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .tab[aria-selected="true"] { color: var(--text); background: var(--bg); box-shadow: inset 0 -2px 0 var(--accent); }
 .tab .close { border: 0; background: transparent; padding: 0 4px; color: var(--muted); font-size: 15px; line-height: 1; }
 .tab .close:hover { color: var(--bad); }
-.keys { grid-column: 1 / -1; display: none; gap: 4px; padding: 6px 6px; padding-bottom: max(6px, env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--border); overflow-x: auto; }
-.keys button { flex: 1 1 0; min-width: 0; min-height: 44px; font-size: 15px; padding: 4px 2px; touch-action: manipulation; }
+/* The phone's key bar (termbar.js): one row that scrolls sideways, shown on a touch screen
+   while the on-screen keyboard is open (html.tg-kbd), or always with the compose row's key
+   button pressed (html.tg-keys-pinned). */
+.keys { grid-column: 1 / -1; display: none; gap: 4px; padding: 4px 6px; padding-bottom: max(4px, env(safe-area-inset-bottom));
+  background: var(--panel); border-top: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.keys::-webkit-scrollbar { display: none; }
+.keys button { flex: 1 0 auto; min-width: 44px; height: 44px; font: 600 16px/1 var(--mono); padding: 0 10px; touch-action: manipulation;
+  display: inline-grid; place-items: center; }
+.keys button[data-key="esc"], .keys button[data-key="tab"], .keys button[data-key="ctrl"], .keys button[data-font] { font: 600 14px/1 var(--font); }
+.keys button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.keys button svg, #keys-pin svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .compose { grid-column: 1 / -1; display: none; gap: 6px; padding: 6px 6px 0; background: var(--panel); border-top: 1px solid var(--border); align-items: flex-end; }
-.compose textarea { flex: 1; min-width: 0; resize: none; font: 16px/1.35 var(--font); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; max-height: 30vh; }
+.compose textarea { flex: 1; min-width: 0; resize: none; font: 16px/1.35 var(--font); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 10px; max-height: 30vh; }
 .compose textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-.compose button { min-height: 42px; }
-@media (pointer: coarse), (max-width: 760px) { .keys, .compose { display: flex; } .terminals { grid-template-rows: auto auto 1fr auto auto; } }
+.compose textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compose button { min-height: 44px; }
+#keys-pin { display: none; flex: 0 0 auto; }
+#keys-pin[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+@media (pointer: coarse) {
+  .compose { display: flex; }
+  #keys-pin { display: inline-grid; }
+  html.tg-kbd .keys, html.tg-keys-pinned .keys { display: flex; }
+  .terminals { grid-template-rows: auto auto 1fr auto auto; }
+}
 /* The agent tabs above an agent terminal (app.js renderAgentTabs); empty for other terminals. */
 .agent-tabs { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .agent-tabs.on { padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--border); }
@@ -135,16 +152,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .frames iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--term-bg); }
 .frames iframe[hidden] { display: none; }
 
-.back { display: none; }
+.terminals .back { display: none; }
+.term-tools button svg { display: none; }
+/* each part on its own row, so a hidden one (the agent tabs, the compose row) leaves its row empty */
+.terminals > .tabs, .terminals > .term-tools { grid-row: 1; }
+.terminals > .agent-tabs { grid-row: 2; }
+.terminals > .frames { grid-row: 3; }
+.terminals > .compose { grid-row: 4; }
+.terminals > .keys { grid-row: 5; }
 @media (max-width: 760px) {
   .layout { flex-direction: column; }
   .layout.term-open:not(.list-view) .projects { display: none; }
   .layout.list-view .terminals { display: none; }
-  .back { display: inline-block; }
   #term-max { display: none; }
   .terminals { border-left: 0; }
   .grid { grid-template-columns: 1fr; }
-  .projects { padding: 12px 16px; }
+  .projects { padding: 12px max(12px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 }
 
 /* ---------------------------------------------------------------- system HUD
@@ -271,15 +294,18 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .reload { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; font-size: 17px; line-height: 1; }
 
 @media (max-width: 760px) {
-  /* Phone: ☰, the brand and the right-side buttons on the first row; the host's numbers
-     and the live pill below. The terminal menu opens under the header, full width. */
-  .top { gap: 8px; position: relative; }
+  /* Phone: one row of ☰, the brand and the buttons (the brand's name goes below 360 px); the
+     host's numbers are in the machine monitor; the live notice gets a row of its own. */
+  .top { gap: 6px; position: relative; padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); }
   .top > * { order: 2; }
   .top > .nav-btn, .top > .brand { order: 0; }
   .top > .account-buttons, .top > .account-buttons ~ .who, .top > .reload, .top > .monitor-btn { order: 1; }
-  .top .icon-btn, .top .reload { width: 32px; height: 32px; }
-  .top > .live-pill { max-width: 100%; }
+  .top > .nav-btn { margin-right: 0; }
+  .top > .host { display: none; }
+  .top > .live-pill { order: 3; flex: 1 1 100%; max-width: none; white-space: normal; text-align: center; padding: 3px 10px; }
+  .account-buttons { gap: 6px; }
 }
+@media (max-width: 359px) { .top .brand span { display: none; } }
 
 
 .card .solo { display: block; font-size: 12px; margin-top: 2px; }
@@ -730,3 +756,262 @@ html.nav-open, html.nav-open body { overflow: hidden; }
 .nav-foot { padding: 10px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .nav-drawer { width: 100vw; border-right: 0; } }
 @media (prefers-reduced-motion: reduce) { .nav-drawer, .nav-drawer.open { transition: none; } }
+
+/* ================================================================ phones and touch screens
+   Layout by width (a phone: up to 760 px; the ⋯ menus and bottom sheets: up to 600 px), touch
+   targets by pointer (44 px wherever a finger is the pointer). */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* A page is never wider than the screen: a flex column's centred child otherwise grows to its
+   widest line (a long address, a table, a code block), and the whole page scrolls sideways. */
+.narrow, main.doc { width: 100%; min-width: 0; }
+/* Shown only on a narrow screen (the ⋯ menus), or only on a wider one (the buttons they hold). */
+.phone-only { display: none !important; }
+.menu-shade { display: none; }
+/* A name cut short: a tap shows all of it (app.js trunc). */
+.trunc.whole { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; max-width: none !important;
+  overflow-wrap: anywhere; }
+.copy-line:has(.trunc.whole) { flex-wrap: wrap; }
+.icon-btn.loading svg { display: none; }
+.icon-btn.loading::before { margin: 0; }
+.more-menu { min-width: 14em; }
+/* Table cells that say what they are when a table is shown as stacked rows (Users, ports). */
+td[data-label]::before { content: none; }
+
+@media (pointer: coarse) {
+  .icon-btn, .reload, .avatar-btn, .nav-close, .copy-row .icon-btn, .top .icon-btn { width: 44px; height: 44px; }
+  .icon-btn svg { width: 22px; height: 22px; }
+  .avatar-btn { font-size: 17px; }
+  .repo-card .collapse { width: 36px; height: 44px; }
+  button.rc-switch, .card button, .narrow button, .narrow a.button, .dns-actions button, .upgrade-banner button,
+  .confirm-dialog button, .watch-bar button, .watch-panel a.button, .admin-nav a, .opt-ctl select, .opt-add input, .opt-add select,
+  .printers select, .printers input, .add-panel input:not([type=hidden]) { min-height: 44px; }
+  button.rc-switch { padding: 4px 14px; font-size: 14px; }
+  .card header button.remove { padding: 0; }
+  .admin-nav a { display: inline-flex; align-items: center; }
+  /* agent buttons: 30 px marks, each with a 46 px hit area (::before), 16 px apart */
+  .agent-btns { gap: 16px; padding: 8px; margin: -4px 0 -4px -8px; }
+  .agent-btn { width: 30px; height: 30px; border-radius: 8px; }
+  .agent-btn::before { inset: -8px; }
+  .agent-btn svg { width: 18px; height: 18px; }
+  .agent-btn.signed-out::after { width: 9px; height: 9px; }
+  .tab { min-height: 44px; }
+  .tab .close { display: inline-grid; place-items: center; min-width: 36px; min-height: 44px; margin: 0 -6px 0 -4px; font-size: 20px; }
+  .agent-tab { min-height: 40px; padding: 6px 14px; font-size: 14px; }
+  .agent-close { min-width: 36px; min-height: 40px; font-size: 18px; }
+  .agent-close.armed { font-size: 13px; }
+  .agent-pause { min-height: 40px; font-size: 13px; }
+  .sys-tabs [role="tab"] { min-height: 48px; padding: 8px 16px; }
+  .nav-item { min-height: 48px; }
+  .nav-mini { min-height: 40px; display: inline-flex; align-items: center; padding: 0 12px; }
+  .menu-item, .who-menu a { min-height: 44px; }
+  .agent-row .agent-signin { min-height: 40px; }
+  .group-name { min-height: 44px; }
+  label.check { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: 0 0 auto; }
+  .recipe summary { padding: 10px 0; }
+  .step button.change { min-height: 40px; }
+  button:active, a.button:active { background: var(--chip); }
+  button.primary:active { background: color-mix(in srgb, var(--accent) 85%, #000); }
+}
+/* No zooming into a field: iOS enlarges the page when a field's text is under 16 px. */
+@media (pointer: coarse), (max-width: 760px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea { font-size: 16px !important; }
+}
+
+@media (max-width: 760px) {
+  body { font-size: 16px; }
+  code { font-size: 14px; }
+  body.page .top { position: sticky; top: 0; z-index: 30; }
+  .viewas-bar { padding-top: max(6px, env(safe-area-inset-top)); font-size: 14px; }
+  .viewas-bar + .top { padding-top: 6px; }
+  .viewas-bar button { min-height: 40px; }
+
+  /* the dashboard */
+  .section-head { flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+  .section-head h1 { font-size: 22px; }
+  .section-head .updated { order: 3; flex: 1 1 100%; font-size: 13px; }
+  .section-head .add-project { margin-left: auto; min-height: 44px; }
+  .section-head .all-projects { order: 2; margin: 0; }
+  .card { padding: 12px; }
+  .repo-card > header { align-items: center; }
+  .repo-card .card-title h2.label { font-size: 17px; }
+  .repo-card .copy-count { font-size: 14px; }
+  .copy-row { padding: 8px 10px 10px 12px; gap: 6px; }
+  .copy-head { flex-wrap: nowrap; }
+  .copy-title { font-size: 17px; }
+  .copy-line, .copy-line .commit-inline { font-size: 14px; }
+  .copy-line code.ref { font-size: 14px; }
+  .badge { font-size: 13px; }
+  /* Remote Control and Site: the state, then its buttons (or ⋯) at the end of the line; the
+     site's address and links on lines of their own */
+  .rc { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; font-size: 14px; }
+  .copy-row .rc { font-size: 14px; }
+  .rc > .rc-state { flex: 1 1 0; min-width: 0; }
+  .rc > .row-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+  .rc > .site-link { order: 5; flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    padding: 10px 0; line-height: 24px; font-size: 14px; }
+  .rc > .site-links { order: 6; padding-left: 0; font-size: 15px; line-height: 2; }
+  .rc > .rc-note { order: 7; flex: 1 1 100%; font-size: 14px; }
+  .repo-group { padding: 8px; }
+  .repo-group > header { flex-wrap: nowrap; }
+  .repo-group .group-name { flex: 1 1 auto; font-size: 17px; }
+  .recipe { font-size: 15px; }
+  .recipe-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .recipe-grid dt { margin-top: 8px; }
+  .opt-lv { min-width: 0; flex: 1 1 100%; }
+  .opt-ctl { flex-wrap: wrap; }
+  .opt-ctl select, .opt-ctl input { max-width: 100%; }
+  .opt-add input { flex: 1 1 8em; }
+  .add-panel .row > button { flex: 1 1 auto; min-height: 44px; }
+  .upgrade-banner { font-size: 15px; }
+  .upgrade-banner .primary { min-height: 44px; }
+  .banner { overflow-wrap: anywhere; }
+
+  /* the machine monitor: a little larger text */
+  .tile .l, .kv, .legend, .dim, .core, .tbl table, .ring-sub, .vuln, .info-grid dl { font-size: 12.5px; }
+  .hud-card h3 { font-size: 12px; }
+  .chip { font-size: 11.5px; }
+
+  /* the full-screen terminal: over the page, in the part of the screen the keyboard leaves
+     (--vvtop / --vvh, termbar.js); ← goes back to the projects (so does the back gesture) */
+  html.tg-term-full, html.tg-term-full body { overflow: hidden; overscroll-behavior: none; }
+  .layout.term-open:not(.list-view) .terminals { position: fixed; z-index: 80; left: 0; right: 0; top: var(--vvtop, 0px);
+    height: var(--vvh, 100dvh); grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); background: var(--panel); }
+  .terminals .back { display: inline-grid; grid-column: 1; grid-row: 1; align-self: stretch; height: auto; min-height: 44px; width: 44px;
+    border: 0; border-radius: 0; border-bottom: 1px solid var(--border); background: var(--panel); }
+  .terminals > .tabs { grid-column: 2; grid-row: 1; scrollbar-width: none; }
+  .terminals > .tabs::-webkit-scrollbar { display: none; }
+  .terminals > .term-tools { grid-column: 3; grid-row: 1; padding: 0 4px; }
+  .term-tools button svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #term-popout { width: 40px; height: 40px; padding: 0; display: inline-grid; place-items: center; }
+  .term-tools .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tab { max-width: 70vw; min-width: 0; padding: 0 4px 0 12px; font-size: 15px; }
+  .tab-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .frames { background: var(--term-bg); }
+  .agent-tabs.on { padding: 4px 6px; }
+  /* with the keyboard open: the terminal gets the room; the agent tabs and (when typing in
+     the terminal) the compose row step aside */
+  html.tg-kbd .agent-tabs { display: none; }
+  html.tg-kbd.tg-term-focus .compose { display: none; }
+  html.tg-kbd .keys { padding-bottom: 4px; }
+  html.tg-kbd .compose { padding-bottom: 4px; }
+  .compose { padding-bottom: 6px; }
+  html:not(.tg-kbd):not(.tg-keys-pinned) .compose { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  .watch-bar { left: 6px; right: 6px; top: 6px; flex-wrap: wrap; }
+  .mirror-notice { bottom: calc(16px + env(safe-area-inset-bottom)); }
+
+  /* the ☰ menu */
+  .nav-item { padding: 12px 14px; font-size: 16px; }
+  .nav-heading { font-size: 12.5px; margin-left: 14px; }
+  .nav-person { flex-wrap: wrap; gap: 6px 8px; padding: 8px 6px 10px 14px; }
+  .nav-person-login { flex: 1 1 100%; font-size: 15px; }
+  .nav-mini { font-size: 14px; }
+  .nav-foot { padding-bottom: max(10px, env(safe-area-inset-bottom)); font-size: 13px; }
+
+  /* the account pages */
+  .narrow { padding: 16px max(16px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); gap: 14px; }
+  .narrow h1 { font-size: 26px; }
+  .narrow h2 { font-size: 18px; }
+  .narrow .card { padding: 14px; }
+  .admin-nav a { padding: 6px 16px; }
+  .form { max-width: none; }
+  .form label { font-size: 15px; }
+  .form label > input:not([type="checkbox"]):not([type="radio"]), .form label > select, .dns-form select { width: 100%; min-height: 44px; }
+  .form.row > button { flex: 1 1 100%; min-height: 44px; }
+  .form > button, .step > button, .step > a.button { min-height: 44px; }
+  a.button { display: inline-flex; align-items: center; min-height: 44px; }
+  .facts { grid-template-columns: minmax(0, 1fr); gap: 0; font-size: 15px; }
+  .facts dt { margin-top: 10px; font-size: 14px; }
+  .dns-help, .muted.dns-help { font-size: 14px; }
+  .sys-tabs { margin-left: -16px; margin-right: -16px; padding: 0 12px; }
+  .agent-version-pick input { width: 100%; }
+  .agent-people { grid-template-columns: minmax(0, 1fr) max-content; }
+  .msg, .narrow code { overflow-wrap: anywhere; }
+  .step { padding: 14px; }
+  .step button.change { top: 10px; right: 10px; }
+  textarea { font-size: 16px; }
+  .printers table { font-size: 14px; }
+  .printers .pr-box { padding: 12px; }
+  .printers form > * { flex: 1 1 40%; }
+  .printers form > button { flex: 1 1 100%; }
+
+  /* the documentation */
+  main.doc { padding: 16px max(16px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  main.doc .md { font-size: 16px; }
+  main.doc .md h1 { font-size: 24px; overflow-wrap: anywhere; }
+  main.doc .md h2 { font-size: 20px; overflow-wrap: anywhere; }
+  main.doc .md pre { font-size: 13px; margin-left: -16px; margin-right: -16px; border-radius: 0; padding: 10px 16px; }
+  main.doc .md .table { margin-left: -16px; margin-right: -16px; padding: 0 16px; }
+  main.doc .md table { font-size: 14px; }
+  main.doc .md th, main.doc .md td { min-width: 7em; }
+  main.doc .md li > a:only-child { display: block; padding: 8px 0; }
+}
+
+@media (max-width: 600px) {
+  .desk-only { display: none !important; }
+  .phone-only { display: inline-block !important; }
+  /* a copy without a copy yet: its name on a line of its own, Get my copy under it */
+  .copy-head:has(.primary) { flex-wrap: wrap; }
+  .copy-head:has(.primary) .copy-title { flex: 1 1 100%; }
+  .compose button { padding: 6px 10px; }
+  /* menus: a sheet at the bottom of the screen, over a shade (nav.js tgShowShade) */
+  .menu-shade { display: block; position: fixed; inset: 0; z-index: 25; background: rgba(0, 0, 0, .4); }
+  .who-menu { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 96; min-width: 0; max-width: none;
+    max-height: calc(var(--vvh, 100vh) - 64px); overflow-y: auto; overscroll-behavior: contain; border-radius: 16px 16px 0 0;
+    border-width: 1px 0 0; padding: 6px max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, .25); }
+  .who-menu::before { content: ""; display: block; flex: none; width: 40px; height: 4px; border-radius: 2px; background: var(--border); margin: 4px auto 8px; }
+  .term-menu { left: 0; right: 0; top: auto; max-width: none; }
+  .who-menu a, .menu-item { min-height: 48px; padding: 10px 14px; font-size: 16px; display: grid; align-content: center; }
+  .menu-item-name { font-size: 16px; }
+  .menu-item-desc { font-size: 14px; }
+  .who-card { padding: 8px 14px; font-size: 16px; }
+  .who-login, .who-facts { font-size: 14px; }
+  .menu-heading { padding: 8px 14px 4px; font-size: 12.5px; }
+  .agent-row { padding: 6px 8px 6px 14px; }
+  .agent-row .agent-name { font-size: 16px; }
+  .agent-row .agent-state { font-size: 13px; }
+  .agent-row .agent-signin { font-size: 15px; padding: 6px 16px; }
+
+  /* the type-to-confirm dialog: a sheet at the bottom, above the keyboard (--kb), its buttons
+     where a thumb reaches */
+  .confirm-dialog { margin: auto 0 var(--kb, 0px); width: 100%; max-width: none; max-height: calc(var(--vvh, 100dvh) - 16px);
+    border-radius: 16px 16px 0 0; border-width: 1px 0 0;
+    padding: 20px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .confirm-dialog label { font-size: 15px; }
+  .confirm-dialog input { min-height: 44px; }
+  .confirm-dialog .row { margin-top: 16px; }
+  .confirm-dialog .row button { flex: 1 1 0; min-height: 48px; font-size: 16px; }
+
+  /* tables as stacked rows: each cell on a line, labelled */
+  table.users tr { padding: 10px 0; }
+  table.users td { padding: 3px 0; }
+  table.users td:first-child { font-weight: 600; overflow-wrap: anywhere; }
+  td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
+  table.users td.actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+  /* the Printers page's tables: a queue or a job is a block of lines */
+  .printers .pr-table { overflow: visible; }
+  .printers table, .printers tbody, .printers tr, .printers td { display: block; }
+  .printers tr:first-child:has(th) { display: none; }
+  .printers tr { border-top: 1px solid var(--border); padding: 10px 0; }
+  .printers td { padding: 2px 0; white-space: normal; overflow-wrap: anywhere; }
+  .printers td.pr-acts { padding-top: 8px; }
+  .printers td.pr-acts .pr-actions { gap: 8px; }
+  /* a finished welcome step: its Change button beside the heading, not over it */
+  .step:has(> button.change) > h2 { padding-right: 96px; }
+  /* the documentation's tables: a row is a block, its first cell the heading; with three or
+     more columns each other cell says which it is */
+  main.doc .md .table { margin-left: 0; margin-right: 0; padding: 0; overflow: visible; }
+  main.doc .md table, main.doc .md tbody, main.doc .md tr, main.doc .md td { display: block; width: auto; }
+  main.doc .md thead { display: none; }
+  main.doc .md tr { border-top: 1px solid var(--border); padding: 10px 0; }
+  main.doc .md tr:last-child { border-bottom: 1px solid var(--border); }
+  main.doc .md td { border: 0; padding: 2px 0; min-width: 0; }
+  main.doc .md td:first-child { font-weight: 600; }
+  main.doc .md table:has(th:nth-child(3)) td[data-label]:not(:first-child)::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 400; }
+  main.doc .md td[data-label]::before { content: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .repo-card .collapse svg, .viz-ring .arc { transition: none; }
+}

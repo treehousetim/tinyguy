@@ -48,7 +48,7 @@
     }
     box.append(line);
     if (a.install === "person") box.append(el("div", { class: "muted dns-help", text: "Each person's version:" }), peopleList(v.people));
-    const field = el("input", { type: "text", autocomplete: "off", spellcheck: "false", size: "16",
+    const field = el("input", { type: "text", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", size: "16", enterkeyhint: "go",
       placeholder: "version, e.g. 1.2.3", "aria-label": `A version of ${a.label} to install` });
     const go = el("button", { type: "button", text: "Install this version", disabled: !canAct() });
     go.addEventListener("click", () => {

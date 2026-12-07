@@ -16,7 +16,33 @@ function tgMake(tag, attrs = {}, ...kids) {
 }
 
 // ------------------------------------------------------------------ dropdown menus
-const tgMenus = [];      // every menu's set(): opening one closes the others
+// Every menu on the page: {set, menu, button}. Opening one closes the others. Menus of
+// redrawn cards leave the page; they are dropped from the list when it is next walked.
+const tgMenus = [];
+// On a phone a menu opens as a sheet at the bottom of the screen, over a shade; a tap on
+// the shade closes it (and reaches nothing under it).
+let tgShade = null;
+function tgCloseMenus(except) {
+  for (let i = tgMenus.length - 1; i >= 0; i--) {
+    const m = tgMenus[i];
+    if (!m.menu.isConnected) { tgMenus.splice(i, 1); continue; }
+    if (m.set !== except && !m.menu.hidden) m.set(false);
+  }
+}
+function tgShowShade() {
+  if (!tgShade) {
+    tgShade = tgMake("div", { class: "menu-shade", "aria-hidden": "true", hidden: true });
+    tgShade.addEventListener("click", (e) => { e.stopPropagation(); tgCloseMenus(); });
+    document.body.append(tgShade);
+  }
+  tgShade.hidden = !tgMenus.some((m) => m.menu.isConnected && !m.menu.hidden);
+}
+document.addEventListener("click", () => tgCloseMenus());
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const m = tgMenus.find((x) => x.menu.isConnected && !x.menu.hidden);
+  if (m) { m.set(false); m.button.focus(); }
+});
 
 // <button> opens <menu> (role="menu", its items role="menuitem"). Closes on a click
 // outside, on Escape (focus goes back to the button) and after an item is chosen. Arrow
@@ -28,10 +54,11 @@ function tgDropMenu(button, menu) {
   menu.hidden = true;
   const items = () => [...menu.querySelectorAll('[role="menuitem"]')];
   const set = (on, focusFirst) => {
-    if (on) for (const other of tgMenus) if (other !== set) other(false);
+    if (on) tgCloseMenus(set);
     menu.hidden = !on;
     button.setAttribute("aria-expanded", String(on));
     if (on && focusFirst) items()[0]?.focus();
+    tgShowShade();
   };
   button.addEventListener("click", (e) => { e.stopPropagation(); set(menu.hidden, e.detail === 0); });
   button.addEventListener("keydown", (e) => {
@@ -52,11 +79,7 @@ function tgDropMenu(button, menu) {
     else if (e.key === "Tab") set(false);
     if (next) { e.preventDefault(); next.focus(); }
   });
-  document.addEventListener("click", () => set(false));
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !menu.hidden) { set(false); button.focus(); }
-  });
-  tgMenus.push(set);
+  tgMenus.push({ set, menu, button });
   return set;
 }
 
@@ -265,7 +288,7 @@ function tgNavCurrent(href) {
     backdrop.hidden = !on;
     document.documentElement.classList.toggle("nav-open", on);
     if (on) {
-      for (const other of tgMenus) other(false);
+      tgCloseMenus();
       render();
       const here = nav.querySelector('[aria-current="page"]') || nav.querySelector(".nav-item") || close;
       here.focus();
