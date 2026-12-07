@@ -778,15 +778,12 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .nav-btn > .nav-dot { position: absolute; top: 4px; right: 4px; }
 .nav-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--live, #e8590c); box-shadow: 0 0 0 2px var(--panel); }
 html.nav-open, html.nav-open body { overflow: hidden; }
-.nav-backdrop { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.35); }
-.nav-drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 91; width: min(300px, 100vw); display: flex; flex-direction: column;
+.nav-backdrop { position: fixed; inset: var(--nav-top, 0) 0 0 0; z-index: 90; background: rgba(0,0,0,.35); }
+.nav-drawer { position: fixed; top: var(--nav-top, 0); bottom: 0; left: 0; z-index: 91; width: min(300px, 100vw); display: flex; flex-direction: column;
   background: var(--panel); border-right: 1px solid var(--border); box-shadow: 0 0 32px rgba(0,0,0,.25);
-  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: env(safe-area-inset-bottom);
   transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; }
 .nav-drawer.open { transform: none; visibility: visible; transition: transform .2s ease; }
-.nav-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--border); }
-.nav-title { font-weight: 600; font-size: 15px; }
-.nav-close { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; font-size: 16px; line-height: 1; }
 .nav-list { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; }
 .nav-group, .nav-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .nav-section { border-top: 1px solid var(--border); padding-top: 6px; }

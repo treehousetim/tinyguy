@@ -195,8 +195,8 @@ async function tgAgentsMenu(box) {
 // from data when the drawer opens. badge: a note the item shows when something there needs
 // an admin. impersonating: shown only while an admin acts as someone.
 const NAV = [
-  { group: "", label: "Stop impersonating", action: "stopImpersonating", roles: ["admin", "member"], impersonating: true },
   { group: "", label: "Dashboard", href: "/", roles: ["admin", "member"] },
+  { group: "", label: "Stop impersonating", action: "stopImpersonating", roles: ["admin", "member"], impersonating: true },
   { group: "", label: "Printers", href: "/printers", roles: ["admin", "member"] },
   { group: "", label: "Documentation", href: "/docs", roles: ["admin", "member", "invited"] },
   { group: "", label: "Reload this page", action: "reload", roles: ["admin", "member", "invited"] },
@@ -229,12 +229,10 @@ function tgNavCurrent(href) {
   };
 
   const backdrop = tgMake("div", { class: "nav-backdrop", hidden: true });
-  const close = tgMake("button", { type: "button", class: "nav-close", "aria-label": "Close the menu", text: "✕" });
   const nav = tgMake("nav", { class: "nav-list", "aria-label": "Pages" });
   const foot = tgMake("div", { class: "nav-foot" });
   const drawer = tgMake("div", { class: "nav-drawer", id: "nav-drawer", role: "dialog", "aria-modal": "true",
-    "aria-label": "Navigation", tabindex: "-1" },
-    tgMake("div", { class: "nav-head" }, tgMake("span", { class: "nav-title", text: "tinyguy" }), close), nav, foot);
+    "aria-label": "Navigation", tabindex: "-1" }, nav, foot);
   document.body.append(backdrop, drawer);
   opener.setAttribute("aria-label", "Menu");
   opener.setAttribute("aria-controls", "nav-drawer");
@@ -259,7 +257,7 @@ function tgNavCurrent(href) {
     const href = entry.href === "/admin/system" ? `/admin/system#${systemTab}` : entry.href;
     const a = entry.href
       ? tgMake("a", { class: "nav-item", href, "aria-current": current ? "page" : null }, ...kids)
-      : tgMake("button", { type: "button", class: "nav-item nav-action" }, ...kids);
+      : tgMake("button", { type: "button", class: entry.action === "stopImpersonating" ? "nav-item nav-action" : "nav-item" }, ...kids);
     a.addEventListener("click", (e) => {
       if (entry.action) { e.preventDefault(); setOpen(false); ACTIONS[entry.action](); }
       else { if (current && href === entry.href) e.preventDefault(); setOpen(false); }
@@ -329,9 +327,12 @@ function tgNavCurrent(href) {
     backdrop.hidden = !on;
     document.documentElement.classList.toggle("nav-open", on);
     if (on) {
+      // under the page's header, so the ☰ button stays in reach and closes it again
+      const head = opener.closest("header") || opener;
+      document.documentElement.style.setProperty("--nav-top", `${Math.max(0, Math.round(head.getBoundingClientRect().bottom))}px`);
       tgCloseMenus();
       render();
-      const here = nav.querySelector('[aria-current="page"]') || nav.querySelector(".nav-item") || close;
+      const here = nav.querySelector('[aria-current="page"]') || nav.querySelector(".nav-item") || drawer;
       here.focus();
     } else {
       opener.focus();
@@ -339,7 +340,6 @@ function tgNavCurrent(href) {
   }
 
   opener.addEventListener("click", (e) => { e.stopPropagation(); setOpen(!isOpen); });
-  close.addEventListener("click", () => setOpen(false));
   backdrop.addEventListener("click", () => setOpen(false));
   drawer.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); setOpen(false); return; }
@@ -352,7 +352,7 @@ function tgNavCurrent(href) {
   });
   // Focus that leaves the open drawer (a click on the page behind is caught by the backdrop) comes back.
   document.addEventListener("focusin", (e) => {
-    if (isOpen && !drawer.contains(e.target)) (focusables()[0] || close).focus();
+    if (isOpen && !drawer.contains(e.target) && e.target !== opener) (focusables()[0] || drawer).focus();
   });
 
   async function start() {
