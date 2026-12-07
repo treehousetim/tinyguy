@@ -500,8 +500,8 @@ a.icon-btn.button { color: var(--text); text-decoration: none; padding: 0; displ
 .confirm-dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 button.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 600; }
 button.danger-solid:disabled { opacity: .45; cursor: not-allowed; }
-.repo-card > header { flex-wrap: nowrap; }
-.repo-card > header .card-title { flex: 1 1 auto; }
+.repo-card > header { flex-wrap: wrap; }   /* a long name pushes the buttons onto the next line */
+.repo-card > header .card-title { flex: 1 1 auto; min-width: min-content; max-width: 100%; }
 .icon-btn.new-copy { color: var(--accent); }
 .rc .dot, .copy-row .dot { margin-right: 6px; }
 
@@ -647,7 +647,8 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 
 /* groups of repository cards (drop a card on the middle of another) */
 .repo-group { grid-column: 1 / -1; border: 1px dashed var(--border); border-radius: 14px; padding: 8px 10px 10px; display: grid; gap: 8px; min-width: 0; }
-.repo-group > header { display: flex; align-items: center; gap: 8px; }
+.repo-group > header { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }   /* the buttons under the name */
+.repo-group > header > .card-actions { margin-left: 0; }
 .repo-group .group-name { font: inherit; font-weight: 600; font-size: 15px; border: 1px solid transparent; border-radius: 6px;
   padding: 2px 6px; background: transparent; color: var(--text); min-width: 0; flex: 0 1 22em; }
 .repo-group .group-name:hover, .repo-group .group-name:focus { border-color: var(--border); background: var(--card, var(--bg)); outline: none; }
@@ -1067,8 +1068,8 @@ td[data-label]::before { content: none; }
 
 /* A repository card's title: owner (muted, smaller) then the repository's name (bold). When
    space runs short the owner gives way first, so the name stays readable. */
-.repo-card .card-title h2.repo-label { display: flex; align-items: baseline; min-width: 0; }
-.repo-card .card-title h2.repo-label .repo-owner { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+.repo-card .card-title h2.repo-label { display: flex; align-items: baseline; min-width: 0; flex: 1 1 auto; }
+.repo-card .card-title h2.repo-label .repo-owner { flex: 1 1 0; width: 0; max-width: max-content; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font-weight: 400; font-size: .8em; color: var(--muted); }
 .repo-card .card-title h2.repo-label .repo-short { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
@@ -1079,3 +1080,5 @@ td[data-label]::before { content: none; }
 .agent-tabs .signin-label { font-weight: 600; font-size: 13px; }
 .agent-tabs .signin-open { text-decoration: none; padding: 4px 14px; }
 .agent-tabs .signin-hint, .agent-tabs .signin-note, .agent-tabs .signin-wait { font-size: 12.5px; }
+
+.repo-group .group-save { font-size: 12px; margin-left: 6px; white-space: nowrap; }

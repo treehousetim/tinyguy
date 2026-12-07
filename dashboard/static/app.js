@@ -394,10 +394,28 @@ function groupBox(c) {
   // Groups are made, renamed and ungrouped by admins (they move everyone's copies).
   const admin = me.role === "admin";
   if (!c.source.startsWith("groups.d/") || !admin) name.readOnly = true;
-  name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); if (e.key === "Escape") { name.value = c.label; name.blur(); } });
-  name.addEventListener("change", () => {
+  // Saved by itself: 1.5 s after the typing stops, and when the field is left (Enter leaves it;
+  // Escape puts the saved name back). A rename moves everyone's folder for the group, so a
+  // name is saved once the typing pauses, not on every key.
+  const saveNote = el("span", { class: "muted group-save", "aria-live": "polite" });
+  let saveTimer = null, saving = null, saved = c.label;
+  const save = async () => {
+    clearTimeout(saveTimer);
     const label = name.value.trim();
-    if (label && label !== c.label) groupCall("/api/groups/update", { name: c.name, label });
+    if (!label || label === saved || name.readOnly) return;
+    if (saving) { await saving; return save(); }
+    saveNote.textContent = "Saving…";
+    saving = groupCall("/api/groups/update", { name: c.name, label });
+    const r = await saving;
+    saving = null;
+    if (r) { saved = label; saveNote.textContent = "Saved"; setTimeout(() => { if (saveNote.textContent === "Saved") saveNote.textContent = ""; }, 2500); }
+    else saveNote.textContent = "";
+  };
+  name.addEventListener("input", () => { clearTimeout(saveTimer); saveNote.textContent = ""; saveTimer = setTimeout(save, 1500); });
+  name.addEventListener("blur", save);
+  name.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") name.blur();
+    if (e.key === "Escape") { clearTimeout(saveTimer); name.value = saved; saveNote.textContent = ""; name.blur(); }
   });
   const ic = (cls, label, svg, fn) => {
     const b = el("button", { type: "button", class: `icon-btn ${cls}`, title: label, "aria-label": label });
@@ -419,7 +437,7 @@ function groupBox(c) {
   const rc = el("div", { class: "rc" });
   renderRc(rc, c, c.members.find((m) => (copies || {})[m.name] && copies[m.name].exists) || c.members[0]);
   const cards = el("div", { class: "repo-group-cards" });
-  const head = el("header", {}, el("div", { class: "card-title", title: "Drag to reorder" }, name), acts);
+  const head = el("header", {}, el("div", { class: "card-title", title: "Drag to reorder" }, name, saveNote), acts);
   const box = el("section", { class: "repo-group", "data-group": c.name, "data-key": `group:${c.name}` }, head,
     agentButtons(c.name, c.label), rc, cards);
   makeDraggable(box, $(".card-title", head), name, `group:${c.name}`);
