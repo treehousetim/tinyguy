@@ -30,13 +30,14 @@ const tgReboot = (() => {
 
   // ------------------------------------------------------------- everyone's notice
   let notice = null, tick = null, timer = null;
+  // A full-width bar straight under the page's header, on every page (the dashboard's <main>
+  // is its two-column layout, where a banner inside it would sit in one column).
   function banner() {
     let b = document.getElementById("reboot-banner");
     if (!b) {
-      const main = document.querySelector("main");
-      if (!main) return null;
-      b = mk("div", { id: "reboot-banner", class: "banner reboot-banner", role: "status", hidden: true });
-      main.prepend(b);
+      b = mk("div", { id: "reboot-banner", class: "reboot-banner", role: "status", hidden: true });
+      const head = document.querySelector("header.top");
+      if (head) head.after(b); else document.body.prepend(b);
     }
     return b;
   }
@@ -79,7 +80,9 @@ const tgReboot = (() => {
     if (r && r.ok) notice = r.kind ? r : null;
     draw();
     clearTimeout(timer);
-    timer = setTimeout(load, notice && notice.kind !== "schedule" ? 5000 : 60000);
+    // every 10 s, so Reboot now's 1-minute countdown shows everywhere with most of its minute left;
+    // every 5 s while one counts down
+    timer = setTimeout(load, notice && notice.kind !== "schedule" ? 5000 : 10000);
   }
 
   // ------------------------------------------------------------- Reboot now (admins)
@@ -133,7 +136,7 @@ const tgReboot = (() => {
       document.dispatchEvent(new CustomEvent("tg-reboot-changed"));
       counting({ at: r.at, kernel: r.kernel, previous: r.previous });
     });
-    d.replaceChildren(
+    d.replaceChildren(...[       // (nulls left out: replaceChildren would show them as the word "null")
       mk("h2", { id: "rb-title", text: "Restart this machine?" }),
       mk("p", { text: s.waiting
         ? `It restarts in 1 minute to use kernel ${s.waiting} (running now: ${s.running}). Everyone's dashboard shows the time meanwhile.`
@@ -145,7 +148,8 @@ const tgReboot = (() => {
         mk("ul", {}, ...s.checks.map((c) => mk("li", { text: c })))) : null,
       working(s),
       msg,
-      mk("div", { class: "row" }, mk("button", { type: "button", text: "Cancel", onclick: () => d.close() }), go));
+      mk("div", { class: "row" }, mk("button", { type: "button", text: "Cancel", onclick: () => d.close() }), go),
+    ].filter((k) => k != null));
   }
   function counting(p) {
     const d = frame();

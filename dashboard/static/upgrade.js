@@ -74,7 +74,7 @@
       const s = await state();
       if (s && s.ok && !s.running && s.finished) {
         if (s.error) { following = false; show(s); return; }
-        location.reload();
+        (typeof tgReloadWhenReady === "function" ? tgReloadWhenReady() : location.reload());
         return;
       }
     }

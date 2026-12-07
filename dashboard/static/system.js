@@ -160,7 +160,7 @@ let tgAddSystemTab = null;
       if (!s || !s.ok || s.running || !s.finished || (before !== null && s.started === before)) continue;
       following = false;
       if (s.error) { showUpgrade(s, version); return; }
-      location.reload();
+      (typeof tgReloadWhenReady === "function" ? tgReloadWhenReady() : location.reload());
       return;
     }
   }

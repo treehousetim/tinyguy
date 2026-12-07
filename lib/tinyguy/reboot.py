@@ -166,6 +166,20 @@ _ID_RE = re.compile(r"""\$menuentry_id_option\s+(?:'([^']*)'|"([^"]*)")""")
 _LINUX_RE = re.compile(r"^\s*linux(?:efi|16)?\s+(\S+)")
 
 
+_UPGRADABLE = re.compile(r"^(?P<name>[^/\s]+)/(?P<suites>\S+) (?P<version>\S+) \S+ \[upgradable from: (?P<current>[^\]]+)\]")
+
+
+def parse_upgradable(text: str) -> list[dict]:
+    """apt list --upgradable's lines: name, the new and the installed version, and whether it
+    comes from Debian's security archive."""
+    out = []
+    for line in text.splitlines():
+        mt = _UPGRADABLE.match(line.strip())
+        if mt:
+            out.append({"name": mt["name"], "version": mt["version"], "current": mt["current"],
+                        "security": "-security" in mt["suites"]})
+    return sorted(out, key=lambda u: (not u["security"], u["name"]))
+
 def parse_grub_cfg(text: str) -> list[Entry]:
     """The menu entries of a grub.cfg (as update-grub writes it), each with the id path
     GRUB's commands take (submenu ids, then the entry's, joined by ">") and the kernel its
@@ -382,6 +396,16 @@ class Machine:
             return self.w.grub_cfg.read_text(errors="replace")
         except OSError:
             return None
+
+    def upgradable(self) -> list[dict]:
+        """Packages with a newer version in Debian's lists (apt list --upgradable: what the next
+        apt upgrade or unattended-upgrades installs). [] when apt can't tell."""
+        try:
+            out = subprocess.run(["apt", "list", "--upgradable"], capture_output=True, text=True,
+                                 timeout=30, env={**os.environ, "LC_ALL": "C"}).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+        return parse_upgradable(out)
 
     def timezone(self) -> str:
         try:
@@ -971,6 +995,7 @@ def status(m: Machine, r: cfg.RebootConfig | None = None) -> dict:
         "grub": {"problems": grub_problems(w, text), "saved_entry": saved, "saved_kernel": saved_kernel,
                  "secure_boot": m.secure_boot()},
         "checks": checks(m, waiting or running, running, entries),
+        "updates": m.upgradable(),
     }
 
 

@@ -5,6 +5,45 @@
 // No dependencies: it builds its own elements. Who is asking comes from /api/whoami.
 "use strict";
 
+// ------------------------------------------------------------------ the stylesheet
+// A page loaded while the dashboard restarts (an upgrade, installing agents) can get its HTML
+// but not style.css, and then shows unstyled (huge icons) until it is reloaded. Each page
+// checks that its stylesheet applied (style.css sets --accent) and, when it didn't, loads it
+// again: after 1, 2, 4, 8 and 16 s, then every 30 s while the page is open.
+function tgStylesheetOk() {
+  return getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() !== "";
+}
+(() => {
+  let tries = 0;
+  function check() {
+    if (tgStylesheetOk()) return;
+    const old = document.querySelector('link[rel="stylesheet"][href*="style.css"]');
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = `/style.css?r=${Date.now()}`;
+    link.addEventListener("load", () => { if (old && old !== link) old.remove(); });
+    document.head.append(link);
+    tries += 1;
+    setTimeout(check, Math.min(1000 * 2 ** tries, 30000));
+  }
+  if (document.readyState === "complete") setTimeout(check, 300);
+  else window.addEventListener("load", () => setTimeout(check, 300));
+})();
+
+// Reload the page once the dashboard answers with its stylesheet (after an upgrade or a
+// restart, when it may still be starting): reloading earlier can leave the page unstyled.
+async function tgReloadWhenReady(limitMs = 120000) {
+  const end = Date.now() + limitMs;
+  while (Date.now() < end) {
+    try {
+      const r = await fetch(`/style.css?r=${Date.now()}`, { cache: "no-store" });
+      if (r.ok && (r.headers.get("content-type") || "").includes("css")) break;
+    } catch { /* still starting */ }
+    await new Promise((ok) => setTimeout(ok, 2000));
+  }
+  location.reload();
+}
+
 function tgMake(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -186,7 +225,7 @@ function tgNavCurrent(href) {
   let systemTab = "upgrades";      // System settings opens on this tab: agents or plugins when only theirs wait
   const ACTIONS = {
     async stopImpersonating() { await json("/api/impersonate/stop", {}); location.href = "/"; },
-    reload() { location.reload(); },
+    reload() { tgReloadWhenReady(); },
   };
 
   const backdrop = tgMake("div", { class: "nav-backdrop", hidden: true });

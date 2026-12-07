@@ -43,6 +43,16 @@
     return [h.result === "kept" ? line : bad(line), (h.reasons || []).length ? list(h.reasons) : null];
   }
 
+  function updatesText(u) {
+    if (!u.length) return "none: every package is up to date";
+    const sec = u.filter((x) => x.security).length;
+    const t = el("table", { class: "updates-table" }, el("tr", {}, ...["Package", "Installed", "New", ""].map((h) => el("th", { text: h }))),
+      ...u.map((x) => el("tr", {}, el("td", {}, el("code", { text: x.name })), el("td", { class: "muted", text: x.current }),
+        el("td", { text: x.version }), el("td", {}, x.security ? el("span", { class: "badge", text: "security" }) : ""))));
+    return [`${u.length} package${u.length === 1 ? "" : "s"}${sec ? ` (${sec} security)` : ""}`,
+      muted(". Debian's automatic updates install them; a kernel among them is used after a restart."), t];
+  }
+
   function show(s) {
     state = s;
     const g = s.grub || {};
@@ -65,6 +75,7 @@
         `${s.attempt.stage === "reverting" ? s.attempt.previous : s.attempt.kernel}, started ${when(s.attempt.started)}`] : null,
       pending ? ["Counting down", `restarts at ${when(pending.at)}, started by ${pending.actor}`] : null,
       ["Last restart", lastText((s.history || [])[0])],
+      ["Pending updates", updatesText(s.updates || [])],
     ]);
 
     const r = s.settings;

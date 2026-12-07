@@ -1088,11 +1088,20 @@ td[data-label]::before { content: none; }
 .repo-group .group-save { font-size: 12px; margin-left: 6px; white-space: nowrap; }
 
 /* A coming restart (reboot.js): everyone's notice, Reboot now's dialog, the Machine tab. */
-.reboot-banner { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; border-color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 12%, var(--panel)); }
 .reboot-dialog { max-width: min(520px, calc(100vw - 32px)); }
 .reboot-dialog ul, .plain-list { margin: 4px 0 10px; padding-left: 18px; }
 .reboot-dialog .msg ul { margin-bottom: 0; }
 .reboot-banner .bad, #reboot-facts .bad { color: var(--bad); }
 .chip-btn { cursor: pointer; color: var(--hud-ink); border-color: var(--warn); }
 .chip-btn:hover { background: rgba(251,179,21,.15); }
+
+/* the restart notice: a bar under the header, on every page */
+.reboot-banner { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 10px max(16px, env(safe-area-inset-left)); font-size: 14px;
+  background: color-mix(in srgb, var(--warn) 22%, var(--panel)); border-bottom: 1px solid var(--warn); color: var(--text); }
+.reboot-banner[hidden] { display: none; }
+.reboot-banner button { padding: 4px 12px; }
+
+.updates-table { margin-top: 6px; border-collapse: collapse; font-size: 13px; }
+.updates-table th, .updates-table td { text-align: left; padding: 2px 12px 2px 0; vertical-align: top; }
+.updates-table th { font-weight: 600; color: var(--muted); }

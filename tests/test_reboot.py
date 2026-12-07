@@ -116,6 +116,9 @@ class FakeMachine(rb.Machine):
     def timezone(self):
         return "Etc/UTC"
 
+    def upgradable(self):
+        return []
+
     def tailscale_up(self):
         return "Tailscale has no address" if "tailscale" in self.down else ""
 
@@ -812,3 +815,18 @@ class RouteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpgradableTests(unittest.TestCase):
+    def test_parse(self):
+        text = """Listing... Done
+openssl/stable-security 3.5.4-1~deb13u2 amd64 [upgradable from: 3.5.4-1~deb13u1]
+curl/stable 8.14.1-2+deb13u2 amd64 [upgradable from: 8.14.1-2+deb13u1]
+linux-image-amd64/stable-security,stable 6.12.122-1 amd64 [upgradable from: 6.12.121-1]
+"""
+        u = rb.parse_upgradable(text)
+        self.assertEqual([x["name"] for x in u], ["linux-image-amd64", "openssl", "curl"])
+        self.assertEqual(u[2], {"name": "curl", "version": "8.14.1-2+deb13u2", "current": "8.14.1-2+deb13u1",
+                                "security": False})
+        self.assertTrue(u[0]["security"])
+        self.assertEqual(rb.parse_upgradable(""), [])

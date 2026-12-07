@@ -1340,6 +1340,10 @@ class UnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer)
     each); further connections wait for a free slot."""
     daemon_threads = True
     MAX_REQUESTS = 256
+    # Connections waiting to be accepted. Python's default is 5: a page load (a dozen files, each
+    # with Caddy's /auth check) overflowed it, and Caddy got "resource temporarily unavailable"
+    # for whichever file lost (often style.css, so the page showed unstyled).
+    request_queue_size = 512
 
     def __init__(self, *a, **kw):
         self._slots = threading.BoundedSemaphore(self.MAX_REQUESTS)
@@ -1374,7 +1378,9 @@ def make_server(listen: str, handler) -> socketserver.BaseServer:
         os.chmod(path, 0o660)
         return srv
     host, port = listen.rsplit(":", 1)
-    srv = ThreadingHTTPServer((host, int(port)), handler)
+    class TCPServer(ThreadingHTTPServer):
+        request_queue_size = 512          # as UnixHTTPServer's
+    srv = TCPServer((host, int(port)), handler)
     srv.daemon_threads = True
     return srv
 
