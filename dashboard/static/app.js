@@ -1611,7 +1611,7 @@ loadAgents().finally(() => {
 });
 // Home-screen web apps have no browser reload; this is it. Terminal tabs come
 // back (they're remembered), and tmux keeps Claude running meanwhile.
-$("#reload").addEventListener("click", () => location.reload());
+$("#reload")?.addEventListener("click", () => location.reload());   // the ☰ menu's Reload on other layouts
 
 whoami();
 refresh();

@@ -330,8 +330,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
      host's numbers are in the machine monitor; the live notice gets a row of its own. */
   .top { gap: 6px; position: relative; padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); }
   .top > * { order: 2; }
-  .top > .nav-btn, .top > .brand { order: 0; }
-  .top > .account-buttons, .top > .account-buttons ~ .who, .top > .reload, .top > .monitor-btn { order: 1; }
+  .top > .nav-btn, .top > .brand, .top > .monitor-btn { order: 0; }
+  .top > .account-buttons, .top > .account-buttons ~ .who { order: 1; }
   .top > .nav-btn { margin-right: 0; }
   .top > .host { display: none; }
   .top > .live-pill { order: 3; flex: 1 1 100%; max-width: none; white-space: normal; text-align: center; padding: 3px 10px; }

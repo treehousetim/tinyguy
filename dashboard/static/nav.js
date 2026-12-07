@@ -160,6 +160,7 @@ const NAV = [
   { group: "", label: "Dashboard", href: "/", roles: ["admin", "member"] },
   { group: "", label: "Printers", href: "/printers", roles: ["admin", "member"] },
   { group: "", label: "Documentation", href: "/docs", roles: ["admin", "member", "invited"] },
+  { group: "", label: "Reload this page", action: "reload", roles: ["admin", "member", "invited"] },
   { group: "People", rows: "people", roles: ["admin"] },
   { group: "People", label: "Manage users", href: "/admin", roles: ["admin"] },
   { group: "Machine", label: "System settings", href: "/admin/system", roles: ["admin"], badge: "upgrade" },
@@ -185,6 +186,7 @@ function tgNavCurrent(href) {
   let systemTab = "upgrades";      // System settings opens on this tab: agents or plugins when only theirs wait
   const ACTIONS = {
     async stopImpersonating() { await json("/api/impersonate/stop", {}); location.href = "/"; },
+    reload() { location.reload(); },
   };
 
   const backdrop = tgMake("div", { class: "nav-backdrop", hidden: true });
