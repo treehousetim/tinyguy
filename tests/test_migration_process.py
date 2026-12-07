@@ -78,3 +78,17 @@ class FreshProcessTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpgradeEstimateTests(unittest.TestCase):
+    """The estimate every page shows while an upgrade runs (upgrade.progress)."""
+
+    def test_estimate(self):
+        from tinyguy import upgrade as up
+        self.assertEqual(up.progress({})["estimate"], 0)
+        self.assertEqual(up.progress({"durations": [100, 200, 300]})["estimate"], 200)
+        # before lengths were kept: the last upgrade, when it worked
+        self.assertEqual(up.progress({"started": 10, "finished": 130})["estimate"], 120)
+        self.assertEqual(up.progress({"started": 10, "finished": 130, "error": "x"})["estimate"], 0)
+        self.assertEqual(up.progress({"running": True, "started": 500, "finished": 130, "durations": [90], "target": "v1"}),
+                         {"running": True, "started": 500, "finished": 130, "failed": False, "target": "v1", "estimate": 90})

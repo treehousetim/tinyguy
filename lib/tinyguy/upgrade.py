@@ -126,6 +126,22 @@ def pending(releases: list[dict], current_tag: str) -> list[dict]:
     return [r for r in releases if parse_tag(r["tag"]) > cur]
 
 
+DURATIONS = 5     # how many recent upgrades' lengths are kept, for the estimate (progress())
+
+
+def progress(st: dict | None = None) -> dict:
+    """What everyone's page shows while an upgrade runs: running, when it started, the release
+    it installs, and the estimate: the average length of the last DURATIONS upgrades that
+    worked (0 when none is recorded; before durations were kept, the last one's length)."""
+    st = read_state() if st is None else st
+    took = [int(x) for x in st.get("durations", []) if isinstance(x, (int, float)) and x > 0]
+    if not took and not st.get("error") and st.get("finished", 0) > st.get("started", 0) > 0 and not st.get("running"):
+        took = [int(st["finished"]) - int(st["started"])]
+    return {"running": bool(st.get("running")), "started": int(st.get("started") or 0),
+            "finished": int(st.get("finished") or 0), "failed": bool(st.get("error")) and not st.get("running"),
+            "target": str(st.get("target") or ""), "estimate": round(sum(took) / len(took)) if took else 0}
+
+
 def read_state() -> dict:
     try:
         return json.loads(STATE.read_text())
@@ -248,7 +264,11 @@ def run(to: str = "", log=print) -> dict:
     s = settings()
     st = read_state()
     before = _git("rev-parse", "HEAD")
-    st.update(running=True, started=int(time.time()), error="", output="")
+    if not st.get("durations"):               # from before lengths were kept: the last one that worked
+        last = progress(st)["estimate"]
+        if last:
+            st["durations"] = [last]
+    st.update(running=True, started=int(time.time()), error="", output="", target="")
     write_state(st)
     lines: list[str] = []
     say = lambda m: (lines.append(strip_ansi(m)), log(m))             # noqa: E731
@@ -276,6 +296,8 @@ def run(to: str = "", log=print) -> dict:
                 raise UpgradeError(f"the release {target} isn't on main") from None
             _git("checkout", "--quiet", f"refs/tags/{target}", as_user=owner)
         say(f"switched to {target}")
+        st["target"] = target
+        write_state(st)
         if run_migrations(log=say):
             st["plugin_notes"] = plugins_requests(say)
             write_state(st)
@@ -292,7 +314,10 @@ def run(to: str = "", log=print) -> dict:
         st.update(running=False, error=str(e)[:2000], output="\n".join(lines)[-8000:], finished=int(time.time()))
         write_state(st)
         raise
-    st.update(running=False, error="", output="\n".join(lines)[-8000:], finished=int(time.time()))
+    now = int(time.time())
+    took = now - int(st.get("started") or now)
+    st.update(running=False, error="", output="\n".join(lines)[-8000:], finished=now,
+              durations=([*st.get("durations", []), took] if took > 0 else st.get("durations", []))[-DURATIONS:])
     write_state(st)
     check()                                                            # the banner reflects the new version
     return read_state()

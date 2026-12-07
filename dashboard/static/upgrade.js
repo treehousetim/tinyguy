@@ -1,11 +1,12 @@
 "use strict";
 // Admins: a banner when a newer release of Tiny Guy is available (the daily check, or
 // Check now), with the notes of every release between this machine's and the newest, and
-// Upgrade. The upgrade runs as its own job; this page follows it and reloads when it's done.
+// Upgrade. The upgrade runs as its own job; nav.js covers every page while it runs and
+// reloads it when it's done. The offer is checked every minute, so a release found by the
+// daily check (or Check now) shows without reloading the page.
 (() => {
   const box = document.getElementById("upgrade-banner");
   if (!box) return;
-  let following = false;
   // Program output without terminal colour codes (as stripAnsi in accounts.js, which this page doesn't load).
   const stripAnsi = (t) => String(t || "").replace(/\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]|\x1b[@-Z\\-_]/g, "");
 
@@ -18,12 +19,7 @@
   function show(s) {
     box.replaceChildren();
     if (!s || !s.ok || s.current === undefined) { box.hidden = true; return; }
-    if (s.running) {
-      box.hidden = false;
-      box.append(el("b", { text: "Upgrading Tiny Guy… " }), el("span", { class: "muted", text: "This page reloads when it's done." }));
-      if (!following) follow();
-      return;
-    }
+    if (s.running) { box.hidden = true; return; }      // nav.js covers the page
     const avail = s.available || [];
     // A failed upgrade: said on its own while nothing newer is available; with a newer release
     // (a fix, say), the offer comes first and the failure is a line under it.
@@ -59,6 +55,7 @@
       const r = await post("/api/admin/upgrade", {});
       if (!r.ok) { go.disabled = false; go.textContent = `Upgrade to ${newest.tag}`; box.append(el("div", { class: "msg bad", text: r.error })); return; }
       show({ ok: true, current: s.current, running: true });
+      if (typeof tgUpgradeStarted === "function") tgUpgradeStarted();
     });
     box.append(el("b", { text: `Tiny Guy ${newest.tag} is available` }),
       el("span", { class: "muted", text: ` (this machine: ${s.current}${avail.length > 1 ? `; ${avail.length} releases` : ""}) ` }),
@@ -66,24 +63,12 @@
     if (failed) box.append(el("div", { class: "upgrade-failed muted" }, ...failed));
   }
 
-  // While the upgrade runs, the dashboard restarts: keep asking until the job reports.
-  async function follow() {
-    following = true;
-    for (;;) {
-      await new Promise((ok) => setTimeout(ok, 4000));
-      const s = await state();
-      if (s && s.ok && !s.running && s.finished) {
-        if (s.error) { following = false; show(s); return; }
-        (typeof tgReloadWhenReady === "function" ? tgReloadWhenReady() : location.reload());
-        return;
-      }
-    }
-  }
-
   async function load() {
     if (typeof me === "undefined" || me.role !== "admin") return;
     show(await state());
   }
   setTimeout(load, 1500);
-  setInterval(() => { if (!document.hidden && !following) load(); }, 10 * 60 * 1000);
+  setInterval(() => { if (!document.hidden) load(); }, 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+  document.addEventListener("tg-upgrade-finished", load);     // it failed: the banner says so
 })();

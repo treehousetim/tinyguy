@@ -633,9 +633,9 @@ DOC_HEAD = (
     "<link rel=stylesheet href=/style.css><script src=/nav.js defer></script>"
     "<body class=page><header class=top>"
     "<button type=button class='icon-btn nav-btn' id=nav-btn aria-label=Menu aria-expanded=false aria-controls=nav-drawer>"
-    "<svg viewBox='0 0 24 24' aria-hidden=true><path d='M4 7h16M4 12h16M4 17h16'/></svg></button>"
-    "<a class=brand href=/ title=Dashboard aria-label='tinyguy: dashboard'><svg viewBox='0 0 24 24' aria-hidden=true><rect x=3 y=4 width=18 height=13 rx=2 />"
-    "<path d='M8 21h8M12 17v4M7 9l3 2-3 2M12 13h4'/></svg><span>tinyguy</span></a>"
+    "<svg viewBox='0 0 24 24' aria-hidden=true><rect x=3 y=4 width=18 height=13 rx=2 />"
+    "<path d='M8 21h8M12 17v4M7 9l3 2-3 2M12 13h4'/></svg></button>"
+    "<a class=brand href=/ title=Dashboard aria-label='tinyguy: dashboard'><span>tinyguy</span></a>"
     "<div class=who id=who></div></header>"
 )
 
@@ -803,6 +803,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/doppler/list":
             return self._helper({"op": "doppler_list", "login": self._login(),
                                  "role": self.headers.get("X-Tinyguy-Role", "")})
+        if path == "/api/upgrade/progress":  # everyone: an upgrade running, and its estimate (nav.js covers the page)
+            from tinyguy import upgrade as up
+            return self._json({"ok": True, **up.progress()})
         if path == "/api/upgrade":           # releases and the last upgrade (admins see it all)
             from tinyguy import agents as ag
             from tinyguy import upgrade as up

@@ -153,6 +153,7 @@ let tgAddSystemTab = null;
   async function follow(before) {
     following = true;
     showLast({ running: true, started: Math.floor(Date.now() / 1000) });
+    if (typeof tgUpgradeStarted === "function") tgUpgradeStarted();     // nav.js covers the page
     $("#b-upgrade-go").hidden = true;
     for (;;) {
       await new Promise((ok) => setTimeout(ok, 4000));

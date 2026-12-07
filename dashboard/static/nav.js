@@ -30,6 +30,82 @@ function tgStylesheetOk() {
   else window.addEventListener("load", () => setTimeout(check, 300));
 })();
 
+// ------------------------------------------------------------------ an upgrade running
+// While Tiny Guy upgrades (lib/tinyguy/upgrade.py), every page is covered: what is happening,
+// how long it has run, and about how long is left (the average of the last few upgrades,
+// /api/upgrade/progress). The dashboard restarts meanwhile; the page reloads when it's done.
+(() => {
+  let cover = null, covering = false, timer = null, last = null, tick = null;
+  const mins = (s) => { const m = Math.round(s / 60); return m < 1 ? "less than a minute" : `${m} minute${m === 1 ? "" : "s"}`; };
+  function build() {
+    const box = document.createElement("div");
+    box.className = "upgrade-cover";
+    box.setAttribute("role", "alertdialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-labelledby", "upgrade-cover-title");
+    box.innerHTML = '<div class="upgrade-cover-panel"><div class="spinner" aria-hidden="true"></div>' +
+      '<h2 id="upgrade-cover-title"></h2><div class="upgrade-cover-bar" aria-hidden="true"><span></span></div>' +
+      '<p class="upgrade-cover-time"></p><p class="muted upgrade-cover-note"></p></div>';
+    document.body.append(box);
+    return box;
+  }
+  function paint(offline) {
+    if (!cover) cover = build();
+    const p = last || {};
+    const title = cover.querySelector("h2"), time = cover.querySelector(".upgrade-cover-time");
+    const note = cover.querySelector(".upgrade-cover-note"), bar = cover.querySelector(".upgrade-cover-bar span");
+    title.textContent = `Upgrading Tiny Guy${p.target ? ` to ${p.target}` : ""}`;
+    const ran = p.started ? Math.max(0, Date.now() / 1000 - p.started) : 0;
+    const est = p.estimate || 0;
+    let line = p.started ? `Running for ${mins(ran)}.` : "";
+    if (est) {
+      const left = est - ran;
+      line += left > 30 ? ` About ${mins(left)} left (the last upgrades took about ${mins(est)}).`
+        : ` Taking longer than usual: upgrades here usually take about ${mins(est)}.`;
+    }
+    time.textContent = line;
+    bar.parentElement.hidden = !est;
+    bar.style.width = `${Math.round(Math.min(0.97, est ? ran / est : 0) * 100)}%`;
+    note.textContent = offline ? "The dashboard is restarting. This page reloads by itself when it's back."
+      : "This page reloads by itself when it's done.";
+    cover.hidden = false;
+    document.documentElement.classList.add("upgrade-covered");
+  }
+  function uncover() {
+    covering = false;
+    clearInterval(tick);
+    if (cover) cover.hidden = true;
+    document.documentElement.classList.remove("upgrade-covered");
+  }
+  async function check() {
+    clearTimeout(timer);
+    let p = null;
+    try {
+      const r = await fetch("/api/upgrade/progress", { cache: "no-store" });
+      if (r.ok && (r.headers.get("content-type") || "").includes("json")) p = await r.json();
+    } catch { /* the dashboard is restarting */ }
+    if (p && p.ok) {
+      if (p.running) {
+        last = p;
+        if (!covering) { covering = true; clearInterval(tick); tick = setInterval(() => paint(false), 5000); }
+        paint(false);
+      } else if (covering) {
+        uncover();
+        if (p.failed) document.dispatchEvent(new CustomEvent("tg-upgrade-finished", { detail: p }));
+        else { tgReloadWhenReady(); return; }
+      }
+    } else if (covering) {
+      paint(true);
+    }
+    timer = setTimeout(check, covering ? 3000 : (document.hidden ? 120000 : 30000));
+  }
+  // The Upgrade button: cover at once, before the job has written its first state.
+  window.tgUpgradeStarted = () => { last = { ...(last || {}), started: Date.now() / 1000 }; covering = true; paint(false); check(); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => check());
+  else check();
+})();
+
 // Reload the page once the dashboard answers with its stylesheet (after an upgrade or a
 // restart, when it may still be starting): reloading earlier can leave the page unstyled.
 async function tgReloadWhenReady(limitMs = 120000) {
