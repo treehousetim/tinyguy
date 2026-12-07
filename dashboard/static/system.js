@@ -131,7 +131,7 @@ let tgAddSystemTab = null;
     if (avail.length) {
       const list = el("div", { class: "upgrade-notes", hidden: "" },
         ...avail.map((r) => el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
-          el("pre", { text: r.notes || "(no notes)" }))));
+          typeof tgMarkdown === "function" ? tgMarkdown(r.notes || "(no notes)") : el("pre", { text: r.notes || "(no notes)" }))));
       notes.append(el("button", { type: "button", text: `Release notes (${avail.length})`, onclick: () => { list.hidden = !list.hidden; } }), list);
     }
     $("#up-auto").checked = !!s.auto;

@@ -1146,3 +1146,13 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .agent-btn.installing.busy::after { content: ""; position: absolute; inset: -4px; border-radius: 50%;
   border: 2px solid transparent; border-top-color: var(--accent); animation: tg-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .agent-btn.installing.busy::after { animation-duration: 3s; } }
+
+/* release notes (tgMarkdown) */
+.md { background: var(--chip); padding: 8px 12px; border-radius: 6px; font-size: 13px; line-height: 1.45; margin-top: 4px; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol { margin: 6px 0; }
+.md ul, .md ol { padding-left: 20px; }
+.md li + li { margin-top: 3px; }
+.md h4, .md h5, .md h6 { margin: 10px 0 4px; font-size: 13px; }
+.md code { font-size: 12px; background: var(--panel); padding: 0 4px; border-radius: 4px; }

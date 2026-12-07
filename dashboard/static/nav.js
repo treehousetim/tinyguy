@@ -30,6 +30,50 @@ function tgStylesheetOk() {
   else window.addEventListener("load", () => setTimeout(check, 300));
 })();
 
+// ------------------------------------------------------------------ release notes
+// Markdown from a GitHub release, as page elements: headings (#), paragraphs, lists (- or 1.),
+// **bold**, `code`, and [links](https://...). Built with createElement and text nodes only, so
+// nothing in the notes runs as HTML; a link opens only when it is https.
+function tgMarkdown(src) {
+  const box = document.createElement("div");
+  box.className = "md";
+  const inline = (parent, text) => {
+    const re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g;
+    let at = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > at) parent.append(text.slice(at, m.index));
+      let node;
+      if (m[1] !== undefined) { node = document.createElement("strong"); node.textContent = m[1]; }
+      else if (m[2] !== undefined) { node = document.createElement("code"); node.textContent = m[2]; }
+      else { node = document.createElement("a"); node.textContent = m[3]; node.href = m[4]; node.target = "_blank"; node.rel = "noopener"; }
+      parent.append(node);
+      at = re.lastIndex;
+    }
+    if (at < text.length) parent.append(text.slice(at));
+  };
+  let list = null, para = null, item = null;
+  const end = () => { list = null; para = null; item = null; };
+  for (const raw of String(src || "").replace(/\r/g, "").split("\n")) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) { end(); continue; }
+    if ((m = line.match(/^(#{1,4})\s+(.*)$/))) {
+      end();
+      const h = document.createElement(`h${Math.min(6, m[1].length + 3)}`);
+      inline(h, m[2]); box.append(h); continue;
+    }
+    if ((m = line.match(/^\s*([-*]|\d+\.)\s+(.*)$/))) {
+      const tag = /\d/.test(m[1]) ? "ol" : "ul";
+      if (!list || list.tagName.toLowerCase() !== tag) { para = null; list = document.createElement(tag); box.append(list); }
+      item = document.createElement("li"); inline(item, m[2]); list.append(item); continue;
+    }
+    if (item && /^\s+\S/.test(raw)) { item.append(" "); inline(item, line.trim()); continue; }   // a list item's next line
+    if (!para) { list = null; item = null; para = document.createElement("p"); box.append(para); } else para.append(" ");
+    inline(para, line.trim());
+  }
+  return box;
+}
+
 // ------------------------------------------------------------------ an upgrade running
 // While Tiny Guy upgrades (lib/tinyguy/upgrade.py), every page is covered: what is happening,
 // how long it has run, and about how long is left (the average of the last few upgrades,
@@ -60,8 +104,10 @@ function tgStylesheetOk() {
     let line = p.started ? `Running for ${mins(ran)}.` : "";
     if (est) {
       const left = est - ran;
-      line += left > 30 ? ` About ${mins(left)} left (the last upgrades took about ${mins(est)}).`
-        : ` Taking longer than usual: upgrades here usually take about ${mins(est)}.`;
+      const usual = est < 60 ? "under a minute" : `about ${mins(est)}`;
+      line += left > 30 ? ` About ${mins(left)} left (upgrades here take ${usual}).`
+        : ran < est + 60 ? " Almost done."
+          : ` Taking longer than usual: upgrades here take ${usual}.`;
     }
     time.textContent = line;
     bar.parentElement.hidden = !est;
