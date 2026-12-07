@@ -2,6 +2,7 @@
 # Install Tiny Guy in a throwaway Debian 13 container (systemd inside), from this checkout.
 #
 #   tests/container/run.sh [--keep]
+#   TG_AGENTS=none tests/container/run.sh     the installer's --agents (default: its default, Claude Code)
 #
 # The installer runs as on a new machine (setup/install-tinyguy.sh, cloning this checkout's
 # main), then install.sh. Tailscale can't join a real tailnet here, so a stand-in `tailscale`
@@ -25,7 +26,13 @@ until docker exec "$NAME" systemctl is-system-running 2>/dev/null | grep -qE "ru
 
 echo "==> the installer (without Tailscale)"
 docker exec "$NAME" bash /src/setup/install-tinyguy.sh --repo /src --ref main --domain example.com \
-  --dns-provider cloudflare --dns-credential CF_API_TOKEN=notarealtokenbutthecorrectlength00000000 --yes --no-tailscale --skip-dns-check
+  --dns-provider cloudflare --dns-credential CF_API_TOKEN=notarealtokenbutthecorrectlength00000000 --yes --no-tailscale --skip-dns-check \
+  ${TG_AGENTS:+--agents "$TG_AGENTS"}
+if [ "${TG_AGENTS:-}" = none ]; then
+  echo "==> no coding agents: claude = false in the config, and no Claude Code for the machine account"
+  docker exec "$NAME" grep -qx "claude = false" /etc/tinyguy/config.toml || { echo "FAILED: claude = false isn't in the config"; exit 1; }
+  if docker exec "$NAME" test -e /home/tinyguy/.local/bin/claude; then echo "FAILED: Claude Code was installed"; exit 1; fi
+fi
 
 echo "==> a stand-in tailnet"
 docker exec "$NAME" bash -c '

@@ -13,7 +13,7 @@
 #                           or config/projects.toml.
 #
 # What it does, in order (each step skips itself when already done):
-#   1. checks prerequisites (Tailscale up, Docker, Python 3.11+, tmux, Claude Code)
+#   1. checks prerequisites (Tailscale up, Docker, Python 3.11+, tmux, Claude Code while it's on)
 #   2. installs ttyd (pinned version, SHA-256 verified) to /usr/local/bin
 #   3. writes /etc/edge/edge.env (tailnet addresses, domain) and edge/.env (which Caddy
 #      DNS module to build, which credentials file to pass), and checks the DNS
@@ -73,8 +73,14 @@ command -v docker >/dev/null && docker compose version >/dev/null 2>&1 || die "D
 id -nG | tr ' ' '\n' | grep -qx docker || note "you're not in the docker group; using sudo for docker"
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "Python 3.11+ is needed (tomllib)."
 command -v tmux >/dev/null || die "tmux is needed: sudo apt install tmux"
-[ -x "$HOME/.local/bin/claude" ] || die "Claude Code isn't installed at ~/.local/bin/claude."
 CONFIG=$(PYTHONPATH="$REPO/lib" python3 -m tinyguy.render path) || die "this machine's config doesn't load."
+# Claude Code only while it's turned on ([agents] claude; none of the agents is required).
+if PYTHONPATH="$REPO/lib" python3 -c 'import sys; from tinyguy import config; sys.exit(0 if config.load().agents.claude else 1)'; then
+  [ -x "$HOME/.local/bin/claude" ] || die "Claude Code isn't installed at ~/.local/bin/claude (setup/base.sh installs it; or turn it off: [agents] claude = false)."
+  HAVE_CLAUDE=", claude"
+else
+  HAVE_CLAUDE=""
+fi
 DOMAIN=$(PYTHONPATH="$REPO/lib" python3 -m tinyguy.render domain) || die "$CONFIG doesn't load."
 DASH_HOST=$(PYTHONPATH="$REPO/lib" python3 -m tinyguy.render dashboard-host)
 read -r _ ADMIN_ACCOUNT < <(PYTHONPATH="$REPO/lib" python3 -m tinyguy.render users)
@@ -83,7 +89,7 @@ read -r _ ADMIN_ACCOUNT < <(PYTHONPATH="$REPO/lib" python3 -m tinyguy.render use
 # must not reach them.
 LISTEN_ENV=$(printf 'TINYGUY_DASHBOARD_LISTEN=unix:/run/tinyguy-dashboard/dashboard.sock\nTTYD_BIND=-i /run/tinyguy-term/%s/ttyd.sock\n' "$USER")
 UPSTREAMS=$(printf 'DASH_UPSTREAM=unix//run/tinyguy-dashboard/dashboard.sock\nADMIN_TERM_UPSTREAM=unix//run/tinyguy-term/%s/ttyd.sock\nTERM_UPSTREAM=unix//run/tinyguy-term/{http.request.header.X-Tinyguy-User}/ttyd.sock' "$USER")
-ok "docker, python3, tmux, claude; $(basename "$CONFIG") ok (domain $DOMAIN, dashboard $DASH_HOST)"
+ok "docker, python3, tmux${HAVE_CLAUDE}; $(basename "$CONFIG") ok (domain $DOMAIN, dashboard $DASH_HOST)"
 # The edge stack reads the DNS credentials file (root, 600) as an env_file, which the docker
 # CLI opens itself: always through sudo, even for members of the docker group.
 DOCKER=(sudo docker)

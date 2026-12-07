@@ -27,7 +27,8 @@ let copies = null;
 let access = null;          // the repositories your GitHub tokens reach (null: not known yet: show all)
 let claudeReady = true;   // logged in to Claude (needed for Remote Control)
 // The coding agents turned on on this machine (/api/agents), Claude first.
-let agentsInfo = { agents: [{ id: "claude", label: "Claude Code" }] };
+let agentsInfo = { agents: [], loaded: false };   // the turned-on coding agents (/api/agents); none is required
+const firstAgent = () => (agentsInfo.agents[0] || {}).id || "";
 // The turned-on plugins' panels (/api/plugins/panels, plugins.js): agent-terminal ones get a
 // button in the agent tab row, card ones a button under each copy's agent buttons.
 let pluginPanels = [];
@@ -914,7 +915,8 @@ async function toggleRecipe(card, repo, reload = false) {
 function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, member = false) {
   box.replaceChildren();
   let copy = m && copies && copies[m.name];
-  if (!copy || !copy.exists) { box.hidden = true; return; }
+  // Remote Control is Claude Code's: nothing to show while Claude Code is turned off.
+  if (!copy || !copy.exists || (agentsInfo.loaded && !agentsInfo.agents.some((a) => a.id === "claude"))) { box.hidden = true; return; }
   box.hidden = false;
   // A workspace member: Remote Control belongs to the workspace's one Claude.
   const rcName = c.workspace ? c.name : m.name;
@@ -1204,7 +1206,7 @@ function termAddress(name, agent) {
     return `/term-watch/?u=${encodeURIComponent(unix)}&arg=${encodeURIComponent(`~watch:${rest.join(":")}`)}`;
   }
   const base = `/term/?arg=${encodeURIComponent(name)}`;
-  return isAgentTerm(name) ? `${base}&arg=${encodeURIComponent(agent || "claude")}` : base;
+  return isAgentTerm(name) ? `${base}&arg=${encodeURIComponent(agent || agentFor(name))}` : base;
 }
 // A phone's terminal text size (the key bar's A− and A+, termbar.js), remembered in this
 // browser. ttyd sets xterm.js options from the address's query (fontSize=12) after its own.
@@ -1215,14 +1217,19 @@ function termFontParam() { const n = termFontSize(); return n ? `&fontSize=${n}`
 const isAgentTerm = (name) => !name.startsWith("~");
 
 // The agent last used in a copy's (or group's) agent terminal, remembered per copy in this
-// browser; Claude when none is, or when that agent has been turned off.
+// browser; the first turned-on agent when none is, or when that agent has been turned off.
 const AGENT_KEY = (name) => `tinyguy.agent.${name}`;
 function agentFor(name) {
-  const want = store.get(AGENT_KEY(name), "claude");
-  return agentsInfo.agents.some((a) => a.id === want) ? want : "claude";
+  const want = store.get(AGENT_KEY(name), "");
+  return agentsInfo.agents.some((a) => a.id === want) ? want : firstAgent();
 }
 
 function openTerminal(name, label) {
+  if (isAgentTerm(name) && agentsInfo.loaded && !agentsInfo.agents.length) {
+    showError("No coding agent is turned on on this machine (an admin turns one on in System settings → Agents). " +
+      "The card's terminal button opens a shell in the copy's folder.");
+    return;
+  }
   if (!open.has(name)) {
     const agentTerm = isAgentTerm(name);
     const tab = el("button", { class: "tab", role: "tab", type: "button", "aria-selected": "false" });
@@ -1398,8 +1405,8 @@ window.tgOpenSignin = openSignin;
 async function loadAgents() {
   const [r, s, panels] = await Promise.all([api("/api/agents"), api("/api/agents/status"), tgLoadPanels()]);
   pluginPanels = panels;
-  if (r.ok === false || !Array.isArray(r.agents) || !r.agents.length) return;
-  agentsInfo = { agents: r.agents };
+  if (r.ok === false || !Array.isArray(r.agents)) return;
+  agentsInfo = { agents: r.agents, loaded: true };
   setSignedIn(s);
   renderAgentTabs();
   if (lastState) renderProjects(lastState, true);
@@ -1430,7 +1437,7 @@ async function closeAgent(name, id, label, btn) {
   if (t && t.agent === id) {                    // it was on screen: show another running agent, else Claude
     const left = [...(runningState.get(name) || [])].find((a) => a !== id);
     t.agent = null;
-    selectAgent(name, left || "claude");
+    selectAgent(name, left || firstAgent());
   } else renderAgentTabs();
   setTimeout(() => readRunning(name), 1500);
 }

@@ -13,7 +13,7 @@
 #      credentials, /etc/edge/dns.env, from your answers (or the options below), and tries
 #      the credentials against the domain's zone at the provider (providers that have a
 #      records client: README, DNS providers); credentials that don't work stop it;
-#      then which coding agents to install besides Claude Code, and whether they may send
+#      then which coding agents to install (none is required), and whether they may send
 #      each other messages ([agents] in the config);
 #   5. runs setup/base.sh: packages (Docker, Tailscale, GitHub CLI, Node), SSH and kernel
 #      hardening, automatic security updates, the firewall once Tailscale is up;
@@ -30,8 +30,8 @@
 #   --dns-credential KEY=VALUE    a credential for the provider; repeat for each. It shows in
 #                                 the process list and shell history: on a shared machine,
 #                                 write /etc/edge/dns.env yourself instead (root, 600)
-#   --agents <list>               coding agents to install besides Claude Code (which is always
-#                                 installed), separated by commas: codex, grok, agy
+#   --agents <list>               coding agents to install, separated by commas: claude,
+#                                 codex, grok, agy; or none (default: claude)
 #   --agent-messaging             let the agents send each other messages: requests the
 #                                 messaging plugin, which an admin installs in System
 #                                 settings → Plugins (it's offered there)
@@ -40,8 +40,8 @@
 #   --repo <url>                  default https://github.com/treehousetim/tinyguy.git
 #   --ref <tag|branch>            default: the newest release
 #   --yes                         use the defaults, ask nothing (the credentials are still
-#                                 checked, and the installer stops when they don't work; no
-#                                 other agents, no messaging between them)
+#                                 checked, and the installer stops when they don't work;
+#                                 Claude Code only, no messaging between agents)
 #   --check                       report what it would do; change nothing
 #   --no-tailscale                skip steps 6 and 7 (for testing in a container)
 #   --skip-dns-check              don't try the DNS credentials against the provider (for
@@ -79,12 +79,14 @@ step() { printf '\n%s==> %s%s\n' "$bold" "$*" "$off"; }
 ok()   { printf '  %s✓%s %s\n' "$green" "$off" "$*"; }
 note() { printf '  %s•%s %s\n' "$yellow" "$off" "$*"; }
 die()  { printf '  %s✗ %s%s\n' "$red" "$*" "$off" >&2; exit 1; }
+if [ "$AGENTS_CSV" = none ]; then AGENTS_CSV=; fi
 for a in ${AGENTS_CSV//,/ }; do
-  case $a in codex|grok|agy) ;;
+  case $a in claude|codex|grok|agy) ;;
     gemini) die "--agents: Gemini CLI doesn't work with personal Google accounts; use agy (Antigravity CLI)" ;;
-    *) die "--agents: $a isn't one of codex, grok, agy" ;;
+    *) die "--agents: $a isn't one of claude, codex, grok, agy (or none)" ;;
   esac
 done
+[ $AGENTS_GIVEN = 1 ] || AGENTS_CSV=claude
 ask() {  # ask <var> <question> <default>: a value from the terminal, or the default
   local var=$1 q=$2 def=${3:-} ans=
   if [ -n "${!var}" ]; then return; fi
@@ -248,15 +250,16 @@ else
   note "  (the README lists each provider's keys); install.sh checks them"
 fi
 
-# Coding agents besides Claude Code ([agents]): asked when this run wrote the config. They
-# are installed by setup/base.sh (Codex CLI) and by the account helper (Grok Build and
-# Antigravity CLI, in each person's home folder).
-AGENT_NAMES=(codex grok agy)
-AGENT_LABELS=("Codex CLI" "Grok Build" "agy (Antigravity CLI)")
-agents_from_numbers() {  # "1 3" -> "codex,agy"; fails on anything else
+# Coding agents ([agents]): asked when this run wrote the config. None is required. They
+# are installed by setup/base.sh (Codex CLI) and by the account helper (Claude Code, Grok
+# Build and Antigravity CLI, in each person's home folder).
+AGENT_NAMES=(claude codex grok agy)
+AGENT_LABELS=("Claude Code" "Codex CLI" "Grok Build" "agy (Antigravity CLI)")
+agents_from_numbers() {  # "1 3" -> "claude,grok"; "" -> claude; "0" -> none; fails on anything else
   local n out=()
+  case $1 in "") AGENTS_CSV=claude; return 0 ;; 0) AGENTS_CSV=; return 0 ;; esac
   for n in $1; do
-    [[ $n =~ ^[1-3]$ ]] || return 1
+    [[ $n =~ ^[1-4]$ ]] || return 1
     out+=("${AGENT_NAMES[$((n - 1))]}")
   done
   AGENTS_CSV=$(IFS=,; echo "${out[*]}")
@@ -264,15 +267,15 @@ agents_from_numbers() {  # "1 3" -> "codex,agy"; fails on anything else
 choose_agents() {
   local ans i
   if [ $AGENTS_GIVEN = 0 ] && [ $YES = 0 ] && [ -r /dev/tty ]; then
-    printf '  Other coding agents (Claude Code is always installed):'
-    for i in 0 1 2; do printf ' %d) %s' $((i + 1)) "${AGENT_LABELS[$i]}"; done; echo
+    printf '  Coding agents (none is required):'
+    for i in 0 1 2 3; do printf ' %d) %s' $((i + 1)) "${AGENT_LABELS[$i]}"; done; echo
     while :; do
-      read -r -p "  Install which? (numbers separated by spaces, Enter for none): " ans </dev/tty || true
-      agents_from_numbers "${ans//,/ }" && break
-      echo "  Enter numbers from 1 to 3, separated by spaces, or press Enter for none."
+      read -r -p "  Install which? (numbers separated by spaces; Enter for 1, Claude Code; 0 for none): " ans </dev/tty || true
+      agents_from_numbers "$(echo ${ans//,/ })" && break
+      echo "  Enter numbers from 1 to 4 separated by spaces, 0 for none, or press Enter for Claude Code."
     done
   fi
-  if [ -z "$AGENT_MSG" ] && [ $YES = 0 ] && [ -r /dev/tty ] && [ -n "$AGENTS_CSV" ]; then
+  if [ -z "$AGENT_MSG" ] && [ $YES = 0 ] && [ -r /dev/tty ] && [[ $AGENTS_CSV == *,* ]]; then
     read -r -p "  Let the agents send each other messages? [y/N]: " ans </dev/tty || true
     [[ $ans =~ ^[Yy] ]] && AGENT_MSG=y
   fi
@@ -284,11 +287,15 @@ if [ $WROTE_CONFIG = 1 ] || { [ $CHECK = 1 ] && [ ! -f /etc/tinyguy/config.toml 
   else
     {
       echo
-      echo "# Coding agents besides Claude Code (always installed): System settings → Agents."
+      echo "# Coding agents (none is required): System settings → Agents. Claude Code is on"
+      echo "# unless claude = false."
       echo "[agents]"
-      for a in "${AGENT_NAMES[@]}"; do echo "$a = $(agent_on "$a")"; done
+      for a in "${AGENT_NAMES[@]}"; do
+        if [ "$a" = claude ] && [ "$(agent_on claude)" = true ]; then continue; fi
+        echo "$a = $(agent_on "$a")"
+      done
     } >> /etc/tinyguy/config.toml
-    ok "coding agents: Claude Code${AGENTS_CSV:+, ${AGENTS_CSV//,/, }}"
+    ok "coding agents: ${AGENTS_CSV:-none}"
     if [ "$AGENT_MSG" = y ]; then
       PYTHONPATH="$DEST/lib" python3 -m tinyguy.pluginjob request messaging --actor installer | sed 's/^/  /'
     fi
@@ -327,4 +334,5 @@ step "8. Next"
 DASH=${DASH:-$(PYTHONPATH="$DEST/lib" python3 -m tinyguy.render dashboard-host 2>/dev/null || echo "the dashboard")}
 echo "  Open https://$DASH from a device on your tailnet, signed in to Tailscale as the"
 echo "  tailnet's owner. Users → invite your own Tailscale login as an admin, then open the"
-echo "  invitation link: it sets up your account, GitHub token and Claude."
+CLAUDE_ON=$(PYTHONPATH="$DEST/lib" python3 -c 'from tinyguy import config; print("y" if config.load().agents.claude else "")' 2>/dev/null || true)
+echo "  invitation link: it sets up your account and GitHub token${CLAUDE_ON:+, and Claude}."

@@ -117,10 +117,11 @@ class DnsConfig:
 
 @dataclass(frozen=True)
 class AgentsConfig:
-    """The [agents] table: which coding agents besides Claude Code (always installed) are
-    turned on, whether the daily check installs their newer releases (auto_update), and
-    the version an admin chose for each (<agent>_version, "" = none chosen: the version
-    pinned in lib/tinyguy/agents.py)."""
+    """The [agents] table: which coding agents are turned on (Claude Code by default, the
+    others not; none is required), whether the daily check installs their newer releases
+    (auto_update), and the version an admin chose for each (<agent>_version, "" = none
+    chosen: the version pinned in lib/tinyguy/agents.py; Claude Code updates itself)."""
+    claude: bool = True
     codex: bool = False
     grok: bool = False
     agy: bool = False
@@ -133,8 +134,8 @@ class AgentsConfig:
     legacy: tuple = field(default=(), compare=False)
 
     def on(self, agent_id: str) -> bool:
-        """Is this agent turned on? Claude Code always is."""
-        return agent_id == "claude" or (agent_id in AGENT_IDS and getattr(self, agent_id))
+        """Is this agent turned on?"""
+        return agent_id in AGENT_SWITCHES and bool(getattr(self, agent_id))
 
     def version(self, agent_id: str) -> str:
         """The version an admin chose for this agent on this machine ("" when none)."""
@@ -384,8 +385,9 @@ def parse_dns(raw) -> DnsConfig:
     return DnsConfig(provider, module, line)
 
 
-AGENT_IDS = ("codex", "grok", "agy")
-AGENTS_ORDER = (*AGENT_IDS, "auto_update")
+AGENT_IDS = ("codex", "grok", "agy")          # the agents with a chosen version (<id>_version)
+AGENT_SWITCHES = ("claude", *AGENT_IDS)       # every agent's on/off key
+AGENTS_ORDER = (*AGENT_SWITCHES, "auto_update")
 AGENTS_VERSION_KEYS = tuple(f"{i}_version" for i in AGENT_IDS)
 # Read only by migrations/0001-messaging-plugin.py (agent messaging is a plugin): accepted
 # here and ignored, so the release that moves it loads a config the migration hasn't
@@ -403,10 +405,9 @@ AGENT_VERSION_RE = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-[0-9A-Za-z
 
 
 def parse_agents(raw) -> AgentsConfig:
-    """[agents]: codex, grok, agy and auto_update, each true or false (default
-    false); codex_version, grok_version and agy_version, each a version such as
-    "1.5.25" (the Agents tab's Update writes them). Claude Code is always installed and has
-    no key. `messaging` (AGENTS_RETIRED) is accepted and ignored. `gemini` (LEGACY_AGENT_KEYS)
+    """[agents]: claude (default true), codex, grok, agy and auto_update (default false),
+    each true or false; codex_version, grok_version and agy_version, each a version such as
+    "1.5.25" (the Agents tab's Update writes them). `messaging` (AGENTS_RETIRED) is accepted and ignored. `gemini` (LEGACY_AGENT_KEYS)
     is read as agy, and `gemini_version` is ignored, until install.sh renames them; `gemini`
     together with `agy` is refused."""
     if raw is None:
@@ -436,8 +437,11 @@ def parse_agents(raw) -> AgentsConfig:
 
 
 def agents_toml(a: AgentsConfig) -> str:
-    """The [agents] table's lines for <a>: every switch, and the chosen versions."""
-    return ("".join(f"{k} = {'true' if getattr(a, k) else 'false'}\n" for k in AGENTS_ORDER)
+    """The [agents] table's lines for <a>: every switch, and the chosen versions. `claude`
+    only when it is off (true is its default), so a release from before the key, which
+    refuses keys it doesn't know, still reads the file after a rollback."""
+    return ("".join(f"{k} = {'true' if getattr(a, k) else 'false'}\n" for k in AGENTS_ORDER
+                    if k != "claude" or not a.claude)
             + "".join(f'{k} = "{getattr(a, k)}"\n' for k in AGENTS_VERSION_KEYS if getattr(a, k)))
 
 

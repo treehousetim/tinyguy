@@ -1,11 +1,13 @@
 """The coding agents a person can run in a copy's agent terminal, and the files Tiny Guy
 installs for them.
 
-Claude Code is always installed (per person, by the root helper's ensure_claude), and
-updates itself. The others are turned on in [agents] in /etc/tinyguy/config.toml (the
-System page's Agents tab): Codex CLI is installed for the whole machine with npm, as
-root; Antigravity CLI and Grok Build are installed per person, as the person, with
-Google's and xAI's installer scripts.
+Each one is turned on or off in [agents] in /etc/tinyguy/config.toml (the System page's
+Agents tab); none is required. Claude Code is on unless `claude = false`, the others are
+off unless turned on. Claude Code is installed per person (the root helper's
+ensure_claude) and updates itself; Codex CLI is installed for the whole machine with npm,
+as root; Antigravity CLI and Grok Build are installed per person, as the person, with
+Google's and xAI's installer scripts. An agent turned off is removed (its programs, not
+the person's settings); Claude Code's Remote Control goes off with it.
 
 Which version of each: the one pinned below, or the one an admin chose with the Agents
 tab's Update (`[agents] codex_version = "0.175.0"`), whichever is newer (wanted()). So a
@@ -142,7 +144,7 @@ def public(a: Agent, on: bool) -> dict:
     """What the dashboard shows of an agent."""
     return {"id": a.id, "label": a.label, "on": on, "install": a.install, "version": a.version,
             "needs": a.needs, "remote_control": a.remote_control, "untested": a.untested,
-            "always": a.id == "claude", "exact": a.exact,
+            "updates_itself": a.id == "claude", "exact": a.exact,
             "full_label": a.full_label or a.label}
 
 

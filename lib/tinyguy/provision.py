@@ -599,13 +599,13 @@ class Helper:
             raise Refused("not on this machine's user list")
         out = {"login": u.login, "account": u.unix, "role": u.role, "status": u.status,
                "dashboard": c.dashboard_fqdn, "repos": sorted({p.repo for p in c.projects}),
-               "steps": {"account": False, "git": False, "github": False, "claude": False}}
+               "steps": {"account": False, "git": False, "github": False, **({"claude": False} if c.agents.claude else {})}}
         if u.status != "active" or not account_exists(u.unix) or self.dry_run:
             return out
         home = self._home(u)
         out["steps"]["account"] = True
         claude, creds = self._kinds(u, [home / ".local" / "bin" / "claude", home / ".claude" / ".credentials.json"])
-        if not claude:
+        if c.agents.claude and not claude:
             out["claude_install"] = self.ensure_claude(u.unix, home)    # self-repair
         if c.agents.grok and not self._kinds(u, [home / ".grok" / "bin" / "grok"])[0]:
             out["grok_install"] = self.ensure_grok(u.unix, True, ag.wanted(ag.AGENTS["grok"], c))   # self-repair
@@ -625,7 +625,8 @@ class Helper:
             if len(parts) >= 2 and parts[1].isdigit():
                 out["github_login"], out["github_name"] = parts[0], (parts[2] if len(parts) > 2 else "")
                 out["github_noreply"] = f"{parts[1]}+{parts[0]}@users.noreply.github.com"
-        out["steps"]["claude"] = bool(creds)
+        if c.agents.claude:
+            out["steps"]["claude"] = bool(creds)
         return out
 
     def op_welcome(self, req: dict) -> dict:
@@ -660,7 +661,6 @@ class Helper:
             uid = pwd.getpwnam(u.unix).pw_uid
             if not (1001 <= uid <= 1299):
                 raise Refused(f"account {u.unix} got uid {uid}, outside the web terminal range (1001-1299)")
-            steps.append(self.ensure_claude(u.unix, home))
             steps += self.ensure_person_agents(u, c)
             steps.append(self.ensure_docker(u))
             as_user(u.unix, ["bash", "-c", "grep -qs '.local/bin' ~/.bashrc || "
@@ -736,12 +736,22 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         audit("docker", f"login={u.login} account={u.unix} -> {msg}", req.get("actor") or u.login)
         return {"ok": not msg.startswith("Docker didn't"), "note": msg}
 
-    def ensure_claude(self, unix: str, home: Path) -> str:
+    def ensure_claude(self, unix: str, home: Path | None = None, on: bool = True) -> str:
         """Claude Code in the person's own account (their own login later). The
         installer downloads; one retry covers a network hiccup, and a failure is
-        logged with the installer's last words."""
-        claude = [str(home / ".local" / "bin" / "claude")]
-        if run_as(unix, u_kinds, claude, timeout=30)[0]:
+        logged with the installer's last words. Turned off: Remote Control off for each of
+        their copies, Claude's windows closed, and its programs removed (CLAUDE_REMOVE); their
+        settings and conversations (~/.claude) stay."""
+        if self.dry_run:
+            return "Claude Code ready" if on else "Claude Code removed"
+        claude = [str((home or self._home(unix)) / ".local" / "bin" / "claude")]
+        have = run_as(unix, u_kinds, claude, timeout=30)[0]
+        if not on:
+            if not have:
+                return "Claude Code not installed"
+            r = as_user(unix, ["bash", "-c", self.CLAUDE_REMOVE, "rm", str(cfg.REPO_ROOT / "bin" / "agent-window")], timeout=120)
+            return "removed Claude Code" if r.returncode == 0 else "NOT OK: Claude Code wasn't removed"
+        if have:
             return "Claude Code already installed"
         for attempt in (1, 2):
             r = as_user(unix, ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"], timeout=600)
@@ -751,6 +761,24 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
                         " | ".join((r.stderr or r.stdout).strip().splitlines()[-3:]))
             time.sleep(5)
         return "Claude Code didn't install (the status check retries it)"
+
+    # Claude Code turned off, as the person: Remote Control (it runs Claude) off for every copy,
+    # each agent terminal's Claude window closed, then the programs Claude's installer put in
+    # ~/.local (the claude link and the versions it points at). ~/.claude stays.
+    CLAUDE_REMOVE = r"""
+set -u
+aw=$1
+for unit in $(systemctl --user list-units --all --no-legend --plain 'tinyguy-rc@*.service' 2>/dev/null | awk '{print $1}'); do
+  systemctl --user disable -q --now "$unit" 2>/dev/null || true
+done
+rm -rf "$HOME/.config/tinyguy/rc"
+for s in $(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep '^claude-'); do
+  "$aw" stop "$s" claude 2>/dev/null || true
+done
+rm -f "$HOME/.local/bin/claude"
+rm -rf "$HOME/.local/share/claude"
+[ ! -e "$HOME/.local/bin/claude" ]
+"""
 
     # ----------------------------------------------------------- coding agents (lib/tinyguy/agents.py)
     def ensure_grok(self, unix: str, on: bool, version: str = "") -> str:
@@ -853,9 +881,10 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         return "agents' own update checks: " + ("; ".join(parts) if parts else "up to date")
 
     def ensure_person_agents(self, u: usr.User, c: cfg.Config) -> list[str]:
-        """The agents installed per person (Grok Build, Antigravity CLI), the plugins' files
-        for the turned-on agents, and the agents' own update checks turned off."""
-        return [self.ensure_grok(u.unix, c.agents.grok, ag.wanted(ag.AGENTS["grok"], c)),
+        """The agents installed per person (Claude Code, Grok Build, Antigravity CLI), the
+        plugins' files for the turned-on agents, and the agents' own update checks turned off."""
+        return [self.ensure_claude(u.unix, on=c.agents.claude),
+                self.ensure_grok(u.unix, c.agents.grok, ag.wanted(ag.AGENTS["grok"], c)),
                 self.ensure_agy(u.unix, c.agents.agy, ag.wanted(ag.AGENTS["agy"], c)),
                 *self.sync_plugins(u, c), self.sync_update_settings(u, c)]
 
@@ -871,7 +900,9 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             if u.status != "active" or not account_exists(u.unix):
                 continue
             home = self._home(u)
-            progs = {"claude": str(home / ".local" / "bin" / "claude")}
+            progs = {}
+            if c.agents.claude:
+                progs["claude"] = str(home / ".local" / "bin" / "claude")
             if c.agents.grok:
                 progs["grok"] = str(home / ".grok" / "bin" / "grok")
             if c.agents.agy:
@@ -957,10 +988,10 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
 
     def op_agents_set(self, req: dict) -> dict:
         """[agents] in the machine's config, then the background job that applies it. The
-        chosen versions stay; auto_update stays when the request doesn't name it."""
+        chosen versions stay; auto_update and claude stay when the request doesn't name them."""
         import dataclasses
         actor = self._admin(req)
-        vals = {k: req.get(k) for k in cfg.AGENTS_ORDER if k != "auto_update" or req.get(k) is not None}
+        vals = {k: req.get(k) for k in cfg.AGENTS_ORDER if k not in ("auto_update", "claude") or req.get(k) is not None}
         try:
             cfg.parse_agents(vals)
         except cfg.ConfigError as e:
@@ -2474,6 +2505,9 @@ esac
         """One Claude per copy: Remote Control rides on the copy's terminal Claude
         (systemd/user/tinyguy-rc@.service + bin/claude-shell). Switching restarts that
         Claude, which continues the same conversation."""
+        if on in ("on", "restart") and not self.config().agents.claude:
+            raise Refused("Remote Control is Claude Code's, and Claude Code isn't turned on on this machine "
+                          "(an admin turns it on in System settings → Agents)")
         if on in ("on", "restart") and not self.claude_ready(u):
             raise Refused("log in to Claude first: My setup → Claude")
         if self.dry_run:

@@ -49,6 +49,9 @@ async function refresh() {
   mark("s-account", d.account, s.status === "invited" && !!code);
   mark("s-git", d.git, d.account);
   mark("s-github", d.github, d.account);
+  // Claude's step only while Claude Code is turned on on this machine (no "claude" step otherwise)
+  const claudeOn = "claude" in d;
+  $("#s-claude").hidden = !claudeOn;
   mark("s-claude", d.claude, d.account);
   $("#s-claude").classList.toggle("locked", !d.account);
   $("#b-term").hidden = !d.account;
@@ -67,7 +70,7 @@ async function refresh() {
     if (!gf.elements.name.value) gf.elements.name.value = s.git_name || "";
     if (!gf.elements.email.value) gf.elements.email.value = s.git_email || "";
   }
-  $("#done").hidden = !(d.account && d.git && d.github && d.claude);
+  $("#done").hidden = !(d.account && d.git && d.github && (!claudeOn || d.claude));
 }
 
 $("#b-account").addEventListener("click", async (e) => {
@@ -114,7 +117,7 @@ $("#f-github").addEventListener("submit", async (e) => {
 
 $("#b-check").addEventListener("click", async () => {
   await refresh();
-  if (st && !st.steps.claude) say($("#m-claude"), "Claude isn't logged in: in your terminal, run claude, then /login.", "bad");
+  if (st && "claude" in st.steps && !st.steps.claude) say($("#m-claude"), "Claude isn't logged in: in your terminal, run claude, then /login.", "bad");
 });
 
 refresh();

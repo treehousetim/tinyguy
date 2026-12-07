@@ -30,7 +30,7 @@
   function versionsBlock(a, v) {
     if (!a.on) return null;
     const box = el("div", { class: "agent-versions" });
-    if (a.always) {
+    if (a.updates_itself) {
       box.append(el("div", { class: "dns-help", text: `Newest published: ${newestText(v)}. Each person's version:` }),
         peopleList(v.people),
         el("div", { class: "muted dns-help", text: "Claude Code updates itself, for each person, so it has no Update button here." }));
@@ -74,13 +74,15 @@
     $("#agents-list").replaceChildren(...info.agents.map((a) => {
       const box = el("input", { type: "checkbox", role: "switch", name: a.id, id: `ag-${a.id}` });
       box.checked = !!a.on;
-      if (a.always) { box.checked = true; box.disabled = true; }
-      const where = a.always ? "Installed in each person's home folder." : `Installed ${WHERE[a.install]}.`;
+      const where = `Installed ${WHERE[a.install]}.`;
       return el("div", { class: "agent-setting" },
         el("label", { class: "check", for: `ag-${a.id}` }, box,
-          el("b", { text: a.full_label || a.label }), a.always ? el("span", { class: "muted", text: " (always on)" }) : null,
+          el("b", { text: a.full_label || a.label }),
           a.untested ? el("span", { class: "badge warn", text: "untested on real accounts" }) : null),
         el("div", { class: "muted dns-help", text: `${a.needs} ${where}` }),
+        a.id === "claude" && a.on ? el("div", { class: "muted dns-help", text: "Turning it off removes Claude Code from " +
+          "each person's home folder and turns Remote Control off for every copy; each person's Claude settings and " +
+          "conversations (~/.claude) stay." }) : null,
         versionsBlock(a, vs[a.id] || {}));
     }));
     $("#ag-auto-update").checked = !!info.auto_update;
@@ -177,14 +179,14 @@
   $("#b-agents-save").addEventListener("click", async (e) => {
     if (!info) return;
     const body = { auto_update: $("#ag-auto-update").checked };
-    for (const a of info.agents) if (!a.always) body[a.id] = $(`#ag-${a.id}`).checked;
+    for (const a of info.agents) body[a.id] = $(`#ag-${a.id}`).checked;
     busy(e.target, true, "Saving…");
     const before = (await jobState() || {}).started ?? 0;
     const r = await api("/api/admin/agents/set", body);
     busy(e.target, false);
     if (!r.ok) { say($("#m-agents"), r.error, "bad"); return; }
-    const on = info.agents.filter((a) => a.always || r[a.id]).map((a) => a.label);
-    say($("#m-agents"), `Saved: ${on.join(", ")}; automatic updates ${r.auto_update ? "on" : "off"}.`, "ok");
+    const on = info.agents.filter((a) => r[a.id]).map((a) => a.label);
+    say($("#m-agents"), `Saved: ${on.length ? on.join(", ") : "no coding agents"}; automatic updates ${r.auto_update ? "on" : "off"}.`, "ok");
     follow(before);
   });
 

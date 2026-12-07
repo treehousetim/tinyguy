@@ -1054,6 +1054,14 @@ class ProvisionTests(unittest.TestCase):
         self.assertFalse(any(s["steps"].values()))
         with self.assertRaises(self.p.Refused):
             self.h.handle({"op": "status", "login": "stranger@x.org"})
+        self.assertIn("claude", s["steps"])
+        import dataclasses
+        c = self.h.config()
+        off = dataclasses.replace(c, agents=dataclasses.replace(c.agents, claude=False))
+        from unittest import mock
+        with mock.patch.object(self.h, "config", return_value=off):
+            s = self.h.handle({"op": "status", "login": "new@example.com"})
+        self.assertNotIn("claude", s["steps"])        # no Claude step on the welcome page
 
 
 
@@ -1370,8 +1378,17 @@ class ProjectOpsTests(unittest.TestCase):
             (home / ".claude" / ".credentials.json").write_text("{}")
             with self.mock.patch.object(self.h, "_linger"):
                 self.h.handle({"op": "rc", "login": "pat@example.com", "name": "web", "on": "on"})
+            # Claude Code turned off on the machine: Remote Control (Claude's) is refused
+            import dataclasses
+            c = self.h.config()
+            off = dataclasses.replace(c, agents=dataclasses.replace(c.agents, claude=False))
+            with self.mock.patch.object(self.h, "config", return_value=off), self.mock.patch.object(self.h, "_linger"):
+                with self.assertRaisesRegex(self.p.Refused, "Claude Code isn't turned on"):
+                    self.h.handle({"op": "rc", "login": "pat@example.com", "name": "web", "on": "on"})
+                self.h.handle({"op": "rc", "login": "pat@example.com", "name": "web", "on": "off"})   # off still works
         switch = [a for u, a in self.calls if self.p.Helper.RC_SWITCH in a]
-        self.assertEqual(switch[-1][-3:-1], ["web", "on"])
+        self.assertEqual(switch[-2][-3:-1], ["web", "on"])
+        self.assertEqual(switch[-1][-3:-1], ["web", "off"])
         self.assertTrue(switch[-1][-1].endswith("/bin/agent-window"), "only Claude's window restarts")
         self.assertTrue(all(u == "pat" for u, _ in self.calls), "their own systemd, as them")
 

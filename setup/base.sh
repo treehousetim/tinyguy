@@ -5,7 +5,7 @@
 #
 #   setup/base.sh --admin <user> [--firmware] [--check]
 #
-#   --admin <user>  the machine's admin account (in sudo + docker; gets Claude Code;
+#   --admin <user>  the machine's admin account (in sudo + docker; gets Claude Code while it's on;
 #                   the only non-root SSH login), e.g. tinyguy.
 #   --exit-node     make it a Tailscale exit node (IPv4 + IPv6 forwarding, advertised).
 #                   Stays on for later runs; approve it once in the Tailscale admin console.
@@ -22,7 +22,7 @@
 #   4. kernel/network hardening (sysctl), automatic security updates, disk health (smartd);
 #      safe restarts into a new kernel (lib/tinyguy/reboot.py: GRUB's saved entry, a kernel
 #      tried for one start, panic=10, the hardware watchdog when there is one, the units)
-#   5. the admin user: sudo + docker groups, Claude Code at ~/.local/bin/claude
+#   5. the admin user: sudo + docker groups, Claude Code at ~/.local/bin/claude (while it's on)
 #   6. firmware: refresh, list or (--firmware) install updates
 #   7. firewall (ufw): deny incoming except on tailscale0. Only once Tailscale is up,
 #      so it can never lock you out of a machine you reach over the LAN.
@@ -339,7 +339,13 @@ for g in sudo docker; do
   else usermod -aG "$g" "$ADMIN"; did "added $ADMIN to $g"; fi
 done
 AH=$(getent passwd "$ADMIN" | cut -d: -f6)
-if [ -x "$AH/.local/bin/claude" ]; then ok "Claude Code $(su - "$ADMIN" -c '~/.local/bin/claude --version' 2>/dev/null | head -1)"
+# Claude Code for the machine account while it's turned on ([agents] claude, on unless
+# `claude = false`; a config that doesn't load yet counts as on). Turned off, a copy already
+# there is left as it is.
+claude_on=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$HERE/../lib" python3 -c \
+  'from tinyguy import config; print("off" if not config.load().agents.claude else "on")' 2>/dev/null || echo on)
+if [ "$claude_on" = off ]; then ok "Claude Code is turned off ([agents] claude = false): not installed for $ADMIN"
+elif [ -x "$AH/.local/bin/claude" ]; then ok "Claude Code $(su - "$ADMIN" -c '~/.local/bin/claude --version' 2>/dev/null | head -1)"
 elif [ $CHECK = 1 ]; then note "would install Claude Code for $ADMIN"
 else su - "$ADMIN" -c 'curl -fsSL https://claude.ai/install.sh | bash' >/dev/null 2>&1; did "installed Claude Code for $ADMIN"; fi
 if grep -qs '.local/bin' "$AH/.bashrc"; then ok "~/.local/bin on PATH"

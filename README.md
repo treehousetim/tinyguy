@@ -2,21 +2,23 @@
 
 Tiny Guy sets up a small Debian machine as a development machine that several people
 share over Tailscale. Each person signs in with their Tailscale login, works in their own
-Linux account, and gets their own copies of the team's GitHub repositories, a Claude Code
-session for each copy, and an HTTPS dev site for each copy. A web dashboard with terminals
+Linux account, and gets their own copies of the team's GitHub repositories, a coding-agent
+terminal for each copy (Claude Code, Codex CLI, Grok Build or agy, as the admin turns them
+on), and an HTTPS dev site for each copy. A web dashboard with terminals
 shows all of it and works on a phone. Every Tiny Guy provides:
 
 - **People sign in with their Tailscale login** and each works in **their own Linux
-  account**, with their own GitHub token and Claude subscription (docs/USERS.md). The
+  account**, with their own GitHub token and their own agent subscriptions (docs/USERS.md). The
   **machine account** (`tinyguy`, `admin_account` in the config) runs the dashboard;
   admins get a shell as it for managing the machine.
 - **Projects** are repositories on the machine's list. Everyone gets **their own copy**
   (`~/projects/<copy>` in their account), any number of them (one per branch, say).
-- **Claude per copy**, with **Remote Control**: the same conversation in the dashboard's
-  terminal, the Claude app and claude.ai/code. Repositories worked on together can share
-  one Claude as a **group** (docs/USERS.md#groups).
-- **Other coding agents** beside Claude in the same terminal, when an admin turns them on:
-  Codex CLI, Grok Build and agy (Antigravity CLI) (Agents, below).
+- **Coding agents per copy**, each in its own window of the copy's terminal: Claude Code
+  (on unless an admin turns it off), Codex CLI, Grok Build and agy (Antigravity CLI)
+  (Agents, below). None is required. With Claude Code, **Remote Control**: the same
+  conversation in the dashboard's terminal, the Claude app and claude.ai/code.
+  Repositories worked on together can share one agent terminal as a **group**
+  (docs/USERS.md#groups).
 - **An HTTPS dev site per copy**, at `https://<copy>-<person>.<domain>`, served the way the
   repository says (its `.tinyguy.toml`, or worked out from it: docs/REPO-CONFIG.md). One
   wildcard certificate covers them, and only the tailnet can reach them.
@@ -55,9 +57,10 @@ browser / Claude app (tailnet devices only)
   for the others it prints them, and you create them in the provider's control panel.
 - **GitHub.** People's copies come from GitHub. Each person adds their own fine-grained
   token for the repositories they work on.
-- **Claude Code.** Each person signs in with their own Claude subscription.
-
 Optional:
+
+- **Coding agents.** Claude Code (on by default), Codex CLI, Grok Build, agy: each person
+  signs in with their own account for each one turned on.
 
 - **Doppler**, for repositories that keep their development settings there (each person
   adds their own token).
@@ -82,17 +85,18 @@ bash install-tinyguy.sh
 It asks for the domain for the dev sites, the dashboard's name, the DNS provider (a
 numbered menu) and its credentials ([DNS providers](#dns-providers); typing hidden). For a
 provider with a records client it tries the credentials against the domain's zone and asks
-again when the provider refuses them (3 tries). It also asks which other coding agents to
-install besides Claude Code (Codex CLI, Grok Build, agy (Antigravity CLI); [Agents](#agents)) and
-whether they may send each other messages, which requests the messaging plugin
-([Plugins](#plugins)) (`--agents codex,grok,agy` and `--agent-messaging` answer in
-advance; `--yes` means none, and no messaging). Then it:
+again when the provider refuses them (3 tries). It also asks which coding agents to install
+(Claude Code, Codex CLI, Grok Build, agy (Antigravity CLI); none is required;
+[Agents](#agents)) and, with more than one, whether they may send each other messages,
+which requests the messaging plugin ([Plugins](#plugins)) (`--agents claude,codex,grok,agy`
+or `--agents none`, and `--agent-messaging`, answer in advance; `--yes` means Claude Code
+only, and no messaging). Then it:
 
 1. creates the machine account (`tinyguy`) and clones this repository into
    `/home/tinyguy/tinyguy`, at the newest release;
 2. writes `/etc/tinyguy/config.toml` (every key: `config/TEMPLATE.toml.example`) and
    `/etc/edge/dns.env` (root, 600);
-3. installs the packages (Docker, Tailscale, GitHub CLI, Node, Claude Code) and sets up SSH
+3. installs the packages (Docker, Tailscale, GitHub CLI, Node) and sets up SSH
    and kernel hardening and automatic security updates;
 4. prints the Tailscale login link and waits until you approve the machine, then turns the
    firewall on (only the tailnet gets in);
@@ -112,7 +116,7 @@ Then:
 - Open `https://<dashboard_host>` from a device on the tailnet. While no admin is listed,
   only the machine's Tailscale owner gets in. Invite yourself as an admin (the Users page,
   or `dev users invite <your login> --admin`) and follow the welcome wizard: your account,
-  git, GitHub token, Claude.
+  git, GitHub token, and Claude when it is on.
 
 **Updating a machine:** admins see a banner on the dashboard when a newer release is
 available, with its notes and an **Upgrade** button; or `dev upgrade` as the machine
@@ -416,9 +420,13 @@ Icons and Bootstrap Icons have no Antigravity logo, and Google publishes no open
 one). These are trademarks of OpenAI, xAI and Google, shown only to identify each company's
 tool; Tiny Guy isn't affiliated with them.
 
-Claude Code is always installed. An admin turns on the others in **System settings →
-Agents** (or `[agents]` in `/etc/tinyguy/config.toml`, then `dev upgrade`; the installer
-asks too):
+No coding agent is required. Claude Code is on unless an admin turns it off; the others are
+off until an admin turns them on. Both are in **System settings → Agents** (or `[agents]`
+in `/etc/tinyguy/config.toml`: `claude = false`, `codex = true`, ..., then `dev upgrade`;
+the installer asks too). An agent turned off is removed from each person's home folder
+(its programs; their settings and conversations stay). Turning Claude Code off also turns
+Remote Control off for every copy. With no agent on, a copy's card has its plain terminal
+only.
 
 | Agent | Installed | Version | Signs in with |
 |---|---|---|---|

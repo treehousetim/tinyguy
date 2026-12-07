@@ -43,7 +43,7 @@ def config(agents: str = "") -> cfg.Config:
 class AgentsConfigTests(unittest.TestCase):
     def test_defaults_off(self):
         a = config().agents
-        self.assertEqual(a.as_dict(), {"codex": False, "grok": False, "agy": False, "auto_update": False})
+        self.assertEqual(a.as_dict(), {"claude": True, "codex": False, "grok": False, "agy": False, "auto_update": False})
         self.assertEqual(a.versions(), {"codex_version": "", "grok_version": "", "agy_version": ""})
         self.assertTrue(a.on("claude"))
         self.assertFalse(a.on("agy") or a.on("gemini") or a.on("messaging") or a.on("nope"))
@@ -51,12 +51,12 @@ class AgentsConfigTests(unittest.TestCase):
     def test_messaging_key_is_ignored(self):
         """[agents] messaging (agent messaging is a plugin; migration 0001 removes the key) loads."""
         a = config("\n[agents]\nagy = true\nmessaging = true\n").agents
-        self.assertEqual(a.as_dict(), {"codex": False, "grok": False, "agy": True, "auto_update": False})
+        self.assertEqual(a.as_dict(), {"claude": True, "codex": False, "grok": False, "agy": True, "auto_update": False})
         self.assertNotIn("messaging", cfg.agents_toml(a))
 
     def test_parsed(self):
         a = config("\n[agents]\nagy = true\ngrok = true\n").agents
-        self.assertEqual(a.as_dict(), {"codex": False, "grok": True, "agy": True, "auto_update": False})
+        self.assertEqual(a.as_dict(), {"claude": True, "codex": False, "grok": True, "agy": True, "auto_update": False})
         self.assertEqual([x.id for x in ag.turned_on(config("\n[agents]\nagy = true\ngrok = true\ncodex = true\n"))],
                          ["claude", "codex", "grok", "agy"])
 
@@ -64,7 +64,7 @@ class AgentsConfigTests(unittest.TestCase):
         """[agents] gemini (agy's earlier name) loads until install.sh renames it: gemini = true
         is agy on; gemini_version is ignored; gemini with agy is refused."""
         a = config('\n[agents]\ngemini = true\ngemini_version = "0.73.0"\ncodex = true\n').agents
-        self.assertEqual(a.as_dict(), {"codex": True, "grok": False, "agy": True, "auto_update": False})
+        self.assertEqual(a.as_dict(), {"claude": True, "codex": True, "grok": False, "agy": True, "auto_update": False})
         self.assertEqual((a.versions()["agy_version"], a.legacy), ("", ("gemini", "gemini_version")))
         self.assertEqual(a, cfg.AgentsConfig(codex=True, agy=True))
         self.assertEqual([x.id for x in ag.turned_on(config("\n[agents]\ngemini = true\n"))], ["claude", "agy"])
@@ -87,7 +87,7 @@ class AgentsConfigTests(unittest.TestCase):
         self.assertEqual(cfg.parse_agents(__import__("tomllib").loads(text)), a)
 
     def test_errors(self):
-        for body in ('claude = true\n', 'copilot = true\n', 'agy = "yes"\n', 'agy = 1\n',
+        for body in ('claude = "yes"\n', 'copilot = true\n', 'agy = "yes"\n', 'agy = 1\n',
                      'messaging = "true"\n', 'auto_update = "yes"\n', 'agy_version = 1\n',
                      'agy_version = "latest"\n', 'codex_version = "1.2"\n', 'grok_version = "1.2.3; rm -rf ~"\n',
                      'grok_version = "1.2.3 "\n', 'agy_version = "1.2.3+build"\n', 'claude_version = "1.2.3"\n',
@@ -315,7 +315,7 @@ class HelperCase(unittest.TestCase):
 
 
 class AgentsOpsTests(HelperCase):
-    SET = {"codex": False, "grok": True, "agy": True}
+    SET = {"claude": True, "codex": False, "grok": True, "agy": True}
 
     def test_admins_only(self):
         for who in (MEMBER, {"actor": "", "role": "admin"}, {"actor": "x@example.com", "role": "invited"}):
@@ -340,7 +340,7 @@ class AgentsOpsTests(HelperCase):
         bak = self.conf.with_name("config.toml.bak")
         self.assertEqual(bak.read_text(), self.text)
         self.assertEqual(stat.S_IMODE(bak.stat().st_mode), 0o600)
-        self.assertIn("agents set codex=false grok=true agy=true auto_update=false", " ".join(
+        self.assertIn("agents set claude=true codex=false grok=true agy=true auto_update=false", " ".join(
             " ".join(map(str, c.args)) for c in self.audit.call_args_list))
         g = self.h.handle({"op": "agents_get", **ADMIN})
         self.assertEqual([(a["id"], a["on"]) for a in g["agents"]],
@@ -793,3 +793,17 @@ console.log(JSON.stringify({ label: box.props["aria-label"], out, calls }));
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClaudeSwitchTests(unittest.TestCase):
+    def test_on_by_default_and_off(self):
+        self.assertTrue(cfg.parse_agents(None).on("claude"))
+        self.assertTrue(cfg.parse_agents({}).on("claude"))
+        a = cfg.parse_agents({"claude": False})
+        self.assertFalse(a.on("claude"))
+        self.assertEqual([x.id for x in ag.turned_on(type("C", (), {"agents": a})())], [])
+
+    def test_written_only_when_off(self):
+        """A release from before the key refuses it: true (the default) isn't written."""
+        self.assertNotIn("claude", cfg.agents_toml(cfg.AgentsConfig()))
+        self.assertIn("claude = false\n", cfg.agents_toml(cfg.AgentsConfig(claude=False)))
