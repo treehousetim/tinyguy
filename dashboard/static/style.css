@@ -5,6 +5,7 @@
   --muted: #5f6b7a;
   --border: #dde2e8;
   --accent: #2563eb;
+  --group-tint: 7%;      /* how much accent colours a group's box */
   --accent-text: #ffffff;
   --ok: #15803d;
   --warn: #b45309;
@@ -23,6 +24,7 @@
     --muted: #93a0b0;
     --border: #2a313a;
     --accent: #3b82f6;
+    --group-tint: 16%;
     --ok: #4ade80;
     --warn: #fbbf24;
     --bad: #f87171;
@@ -646,7 +648,9 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 }
 
 /* groups of repository cards (drop a card on the middle of another) */
-.repo-group { grid-column: 1 / -1; border: 1px dashed var(--border); border-radius: 14px; padding: 8px 10px 10px; display: grid; gap: 8px; min-width: 0; }
+.repo-group { grid-column: 1 / -1; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: 14px;
+  padding: 10px 12px 12px; display: grid; gap: 8px; min-width: 0;
+  background: color-mix(in srgb, var(--accent) var(--group-tint), var(--bg)); }   /* one tinted block: the group, its buttons and its cards */
 .repo-group > header { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }   /* the buttons under the name */
 .repo-group > header > .card-actions { margin-left: 0; }
 .repo-group .group-name { font: inherit; font-weight: 600; font-size: 15px; border: 1px solid transparent; border-radius: 6px;
