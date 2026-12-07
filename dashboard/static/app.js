@@ -1420,11 +1420,44 @@ function selectAgent(name, id) {
   t.frame.focus();
 }
 
+// A sign-in tab: the sign-in link the agent prints, read from its window and joined again
+// where the terminal wrapped it, offered whole with Open and Copy (a wrapped link can't be
+// clicked or selected whole in the terminal).
+const signinLinks = new Map();   // agent id -> link, as last read
+let signinPoll = null;
+async function readSigninLink(agent) {
+  const r = await api(`/api/agents/signin-link?agent=${encodeURIComponent(agent)}`);
+  const link = r && r.ok !== false && /^https:\/\/[^\s]+$/.test(r.link || "") ? r.link : "";
+  if (link !== (signinLinks.get(agent) || "")) { signinLinks.set(agent, link); renderAgentTabs(); }
+}
+function signinBar(row, agent) {
+  const link = signinLinks.get(agent) || "";
+  row.classList.add("on");
+  if (!link) {
+    row.append(el("span", { class: "muted signin-wait", text: "Waiting for the sign-in link…" }));
+  } else {
+    const msg = el("span", { class: "muted signin-note", text: "" });
+    const copy = el("button", { type: "button", class: "rc-switch", text: "Copy link" });
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(link); msg.textContent = "Copied."; }
+      catch { msg.textContent = "Copy didn't work here: Open the link instead."; }
+    });
+    row.append(el("span", { class: "signin-label", text: "Sign-in link:" }),
+      el("a", { class: "button primary signin-open", href: link, target: "_blank", rel: "noopener noreferrer", text: "Open" }),
+      copy, msg,
+      el("span", { class: "muted signin-hint", text: "Then paste the code the page gives you into the terminal below." }));
+  }
+  clearTimeout(signinPoll);
+  signinPoll = setTimeout(() => { if (active === `~signin:${agent}`) readSigninLink(agent); }, link ? 5000 : 2000);
+}
+
 function renderAgentTabs() {
   const row = $("#agent-tabs");
   if (!row) return;
   const t = active && open.get(active);
   row.replaceChildren();
+  const signing = /^~signin:([a-z]{1,20})$/.exec(active || "");
+  if (t && signing) { signinBar(row, signing[1]); return; }
   if (!t || !isAgentTerm(active)) { row.classList.remove("on"); return; }
   row.classList.add("on");
   const name = active;

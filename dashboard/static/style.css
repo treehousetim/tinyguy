@@ -58,7 +58,9 @@ h2 { font-size: 15px; margin: 0; }
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
 }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; color: inherit; text-decoration: none; border-radius: 8px; }
+.brand:hover span { text-decoration: underline; }
+.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .brand svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .host { display: flex; gap: 14px; color: var(--muted); font-size: 12.5px; flex-wrap: wrap; }
 .host b { color: var(--text); font-weight: 600; }
@@ -1072,3 +1074,8 @@ td[data-label]::before { content: none; }
   white-space: nowrap; }
 .repo-card .card-title h2.repo-label.whole { flex-wrap: wrap; }
 .repo-card .card-title h2.repo-label.whole .repo-owner, .repo-card .card-title h2.repo-label.whole .repo-short { white-space: normal; overflow: visible; }
+
+/* the sign-in link bar above a sign-in terminal */
+.agent-tabs .signin-label { font-weight: 600; font-size: 13px; }
+.agent-tabs .signin-open { text-decoration: none; padding: 4px 14px; }
+.agent-tabs .signin-hint, .agent-tabs .signin-note, .agent-tabs .signin-wait { font-size: 12.5px; }

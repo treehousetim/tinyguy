@@ -531,7 +531,7 @@ class Helper:
     # changes users.json, serve.json, options.json, tokens or groups, and runs one at a time
     # (the helper answers several connections at once), so two changes can't overwrite each
     # other's file (a revoke undone by an invite saved at the same moment).
-    READ_ONLY_OPS = {"status", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
+    READ_ONLY_OPS = {"status", "agents_signin_link", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
                      "agents_get", "agents_status", "agents_session", "plugins_list",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
@@ -1066,6 +1066,23 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         except KeyError:
             raise Refused("no such project or group") from None
         return u, s.tmux_session
+
+    def op_agents_signin_link(self, req: dict) -> dict:
+        """The link an agent's sign-in window shows (the newest https link on its screen, joined
+        again where it was wrapped), so the dashboard can offer it whole, with Open and Copy.
+        Read as the person, from their own tmux session (home, window signin-<agent>)."""
+        u = self._active(req)
+        agent = str(req.get("agent", ""))
+        if not re.fullmatch(r"[a-z]{1,20}", agent):
+            raise Refused("no such agent")
+        if self.dry_run:
+            return {"ok": True, "link": ""}
+        r = as_user(u.unix, ["tmux", "capture-pane", "-p", "-S", "-300", "-t", f"=home:=signin-{agent}"], timeout=10)
+        if r.returncode:
+            return {"ok": True, "link": ""}
+        from tinyguy import agents as ag
+        links = [x for x in ag.signin_links(r.stdout) if len(x) <= 4000]
+        return {"ok": True, "link": links[-1] if links else ""}
 
     def op_agents_session(self, req: dict) -> dict:
         """The agent terminal's state: which agents' windows run."""

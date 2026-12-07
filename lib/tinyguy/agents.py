@@ -706,3 +706,40 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# ------------------------------------------------------------------ sign-in links
+_URL_CHARS = r"A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%"
+_URL_START = re.compile(r"https://[" + _URL_CHARS + r"]+")
+_URL_REST = re.compile(r"[" + _URL_CHARS + r"]+")
+
+
+def signin_links(screen: str, width: int = 0) -> list[str]:
+    """The https links on a terminal screen (tmux capture-pane text), with links wrapped onto
+    several lines (by the terminal, or by the program printing them, as agy does) joined
+    again: a link that runs to the end of its line continues on the next when that line is
+    link characters only (after an indent of up to 4 spaces, which agy uses). Oldest first.
+    <width> isn't needed."""
+    lines = screen.splitlines()
+    links, i = [], 0
+    while i < len(lines):
+        line = lines[i].rstrip()
+        for m in _URL_START.finditer(line):
+            url, j = m.group(0), i
+            # continued: the link reaches the end of a full-width line
+            while m.end() == len(line) and j + 1 < len(lines):
+                raw = lines[j + 1].rstrip()
+                nxt = raw.lstrip(" ")
+                if len(raw) - len(nxt) > 4:                 # an indent of a few spaces at most
+                    break
+                cont = _URL_REST.match(nxt)
+                if not cont or cont.end() != len(nxt):      # only link characters, the whole line
+                    break
+                url += cont.group(0)
+                j += 1
+                line, m = nxt, cont
+            links.append(url)
+            i = j
+            break
+        i += 1
+    return links
