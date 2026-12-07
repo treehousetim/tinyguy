@@ -117,11 +117,15 @@
 
     <section class="card" id="agents-card" role="tabpanel" aria-labelledby="tab-agents" tabindex="0" hidden>
       <h2>Agents</h2>
-      <p class="muted">The coding agents people can run in a copy's agent terminal (the Agents button on each copy
-        and group), each on their own account. Claude Code is always installed. Gemini CLI and Codex CLI are installed
+      <p class="muted">The coding agents people can run in a copy's agent terminal (the agent buttons under each copy's
+        and group's name), each on their own account. Claude Code is always installed. Gemini CLI and Codex CLI are installed
         for the whole machine; Grok Build is installed in each person's home folder. Each person signs in to each agent
         themselves, from the profile menu's <b>Agents</b>.</p>
       <p class="msg dns-help">Gemini CLI, Codex CLI and Grok Build are untested on real accounts.</p>
+      <div class="dns-actions">
+        <button type="button" id="b-agents-check">Check now</button>
+        <span class="muted dns-help" id="agents-checked"></span>
+      </div>
       <form class="form sys-settings" id="f-agents" autocomplete="off">
         <fieldset>
           <legend>Agents</legend>
@@ -136,6 +140,11 @@
             person's agents in the same terminal, the person sees it there, and each agent is told to send one only
             when the person asks or the task needs another agent. At most one message every 3 seconds and 10 a minute
             per terminal; the person can pause messaging from the terminal's agent tabs. Off by default.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Updates</legend>
+          <label class="check"><input type="checkbox" role="switch" name="auto_update" id="ag-auto-update"> Keep agents up to date automatically</label>
+          <p class="muted dns-help">Updates install without anyone reviewing them first.</p>
         </fieldset>
         <div class="dns-actions"><button type="button" class="primary" id="b-agents-save">Save</button></div>
         <div class="msg" id="m-agents" hidden></div>

@@ -69,7 +69,9 @@ protections assume that, and are these:
   Grok Build's (`https://x.ai/cli/install.sh`) are fetched when they run and can't be
   pinned to a version of the script. Grok Build's installer is given an exact Grok
   version, but it doesn't check a checksum or signature of what it downloads; Claude
-  Code's installs its newest release. Both run as the person, never as root.
+  Code's installs its newest release. Both run as the person, never as root. A version
+  an admin installs with the Agents tab's **Update** is recorded in `[agents]` and
+  installed the same way (an exact version, checked against a strict pattern).
 
 What it doesn't protect against:
 
@@ -99,3 +101,10 @@ What it doesn't protect against:
   publishes as a release (on `main`); release tags aren't signed. Machines with
   `[upgrade] auto = true` (the System page's **Install new releases automatically**) install a
   new release without anyone looking at it first.
+- **Automatic agent updates.** With `[agents] auto_update = true` (System settings →
+  Agents → **Keep agents up to date automatically**, off by default), the daily check
+  installs each turned-on agent's newest published version (npm's registry for Gemini
+  CLI and Codex CLI, xAI's release channel for Grok Build) without anyone reviewing it
+  first. A compromised npm package or xAI release reaches the machine (Gemini CLI, Codex
+  CLI, as root through npm) and everyone's accounts (Grok Build) the next morning. Claude
+  Code updates itself for each person whether or not this is on.

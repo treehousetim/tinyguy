@@ -116,18 +116,33 @@ class DnsConfig:
 @dataclass(frozen=True)
 class AgentsConfig:
     """The [agents] table: which coding agents besides Claude Code (always installed) are
-    turned on, and whether they may send each other messages (tg-tell)."""
+    turned on, whether they may send each other messages (tg-tell), whether the daily
+    check installs their newer releases (auto_update), and the version an admin chose for
+    each (<agent>_version, "" = none chosen: the version pinned in lib/tinyguy/agents.py)."""
     gemini: bool = False
     codex: bool = False
     grok: bool = False
     messaging: bool = False
+    auto_update: bool = False
+    gemini_version: str = ""
+    codex_version: str = ""
+    grok_version: str = ""
 
     def on(self, agent_id: str) -> bool:
         """Is this agent turned on? Claude Code always is."""
         return agent_id == "claude" or (agent_id in ("gemini", "codex", "grok") and getattr(self, agent_id))
 
+    def version(self, agent_id: str) -> str:
+        """The version an admin chose for this agent on this machine ("" when none)."""
+        return getattr(self, f"{agent_id}_version", "") if agent_id in ("gemini", "codex", "grok") else ""
+
     def as_dict(self) -> dict:
+        """The switches (what the Agents tab's Save sends)."""
         return {k: getattr(self, k) for k in AGENTS_ORDER}
+
+    def versions(self) -> dict:
+        """The chosen versions, by key (gemini_version ...), "" where none is chosen."""
+        return {k: getattr(self, k) for k in AGENTS_VERSION_KEYS}
 
 
 @dataclass(frozen=True)
@@ -306,29 +321,40 @@ def parse_dns(raw) -> DnsConfig:
     return DnsConfig(provider, module, line)
 
 
-AGENTS_ORDER = ("gemini", "codex", "grok", "messaging")
-AGENTS_KEYS = set(AGENTS_ORDER)
+AGENTS_ORDER = ("gemini", "codex", "grok", "messaging", "auto_update")
+AGENTS_VERSION_KEYS = ("gemini_version", "codex_version", "grok_version")
+AGENTS_KEYS = set(AGENTS_ORDER) | set(AGENTS_VERSION_KEYS)
+# An agent's version: three numbers, and an optional pre-release part (1.2.3-beta.1). The
+# same shape Grok Build's installer accepts; nothing a shell or npm would read as more.
+AGENT_VERSION_RE = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-[0-9A-Za-z][0-9A-Za-z._]{0,39})?")
 
 
 def parse_agents(raw) -> AgentsConfig:
-    """[agents]: gemini, codex, grok and messaging, each true or false (default false).
-    Claude Code is always installed and has no key."""
+    """[agents]: gemini, codex, grok, messaging and auto_update, each true or false
+    (default false); gemini_version, codex_version and grok_version, each a version such
+    as "0.73.0" (the Agents tab's Update writes them). Claude Code is always installed
+    and has no key."""
     if raw is None:
         return AgentsConfig()
     if not isinstance(raw, dict):
         raise ConfigError("agents must be a table: [agents]")
     unknown = sorted(set(raw) - AGENTS_KEYS)
     if unknown:
-        raise ConfigError(f"[agents]: unknown key(s) {', '.join(unknown)} (known: {', '.join(AGENTS_ORDER)})")
+        raise ConfigError(f"[agents]: unknown key(s) {', '.join(unknown)} "
+                          f"(known: {', '.join(AGENTS_ORDER + AGENTS_VERSION_KEYS)})")
     for k, v in raw.items():
-        if not isinstance(v, bool):
+        if k in AGENTS_VERSION_KEYS:
+            if not isinstance(v, str) or not AGENT_VERSION_RE.fullmatch(v):
+                raise ConfigError(f"[agents] {k} must be a version such as \"1.2.3\"")
+        elif not isinstance(v, bool):
             raise ConfigError(f"[agents] {k} must be true or false")
     return AgentsConfig(**raw)
 
 
 def agents_toml(a: AgentsConfig) -> str:
-    """The [agents] table's lines for <a>."""
-    return "".join(f"{k} = {'true' if getattr(a, k) else 'false'}\n" for k in AGENTS_ORDER)
+    """The [agents] table's lines for <a>: every switch, and the chosen versions."""
+    return ("".join(f"{k} = {'true' if getattr(a, k) else 'false'}\n" for k in AGENTS_ORDER)
+            + "".join(f'{k} = "{getattr(a, k)}"\n' for k in AGENTS_VERSION_KEYS if getattr(a, k)))
 
 
 def parse_upgrade(up) -> dict:

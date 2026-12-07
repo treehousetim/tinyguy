@@ -1,31 +1,89 @@
-// Admin → System → Agents: which coding agents are installed besides Claude Code, and
-// messaging between them ([agents] in /etc/tinyguy/config.toml). Save writes the table and
-// starts a background job (lib/tinyguy/agentjob.py) that installs and removes the agents
-// and each person's messaging files; this page follows it until it reports its end.
+// Admin → System → Agents: which coding agents are installed besides Claude Code, messaging
+// between them, their versions and updates ([agents] in /etc/tinyguy/config.toml). Save
+// writes the table and starts a background job (lib/tinyguy/agentjob.py) that installs and
+// removes the agents and each person's messaging files; Update records a version
+// ([agents] <agent>_version) and starts the same job. This page follows the job until it
+// reports its end. The versions come from the daily check (agents-versions.json), or from
+// Check now.
 "use strict";
 (() => {
   let info = null;
   let following = false;
   const WHERE = { machine: "for the whole machine (npm)", person: "in each person's home folder" };
+  const fmtTime = (t) => (t ? new Date(t * 1000).toLocaleString() : "");
+  const VERSION_RE = /^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[0-9A-Za-z][0-9A-Za-z._]{0,39})?$/;
+
+  function canAct() { return !!info && !info.busy && !following; }
+
+  // Each person's version of an agent installed per person (Claude Code, Grok Build).
+  function peopleList(people) {
+    const rows = Object.entries(people || {});
+    if (!rows.length) return el("div", { class: "muted dns-help", text: "No one's version has been read yet (Check now reads them)." });
+    return el("ul", { class: "agent-people" }, ...rows.map(([login, v]) =>
+      el("li", {}, el("span", { text: login }), el("span", { class: v ? "" : "muted", text: v || "not installed" }))));
+  }
+
+  function newestText(v) {
+    return v.latest || (v.error ? `couldn't read it (${v.error})` : "not checked yet");
+  }
+
+  function versionsBlock(a, v) {
+    if (!a.on) return null;
+    const box = el("div", { class: "agent-versions" });
+    if (a.always) {
+      box.append(el("div", { class: "dns-help", text: `Newest published: ${newestText(v)}. Each person's version:` }),
+        peopleList(v.people),
+        el("div", { class: "muted dns-help", text: "Claude Code updates itself, for each person, so it has no Update button here." }));
+      return box;
+    }
+    const installed = (a.install === "machine" ? a.installed : "") || v.installed || "";
+    const line = el("div", { class: "agent-version-line" },
+      el("span", { text: `Installed: ${installed || "not installed"}` }),
+      el("span", { class: "muted", text: " · " }),
+      el("span", { text: `newest published: ${newestText(v)}` }));
+    if (a.chosen) line.append(el("span", { class: "muted", text: ` · chosen here: ${a.chosen}` }));
+    if (v.update && v.latest) {
+      line.append(" ", el("button", { type: "button", class: "primary", text: `Update to ${v.latest}`, disabled: !canAct(),
+        onclick: (e) => update(e.target, a, v.latest, false) }));
+    }
+    box.append(line);
+    if (a.install === "person") box.append(el("div", { class: "muted dns-help", text: "Each person's version:" }), peopleList(v.people));
+    const field = el("input", { type: "text", autocomplete: "off", spellcheck: "false", size: "16",
+      placeholder: "version, e.g. 1.2.3", "aria-label": `A version of ${a.label} to install` });
+    const go = el("button", { type: "button", text: "Install this version", disabled: !canAct() });
+    go.addEventListener("click", () => {
+      const want = field.value.trim();
+      if (!VERSION_RE.test(want)) { say($("#m-agents"), "A version is three numbers, such as 1.2.3 (it may end in -beta.1).", "bad"); return; }
+      update(go, a, want, true);
+    });
+    field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go.click(); } });
+    box.append(el("div", { class: "agent-version-pick" }, field, go));
+    if (a.own_update_setting) {
+      box.append(el("div", { class: "muted dns-help", text: `Its own update check is turned off for each person (${a.own_update_setting}).` }));
+    }
+    return box;
+  }
 
   function render() {
-    const list = $("#agents-list");
-    list.replaceChildren(...info.agents.map((a) => {
+    const vs = (info.versions && info.versions.agents) || {};
+    $("#agents-list").replaceChildren(...info.agents.map((a) => {
       const box = el("input", { type: "checkbox", role: "switch", name: a.id, id: `ag-${a.id}` });
       box.checked = !!a.on;
       if (a.always) { box.checked = true; box.disabled = true; }
-      const ver = a.install === "machine"
-        ? (a.installed ? `installed: ${a.installed}` : "not installed") + (a.on && a.installed !== a.version ? ` (pinned: ${a.version})` : "")
-        : a.always ? "installed in each person's home folder; it updates itself"
-          : `version ${a.version}, ${WHERE.person}`;
+      const where = a.always ? "Installed in each person's home folder." : `Installed ${WHERE[a.install]}.`;
       return el("div", { class: "agent-setting" },
         el("label", { class: "check", for: `ag-${a.id}` }, box,
           el("b", { text: a.label }), a.always ? el("span", { class: "muted", text: " (always on)" }) : null,
           a.untested ? el("span", { class: "badge warn", text: "untested on real accounts" }) : null),
-        el("div", { class: "muted dns-help" }, `${a.needs} `, el("span", { text: a.install === "machine" ? `Installed ${WHERE.machine}; ${ver}.` : `${ver[0].toUpperCase()}${ver.slice(1)}.` })));
+        el("div", { class: "muted dns-help", text: `${a.needs} ${where}` }),
+        versionsBlock(a, vs[a.id] || {}));
     }));
     $("#ag-messaging").checked = !!info.messaging;
-    $("#b-agents-save").disabled = !!info.busy || following;
+    $("#ag-auto-update").checked = !!info.auto_update;
+    const checked = info.versions && info.versions.checked;
+    $("#agents-checked").textContent = checked ? `Versions checked ${fmtTime(checked)}.` : "Versions not checked yet.";
+    $("#b-agents-save").disabled = !canAct();
+    $("#b-agents-check").disabled = !canAct();
     if (info.busy) say($("#m-agents"), "An upgrade or a DNS change is running; changes can be saved after it finishes.", "bad");
   }
 
@@ -49,7 +107,11 @@
     } else {
       out.hidden = true;
       const more = el("button", { type: "button", text: "Output", onclick: () => { out.hidden = !out.hidden; } });
-      box.replaceChildren(el("div", { class: "msg ok", text: "The agents are installed as set, for everyone." }), more, out);
+      const got = Object.entries(s.installed || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`);
+      const done = s.kind === "update" || s.kind === "auto"
+        ? `Installed for everyone${got.length ? `: ${got.join(", ")}` : ""}.`
+        : "The agents are installed as set, for everyone.";
+      box.replaceChildren(el("div", { class: "msg ok", text: done }), more, out);
     }
   }
 
@@ -62,16 +124,16 @@
 
   // Asks every 3 seconds until a job other than the one that started at <before> (null:
   // any job) reports its end, showing its output as it goes.
-  async function follow(before) {
+  async function follow(before, text = "Installing and removing agents…") {
     following = true;
-    $("#b-agents-save").disabled = true;
-    showJob({ running: true }, "Installing and removing agents…");
+    if (info) render();
+    showJob({ running: true }, text);
     for (;;) {
       await new Promise((ok) => setTimeout(ok, 3000));
       const s = await jobState();
       if (!s || !s.ok) continue;
       if (s.running || (before !== null && s.started === before) || !s.finished) {
-        showJob(s, "Installing and removing agents…");
+        showJob(s, text);
         continue;
       }
       following = false;
@@ -81,9 +143,33 @@
     }
   }
 
+  // Update: one agent to <version> (the newest published one, or one typed in).
+  async function update(button, a, version, typed) {
+    if (!canAct()) return;
+    busy(button, true, "Starting…");
+    const before = (await jobState() || {}).started ?? 0;
+    const r = await api("/api/admin/agents/update", { agent: a.id, version });
+    busy(button, false);
+    if (!r.ok) { say($("#m-agents"), r.error, "bad"); return; }
+    const notes = (r.notes || []).join(" ");
+    say($("#m-agents"), `Installing ${a.label} ${version}${typed ? "" : " (the newest published version)"}.${notes ? ` ${notes}` : ""}`, "ok");
+    follow(before, `Installing ${a.label} ${version}…`);
+  }
+
+  $("#b-agents-check").addEventListener("click", async (e) => {
+    if (!canAct()) return;
+    busy(e.target, true, "Checking…");
+    const r = await api("/api/admin/agents/check", {});
+    busy(e.target, false);
+    if (!r.ok) { say($("#m-agents"), r.error, "bad"); return; }
+    const n = Object.values(r.agents || {}).filter((x) => x.update).length;
+    say($("#m-agents"), n ? `${n} agent update${n === 1 ? "" : "s"} available.` : "Every turned-on agent is at its newest published version.", "ok");
+    await load();
+  });
+
   $("#b-agents-save").addEventListener("click", async (e) => {
     if (!info) return;
-    const body = { messaging: $("#ag-messaging").checked };
+    const body = { messaging: $("#ag-messaging").checked, auto_update: $("#ag-auto-update").checked };
     for (const a of info.agents) if (!a.always) body[a.id] = $(`#ag-${a.id}`).checked;
     busy(e.target, true, "Saving…");
     const before = (await jobState() || {}).started ?? 0;
@@ -91,7 +177,8 @@
     busy(e.target, false);
     if (!r.ok) { say($("#m-agents"), r.error, "bad"); return; }
     const on = info.agents.filter((a) => a.always || r[a.id]).map((a) => a.label);
-    say($("#m-agents"), `Saved: ${on.join(", ")}; messaging between agents ${r.messaging ? "on" : "off"}.`, "ok");
+    say($("#m-agents"), `Saved: ${on.join(", ")}; messaging between agents ${r.messaging ? "on" : "off"}; `
+      + `automatic updates ${r.auto_update ? "on" : "off"}.`, "ok");
     follow(before);
   });
 

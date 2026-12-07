@@ -146,8 +146,10 @@ if node --version 2>/dev/null | grep -q '^v2[2-9]'; then
   else corepack enable && did "corepack enabled: pnpm, yarn"; fi
 fi
 # Coding agents for the whole machine ([agents] in /etc/tinyguy/config.toml): Gemini CLI
-# and Codex CLI from npm, at the versions pinned in lib/tinyguy/agents.py; the ones turned
-# off are removed. (Grok Build is installed per person, by the account helper.)
+# and Codex CLI from npm, each at the version pinned in lib/tinyguy/agents.py or the one
+# an admin chose with the Agents tab's Update ([agents] gemini_version, codex_version),
+# whichever is newer; the ones turned off are removed. (Grok Build is installed per
+# person, by the account helper.)
 if [ -f /etc/tinyguy/config.toml ] && command -v npm >/dev/null; then
   agent_args=(); [ $CHECK = 1 ] && agent_args=(--check)
   if out=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$HERE/../lib" python3 -m tinyguy.agents machine "${agent_args[@]}" 2>&1); then

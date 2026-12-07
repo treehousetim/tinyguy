@@ -20,9 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "lib"))
 sys.path.insert(0, str(ROOT / "dashboard"))
-# The tests never read a machine's own config: anything that looks for "this machine's
-# config" gets the template.
-os.environ["TINYGUY_CONFIG"] = str(ROOT / "config" / "TEMPLATE.toml.example")
+sys.path.insert(0, str(ROOT / "tests"))
+import hermetic  # noqa: E402,F401  (every TINYGUY_* path: the template, or a temporary folder)
 
 from tinyguy import config as cfg  # noqa: E402
 from tinyguy import render  # noqa: E402
@@ -307,6 +306,18 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(r.status, 204)
         self.assertEqual(r.getheader("X-Tailnet-User"), "owner@example.com")
         self.assertEqual((r.getheader("X-Tinyguy-User"), r.getheader("X-Tinyguy-Role")), ("tinyguy", "admin"))
+
+    def test_upgrade_names_agent_updates_for_admins(self):
+        from unittest import mock
+        from tinyguy import agents as ag
+        st = {"agents": {"gemini": {"update": True}, "codex": {"update": False}, "grok": {"update": True},
+                         "claude": {"update": True}}}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ag, "VERSIONS", Path(d) / "v.json"):
+            ag.write_versions(st)
+            r, body = self.get("/api/upgrade", {"X-Tinyguy-Role": "admin"})
+            self.assertEqual(json.loads(body)["agent_updates"], ["Gemini CLI", "Grok Build"])
+            r, body = self.get("/api/upgrade", {"X-Tinyguy-Role": "member"})
+            self.assertNotIn("agent_updates", json.loads(body))
 
     def test_auth_refuses_others(self):
         for ip in ("100.64.0.2", "192.0.2.30"):
@@ -836,11 +847,18 @@ class MultiUserHttpTests(unittest.TestCase):
         self.assertEqual(r.status, 403, "a second arg ttyd would see")
 
     def test_copy_sites_need_a_set_up_person(self):
+        from unittest import mock
         site = "web-pat.example.com"
-        r, _ = self.auth("100.64.0.2", "/any/page?x=1", route="site", host=site)
-        self.assertEqual((r.status, r.getheader("X-Tinyguy-User")), (204, "pat"))
-        r, _ = self.auth("100.64.0.3", "/", route="site", host=site)          # on the tailnet, not invited
-        self.assertEqual(r.status, 403)
+        # Which names are copy sites comes from cfg.load() (kept for a minute): this test's
+        # config, whose copy sites are <copy>-<person>.example.com.
+        conf = cfg.parse({**MULTI, "domain": "example.com"})
+        server.Handler._site_names = (0.0, "", "")
+        self.addCleanup(setattr, server.Handler, "_site_names", (0.0, "", ""))
+        with mock.patch.object(server.cfg, "load", return_value=conf):
+            r, _ = self.auth("100.64.0.2", "/any/page?x=1", route="site", host=site)
+            self.assertEqual((r.status, r.getheader("X-Tinyguy-User")), (204, "pat"))
+            r, _ = self.auth("100.64.0.3", "/", route="site", host=site)          # on the tailnet, not invited
+            self.assertEqual(r.status, 403)
 
     def test_auth_route_comes_from_caddy_only(self):
         for route in ("", "nonsense", "site&route=dashboard"):
@@ -888,8 +906,13 @@ class UsersCliTests(unittest.TestCase):
             conf.write_text('domain = "tinyguy.example.com"\ndashboard_host = "tinyguy.example.com"\n'
                             'users = true\nadmin_account = "tinyguy"\n')
             ufile = Path(d) / "users.json"
+            (Path(d) / "projects.d").mkdir()
+            (Path(d) / "groups.d").mkdir()
             env = {"TINYGUY_CONFIG": str(conf), "TINYGUY_ACTOR": "tester"}
+            # usr.main reads the config (cfg.load: the file, projects.d and groups.d): all of them here.
             with mock.patch.dict(os.environ, env), mock.patch.object(usr, "USERS_FILE", ufile), \
+                    mock.patch.object(cfg, "PROJECTS_D", Path(d) / "projects.d"), \
+                    mock.patch.object(cfg, "GROUPS_D", Path(d) / "groups.d"), \
                     mock.patch("os.geteuid", return_value=0), mock.patch.object(usr, "_audit") as audit:
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
@@ -1827,8 +1850,11 @@ class PersonalWorkspaceTests(unittest.TestCase):
                                          '[[workspace]]\nname = "shop"\nlabel = "Shop"\nprojects = ["app", "site"]\n')
             home = root / "projects"
             home.mkdir()
+            (root / "projects.d").mkdir()
+            (root / "groups.d").mkdir()
             env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "lib"),
-                   "TINYGUY_CONFIG": str(root / "m.toml"), "TINYGUY_PROJECTS": str(home)}
+                   "TINYGUY_CONFIG": str(root / "m.toml"), "TINYGUY_PROJECTS": str(home),
+                   "TINYGUY_PROJECTS_D": str(root / "projects.d"), "TINYGUY_GROUPS_D": str(root / "groups.d")}
             run = lambda *a: subprocess.run([sys.executable, "-m", "tinyguy.render", *a],
                                             env=env, capture_output=True, text=True)
             r = run("workspace", "shop")
@@ -2374,7 +2400,15 @@ class HardeningTests(unittest.TestCase):
             ufile = Path(d) / "users.json"
             usr.Registry([usr.User("pat@example.com", "pat", "member", "active"),
                           usr.User("al@example.com", "al", "admin", "active")], ufile).save()
-            with mock.patch.object(usr, "USERS_FILE", ufile), mock.patch("os.geteuid", return_value=0), \
+            conf = Path(d) / "m.toml"
+            conf.write_text('domain = "example.com"\n')
+            (Path(d) / "projects.d").mkdir()
+            (Path(d) / "groups.d").mkdir()
+            # usr.main reads the config (cfg.load: the file, projects.d and groups.d): all of them here.
+            with mock.patch.dict(os.environ, {"TINYGUY_CONFIG": str(conf)}), \
+                    mock.patch.object(cfg, "PROJECTS_D", Path(d) / "projects.d"), \
+                    mock.patch.object(cfg, "GROUPS_D", Path(d) / "groups.d"), \
+                    mock.patch.object(usr, "USERS_FILE", ufile), mock.patch("os.geteuid", return_value=0), \
                     mock.patch.object(usr, "_audit"), \
                     mock.patch.object(provision.Helper, "stop_person", return_value=["sites off: web-pat"]) as stop, \
                     contextlib.redirect_stdout(io.StringIO()) as out:

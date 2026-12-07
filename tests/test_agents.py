@@ -20,7 +20,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "lib"))
-os.environ.setdefault("TINYGUY_CONFIG", str(ROOT / "config" / "TEMPLATE.toml.example"))
+sys.path.insert(0, str(ROOT / "tests"))
+import hermetic  # noqa: E402,F401  (every TINYGUY_* path: the template, or a temporary folder)
 
 from tinyguy import agentjob  # noqa: E402
 from tinyguy import agents as ag  # noqa: E402
@@ -43,18 +44,35 @@ def config(agents: str = "") -> cfg.Config:
 class AgentsConfigTests(unittest.TestCase):
     def test_defaults_off(self):
         a = config().agents
-        self.assertEqual(a.as_dict(), {"gemini": False, "codex": False, "grok": False, "messaging": False})
+        self.assertEqual(a.as_dict(), {"gemini": False, "codex": False, "grok": False, "messaging": False,
+                                       "auto_update": False})
+        self.assertEqual(a.versions(), {"gemini_version": "", "codex_version": "", "grok_version": ""})
         self.assertTrue(a.on("claude"))
         self.assertFalse(a.on("gemini") or a.on("messaging") or a.on("nope"))
 
     def test_parsed(self):
         a = config("\n[agents]\ngemini = true\ngrok = true\nmessaging = true\n").agents
-        self.assertEqual(a.as_dict(), {"gemini": True, "codex": False, "grok": True, "messaging": True})
+        self.assertEqual(a.as_dict(), {"gemini": True, "codex": False, "grok": True, "messaging": True,
+                                       "auto_update": False})
         self.assertEqual([x.id for x in ag.turned_on(config("\n[agents]\ngrok = true\ncodex = true\n"))],
                          ["claude", "codex", "grok"])
 
+    def test_versions_and_auto_update(self):
+        a = config('\n[agents]\ngemini = true\nauto_update = true\ngemini_version = "0.73.0"\n'
+                   'grok_version = "1.2.3-beta.1"\n').agents
+        self.assertTrue(a.auto_update)
+        self.assertEqual((a.version("gemini"), a.version("codex"), a.version("grok"), a.version("claude")),
+                         ("0.73.0", "", "1.2.3-beta.1", ""))
+        text = cfg.agents_toml(a)
+        self.assertIn('gemini_version = "0.73.0"\n', text)
+        self.assertNotIn("codex_version", text)
+        self.assertEqual(cfg.parse_agents(__import__("tomllib").loads(text)), a)
+
     def test_errors(self):
-        for body in ('claude = true\n', 'copilot = true\n', 'gemini = "yes"\n', 'gemini = 1\n', 'messaging = "true"\n'):
+        for body in ('claude = true\n', 'copilot = true\n', 'gemini = "yes"\n', 'gemini = 1\n', 'messaging = "true"\n',
+                     'auto_update = "yes"\n', 'gemini_version = 1\n', 'gemini_version = "latest"\n',
+                     'codex_version = "1.2"\n', 'grok_version = "1.2.3; rm -rf ~"\n', 'grok_version = "1.2.3 "\n',
+                     'gemini_version = "1.2.3+build"\n', 'claude_version = "1.2.3"\n', 'gemini_version = ""\n'):
             with self.subTest(body), self.assertRaises(cfg.ConfigError):
                 config("\n[agents]\n" + body)
         with self.assertRaises(cfg.ConfigError):
@@ -240,7 +258,8 @@ class HelperCase(unittest.TestCase):
         reg.users.append(usr.User(login="pat@example.com", unix="pat", role="member", status="active"))
         reg.save()
         files = {"config": self.conf, "env": root / "dns.env", "legacy": root / "do.env",
-                 "state": root / "dns-apply.json", "mail_env": root / "mail.env", "agents_state": root / "agents.json"}
+                 "state": root / "dns-apply.json", "mail_env": root / "mail.env", "agents_state": root / "agents.json",
+                 "agents_versions": root / "agents-versions.json"}
         self.h = provision.Helper(load_config=lambda: cfg.load(self.conf), registry_path=self.reg_path,
                                   dry_run=True, dns_files=files)
         p = mock.patch.object(provision, "audit")
@@ -267,10 +286,10 @@ class AgentsOpsTests(HelperCase):
 
     def test_writes_the_table_and_keeps_a_copy(self):
         r = self.h.handle({"op": "agents_set", **ADMIN, **self.SET})
-        self.assertEqual(r, {"ok": True, **self.SET, "changed": True})
+        self.assertEqual(r, {"ok": True, **self.SET, "auto_update": False, "changed": True})
         self.assertEqual(self.conf.read_text(), self.text + "\n[agents]\ngemini = true\ncodex = false\ngrok = true\n"
-                                                           "messaging = true\n")
-        self.assertEqual(cfg.load(self.conf).agents.as_dict(), self.SET)
+                                                           "messaging = true\nauto_update = false\n")
+        self.assertEqual(cfg.load(self.conf).agents.as_dict(), {**self.SET, "auto_update": False})
         bak = self.conf.with_name("config.toml.bak")
         self.assertEqual(bak.read_text(), self.text)
         self.assertEqual(stat.S_IMODE(bak.stat().st_mode), 0o600)
@@ -325,6 +344,371 @@ class AgentJobTests(HelperCase):
         self.assertIn("1 step(s)", st["error"])
         self.assertIn("pat@example.com: NOT OK: boom", st["output"])
         self.assertNotIn("\x1b", st["output"])
+
+
+# ------------------------------------------------------------------ versions and updates
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class VersionTests(unittest.TestCase):
+    def test_order(self):
+        for a, b in (("1.0.10", "1.0.9"), ("0.73.0", "0.72.0"), ("1.0.0", "1.0.0-beta.2"),
+                     ("1.0.0-beta.10", "1.0.0-beta.9"), ("1.0.0-beta", "1.0.0-alpha"), ("2.0.0", "nonsense")):
+            with self.subTest((a, b)):
+                self.assertTrue(ag.newer(a, b))
+                self.assertFalse(ag.newer(b, a))
+        self.assertFalse(ag.newer("1.2.3", "1.2.3"))
+
+    def test_wanted_is_the_newer_of_pin_and_choice(self):
+        g = ag.AGENTS["gemini"]
+        self.assertEqual(ag.wanted(g, config()), g.version)                                   # nothing chosen
+        self.assertEqual(ag.wanted(g, config('\n[agents]\ngemini_version = "99.0.0"\n')), "99.0.0")
+        self.assertEqual(ag.wanted(g, config('\n[agents]\ngemini_version = "0.0.1"\n')), g.version)   # pin newer
+        self.assertEqual(ag.wanted(ag.AGENTS["claude"], config()), "")
+
+    def test_machine_installs_the_wanted_version(self):
+        with tempfile.TemporaryDirectory() as d:
+            prefix = Path(d)
+            f = prefix / "lib" / "node_modules" / "@google/gemini-cli" / "package.json"
+            f.parent.mkdir(parents=True)
+            f.write_text(json.dumps({"version": ag.AGENTS["gemini"].version}))
+            c = config('\n[agents]\ngemini = true\ngemini_version = "99.1.0"\n')
+            self.assertEqual({a.id: x for a, x in ag.machine_plan(c, prefix)}, {"gemini": "install", "codex": ""})
+        self.assertEqual(ag.npm_args(ag.AGENTS["codex"], "install", Path("/usr/local"), "0.200.0")[-1],
+                         "@openai/codex@0.200.0")
+        for bad in ("latest", "1.2.3 --registry=http://x", "1.2"):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                ag.npm_args(ag.AGENTS["codex"], "install", Path("/usr/local"), bad)
+            with self.subTest(bad), self.assertRaises(ValueError):
+                ag.grok_install_script(bad)
+
+    def test_find_version(self):
+        self.assertEqual(ag.find_version("2.0.14 (Claude Code)\n"), "2.0.14")
+        self.assertEqual(ag.find_version("grok 1.0.104-beta.1 (abc)"), "1.0.104-beta.1")
+        self.assertEqual(ag.find_version("command not found"), "")
+
+    def test_fetch_latest(self):
+        seen = []
+
+        def opener(bodies):
+            def op(req, timeout=0):
+                seen.append(req.full_url)
+                body = bodies.pop(0)
+                if isinstance(body, Exception):
+                    raise body
+                return FakeResponse(body)
+            return op
+        self.assertEqual(ag.fetch_latest(ag.AGENTS["gemini"], opener([b'{"name": "x", "version": "0.73.0"}'])), "0.73.0")
+        self.assertEqual(seen[-1], "https://registry.npmjs.org/@google/gemini-cli/latest")
+        self.assertEqual(ag.fetch_latest(ag.AGENTS["codex"], opener([b'{"version": "0.175.0"}'])), "0.175.0")
+        self.assertEqual(seen[-1], "https://registry.npmjs.org/@openai/codex/latest")
+        self.assertEqual(ag.fetch_latest(ag.AGENTS["claude"], opener([b"2.1.0\n"])), "2.1.0")
+        self.assertEqual(seen[-1], "https://downloads.claude.ai/claude-code-releases/latest")
+        # Grok Build: the installer's channel file, then its fallback host
+        self.assertEqual(ag.fetch_latest(ag.AGENTS["grok"], opener([OSError("down"), b"1.0.120\r\n"])), "1.0.120")
+        self.assertEqual(seen[-2:], ["https://x.ai/cli/stable",
+                                     "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable"])
+        for body in (b"<html>", b'{"version": "1.2.3; x"}', b"not json"):
+            with self.subTest(body), self.assertRaises(ValueError):
+                ag.fetch_latest(ag.AGENTS["codex"], opener([body]))
+
+    def test_check_versions(self):
+        class H:
+            def agents_people_versions(self, c):
+                return {"pat@example.com": {"claude": "2.0.1", "grok": "1.0.100"},
+                        "al@example.com": {"claude": "2.0.3", "grok": ""}}
+        latest = {"claude": "2.1.0", "gemini": "99.0.0", "codex": "0.0.1", "grok": "1.0.200"}
+
+        def fetch(a):
+            if a.id == "codex":
+                raise ValueError("registry down")
+            return latest[a.id]
+        with tempfile.TemporaryDirectory() as d:
+            path, prefix = Path(d) / "v.json", Path(d) / "npm"
+            c = config("\n[agents]\ngemini = true\ncodex = true\ngrok = true\n")
+            st = ag.check_versions(H(), c, fetch=fetch, path=path, prefix=prefix)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o644)
+            self.assertEqual(json.loads(path.read_text()), st)
+        a = st["agents"]
+        self.assertEqual(a["claude"]["people"], {"al@example.com": "2.0.3", "pat@example.com": "2.0.1"})
+        self.assertFalse(a["claude"]["update"])                                     # it updates itself
+        self.assertEqual((a["gemini"]["installed"], a["gemini"]["latest"], a["gemini"]["update"]), ("", "99.0.0", True))
+        self.assertEqual((a["codex"]["error"], a["codex"]["update"]), ("registry down", False))
+        self.assertEqual((a["grok"]["installed"], a["grok"]["update"]), ("1.0.100", True))
+        self.assertEqual(ag.updates_available(st), ["gemini", "grok"])
+        st = ag.check_versions(H(), config(), fetch=fetch, path=Path(tempfile.mkdtemp()) / "v.json")
+        self.assertEqual(ag.updates_available(st), [])                              # turned off: no updates
+        self.assertEqual(st["agents"]["grok"]["people"], {})
+
+
+class UpdateSettingsTests(unittest.TestCase):
+    """Each agent's own update check, turned off in the person's files and removed exactly."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.home = Path(self.d.name)
+
+    def f(self, rel):
+        return self.home / rel
+
+    def sync(self, on):
+        return ag.u_update_settings(str(self.home), on)
+
+    def test_new_files_written_and_removed(self):
+        r = self.sync(["gemini", "codex", "grok"])
+        self.assertEqual(sorted(r["written"]), [".codex/config.toml", ".gemini/settings.json", ".grok/config.toml"])
+        toml = __import__("tomllib")
+        self.assertIs(toml.loads(self.f(".codex/config.toml").read_text())["check_for_update_on_startup"], False)
+        self.assertIs(toml.loads(self.f(".grok/config.toml").read_text())["cli"]["auto_update"], False)
+        self.assertEqual(json.loads(self.f(".gemini/settings.json").read_text()),
+                         {"general": {"enableAutoUpdate": False, "enableAutoUpdateNotification": False}})
+        self.assertEqual(stat.S_IMODE(self.f(".gemini/settings.json").stat().st_mode), 0o600)
+        self.assertEqual(self.sync(["gemini", "codex", "grok"]), {"written": [], "removed": [], "kept": []})
+        r = self.sync([])
+        self.assertEqual(sorted(r["removed"]), [".codex/config.toml", ".gemini/settings.json", ".grok/config.toml"])
+        self.assertFalse(self.f(".gemini/settings.json").exists() or self.f(".gemini/tinyguy-update-settings.json").exists())
+        self.assertEqual(self.f(".codex/config.toml").read_text().strip(), "")
+        self.assertEqual(self.f(".grok/config.toml").read_text().strip(), "")
+
+    def test_merged_into_their_files(self):
+        codex = '# mine\nmodel = "gpt-5"\n\n# servers\n[mcp_servers.x]\ncommand = "x"\n'
+        grok = 'api_key = "xai-secret"\n\n[cli]\nchannel = "stable"\n\n[ui]\ntheme = "dark"\n'
+        gemini = {"theme": "Default", "general": {"vimMode": True}}
+        for rel, text in ((".codex/config.toml", codex), (".grok/config.toml", grok),
+                          (".gemini/settings.json", json.dumps(gemini))):
+            self.f(rel).parent.mkdir(parents=True, exist_ok=True)
+            self.f(rel).write_text(text)
+        self.sync(["gemini", "codex", "grok"])
+        toml = __import__("tomllib")
+        c = toml.loads(self.f(".codex/config.toml").read_text())
+        self.assertEqual((c["model"], c["check_for_update_on_startup"], c["mcp_servers"]["x"]["command"]), ("gpt-5", False, "x"))
+        self.assertTrue(self.f(".codex/config.toml").read_text().startswith("# mine\nmodel"))
+        g = toml.loads(self.f(".grok/config.toml").read_text())
+        self.assertEqual((g["api_key"], g["cli"], g["ui"]), ("xai-secret", {"channel": "stable", "auto_update": False},
+                                                             {"theme": "dark"}))
+        s = json.loads(self.f(".gemini/settings.json").read_text())
+        self.assertEqual(s, {"theme": "Default", "general": {"vimMode": True, "enableAutoUpdate": False,
+                                                             "enableAutoUpdateNotification": False}})
+        self.sync([])                                         # turned off: their files as they were
+        self.assertEqual(self.f(".codex/config.toml").read_text(), codex)
+        self.assertEqual(self.f(".grok/config.toml").read_text(), grok)
+        self.assertEqual(json.loads(self.f(".gemini/settings.json").read_text()), gemini)
+
+    def test_their_own_values_stay(self):
+        self.f(".codex").mkdir()
+        self.f(".codex/config.toml").write_text("check_for_update_on_startup = true\n")
+        self.f(".gemini").mkdir()
+        self.f(".gemini/settings.json").write_text('{"general": {"enableAutoUpdate": true}}')
+        r = self.sync(["gemini", "codex"])
+        self.assertIn(".codex/config.toml", r["kept"])
+        self.assertEqual(self.f(".codex/config.toml").read_text(), "check_for_update_on_startup = true\n")
+        s = json.loads(self.f(".gemini/settings.json").read_text())
+        self.assertEqual(s["general"], {"enableAutoUpdate": True, "enableAutoUpdateNotification": False})
+        self.sync([])
+        self.assertEqual(self.f(".codex/config.toml").read_text(), "check_for_update_on_startup = true\n")
+        self.assertEqual(json.loads(self.f(".gemini/settings.json").read_text()), {"general": {"enableAutoUpdate": True}})
+
+    def test_their_keys_under_our_table_keep_it(self):
+        self.sync(["grok"])
+        p = self.f(".grok/config.toml")
+        p.write_text(p.read_text() + 'channel = "alpha"\n')
+        self.sync([])
+        self.assertEqual(__import__("tomllib").loads(p.read_text()), {"cli": {"channel": "alpha"}})
+        self.assertNotIn("tinyguy", p.read_text())
+
+    def test_broken_files_and_links_are_left(self):
+        self.f(".codex").mkdir()
+        self.f(".codex/config.toml").write_text("this is = = not toml\n")
+        self.f(".gemini").mkdir()
+        self.f(".gemini/settings.json").write_text("{ // a comment\n}")
+        self.f(".grok").mkdir()
+        target = self.home / "elsewhere.toml"
+        target.write_text("")
+        self.f(".grok/config.toml").symlink_to(target)
+        r = self.sync(["gemini", "codex", "grok"])
+        self.assertEqual(sorted(r["kept"]), [".codex/config.toml", ".gemini/settings.json", ".grok/config.toml"])
+        self.assertEqual(target.read_text(), "")
+        self.assertEqual(self.f(".codex/config.toml").read_text(), "this is = = not toml\n")
+
+    def test_written_as_the_person(self):
+        h = provision.Helper(load_config=lambda: config("\n[agents]\ncodex = true\n"), dry_run=False)
+        u = usr.User(login="pat@example.com", unix="pat", role="member", status="active")
+        calls = []
+
+        def fake_run_as(unix, fn, *args, timeout=0):
+            calls.append((unix, fn.__name__, args))
+            return {"written": [".codex/config.toml"], "removed": [], "kept": []}
+        with mock.patch.object(provision, "run_as", side_effect=fake_run_as), \
+                mock.patch.object(provision.Helper, "_home", return_value=Path("/home/pat")):
+            self.assertIn("turned off in ~/.codex/config.toml", h.sync_update_settings(u, h.config()))
+        self.assertEqual(calls, [("pat", "u_update_settings", ("/home/pat", ["codex"]))])
+
+
+class AgentsUpdateOpsTests(HelperCase):
+    def setUp(self):
+        super().setUp()
+        self.conf.write_text(self.text + "\n[agents]\ngemini = true\ncodex = false\ngrok = true\nmessaging = true\n")
+        self.h.fetch_latest = lambda a: {"gemini": "99.0.0", "codex": "99.1.0", "grok": "99.2.0"}[a.id]
+
+    def update(self, **kw):
+        return self.h.handle({"op": "agents_update", **ADMIN, **kw})
+
+    def test_admins_only(self):
+        before = self.conf.read_text()
+        for who in (MEMBER, {"actor": "", "role": "admin"}):
+            for op in ("agents_update", "agents_check"):
+                with self.subTest(who=who, op=op), self.assertRaises(provision.Refused):
+                    self.h.handle({"op": op, **who, "agent": "gemini"})
+        self.assertEqual(self.conf.read_text(), before)
+
+    def test_validation(self):
+        before = self.conf.read_text()
+        for kw in ({"agent": "claude"}, {"agent": "codex"}, {"agent": "nope"}, {"version": "1.2.3"},
+                   {"agent": "gemini", "version": "latest"}, {"agent": "gemini", "version": "1.2.3 x"},
+                   {"agent": "gemini", "version": "0.0.1"}, {"agent": ["gemini"]}, {"agent": "gemini", "version": 3}):
+            with self.subTest(kw), self.assertRaises(provision.Refused):
+                self.update(**kw)
+        self.assertEqual(self.conf.read_text(), before)
+        self.audit.assert_not_called()
+
+    def test_one_agent_a_given_version(self):
+        r = self.update(agent="gemini", version="99.5.0")
+        self.assertEqual(r["versions"], {"gemini": "99.5.0"})
+        a = cfg.load(self.conf).agents
+        self.assertEqual((a.gemini_version, a.grok_version, a.gemini, a.grok, a.messaging), ("99.5.0", "", True, True, True))
+        self.assertTrue(self.conf.with_name("config.toml.bak").is_file())
+        self.assertIn("agents update", " ".join(" ".join(map(str, c.args)) for c in self.audit.call_args_list))
+
+    def test_all_turned_on_agents_at_their_newest(self):
+        r = self.update()
+        self.assertEqual(r["versions"], {"gemini": "99.0.0", "grok": "99.2.0"})
+        self.assertEqual(cfg.load(self.conf).agents.versions(),
+                         {"gemini_version": "99.0.0", "codex_version": "", "grok_version": "99.2.0"})
+        # Save keeps the chosen versions, and auto_update when the request leaves it out
+        self.h.handle({"op": "agents_set", **ADMIN, "gemini": True, "codex": True, "grok": True, "messaging": False,
+                       "auto_update": True})
+        self.h.handle({"op": "agents_set", **ADMIN, "gemini": True, "codex": True, "grok": True, "messaging": False})
+        a = cfg.load(self.conf).agents
+        self.assertEqual((a.gemini_version, a.grok_version, a.auto_update, a.codex), ("99.0.0", "99.2.0", True, True))
+
+    def test_newest_older_than_the_pin_is_skipped(self):
+        self.h.fetch_latest = lambda a: "0.0.1"
+        r = self.update()
+        self.assertEqual(r["versions"], {})
+        self.assertEqual(len(r["notes"]), 2)
+
+    def test_refused_while_a_job_runs(self):
+        agentjob.write_state({"running": True}, Path(self.d.name) / "agents.json")
+        with self.assertRaises(provision.Refused):
+            self.update(agent="gemini")
+
+    def test_get_shows_versions(self):
+        ag.write_versions({"checked": 1, "agents": {"gemini": {"latest": "99.0.0", "update": True}}},
+                          self.h.agents_versions)
+        g = self.h.handle({"op": "agents_get", **ADMIN})
+        self.assertEqual(g["versions"]["agents"]["gemini"]["latest"], "99.0.0")
+        self.assertFalse(g["auto_update"])
+        gem = next(a for a in g["agents"] if a["id"] == "gemini")
+        self.assertEqual(gem["wanted"], ag.AGENTS["gemini"].version)
+        self.assertIn("enableAutoUpdate", gem["own_update_setting"])
+
+    def test_auto_update(self):
+        st = {"agents": {"gemini": {"latest": "99.0.0", "update": True}, "grok": {"latest": "99.2.0", "update": True},
+                         "codex": {"latest": "1.2.3; x", "update": True}}}
+        with mock.patch.object(agentjob, "run", return_value={"error": "", "installed": {}}) as run:
+            self.h.auto_update_agents(st, say=lambda t: None)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.kwargs["kind"], "auto")
+        self.assertEqual(cfg.load(self.conf).agents.versions(),
+                         {"gemini_version": "99.0.0", "codex_version": "", "grok_version": "99.2.0"})
+        with mock.patch.object(agentjob, "run") as run:
+            self.assertIsNone(self.h.auto_update_agents({"agents": {}}, say=lambda t: None))
+        run.assert_not_called()
+
+
+class DailyTests(HelperCase):
+    def test_daily_installs_only_with_auto_update(self):
+        st = {"agents": {"gemini": {"latest": "99.0.0", "update": True}}}
+        for auto, calls in ((False, 0), (True, 1)):
+            self.conf.write_text(self.text + f"\n[agents]\ngemini = true\nauto_update = {str(auto).lower()}\n")
+            with self.subTest(auto=auto), mock.patch.object(ag, "check_versions", return_value=st), \
+                    mock.patch.object(self.h, "auto_update_agents", return_value=None) as upd:
+                agentjob.daily(self.h, cfg.load(self.conf), say=lambda t: None)
+                self.assertEqual(upd.call_count, calls)
+
+    def test_upgrade_auto_runs_the_agents_step_after_the_upgrade(self):
+        from tinyguy import upgrade as up
+        order = []
+        with mock.patch.object(up, "check", side_effect=lambda: order.append("check") or {"available": [1]}), \
+                mock.patch.object(up, "settings", return_value={"auto": True, "channel": "release"}), \
+                mock.patch.object(up, "run", side_effect=lambda: order.append("run") or (_ for _ in ()).throw(
+                    up.UpgradeError("failed"))), \
+                mock.patch.object(up.subprocess, "run", side_effect=lambda cmd, **kw: order.append(cmd[1:]) or
+                                  subprocess.CompletedProcess(cmd, 0, "agents: up to date\n")), \
+                mock.patch("sys.stderr", io.StringIO()), mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(up.main(["auto"]), 1)
+        self.assertEqual(order, ["check", "run", ["-m", "tinyguy.agentjob", "daily"]])
+
+    def test_job_records_what_it_installed(self):
+        self.conf.write_text(self.text + '\n[agents]\ngrok = true\ngrok_version = "99.2.0"\n')
+        with mock.patch.object(ag, "machine", return_value=0), \
+                mock.patch.object(provision, "account_exists", return_value=True):
+            st = agentjob.run(self.h, cfg.load(self.conf), Path(self.d.name) / "job.json", kind="update")
+        self.assertEqual((st["kind"], st["installed"]), ("update", {"grok": "99.2.0"}))
+        self.assertIn("pat@example.com: Grok Build 99.2.0 ready", st["output"])
+        self.assertIn("pat@example.com: agents' own update checks: turned off for grok", st["output"])
+
+
+class AgentButtonsTests(unittest.TestCase):
+    """The dashboard's agent buttons (app.js agentButtons), run in node with a small DOM stand-in."""
+
+    STUB = r"""
+const made = [];
+function el(tag, props = {}, ...kids) {
+  const n = { tag, props, kids: kids.filter((k) => k != null), on: {}, append(...k) { this.kids.push(...k); },
+              addEventListener(ev, fn) { this.on[ev] = fn; } };
+  made.push(n);
+  return n;
+}
+const calls = [];
+function openSignin(id) { calls.push(["signin", id]); }
+function openAgent(name, label, id) { calls.push(["agent", name, id]); }
+let agentsInfo = { agents: [{ id: "claude", label: "Claude Code" }, { id: "gemini", label: "Gemini CLI" },
+                            { id: "codex", label: "Codex CLI" }, { id: "grok", label: "Grok Build" }] };
+let agentSignedIn = { claude: true, gemini: false };
+"""
+    RUN = r"""
+const box = agentButtons("web", "web");
+const out = box.kids.map((b) => ({ cls: b.props.class, title: b.props.title, aria: b.props["aria-label"],
+                                   mark: b.kids[0].props.text }));
+box.kids[0].on.click(); box.kids[1].on.click();
+console.log(JSON.stringify({ label: box.props["aria-label"], out, calls }));
+"""
+
+    def test_one_button_per_turned_on_agent(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node isn't installed")
+        src = (ROOT / "dashboard" / "static" / "app.js").read_text()
+        m = re.search(r"^const AGENT_MARK = .*?^}\n", src, re.M | re.S)
+        self.assertIsNotNone(m, "agentButtons in app.js")
+        r = subprocess.run([node, "-e", self.STUB + m[0] + self.RUN], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout)
+        self.assertEqual(got["label"], "Agents in web")
+        self.assertEqual([b["mark"] for b in got["out"]], ["C", "G", "Cx", "Gk"])
+        self.assertEqual(got["out"][0]["title"], "Claude Code in web")
+        self.assertEqual(got["out"][0]["aria"], got["out"][0]["title"])
+        self.assertEqual(got["out"][1]["title"], "Gemini CLI in web (not signed in: opens its sign-in)")
+        self.assertIn("signed-out", got["out"][1]["cls"])
+        self.assertNotIn("signed-out", got["out"][2]["cls"])          # not known: no mark
+        self.assertEqual(got["calls"], [["agent", "web", "claude"], ["signin", "gemini"]])
 
 
 # ------------------------------------------------------------------ tg-tell / tg-read

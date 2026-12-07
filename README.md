@@ -290,7 +290,7 @@ After changing `[dns]` by hand: `dev upgrade` (or `./install.sh`), then `dev dns
 |---|---|
 | Dashboard | **`https://<dashboard_host>`** (trusted wildcard certificate; best for phones and Safari). Also `https://<machine>.<tailnet>.ts.net`, `http://tinyguy` and `http://tinyguy:8800`. Tailnet only. |
 | A project | **Get my copy** on its card; **New copy** for another (a branch, say). Or **Add repository** for one that isn't on the list. |
-| Agents in a copy | the card's **Agents** button, or `ssh` in as yourself and `tmux attach -t claude-<copy>` |
+| Agents in a copy | the agent buttons under the copy's name (**C**, **G**, **Cx**, **Gk**), or `ssh` in as yourself and `tmux attach -t claude-<copy>` |
 | Its dev site | **Start** on the card (once); then `dev up\|down\|restart <copy>`, `dev sitelog <copy>` as yourself |
 | Everything at a glance | `dev status` (your copies; as the machine account: everyone's served copies) |
 
@@ -306,8 +306,10 @@ pause gives a shell instead.
 
 ## Agents
 
-> **Gemini CLI, Codex CLI and Grok Build are untested on real accounts** until people
-> use them. Claude Code is the agent Tiny Guy is built and tested with.
+> **Gemini CLI and Codex CLI are untested on real accounts** until people use them. **Grok
+> Build** has been installed and signed in to a real account (with `grok login
+> --device-auth`); its use beyond that is untested. Claude Code is the agent Tiny Guy is
+> built and tested with.
 
 Claude Code is always installed. An admin turns on the others in **System settings →
 Agents** (or `[agents]` in `/etc/tinyguy/config.toml`, then `dev upgrade`; the installer
@@ -316,19 +318,68 @@ asks too):
 | Agent | Installed | Version | Signs in with |
 |---|---|---|---|
 | Claude Code | in each person's home (`~/.local/bin/claude`) | its own updater | `/login` in Claude |
-| Gemini CLI | for the whole machine, npm `@google/gemini-cli` | pinned in `lib/tinyguy/agents.py` | `gemini` (Sign in with Google; a link to open, a code to paste back), or `GEMINI_API_KEY` in `~/.gemini/.env` |
-| Codex CLI | for the whole machine, npm `@openai/codex` | pinned | `codex login --device-auth`, or an OpenAI API key |
-| Grok Build | in each person's home (`~/.grok`), with xAI's installer | pinned | `grok login --device-auth`, or `XAI_API_KEY` |
+| Gemini CLI | for the whole machine, npm `@google/gemini-cli` | pinned in `lib/tinyguy/agents.py`, or chosen (below) | `gemini` (Sign in with Google; a link to open, a code to paste back), or `GEMINI_API_KEY` in `~/.gemini/.env` |
+| Codex CLI | for the whole machine, npm `@openai/codex` | pinned, or chosen | `codex login --device-auth`, or an OpenAI API key |
+| Grok Build | in each person's home (`~/.grok`), with xAI's installer | pinned, or chosen | `grok login --device-auth`, or `XAI_API_KEY` |
 
 Saving the Agents tab installs the agents turned on and removes the ones turned off, in
 the background, and the page shows its progress. People added later get them when their
-account is made. `dev upgrade` keeps the machine-wide ones at the pinned versions.
+account is made. `dev upgrade` installs the machine-wide ones at their versions (below).
 
-- **Switching agents.** A copy's (or group's) **Agents** button opens its agent terminal:
-  one tmux session, `claude-<copy>`, with a window per agent. The row of tabs above the
-  terminal (Claude, then each turned-on agent) switches between them; an agent's window
-  starts the first time it is chosen and keeps running. The button opens on the agent
-  last used in that copy, in that browser.
+- **Versions.** The daily check (`tinyguy-upgrade.timer`, after Tiny Guy's own release
+  check) reads each turned-on agent's installed version and its newest published one, and
+  keeps them in `/var/lib/tinyguy/agents-versions.json` (readable by all, no secrets).
+  **Check now** on the Agents tab does the same at once. The newest published version
+  comes from the place each agent's own installer reads it:
+
+  | Agent | Newest published version | Installed version |
+  |---|---|---|
+  | Claude Code | `https://downloads.claude.ai/claude-code-releases/latest` (what `claude.ai/install.sh` reads) | `claude --version`, run as each person; shown per person |
+  | Gemini CLI | `https://registry.npmjs.org/@google/gemini-cli/latest` | the package under `/usr/local/lib/node_modules` |
+  | Codex CLI | `https://registry.npmjs.org/@openai/codex/latest` | the package under `/usr/local/lib/node_modules` |
+  | Grok Build | `https://x.ai/cli/stable`, then `https://storage.googleapis.com/grok-build-public-artifacts/cli/stable` (what `x.ai/cli/install.sh` reads) | `~/.grok/bin/grok --version`, run as each person; shown per person |
+
+- **Update.** When an agent's newest published version is newer than the installed one,
+  the Agents tab shows **Update to <version>**; a version field beside it installs a
+  version you type (three numbers, such as `0.73.0`, and an optional `-beta.1`). Either
+  one records the version in the config, as `[agents] gemini_version = "0.73.0"` (also
+  `codex_version`, `grok_version`), and starts the same background job as Save: npm
+  installs Gemini CLI and Codex CLI for the whole machine (`npm install --global --prefix
+  /usr/local <package>@<version>`), and Grok Build's installer runs as each person with
+  that version. Claude Code has no Update button: it updates itself, for each person.
+- **Which version is installed.** The newer of the two: the version pinned in
+  `lib/tinyguy/agents.py` and the version recorded in `[agents]`. A later Tiny Guy
+  release with an older pin leaves the machine on the version you chose; one with a newer
+  pin installs its pin. A version older than the pin is refused (it wouldn't be
+  installed).
+- **Keep agents up to date automatically** (`[agents] auto_update`, off by default). The
+  daily check then installs the newest published version of each turned-on agent that
+  has a newer one, through the same job, after Tiny Guy's own upgrade step (never at the
+  same time as an upgrade, a DNS change or another agents job). These updates install
+  without anyone reviewing them first (SECURITY.md). What the job installed is in
+  `/var/lib/tinyguy/agents-apply.json` (`installed`) and on the Agents tab.
+- **The agents' own update checks.** Tiny Guy installs these agents' versions, so while
+  an agent is on, its own update check is turned off for each person: written as the
+  person, merged into their settings file (other settings stay), and removed again when
+  the agent is turned off. A value a person set themselves is left as it is.
+
+  | Agent | Setting | Recorded by |
+  |---|---|---|
+  | Gemini CLI | `general.enableAutoUpdate = false` and `general.enableAutoUpdateNotification = false` in `~/.gemini/settings.json` | `~/.gemini/tinyguy-update-settings.json` (the keys Tiny Guy set) |
+  | Codex CLI | `check_for_update_on_startup = false` in `~/.codex/config.toml` | a `# tinyguy:agent-updates` line above it |
+  | Grok Build | `[cli] auto_update = false` in `~/.grok/config.toml` | a `# tinyguy:agent-updates` line above it (and above `[cli]` when Tiny Guy added the table) |
+  | Claude Code | not changed: it updates itself | |
+
+  A settings file that isn't valid JSON or TOML (Gemini CLI's `settings.json` with
+  comments, for example), or is a link, is left as it is; the job's output says so.
+- **Switching agents.** Under each copy's (and group's) name is a small button per
+  turned-on agent, Claude first: **C** Claude Code, **G** Gemini CLI, **Cx** Codex CLI,
+  **Gk** Grok Build (letters, not the makers' logos). Each opens the copy's agent
+  terminal, one tmux session, `claude-<copy>` with a window per agent, on that agent's
+  window, and becomes the agent remembered for that copy in that browser. A dimmed button
+  with a dot is an agent you aren't signed in to; it opens that agent's sign-in instead.
+  The row of tabs above the terminal (Claude, then each turned-on agent) switches between
+  them; an agent's window starts the first time it is chosen and keeps running.
 - **Signing in.** The profile menu's **Agents** lists each turned-on agent as signed in
   or not. **Sign in** opens that agent's sign-in command in a window of your home
   folder's terminal (My terminal), so it doesn't need a copy. Each agent runs as you,

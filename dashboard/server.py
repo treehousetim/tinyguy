@@ -695,10 +695,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._helper({"op": "doppler_list", "login": self._login(),
                                  "role": self.headers.get("X-Tinyguy-Role", "")})
         if path == "/api/upgrade":           # releases and the last upgrade (admins see it all)
+            from tinyguy import agents as ag
             from tinyguy import upgrade as up
             if self.headers.get("X-Tinyguy-Role", "") != "admin":
                 return self._json({"ok": True})
-            return self._json({"ok": True, **up.read_state(), **up.settings()})
+            # and the coding agents with a newer published version (the daily check's file)
+            return self._json({"ok": True, **up.read_state(), **up.settings(),
+                               "agent_updates": [ag.AGENTS[i].label for i in ag.updates_available(ag.read_versions())]})
         if path == "/api/printers":          # queues and jobs (anyone signed in)
             from tinyguy import printers as pr
             return self._json({"ok": True, "queues": pr.queues(), "jobs": pr.jobs(),
@@ -849,7 +852,10 @@ class Handler(BaseHTTPRequestHandler):
         "/api/admin/dns/apply": lambda self, b: {"op": "dns_apply", **self._actor()},
         "/api/admin/agents/set": lambda self, b: {"op": "agents_set", **self._actor(), "gemini": b.get("gemini"),
                                                   "codex": b.get("codex"), "grok": b.get("grok"),
-                                                  "messaging": b.get("messaging")},
+                                                  "messaging": b.get("messaging"), "auto_update": b.get("auto_update")},
+        "/api/admin/agents/check": lambda self, b: {"op": "agents_check", **self._actor()},
+        "/api/admin/agents/update": lambda self, b: {"op": "agents_update", **self._actor(), "agent": b.get("agent", ""),
+                                                     "version": b.get("version", "")},
         "/api/agents/pause": lambda self, b: {"op": "agents_pause", "login": self._login(), "name": b.get("name", ""),
                                               "paused": b.get("paused")},
         "/api/admin/dns/records": lambda self, b: {"op": "dns_records", **self._actor()},

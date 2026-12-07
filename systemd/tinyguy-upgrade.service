@@ -1,8 +1,10 @@
 # Daily: compare this machine with the repository's releases (for the dashboard's banner)
 # and, when the config has [upgrade] auto = true, install a newer one
-# (lib/tinyguy/upgrade.py). Started by tinyguy-upgrade.timer.
+# (lib/tinyguy/upgrade.py). Then, after that step, the coding agents' version check, and
+# with [agents] auto_update = true, their newer versions (lib/tinyguy/agentjob.py).
+# Started by tinyguy-upgrade.timer.
 [Unit]
-Description=tinyguy: check for releases (and upgrade when auto is on)
+Description=tinyguy: check for releases and agent versions (and install them when auto is on)
 After=network-online.target
 Wants=network-online.target
 

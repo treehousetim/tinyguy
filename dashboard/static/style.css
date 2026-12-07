@@ -72,7 +72,7 @@ h2 { font-size: 15px; margin: 0; }
 .updated { color: var(--muted); font-size: 12px; }
 .banner { background: color-mix(in srgb, var(--bad) 12%, var(--panel)); border: 1px solid var(--bad); color: var(--text); padding: 8px 12px; border-radius: var(--radius); margin-bottom: 12px; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; }
 .layout.term-open .grid { grid-template-columns: 1fr; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
@@ -395,6 +395,22 @@ button.rc-switch { font-size: 12px; padding: 1px 8px; margin-left: 6px; }
 .copy-line .commit-inline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: 12.5px; }
 .copy-row .rc { font-size: 12.5px; }
 .copy-row .icon-btn { width: 30px; height: 30px; }
+/* A copy's (or group's) agent buttons, on their own line under its name: 22px marks (with
+   their border) and a 28px hit area each (the ::before), 6px apart so the hit areas don't overlap. */
+.agent-btns { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; padding: 3px; margin: -3px 0 0 -3px; }
+.agent-btn { position: relative; width: 22px; height: 22px; padding: 0; border-radius: 6px; display: inline-grid;
+  place-items: center; font-size: 10.5px; font-weight: 700; line-height: 1; letter-spacing: -.02em; flex: 0 0 auto;
+  border-color: currentColor; background: var(--panel); }
+.agent-btn::before { content: ""; position: absolute; inset: -4px; }   /* from inside the 1px border: 28px */
+.agent-btn:hover { background: var(--chip); }
+.agent-btn.agent-claude { color: #d97757; }
+.agent-btn.agent-gemini { color: #3b82f6; }
+.agent-btn.agent-codex { color: #16a34a; }
+.agent-btn.agent-grok { color: var(--text); }
+.agent-btn.signed-out { opacity: .55; border-style: dashed; }
+.agent-btn.signed-out::after { content: ""; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 1.5px var(--panel); }
+.repo-group > .agent-btns { margin-top: 2px; }
 
 /* Long copy names and branches: cut short, never wider than the card */
 .repo-card, .repo-card .copies, .copy-row, .copy-head, .copy-line { min-width: 0; }
@@ -569,7 +585,7 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .repo-group .group-name { font: inherit; font-weight: 600; font-size: 15px; border: 1px solid transparent; border-radius: 6px;
   padding: 2px 6px; background: transparent; color: var(--text); min-width: 0; flex: 0 1 22em; }
 .repo-group .group-name:hover, .repo-group .group-name:focus { border-color: var(--border); background: var(--card, var(--bg)); outline: none; }
-.repo-group-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+.repo-group-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; align-items: start; }
 .repo-card { position: relative; }
 .repo-card.drop-group { outline: 3px solid var(--accent); outline-offset: 3px; }
 .repo-card.drop-group::after { content: attr(data-drop-hint); position: absolute; inset: 0; display: grid; place-items: center;
@@ -623,6 +639,14 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .agent-setting { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .agent-setting:last-child { border-bottom: 0; }
 .agent-setting .badge { margin-left: 6px; }
+.agent-versions { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; font-size: 13px; }
+.agent-version-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.agent-version-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.agent-version-pick input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
+  border-radius: 8px; padding: 5px 8px; width: 13em; max-width: 100%; }
+.agent-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: max-content 1fr; gap: 1px 14px; }
+.agent-people li { display: contents; }
+.agent-people li span:first-child { overflow-wrap: anywhere; }
 .sys-settings fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
 .sys-settings label.check { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: var(--text); }
 .narrow h3 { margin: 6px 0 0; font-size: 14px; }

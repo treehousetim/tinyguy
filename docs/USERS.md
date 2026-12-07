@@ -35,13 +35,20 @@ so they get a personal account.
 
 ## Coding agents: switching and signing in
 
-Each copy (and each group) has one **agent terminal**: its **Agents** button on the
-dashboard. Above the terminal is a row of tabs, Claude first, then each agent an admin has
-turned on (Gemini CLI, Codex CLI, Grok Build). Choosing a tab switches to that agent; its
-window starts the first time and keeps running after you switch away or close the
-dashboard. The keyboard works too: Tab to the row, Left and Right to move, Enter to choose.
-**Agents** opens on the agent you used last in that copy (on that browser); Claude the
-first time.
+Each copy (and each group) has one **agent terminal**. Under the copy's (or group's) name
+on the dashboard is a small button for each agent an admin has turned on, Claude first:
+**C** Claude Code, **G** Gemini CLI, **Cx** Codex CLI, **Gk** Grok Build. A button opens
+the agent terminal on that agent's window, and the dashboard remembers it as that copy's
+agent (on that browser). A button that is dimmed, with a dashed border and a dot, is an
+agent you aren't signed in to: it opens that agent's sign-in instead (its tooltip says
+so). The buttons read your sign-in state when the page loads, and again each time the
+profile menu's **Agents** list is opened.
+
+Above the terminal is a row of tabs, one per agent. Choosing a tab switches to that
+agent; its window starts the first time and keeps running after you switch away or close
+the dashboard. The keyboard works too: Tab to the row, Left and Right to move, Enter to
+choose. A terminal reopened from a remembered tab starts on the agent you used last in
+that copy; Claude the first time.
 
 Every agent runs as you, in the copy's folder, with the copy's environment (its site's
 `PORT` and addresses, its GitHub and Doppler tokens), the same as Claude.

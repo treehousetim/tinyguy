@@ -7,7 +7,7 @@ GitHub), or follows `main` when its config says so:
     channel = "release"   # or "main"
     auto = false          # true: the daily check installs a newer release by itself
 
-`check` (daily, tinyguy-upgrade-check.timer) asks GitHub for the repository's releases and
+`check` (daily, tinyguy-upgrade.timer, through `auto`) asks GitHub for the repository's releases and
 writes /var/lib/tinyguy/upgrade.json: this machine's version, the newest release, and the
 notes of every release between them. The dashboard shows admins a banner from that file.
 
@@ -22,7 +22,12 @@ there, and upgrade.json records the failure and its output. A machine several re
 behind goes straight to the newest: steps 3 and 4 bring it up to date, because migrations
 run in order and every install step makes the machine match the release, whatever it was.
 
-    python3 -m tinyguy.upgrade check | status | run [--to vX.Y.Z]
+`auto` (the daily timer) runs `check`, installs a newer release when [upgrade] auto =
+true, and then, after that step has ended, the coding agents' step (agentjob.daily): their
+version check, and with [agents] auto_update = true, their newer versions. The two never
+run at the same time.
+
+    python3 -m tinyguy.upgrade check | status | run [--to vX.Y.Z] | auto
 """
 from __future__ import annotations
 
@@ -267,6 +272,22 @@ def run(to: str = "", log=print) -> dict:
     return read_state()
 
 
+def agents_daily(log=print) -> None:
+    """The daily timer's second step: the coding agents' version check and, when [agents]
+    auto_update = true, their updates (`python3 -m tinyguy.agentjob daily`). It starts
+    after Tiny Guy's own upgrade step has ended, so the two never overlap, and in a new
+    process, so it runs the code an upgrade just installed. A failure here is logged; it
+    doesn't change the upgrade's result."""
+    r = subprocess.run([sys.executable, "-m", "tinyguy.agentjob", "daily"], stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, text=True, check=False, cwd="/",
+                       env={**os.environ, "PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+    out = strip_ansi(r.stdout).strip()
+    if out:
+        log(out)
+    if r.returncode:
+        log(f"agents: the daily check failed (exit {r.returncode})")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tinyguy-upgrade")
     ap.add_argument("what", choices=["check", "status", "run", "auto"])
@@ -280,9 +301,12 @@ def main(argv: list[str] | None = None) -> int:
         elif a.what == "status":
             print(json.dumps(read_state(), indent=1))
         elif a.what == "auto":           # the daily timer: check, and install when [upgrade] auto = true
-            st = check()
-            if settings()["auto"] and st.get("available"):
-                run()
+            try:
+                st = check()
+                if settings()["auto"] and st.get("available"):
+                    run()
+            finally:
+                agents_daily()
         else:
             run(a.to)
     except UpgradeError as e:

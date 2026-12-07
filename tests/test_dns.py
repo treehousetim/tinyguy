@@ -19,7 +19,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "lib"))
-os.environ.setdefault("TINYGUY_CONFIG", str(ROOT / "config" / "TEMPLATE.toml.example"))
+sys.path.insert(0, str(ROOT / "tests"))
+import hermetic  # noqa: E402,F401  (every TINYGUY_* path: the template, or a temporary folder)
 
 from tinyguy import config as cfg  # noqa: E402
 from tinyguy import dnsjob  # noqa: E402

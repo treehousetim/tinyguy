@@ -1,20 +1,31 @@
-"""Applying the Agents tab's settings: install and remove coding agents, in the background.
+"""Applying the Agents tab's settings: install, update and remove coding agents, in the
+background.
 
 The System page's Agents tab saves [agents] in /etc/tinyguy/config.toml through the
-account helper (op agents_set), which starts this job as its own transient systemd unit
-(tinyguy-agents-apply). It:
+account helper (op agents_set, or agents_update for a version), which starts this job as
+its own transient systemd unit (tinyguy-agents-apply). It:
 
   1. installs the turned-on machine-wide agents (Gemini CLI, Codex CLI: npm, as root, at
-     the pinned versions) and removes the turned-off ones (lib/tinyguy/agents.py);
-  2. for each active person: installs Grok Build with xAI's script, as the person, when
-     it is on (removes it when it is off), and writes or removes their messaging files
-     (a skill and a /tell command per agent), as the person.
+     their wanted versions, agents.wanted()) and removes the turned-off ones
+     (lib/tinyguy/agents.py);
+  2. for each active person, as the person: installs Grok Build with xAI's script at its
+     wanted version when it is on (removes it when it is off), writes or removes their
+     messaging files (a skill and a /tell command per agent), and turns off each
+     turned-on agent's own update check in their settings (removing Tiny Guy's setting
+     for the turned-off ones);
+  3. checks the versions again (agents.check_versions), for the Agents tab.
 
 The job's state is /var/lib/tinyguy/agents-apply.json (root's, mode 644: the dashboard
-reads it): running, started, finished, error, and the last lines of its output, without
-terminal colour codes.
+reads it): kind (apply, update, auto), running, started, finished, error, installed (the
+version of each turned-on agent it installed or found), and the last lines of its
+output, without terminal colour codes.
 
-    python3 -m tinyguy.agentjob run | status
+The daily timer (tinyguy-upgrade.service: upgrade.py auto, after Tiny Guy's own upgrade
+step) runs `daily`: the version check, and with [agents] auto_update = true, the newest
+published version of each agent that has a newer one, installed by this job in the
+timer's own process.
+
+    python3 -m tinyguy.agentjob run [--kind apply|update] | daily | status
 """
 from __future__ import annotations
 
@@ -51,8 +62,12 @@ def write_state(d: dict, path: Path | None = None) -> None:
 
 
 def unit_active() -> bool:
+    """Is a unit that runs this job active: its own (started by the account helper), or the
+    daily timer's (tinyguy-upgrade.service, with [agents] auto_update)? `is-active` with
+    several units answers 0 when at least one is."""
     import subprocess
-    return subprocess.run(["systemctl", "is-active", "--quiet", UNIT + ".service"], check=False).returncode == 0
+    return subprocess.run(["systemctl", "is-active", "--quiet", UNIT + ".service", "tinyguy-upgrade.service"],
+                          check=False).returncode == 0
 
 
 def running(path: Path | None = None, active=unit_active) -> bool:
@@ -73,12 +88,14 @@ def person(helper, u, c: cfg.Config, say) -> int:
     return failed
 
 
-def run(helper=None, c: cfg.Config | None = None, state: Path | None = None) -> dict:
+def run(helper=None, c: cfg.Config | None = None, state: Path | None = None, kind: str = "apply",
+        recheck: bool = True) -> dict:
     """The job (as root). <helper> is the account helper (provision.Helper)."""
     from . import provision
     helper = helper or provision.Helper()
     c = c or cfg.load()
-    st = {"running": True, "started": int(time.time()), "finished": 0, "error": "", "output": ""}
+    st = {"running": True, "kind": kind, "started": int(time.time()), "finished": 0, "error": "", "output": "",
+          "installed": {}}
     write_state(st, state)
     lines: list[str] = []
 
@@ -94,23 +111,56 @@ def run(helper=None, c: cfg.Config | None = None, state: Path | None = None) -> 
     say(f"People ({len(people)}):")
     for u in people:
         failed += person(helper, u, c, lambda t: say("  " + t))
+    for a in ag.turned_on(c):
+        if a.install == "machine":
+            st["installed"][a.id] = "" if getattr(helper, "dry_run", False) else ag.npm_installed_version(a)
+        elif a.id != "claude":
+            st["installed"][a.id] = ag.wanted(a, c)
+    if recheck and not getattr(helper, "dry_run", False):
+        try:
+            ag.check_versions(helper, c, fetch=getattr(helper, "fetch_latest", None),
+                              path=getattr(helper, "agents_versions", None))
+        except Exception as e:  # noqa: BLE001  (the install itself is done; the check runs again daily)
+            say(f"Version check didn't run: {str(e)[:300]}")
     st.update(running=False, finished=int(time.time()), output="\n".join(lines)[-OUTPUT_TAIL:],
               error="" if not failed else f"{failed} step(s) didn't work; the NOT OK lines say which")
     write_state(st, state)
     return st
 
 
+def daily(helper=None, c: cfg.Config | None = None, say=print) -> dict:
+    """The daily timer's agents step (upgrade.py auto, after Tiny Guy's upgrade step): check
+    the versions; with [agents] auto_update = true, install the newer ones (the job, here).
+    Returns the version check."""
+    from . import provision
+    helper = helper or provision.Helper()
+    c = c or cfg.load()
+    st = ag.check_versions(helper, c, fetch=getattr(helper, "fetch_latest", None),
+                           path=getattr(helper, "agents_versions", None))
+    newer = ag.updates_available(st)
+    say("agents: " + (", ".join(f"{i} {st['agents'][i]['latest']} available" for i in newer) or "up to date"))
+    if c.agents.auto_update and newer:
+        job = helper.auto_update_agents(st, say)
+        if job is not None:
+            say("agents: " + (job["error"] or "installed " + ", ".join(f"{k} {v}" for k, v in job["installed"].items())))
+    return st
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tinyguy-agentjob")
-    ap.add_argument("what", choices=["run", "status"])
+    ap.add_argument("what", choices=["run", "daily", "status"])
+    ap.add_argument("--kind", choices=["apply", "update"], default="apply")
     a = ap.parse_args(argv)
     if a.what == "status":
         print(json.dumps(read_state(), indent=1))
         return 0
     if os.geteuid() != 0:
-        print("agentjob run is for root (the account helper starts it)", file=sys.stderr)
+        print(f"agentjob {a.what} is for root (the account helper and the daily timer start it)", file=sys.stderr)
         return 2
-    return 0 if not run()["error"] else 1
+    if a.what == "daily":
+        daily()
+        return 0
+    return 0 if not run(kind=a.kind)["error"] else 1
 
 
 if __name__ == "__main__":

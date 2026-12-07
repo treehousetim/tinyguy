@@ -1,5 +1,5 @@
 [Unit]
-Description=tinyguy: check for releases, daily
+Description=tinyguy: check for releases and agent versions, daily
 
 [Timer]
 OnCalendar=*-*-* 05:10:00

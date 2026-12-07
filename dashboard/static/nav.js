@@ -109,6 +109,8 @@ async function tgAgentsMenu(box) {
     box.replaceChildren(tgMake("div", { class: "menu-note", role: "none", text: (r && r.error) || "The agents didn't load." }));
     return;
   }
+  // The dashboard's agent buttons show the same signed-in state (app.js).
+  document.dispatchEvent(new CustomEvent("tg-agents-status", { detail: r }));
   const focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.agent : null;
   box.replaceChildren(...r.agents.map((a) => {
     const signin = tgMake("button", { type: "button", role: "menuitem", class: "agent-signin", "data-agent": a.id,
@@ -156,7 +158,8 @@ function tgNavCurrent(href) {
     .then((r) => r.json()).catch(() => ({ ok: false }));
 
   let me = { role: "invited" };
-  const badges = {};               // badge name -> text ("v0.16.0 available")
+  const badges = {};               // badge name -> text ("v0.18.0 available · 2 agent updates")
+  let systemTab = "upgrades";      // System settings opens on this tab: agents when only agent updates wait
   const ACTIONS = {
     async stopImpersonating() { await json("/api/impersonate/stop", {}); location.href = "/"; },
   };
@@ -172,7 +175,7 @@ function tgNavCurrent(href) {
   opener.setAttribute("aria-label", "Menu");
   opener.setAttribute("aria-controls", "nav-drawer");
   opener.setAttribute("aria-expanded", "false");
-  const dotNote = tgMake("span", { class: "visually-hidden", id: "nav-btn-note", text: "upgrade available" });
+  const dotNote = tgMake("span", { class: "visually-hidden", id: "nav-btn-note", text: "update available" });
   const dot = tgMake("span", { class: "nav-dot", "aria-hidden": "true" });
 
   function visible(entry) {
@@ -187,8 +190,9 @@ function tgNavCurrent(href) {
       kids.push(tgMake("span", { class: "nav-badge" }, tgMake("span", { class: "nav-dot", "aria-hidden": "true" }),
         badges[entry.badge]));
     }
-    // System settings opens on its Upgrades tab (the upgrade badge is about that tab).
-    const href = entry.href === "/admin/system" ? "/admin/system#upgrades" : entry.href;
+    // System settings opens on the tab its badge is about: Upgrades, or Agents when only
+    // agent updates are waiting.
+    const href = entry.href === "/admin/system" ? `/admin/system#${systemTab}` : entry.href;
     const a = entry.href
       ? tgMake("a", { class: "nav-item", href, "aria-current": current ? "page" : null }, ...kids)
       : tgMake("button", { type: "button", class: "nav-item nav-action" }, ...kids);
@@ -294,9 +298,15 @@ function tgNavCurrent(href) {
     if (who && me.login) tgProfile(who, me);
     if (me.role === "admin") {
       const s = await json("/api/upgrade");
-      const avail = (s && s.available) || [];
-      if (avail.length && !s.running) {
-        badges.upgrade = `${avail[0].tag} available`;
+      const avail = (s && !s.running && s.available) || [];
+      const agents = (s && s.agent_updates) || [];
+      const parts = [];
+      if (avail.length) parts.push(`${avail[0].tag} available`);
+      if (agents.length) parts.push(agents.length === 1 ? `${agents[0]} update` : `${agents.length} agent updates`);
+      if (parts.length) {
+        badges.upgrade = parts.join(" · ");
+        if (!avail.length) systemTab = "agents";
+        dotNote.textContent = badges.upgrade;
         opener.append(dot, dotNote);
         opener.setAttribute("aria-describedby", "nav-btn-note");
       }

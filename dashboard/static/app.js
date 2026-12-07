@@ -1,5 +1,5 @@
 "use strict";
-// tinyguy dashboard. Polls /api/state; a card's Agents button opens
+// tinyguy dashboard. Polls /api/state; a copy's (or group's) agent buttons open
 // /term/?arg=<project>&arg=<agent> (ttyd → bin/claude-term → the project's tmux session,
 // one window per coding agent: Claude, and the others turned on in System settings → Agents).
 
@@ -29,6 +29,10 @@ let claudeReady = true;   // logged in to Claude (needed for Remote Control)
 // The coding agents turned on on this machine (/api/agents), Claude first; and whether
 // they may send each other messages.
 let agentsInfo = { agents: [{ id: "claude", label: "Claude Code" }], messaging: false };
+// Whether you are signed in to each agent (/api/agents/status, checked as you): read once
+// when the page loads, and again whenever the profile menu's Agents list reads it. Empty
+// until it is known; an agent missing from it is treated as signed in.
+let agentSignedIn = {};
 let lastState = null;
 // Clones in progress: project name -> start time. Kept apart from the cards,
 // which are redrawn every few seconds, so the indicator stays until it's done.
@@ -302,13 +306,10 @@ function groupBox(c) {
     const b = el("button", { type: "button", class: `icon-btn ${cls}`, title: label, "aria-label": label });
     b.innerHTML = svg; b.addEventListener("click", fn); return b;
   };
-  const claude = ic("btn-claude", `Agents for the whole group, in ~/projects/${c.name}`,
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v6.2M12 15.3v6.2M2.5 12h6.2M15.3 12h6.2M5.3 5.3l4.4 4.4M14.3 14.3l4.4 4.4M18.7 5.3l-4.4 4.4M9.7 14.3l-4.4 4.4"/></svg>',
-    () => openTerminal(c.name, c.label));
   const shell = ic("btn-shell", `A terminal in ~/projects/${c.name}`,
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>',
     () => openTerminal(`~sh:${c.name}`, `${c.label} · terminal`));
-  const acts = el("div", { class: "card-actions" }, claude, shell);
+  const acts = el("div", { class: "card-actions" }, shell);
   if (c.source.startsWith("groups.d/") && admin) {
     const ungroup = el("button", { type: "button", class: "rc-switch", text: "Ungroup",
       title: "Everyone's copies move back out of the group's folder; its Claude and Remote Control stop" });
@@ -323,7 +324,8 @@ function groupBox(c) {
   renderRc(rc, c, c.members.find((m) => (copies || {})[m.name] && copies[m.name].exists) || c.members[0]);
   const cards = el("div", { class: "repo-group-cards" });
   const head = el("header", {}, el("div", { class: "card-title", title: "Drag to reorder" }, name), acts);
-  const box = el("section", { class: "repo-group", "data-group": c.name, "data-key": `group:${c.name}` }, head, rc, cards);
+  const box = el("section", { class: "repo-group", "data-group": c.name, "data-key": `group:${c.name}` }, head,
+    agentButtons(c.name, c.label), rc, cards);
   makeDraggable(box, $(".card-title", head), name, `group:${c.name}`);
   return box;
 }
@@ -497,6 +499,7 @@ function renderCopyRow(c, m = c.members[0]) {
   const actions = el("div", { class: "card-actions" });
   const line = el("div", { class: "copy-line" });
   const busyNow = cloning.has(m.name) || (copy.clone || {}).cloning;
+  let agents = null;            // the agent buttons, under the name (a copy that exists)
   if (busyNow) {
     const b = el("button", { type: "button", class: "primary open-claude loading", text: cloneText(copy.clone) });
     b.disabled = true; b.title = "Cloning continues if you close this page";
@@ -512,10 +515,8 @@ function renderCopyRow(c, m = c.members[0]) {
       const b = el("button", { type: "button", class: `icon-btn ${cls}`, title: label, "aria-label": label });
       b.innerHTML = svg; b.addEventListener("click", fn); return b;
     };
+    agents = agentButtons(c.name, c.workspace ? c.label : m.name);
     actions.append(
-      ic("btn-claude", c.workspace ? `Agents for the ${c.label} group (all its projects, in ~/projects/${c.name})` : "Agents in this copy: Claude (the same one as in the Claude app) and the other coding agents",
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v6.2M12 15.3v6.2M2.5 12h6.2M15.3 12h6.2M5.3 5.3l4.4 4.4M14.3 14.3l4.4 4.4M18.7 5.3l-4.4 4.4M9.7 14.3l-4.4 4.4"/></svg>',
-        () => openTerminal(c.name, c.workspace ? c.label : m.name)),
       ic("btn-shell", "A terminal in this copy's folder",
         '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>',
         () => openTerminal(`~sh:${m.name}`, `${m.name} · terminal`)));
@@ -534,7 +535,7 @@ function renderCopyRow(c, m = c.members[0]) {
   renderRc(rc, c, m);
   const sv = el("div", { class: "rc serve" });
   renderServe(sv, m, copy);
-  row.append(el("div", { class: "copy-head" }, title, actions), line, rc, sv);
+  row.append(el("div", { class: "copy-head" }, title, actions), agents, line, rc, sv);
   if (optionPanels.has(m.name)) row.append(optionPanels.get(m.name));   // the same panel, not rebuilt
   return row;
 }
@@ -1099,6 +1100,42 @@ function openTerminal(name, label) {
   save();
 }
 
+// The agent buttons under a copy's (or group's) name: one per turned-on agent, Claude
+// first. Each opens that copy's agent terminal on that agent's window (and is remembered
+// as the copy's agent); for an agent you aren't signed in to, it opens its sign-in instead.
+// Monograms only (no vendors' logos).
+const AGENT_MARK = { claude: "C", gemini: "G", codex: "Cx", grok: "Gk" };
+function agentButtons(name, label) {
+  const box = el("div", { class: "agent-btns", role: "group", "aria-label": `Agents in ${label}` });
+  for (const a of agentsInfo.agents) {
+    const out = agentSignedIn[a.id] === false;
+    const text = `${a.label} in ${label}${out ? " (not signed in: opens its sign-in)" : ""}`;
+    const b = el("button", { type: "button", class: `agent-btn agent-${a.id}${out ? " signed-out" : ""}`,
+      title: text, "aria-label": text, "data-agent": a.id },
+      el("span", { "aria-hidden": "true", text: AGENT_MARK[a.id] || a.label.slice(0, 2) }));
+    b.addEventListener("click", () => (out ? openSignin(a.id) : openAgent(name, label, a.id)));
+    box.append(b);
+  }
+  return box;
+}
+
+// A copy's (or group's) agent terminal, on <id>'s window.
+function openAgent(name, label, id) {
+  store.set(AGENT_KEY(name), id);
+  if (open.has(name)) { activate(name); selectAgent(name, id); save(); return; }
+  openTerminal(name, label);
+}
+
+function setSignedIn(r) {
+  if (!r || r.ok === false || !Array.isArray(r.agents)) return;
+  const next = Object.fromEntries(r.agents.map((a) => [a.id, !!a.signed_in]));
+  if (JSON.stringify(next) === JSON.stringify(agentSignedIn)) return;
+  agentSignedIn = next;
+  if (lastState) renderProjects(lastState, true);
+}
+// The profile menu's Agents list (nav.js) tells the page what it read.
+document.addEventListener("tg-agents-status", (e) => setSignedIn(e.detail));
+
 // Signing in to an agent: its sign-in command in a window of your home folder's terminal.
 function openSignin(id) {
   const a = agentsInfo.agents.find((x) => x.id === id);
@@ -1111,10 +1148,12 @@ window.tgOpenSignin = openSignin;
 // selected. Choosing one switches the terminal to that agent's tmux window, starting it
 // the first time. With messaging on, a switch pauses messages between them here.
 async function loadAgents() {
-  const r = await api("/api/agents");
+  const [r, s] = await Promise.all([api("/api/agents"), api("/api/agents/status")]);
   if (r.ok === false || !Array.isArray(r.agents) || !r.agents.length) return;
   agentsInfo = { agents: r.agents, messaging: !!r.messaging };
+  setSignedIn(s);
   renderAgentTabs();
+  if (lastState) renderProjects(lastState, true);
 }
 
 const pauseState = new Map();    // terminal name -> paused (true / false), as last read

@@ -45,10 +45,16 @@ Operations
   dns_records   {actor, role}                  -> `dev dns --apply`: the records, through the API or listed
                                                   to create by hand (dns_*: admins; values never logged)
   agents_get    {actor, role}                  -> each coding agent: on or off, installed version, what it
-                                                  needs; messaging between agents; the last apply (admins)
-  agents_set    {actor, role, gemini, codex, grok, messaging} -> [agents] in the config, then a background
-                                                  job installs / removes agents and messaging files
-                                                  (lib/tinyguy/agentjob.py) (admins)
+                                                  needs; messaging between agents; the last version check
+                                                  and the last apply (admins)
+  agents_set    {actor, role, gemini, codex, grok, messaging, auto_update?} -> [agents] in the config,
+                                                  then a background job installs / removes agents and
+                                                  messaging files (lib/tinyguy/agentjob.py) (admins)
+  agents_check  {actor, role}                  -> each agent's installed and newest published version, now
+                                                  (agents.check_versions) (admins)
+  agents_update {actor, role, agent?, version?} -> [agents] <agent>_version: that version, or the newest
+                                                  published, of one agent or of every turned-on one; then
+                                                  the same background job installs it (admins)
   agents_status {login}                        -> their turned-on agents, each signed in or not (checked as them)
   agents_session {login, name}                 -> their agent terminal for a copy or group: messaging paused?
   agents_pause  {login, name, paused}          -> pause or resume messaging in that terminal
@@ -477,6 +483,8 @@ class Helper:
         self.dns_state = Path(f.get("state", dnsjob.STATE))
         self.mail_env = Path(f.get("mail_env", mail.MAIL_ENV))
         self.agents_state = Path(f.get("agents_state", agentjob.STATE))
+        self.agents_versions = Path(f.get("agents_versions", ag.VERSIONS))
+        self.fetch_latest = ag.fetch_latest       # tests: a fake one
         self.dns_writes = dns_files is not None or not dry_run
 
     # ----------------------------------------------------------- plumbing
@@ -550,7 +558,7 @@ class Helper:
         if not claude:
             out["claude_install"] = self.ensure_claude(u.unix, home)    # self-repair
         if c.agents.grok and not self._kinds(u, [home / ".grok" / "bin" / "grok"])[0]:
-            out["grok_install"] = self.ensure_grok(u.unix, True)          # self-repair
+            out["grok_install"] = self.ensure_grok(u.unix, True, ag.wanted(ag.AGENTS["grok"], c))   # self-repair
         r = as_user(u.unix, ["git", "config", "--global", "user.email"], timeout=10)
         out["steps"]["git"] = r.returncode == 0 and bool(r.stdout.strip())
         out["git_email"] = r.stdout.strip()
@@ -692,11 +700,15 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         return "Claude Code didn't install (the status check retries it)"
 
     # ----------------------------------------------------------- coding agents (lib/tinyguy/agents.py)
-    def ensure_grok(self, unix: str, on: bool) -> str:
-        """Grok Build in the person's own account, at the pinned version (xAI's installer,
-        run as them); removed (its programs, not their settings) when it is turned off."""
+    def ensure_grok(self, unix: str, on: bool, version: str = "") -> str:
+        """Grok Build in the person's own account, at <version> (default: the pinned one;
+        xAI's installer, run as them); removed (its programs, not their settings) when it
+        is turned off."""
+        version = version or ag.AGENTS["grok"].version
+        if not cfg.AGENT_VERSION_RE.fullmatch(version):
+            raise Refused(f"{version!r} isn't a version")
         if self.dry_run:
-            return "Grok Build ready" if on else "Grok Build removed"
+            return f"Grok Build {version} ready" if on else "Grok Build removed"
         home = self._home(unix)
         grok = [str(home / ".grok" / "bin" / "grok")]
         have = run_as(unix, u_kinds, grok, timeout=30)[0]
@@ -707,11 +719,11 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             return "removed Grok Build" if r.returncode == 0 else "NOT OK: Grok Build wasn't removed"
         if have:
             r = as_user(unix, [grok[0], "--version"], timeout=30)
-            if ag.AGENTS["grok"].version in r.stdout:
-                return "Grok Build already installed"
-        r = as_user(unix, ["bash", "-c", ag.grok_install_script(ag.AGENTS["grok"].version)], timeout=600)
+            if ag.find_version(r.stdout) == version:
+                return f"Grok Build {version} already installed"
+        r = as_user(unix, ["bash", "-c", ag.grok_install_script(version)], timeout=600)
         if r.returncode == 0 and run_as(unix, u_kinds, grok, timeout=30)[0]:
-            return f"installed Grok Build {ag.AGENTS['grok'].version}"
+            return f"installed Grok Build {version}"
         log.warning("Grok Build install for %s failed: %s", unix,
                     " | ".join((r.stderr or r.stdout).strip().splitlines()[-3:]))
         return "NOT OK: Grok Build didn't install"
@@ -732,9 +744,54 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             parts.append(f"left their own {', '.join('~/' + f for f in res['kept'])}")
         return "messaging files: " + ("; ".join(parts) if parts else "up to date")
 
+    def sync_update_settings(self, u: usr.User, c: cfg.Config) -> str:
+        """Each turned-on agent's own update check turned off in their settings files, and
+        what Tiny Guy wrote for the turned-off ones removed: as them (agents.u_update_settings)."""
+        on = [a.id for a in ag.turned_on(c) if a.id in ag.UPDATE_SETTINGS]
+        if self.dry_run:
+            return f"agents' own update checks: turned off for {', '.join(on) or 'none'}"
+        res = run_as(u.unix, ag.u_update_settings, str(self._home(u)), on, timeout=30)
+        parts = []
+        if res["written"]:
+            parts.append(f"turned off in {', '.join('~/' + f for f in res['written'])}")
+        if res["removed"]:
+            parts.append(f"Tiny Guy's settings removed from {', '.join('~/' + f for f in res['removed'])}")
+        if res["kept"]:
+            parts.append(f"left {', '.join('~/' + f for f in res['kept'])} as it is")
+        return "agents' own update checks: " + ("; ".join(parts) if parts else "up to date")
+
     def ensure_person_agents(self, u: usr.User, c: cfg.Config) -> list[str]:
-        """The agents installed per person (Grok Build), and the messaging files."""
-        return [self.ensure_grok(u.unix, c.agents.grok), self.sync_messaging(u, c)]
+        """The agents installed per person (Grok Build), the messaging files, and the
+        agents' own update checks turned off."""
+        return [self.ensure_grok(u.unix, c.agents.grok, ag.wanted(ag.AGENTS["grok"], c)), self.sync_messaging(u, c),
+                self.sync_update_settings(u, c)]
+
+    def agents_people_versions(self, c: cfg.Config) -> dict:
+        """{login: {agent: version}} for the agents installed per person (Claude Code, and
+        Grok Build when it is on): each one's --version, run as the person. "" where it
+        isn't installed or didn't answer."""
+        out: dict = {}
+        if self.dry_run:
+            return out
+        for u in self.registry().users:
+            if u.status != "active" or not account_exists(u.unix):
+                continue
+            home = self._home(u)
+            progs = {"claude": str(home / ".local" / "bin" / "claude")}
+            if c.agents.grok:
+                progs["grok"] = str(home / ".grok" / "bin" / "grok")
+            kinds = run_as(u.unix, u_kinds, list(progs.values()), timeout=30)
+            got = {}
+            for (aid, prog), kind in zip(progs.items(), kinds):
+                if kind != "file":
+                    got[aid] = ""
+                    continue
+                try:
+                    got[aid] = ag.find_version(as_user(u.unix, [prog, "--version"], timeout=30).stdout)
+                except subprocess.TimeoutExpired:
+                    got[aid] = ""
+            out[u.login] = got
+        return out
 
     def op_agents_get(self, req: dict) -> dict:
         self._admin(req)
@@ -743,35 +800,37 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         out = []
         for a in ag.AGENTS.values():
             d = ag.public(a, c.agents.on(a.id))
+            d["wanted"], d["chosen"] = ag.wanted(a, c), c.agents.version(a.id)
+            d["own_update_setting"] = ag.UPDATE_SETTINGS.get(a.id, "")
             if a.install == "machine":
                 d["installed"] = "" if self.dry_run else ag.npm_installed_version(a)
             out.append(d)
-        return {"ok": True, "agents": out, "messaging": c.agents.messaging,
+        return {"ok": True, "agents": out, "messaging": c.agents.messaging, "auto_update": c.agents.auto_update,
+                "versions": ag.read_versions(self.agents_versions),
                 "job": agentjob.read_state(self.agents_state),
                 "busy": False if self.dry_run else bool(up.read_state().get("running") or dnsjob.running(self.dns_state))}
 
-    def op_agents_set(self, req: dict) -> dict:
-        """[agents] in the machine's config (the previous file kept as config.toml.bak, as
-        upgrade_settings does), then the background job that applies it."""
-        actor = self._admin(req)
-        import tomllib
+    def _agents_not_busy(self) -> None:
         from tinyguy import upgrade as up
-        vals = {k: req.get(k) for k in cfg.AGENTS_ORDER}
-        try:
-            want = cfg.parse_agents(vals)
-        except cfg.ConfigError as e:
-            raise Refused(str(e)) from None
-        if not self.dns_config.is_file():
-            raise Refused(f"this machine has no {self.dns_config}; run install.sh once first")
         if not self.dry_run and (up.read_state().get("running") or dnsjob.running(self.dns_state)):
             raise Refused("an upgrade or a DNS change is running; try again when it has finished")
         if agentjob.running(self.agents_state, active=(lambda: True) if self.dry_run else agentjob.unit_active):
             raise Refused("the agents are being installed; try again when that has finished")
+
+    def _save_agents(self, change, actor: str, what: str) -> tuple[cfg.AgentsConfig, bool]:
+        """[agents] in the machine's config: change(old AgentsConfig) -> the new one. The
+        previous file is kept as config.toml.bak, as upgrade_settings does. Audited as
+        "agents <what> ..."."""
+        import dataclasses
+        import tomllib
+        if not self.dns_config.is_file():
+            raise Refused(f"this machine has no {self.dns_config}; run install.sh once first")
         old_conf = self.dns_config.read_text()
         try:
             old = cfg.parse_agents(tomllib.loads(old_conf).get("agents"))
         except (cfg.ConfigError, tomllib.TOMLDecodeError):
             old = None
+        want = change(old or cfg.AgentsConfig())
         try:
             new_conf = cfg.replace_table(old_conf, "agents", cfg.agents_toml(want))
             cfg.parse_agents(tomllib.loads(new_conf).get("agents"))
@@ -780,22 +839,130 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         if self.dns_writes and new_conf != old_conf:
             self._write_root_file(self.dns_config.with_name(self.dns_config.name + ".bak"), old_conf, 0o600)
             self._write_root_file(self.dns_config, new_conf, 0o644)
-        shown = " ".join(f"{k}={str(v).lower()}" for k, v in want.as_dict().items())
-        was = " ".join(f"{k}={str(v).lower()}" for k, v in old.as_dict().items()) if old else "unreadable"
-        audit("agents", f"set {shown} (was {was})", actor)
-        if not self.dry_run:
-            agentjob.write_state({"running": True, "started": int(time.time()), "finished": 0, "error": "",
-                                  "output": ""}, self.agents_state)
-            cmd = ["systemd-run", "--quiet", "--collect", f"--unit={agentjob.UNIT}", "--property=TimeoutStartSec=3600",
-                   f"--setenv=PYTHONPATH={cfg.REPO_ROOT / 'lib'}", "/usr/bin/python3", "-m", "tinyguy.agentjob", "run"]
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
-            if r.returncode:
-                why = (r.stderr.strip().splitlines() or ["?"])[-1][:200]
-                agentjob.write_state({"running": False, "finished": int(time.time()), "error": f"couldn't start: {why}",
-                                      "output": ""}, self.agents_state)
-                raise Refused("saved, but installing didn't start: " + why)
-            audit("agents", "apply start", actor)
-        return {"ok": True, **want.as_dict(), "changed": new_conf != old_conf}
+
+        def shown(a: cfg.AgentsConfig) -> str:
+            return " ".join(f"{k}={str(v).lower() if isinstance(v, bool) else v}"
+                            for k, v in dataclasses.asdict(a).items() if v != "")
+        audit("agents", f"{what} {shown(want)} (was {shown(old) if old else 'unreadable'})", actor)
+        return want, new_conf != old_conf
+
+    def _start_agent_job(self, actor: str, kind: str) -> None:
+        """The background job (lib/tinyguy/agentjob.py) as its own transient unit."""
+        if self.dry_run:
+            return
+        agentjob.write_state({"running": True, "kind": kind, "started": int(time.time()), "finished": 0, "error": "",
+                              "output": ""}, self.agents_state)
+        cmd = ["systemd-run", "--quiet", "--collect", f"--unit={agentjob.UNIT}", "--property=TimeoutStartSec=3600",
+               f"--setenv=PYTHONPATH={cfg.REPO_ROOT / 'lib'}", "/usr/bin/python3", "-m", "tinyguy.agentjob", "run",
+               "--kind", kind]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        if r.returncode:
+            why = (r.stderr.strip().splitlines() or ["?"])[-1][:200]
+            agentjob.write_state({"running": False, "kind": kind, "finished": int(time.time()),
+                                  "error": f"couldn't start: {why}", "output": ""}, self.agents_state)
+            raise Refused("saved, but installing didn't start: " + why)
+        audit("agents", f"{kind} start", actor)
+
+    def op_agents_set(self, req: dict) -> dict:
+        """[agents] in the machine's config, then the background job that applies it. The
+        chosen versions stay; auto_update stays when the request doesn't name it."""
+        import dataclasses
+        actor = self._admin(req)
+        vals = {k: req.get(k) for k in cfg.AGENTS_ORDER if k != "auto_update" or req.get(k) is not None}
+        try:
+            cfg.parse_agents(vals)
+        except cfg.ConfigError as e:
+            raise Refused(str(e)) from None
+        self._agents_not_busy()
+        want, changed = self._save_agents(lambda old: dataclasses.replace(old, **vals), actor, "set")
+        self._start_agent_job(actor, "apply")
+        return {"ok": True, **want.as_dict(), "changed": changed}
+
+    def op_agents_check(self, req: dict) -> dict:
+        """Each agent's installed and newest published version, now."""
+        actor = self._admin(req)
+        c = self.config()
+        if self.dry_run:
+            return {"ok": True, **ag.read_versions(self.agents_versions)}
+        st = ag.check_versions(self, c, fetch=self.fetch_latest, path=self.agents_versions)
+        audit("agents", "check " + " ".join(f"{i}={d.get('latest') or '?'}" for i, d in st["agents"].items()
+                                            if d.get("on")), actor)
+        return {"ok": True, **st}
+
+    def op_agents_update(self, req: dict) -> dict:
+        """Install a version (or the newest published one) of one turned-on agent, or of
+        each turned-on one: [agents] <agent>_version in the config, then the background
+        job. A version older than the one this release of Tiny Guy pins is refused (the
+        newer of the two is what gets installed)."""
+        import dataclasses
+        actor = self._admin(req)
+        agent, version = req.get("agent") or "", req.get("version") or ""
+        if not isinstance(agent, str) or not isinstance(version, str):
+            raise Refused("agent and version are text")
+        c = self.config()
+        if agent:
+            if agent == "claude":
+                raise Refused("Claude Code updates itself, for each person")
+            if agent not in ag.OPTIONAL:
+                raise Refused("that isn't a coding agent Tiny Guy knows")
+            if not c.agents.on(agent):
+                raise Refused(f"{ag.AGENTS[agent].label} isn't turned on")
+            ids = [agent]
+        else:
+            if version:
+                raise Refused("a version goes with one agent")
+            ids = [i for i in ag.OPTIONAL if c.agents.on(i)]
+            if not ids:
+                raise Refused("no agent besides Claude Code is turned on")
+        if version and not cfg.AGENT_VERSION_RE.fullmatch(version):
+            raise Refused("that isn't a version (for example 1.2.3)")
+        self._agents_not_busy()
+        targets, notes = {}, []
+        for i in ids:
+            a = ag.AGENTS[i]
+            if version:
+                v = version
+            else:
+                try:
+                    v = self.fetch_latest(a)
+                except (OSError, ValueError) as e:
+                    raise Refused(f"couldn't read {a.label}'s newest version: {str(e)[:200]}") from None
+            if ag.newer(a.version, v):
+                if version:
+                    raise Refused(f"{v} is older than {a.version}, the version this release of Tiny Guy installs "
+                                  f"(the newer of the two is installed)")
+                notes.append(f"{a.label}: the newest published version, {v}, is older than {a.version}; "
+                             f"{a.version} stays")
+                continue
+            targets[i] = v
+        if not targets:
+            return {"ok": True, "versions": {}, "notes": notes, "changed": False}
+        _, changed = self._save_agents(
+            lambda old: dataclasses.replace(old, **{f"{i}_version": v for i, v in targets.items()}), actor, "update")
+        self._start_agent_job(actor, "update")
+        return {"ok": True, "versions": targets, "notes": notes, "changed": changed}
+
+    def auto_update_agents(self, st: dict, say=print) -> dict | None:
+        """The daily check's step, with [agents] auto_update = true: record the newest
+        published version of each agent that has a newer one (from <st>, a
+        check_versions() result), then run the job here (the timer's own process). None
+        when there is nothing to install, or something else is running."""
+        import dataclasses
+        targets = {i: st["agents"][i]["latest"] for i in ag.updates_available(st)}
+        targets = {i: v for i, v in targets.items() if cfg.AGENT_VERSION_RE.fullmatch(v or "")}
+        if not targets:
+            say("agents: no newer versions")
+            return None
+        try:
+            self._agents_not_busy()
+        except Refused as e:
+            say(f"agents: not updated: {e}")
+            return None
+        actor = "daily check (auto_update)"
+        self._save_agents(lambda old: dataclasses.replace(old, **{f"{i}_version": v for i, v in targets.items()}),
+                          actor, "update")
+        audit("agents", "update start " + " ".join(f"{i}={v}" for i, v in targets.items()), actor)
+        return agentjob.run(self, self.config(), self.agents_state, kind="auto")
 
     def op_agents_status(self, req: dict) -> dict:
         """Their turned-on agents, each signed in or not: checked as them (run_as)."""

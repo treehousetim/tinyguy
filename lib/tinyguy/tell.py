@@ -59,7 +59,7 @@ class Session:
             raise TellError(OFF)
         if not env.get("TMUX") or not env.get("TMUX_PANE"):
             raise TellError("tg-tell and tg-read work only inside an agent terminal "
-                            "(the dashboard's Agents button on a copy or group).")
+                            "(the dashboard's agent buttons on a copy or group).")
         r = run(["display-message", "-p", "-t", env["TMUX_PANE"], "#{session_name}\t#{window_name}"])
         parts = r.stdout.rstrip("\n").split("\t")
         if r.returncode or len(parts) != 2:
