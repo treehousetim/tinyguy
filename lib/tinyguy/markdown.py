@@ -15,23 +15,25 @@ def slug(text: str) -> str:
 
 
 def _inline(text: str) -> str:
-    out, parts = [], re.split(r"(`[^`]+`)", text)        # code spans first: nothing inside them is markup
-    for p in parts:
-        if len(p) > 1 and p.startswith("`") and p.endswith("`"):
-            out.append(f"<code>{html.escape(p[1:-1], quote=False)}</code>")
-            continue
-        p = html.escape(p, quote=False)
-        p = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", p)
-        p = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", p)
+    # Code spans first, set aside under placeholders (nothing inside them is markup), so
+    # bold, italic and links can wrap them: **`.tinyguy.toml`** is bold code.
+    codes: list[str] = []
 
-        def link(m: re.Match) -> str:
-            url = m[2]
-            if not re.match(r"^(https?://|/|#)", url):  # no javascript: and the like
-                return m[0]
-            return f'<a href="{html.escape(url)}">{m[1]}</a>'
-        p = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, p)
-        out.append(p)
-    return "".join(out)
+    def keep(m: re.Match) -> str:
+        codes.append(f"<code>{html.escape(m[1], quote=False)}</code>")
+        return f"\x00{len(codes) - 1}\x00"
+    p = re.sub(r"`([^`]+)`", keep, text.replace("\x00", ""))
+    p = html.escape(p, quote=False)
+    p = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", p)
+    p = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", p)
+
+    def link(m: re.Match) -> str:
+        url = m[2]
+        if not re.match(r"^(https?://|/|#)", url):  # no javascript: and the like
+            return m[0]
+        return f'<a href="{html.escape(url)}">{m[1]}</a>'
+    p = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, p)
+    return re.sub(r"\x00(\d+)\x00", lambda m: codes[int(m[1])], p)
 
 
 def _cells(line: str) -> list[str]:
