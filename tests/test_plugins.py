@@ -239,9 +239,14 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(m.admin_actions, ("reset",))
         self.assertEqual(pl.effective_settings(m, {"loud": "yes", "greeting": "hey"}), {"greeting": "hey", "loud": False})
         points = " ".join(m.extension_points())
-        for words in ("(in /opt/tinyguy/bin, at the end of people's PATH): tg-hello, tg-hi", "the skill tinyguy-hello", "the command /hello", "\"Hello\"",
-                      "as the person using a panel", "Admin-only actions: reset", "Greeting, Shout"):
+        for words in ("Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH)",
+                      "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent",
+                      "Shows the panel \"Hello\" beside each agent terminal", "as the person using a panel",
+                      "Actions for admins only: reset", "Has settings for admins: \"Greeting\", \"Shout\"."):
             self.assertIn(words, points)
+        for line in m.extension_points():                     # each one a sentence starting with a verb
+            self.assertRegex(line, r"^(Adds|Shows|Runs|Has|Does) ")
+            self.assertTrue(line.endswith("."), line)
         self.assertEqual(m.files_needed(), [("bin/tg-hello", True), ("bin/tg-hi", True), ("agent/skill.md", False),
                                             ("agent/hello.md", False), ("panel/index.html", False), ("handle", True)])
 

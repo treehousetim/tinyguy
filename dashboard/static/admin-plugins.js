@@ -103,7 +103,7 @@
       p.error ? el("div", { class: "msg bad", text: p.error }) : null,
       p.compatible === false ? el("div", { class: "msg bad", text: `It needs Tiny Guy ${m.requires} or newer.` }) : null,
       p.previous ? el("div", { class: "muted dns-help", text: `The previous version, ${p.previous}, is kept until this one is turned on without a failure.` }) : null,
-      el("div", { class: "dns-help", text: "When it is on:" }), points(m.points), acts,
+      el("div", { class: "dns-help", text: "When it is on, it:" }), points(m.points), acts,
       el("div", { id: `plugin-job-${pid}`, hidden: true }), settingsForm(pid, p));
   }
 
@@ -132,7 +132,10 @@
       const ok = !!v && v.compatible && !v.moved && !v.error && canAct() && !(have && have.version === v.version);
       go.disabled = !ok;
       go.textContent = have ? (have.version === (v || {}).version ? "Installed" : `Install ${sel.value} in place of ${have.version}`) : `Install ${sel.value}`;
+      // the version that's installed is described in its card above: no second copy here
+      const installed = !!(have && v && have.version === v.version);
       detail.replaceChildren(!v ? null : v.error ? el("div", { class: "msg bad", text: v.error })
+        : installed ? el("div", { class: "dns-help", text: `${sel.value}: commit ${short(v.commit)}. Installed (described above).` })
         : el("div", {}, el("div", { class: "dns-help", text: `${sel.value}: commit ${short(v.commit)}. When it is on, it:` }),
           points((v.manifest || {}).points)));
     };

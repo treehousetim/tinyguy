@@ -182,25 +182,31 @@ class Manifest:
         return out
 
     def extension_points(self) -> list[str]:
-        """What turning it on does, in plain words: shown to the admin before installing."""
+        """What turning it on does, one sentence each, starting with a verb: shown to the admin
+        before installing (under "When it is on, it:")."""
         out = []
         if self.commands:
-            out.append("Commands for everyone (in /opt/tinyguy/bin, at the end of people's PATH): "
-                       + ", ".join(self.commands) + ". They run as the person who runs them.")
-        for f in self.agent_files:
-            what = f"the skill {f.name}" if f.kind == "skill" else f"the command /{f.name}"
-            out.append(f"Writes {what} for each turned-on coding agent in each person's home folder, as the person.")
-        for p in self.panels:
-            where = {"agent-terminal": "a panel beside each agent terminal",
-                     "card": "a button on each copy's card", "system-tab": "a tab in System settings (admins)"}[p.location]
-            out.append(f"Shows \"{p.label}\": {where}, a page in a sandboxed frame.")
+            out.append("Adds the commands " + ", ".join(self.commands) + " for everyone (in /opt/tinyguy/bin, at "
+                       "the end of people's PATH). They run as the person who runs them.")
+        skills = [f.name for f in self.agent_files if f.kind == "skill"]
+        commands = ["/" + f.name for f in self.agent_files if f.kind != "skill"]
+        if skills or commands:
+            what = " and ".join(x for x in (
+                ("the skill " if len(skills) == 1 else "the skills ") + ", ".join(skills) if skills else "",
+                ("the command " if len(commands) == 1 else "the commands ") + ", ".join(commands) if commands else "") if x)
+            out.append(f"Adds {what} to each turned-on coding agent, in each person's home folder, written as the person.")
+        for pn in self.panels:
+            where = {"agent-terminal": "beside each agent terminal", "card": "from a button on each copy's card",
+                     "system-tab": "as a tab in System settings, for admins"}[pn.location]
+            out.append(f"Shows the panel \"{pn.label}\" {where}: a page in a sandboxed frame.")
         if self.handle:
-            extra = f" Admin-only actions: {', '.join(self.admin_actions)}." if self.admin_actions else ""
+            extra = f" Actions for admins only: {', '.join(self.admin_actions)}." if self.admin_actions else ""
             out.append("Runs its handler (the program handle) as the person using a panel, with what the panel "
                        "sends, for at most 20 seconds." + extra)
         if self.settings:
-            out.append("Settings an admin sets: " + ", ".join(s.label for s in self.settings) + ".")
-        return out or ["Nothing: it declares no extension points."]
+            labels = ", ".join(f"\"{st.label}\"" for st in self.settings)
+            out.append(("Has one setting for admins: " if len(self.settings) == 1 else "Has settings for admins: ") + labels + ".")
+        return out or ["Does nothing: it declares no extension points."]
 
     def setting(self, key: str) -> Setting | None:
         return next((s for s in self.settings if s.key == key), None)
