@@ -161,7 +161,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .frames { grid-column: 1 / -1; position: relative; min-height: 0; }
 .frames > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--term-bg); }
 .frames > iframe[hidden] { display: none; }
-.frames.side-open > iframe { width: auto; right: min(380px, 42%); }
+.frames.side-open > iframe { right: auto; width: calc(100% - min(380px, 42%)); }   /* an explicit width: an iframe with width:auto is 300px, not stretched between left and right */
 .plugin-side { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: min(380px, 42%); display: flex; flex-direction: column;
   background: var(--panel); border-left: 1px solid var(--border); }
 .plugin-side > header, .plugin-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--border); }
@@ -195,7 +195,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   /* the whole screen on a phone, over the terminal's tabs, compose row and key bar */
   .plugin-side { position: fixed; top: var(--vvtop, 0px); left: 0; right: 0; bottom: auto; height: var(--vvh, 100dvh);
     width: auto; z-index: 95; border-left: 0; padding-bottom: env(safe-area-inset-bottom); }
-  .frames.side-open > iframe { right: 0; }
+  .frames.side-open > iframe { width: 100%; }
   .agent-panel-btn .panel-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .agent-panel-btn { padding: 3px 8px; }
   .grid { grid-template-columns: 1fr; }
