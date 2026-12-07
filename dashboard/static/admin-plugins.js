@@ -219,7 +219,20 @@
     if (info.busy) say($("#m-plugins"), "An upgrade or a DNS change is running; plugins can be changed after it finishes.", "bad");
   }
 
+  // A Tiny Guy release waiting: said at the top (Check now here checks plugins, not Tiny Guy;
+  // a plugin can need the newer release).
+  async function upgradeNote() {
+    const u = await api("/api/upgrade");
+    const box = $("#plugins-upgrade");
+    const avail = (u && u.ok && !u.running && u.available) || [];
+    if (!avail.length) { box.hidden = true; return; }
+    box.replaceChildren(`Tiny Guy ${avail[0].tag} is available (this machine: ${u.current}). Upgrade first: `,
+      el("a", { href: "#upgrades", text: "Upgrades" }), ".");
+    box.hidden = false;
+  }
+
   async function load() {
+    upgradeNote();
     const r = await api("/api/admin/plugins");
     if (r.ok === false) { say($("#m-plugins"), r.error, "bad"); $("#plugins-installed").replaceChildren(); return; }
     info = r;
