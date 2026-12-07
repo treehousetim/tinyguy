@@ -463,7 +463,20 @@ class BootCheckTests(Case):
         self.assertNotIn(["systemctl", "reboot"], m.ran)
         h = rb.read_state(m.w)["history"][-1]
         self.assertEqual(h["result"], "kept")
-        self.assertTrue(any("site(s) not running again: web-bob" in r for r in h["reasons"]))
+        self.assertTrue(any("site(s) not running again after 10 minutes: web-bob" in r for r in h["reasons"]))
+
+    def test_a_slow_site_isnt_reported(self):
+        """Sites start after the machine's own services: one that is up within the 10 minutes is fine."""
+        m = self.restarted()
+        m.ports = set()
+        real_sleep = m.sleep
+        def sleep(s):
+            real_sleep(s)
+            m.ports = {7000}                                 # up by the next look
+        m.sleep = sleep
+        self.assertTrue(rb.boot_check(m).startswith("kept"))
+        h = rb.read_state(m.w)["history"][-1]
+        self.assertEqual((h["result"], h["reasons"]), ("kept", []))
 
     def test_reverts_once(self):
         m = self.restarted()

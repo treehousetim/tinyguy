@@ -758,16 +758,22 @@ def boot_check(m: Machine) -> str:
         m.sleep(CHECK_EVERY)
         missing = health(m, a.get("sites", []))
     if not missing:
-        down = sites_down(m, a.get("sites", []))
-        if down:          # reported (the result and the admins' e-mail), not a reason to go back
-            notes.append(f"site(s) not running again: {', '.join(down)} (see each site's Logs)")
-        if running != a["previous"]:
+        result_notes = []
+        if running != a["previous"]:      # kept first: waiting for the sites below doesn't hold it up
             mine = entry_for(entries, running)
             rc, out = m.act(["grub-set-default", mine]) if mine else (1, "no menu entry for it")
             if rc:
-                return _finish(m, st, a, "kept", [f"everything came back, but GRUB's saved default couldn't be set to "
-                                                  f"{running} ({out[-200:]}): the next start uses {a['previous']}"] + notes)
-        return _finish(m, st, a, "kept", notes)
+                result_notes.append(f"everything came back, but GRUB's saved default couldn't be set to "
+                                    f"{running} ({out[-200:]}): the next start uses {a['previous']}")
+        # People's sites start after the machine's own services (their user managers, Docker):
+        # they get the rest of the 10 minutes before one is reported as not running again.
+        down = sites_down(m, a.get("sites", []))
+        while down and m.now() < end:
+            m.sleep(CHECK_EVERY)
+            down = sites_down(m, a.get("sites", []))
+        if down:          # reported (the result and the admins' e-mail), not a reason to go back
+            notes.append(f"site(s) not running again after 10 minutes: {', '.join(down)} (see each site's Logs)")
+        return _finish(m, st, a, "kept", result_notes + notes)
     if running == a["previous"]:                      # the same kernel: nothing to go back to
         return _finish(m, st, a, "failed", missing + notes)
     a.update(stage="reverting", reasons=missing + notes)
