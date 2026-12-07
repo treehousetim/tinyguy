@@ -14,8 +14,10 @@
   <script src="/admin-agents.js" defer></script>
   <script src="/plugins.js" defer></script>
   <script src="/admin-plugins.js" defer></script>
+  <script src="/reboot.js" defer></script>
+  <script src="/admin-reboot.js" defer></script>
 </head>
-<body class="page">
+<body class="page" data-admin="1">
   <header class="top">
     <button type="button" class="icon-btn nav-btn" id="nav-btn" aria-label="Menu" aria-expanded="false" aria-controls="nav-drawer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <a class="brand" href="/" title="Dashboard" aria-label="tinyguy: dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9l3 2-3 2M12 13h4"/></svg><span>tinyguy</span></a>
@@ -42,6 +44,35 @@
         (<code>domain</code> and <code>dashboard_host</code>). To change them, edit that file in the Admin terminal,
         then run <code>dev upgrade</code>. The web server then requests a certificate for the new names, and
         <code>dev dns --apply</code> (or <b>Create records</b> below) creates their DNS records.</p>
+
+      <h3>Kernel and restarts</h3>
+      <dl class="facts" id="reboot-facts"><dt>Loading…</dt><dd></dd></dl>
+      <div class="msg" id="m-reboot" hidden></div>
+      <div class="dns-actions">
+        <button type="button" class="primary" id="b-reboot-now">Reboot now…</button>
+        <button type="button" id="b-reboot-cancel" hidden>Cancel the next scheduled restart</button>
+      </div>
+
+      <h3>Automatic restarts</h3>
+      <form class="form sys-settings" id="f-reboot" autocomplete="off">
+        <label class="check"><input type="checkbox" role="switch" id="rb-auto"> Restart by itself when a newer kernel is installed</label>
+        <div class="form row">
+          <label>Day <select id="rb-day">
+            <option value="any">Every day</option><option value="mon">Monday</option><option value="tue">Tuesday</option>
+            <option value="wed">Wednesday</option><option value="thu">Thursday</option><option value="fri">Friday</option>
+            <option value="sat">Saturday</option><option value="sun">Sunday</option></select></label>
+          <label>Time <input type="time" id="rb-time" step="60" required></label>
+        </div>
+        <p class="muted dns-help" id="rb-schedule"></p>
+        <p class="muted dns-help">The machine restarts at that time only when Debian says a restart is needed and a newer
+          kernel than the running one is installed. Everyone's dashboard says so from three hours before, and the admins
+          get an e-mail before and after (when e-mail is set up).</p>
+        <div class="dns-actions"><button type="button" class="primary" id="b-reboot-save">Save</button></div>
+        <div class="msg" id="m-reboot-save" hidden></div>
+      </form>
+
+      <h3>Recent restarts</h3>
+      <div id="reboot-history"><span class="muted">Loading…</span></div>
     </section>
 
     <section class="card" id="dns-card" role="tabpanel" aria-labelledby="tab-dns" tabindex="0" hidden>

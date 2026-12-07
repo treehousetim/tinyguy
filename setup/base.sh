@@ -19,7 +19,9 @@
 #   2. network: Wi-Fi power saving off (it caused 100-280 ms pings and dropouts);
 #      every onboard Ethernet port set to DHCP (preferred over Wi-Fi when plugged in)
 #   3. SSH: no RSA anywhere, keys only, MaxAuthTries 3, only root + the admin user
-#   4. kernel/network hardening (sysctl), automatic security updates, disk health (smartd)
+#   4. kernel/network hardening (sysctl), automatic security updates, disk health (smartd);
+#      safe restarts into a new kernel (lib/tinyguy/reboot.py: GRUB's saved entry, a kernel
+#      tried for one start, panic=10, the hardware watchdog when there is one, the units)
 #   5. the admin user: sudo + docker groups, Claude Code at ~/.local/bin/claude
 #   6. firmware: refresh, list or (--firmware) install updates
 #   7. firewall (ufw): deny incoming except on tailscale0. Only once Tailscale is up,
@@ -98,8 +100,9 @@ apt_repo() { # apt_repo <name> <key url> <keyring path> <list line> <key fingerp
 # ------------------------------------------------------------------ 1
 step "Packages"
 # uidmap + slirp4netns: rootless Docker, one per person; acl: letting
-# a copy's containers write into it (lib/tinyguy/provision.py, serve)
-PKGS=(sudo curl ca-certificates gpg git openssh-server tmux iw python3 unattended-upgrades smartmontools fwupd ufw msmtp-mta bsd-mailx dnsutils uidmap slirp4netns acl
+# a copy's containers write into it (lib/tinyguy/provision.py, serve); sbsigntool: sbverify,
+# a kernel's signature checked before a restart with Secure Boot on (lib/tinyguy/reboot.py)
+PKGS=(sudo curl ca-certificates gpg git openssh-server tmux iw python3 unattended-upgrades smartmontools fwupd ufw msmtp-mta bsd-mailx dnsutils uidmap slirp4netns acl sbsigntool
       cups cups-client cups-ipp-utils cups-filters avahi-daemon avahi-utils sane-utils sane-airscan)   # printers and scanners (docs/PRINTERS.md)
 missing=(); for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
 if [ ${#missing[@]} = 0 ]; then ok "base packages"
@@ -286,6 +289,27 @@ for d in /dev/nvme?n1 /dev/sd?; do
   h=$(smartctl -H "$d" 2>/dev/null | grep -iE "overall|health status" | sed 's/.*: *//') || true
   [ -n "$h" ] && ok "disk $d: $h"
 done
+
+step "Restarts into a new kernel"
+# GRUB boots a saved entry and tries a new kernel for one start; panic=10; the hardware
+# watchdog when the machine has one; the check after a restart and the [reboot] schedule
+# (lib/tinyguy/reboot.py). A machine without GRUB (a container) gets a note.
+if [ -f "$HERE/../lib/tinyguy/reboot.py" ]; then
+  rbargs=(setup); [ $CHECK = 1 ] && rbargs+=(--check)
+  if out=$(PYTHONPATH="$HERE/../lib" python3 -m tinyguy.reboot "${rbargs[@]}" 2>&1); then
+    while IFS= read -r line; do
+      case $line in
+        '') ;;
+        ok\ *) ok "${line#ok }" ;;
+        note\ *) note "${line#note }" ;;
+        would\ *|NOT\ OK*) note "$line" ;;
+        *) did "$line" ;;
+      esac
+    done <<<"$out"
+  else
+    note "NOT OK: restarts: ${out//$'\n'/; }"
+  fi
+else note "no lib/ next to setup/: restarts are set up by the next run of base.sh from a checkout"; fi
 
 step "Mail"
 # The system side (msmtp to Resend, root's mail to the admins, failure alerts) once

@@ -7,6 +7,7 @@ in front of it:
   GET  /api/state     JSON: projects, groups, host load
   GET  /api/whoami    JSON: the tailnet identity Caddy's /auth check resolved
   GET  /api/system    JSON: live system metrics with 5 minutes of history (visualizer)
+  GET  /api/reboot    JSON: everyone's notice of a coming restart (lib/tinyguy/reboot.py)
   GET  /plugins/<id>/<version>/panel/...   a turned-on plugin's panel files (PANEL_CSP)
   GET  /*             the static page in ./static
 
@@ -45,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from tinyguy import config as cfg  # noqa: E402
 from tinyguy import users as usr  # noqa: E402
 from tinyguy import provision  # noqa: E402
+from tinyguy import reboot as rb  # noqa: E402
 import sysmon  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -264,6 +266,22 @@ class Hub:
         # Screen mirror (Watch → Their screen): each person's latest page snapshot, kept only
         # while an admin watches their screen (session "~page"), in memory.
         self.mirror: dict[str, dict] = {}
+        # When each login last asked the dashboard anything (an open page asks every few
+        # seconds): Reboot now's list of who is working. In memory only.
+        self.seen: dict[str, float] = {}
+
+    # -- who has the dashboard open
+    def saw(self, login: str) -> None:
+        if login:
+            with self.cond:
+                self.seen[login.lower()] = self.clock()
+
+    def recent(self, within: float = 300.0) -> list[dict]:
+        """Logins seen in the last <within> seconds, most recent first, with seconds since."""
+        now = self.clock()
+        with self.cond:
+            items = [(t, k) for k, t in self.seen.items() if now - t <= within]
+        return [{"login": k, "ago": int(now - t)} for t, k in sorted(items, reverse=True)]
 
     # -- impersonation
     def impersonating(self, admin_login: str) -> dict | None:
@@ -677,8 +695,26 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/auth":
             return self._auth()
+        if path.startswith("/api/") and self.hub is not None:
+            self.hub.saw(self._login())
         if path == "/api/state":
             return self._json(self.state.get())
+        if path == "/api/reboot":            # everyone: a coming restart, for the notice on every page
+            try:
+                r = cfg.load().reboot
+            except (OSError, cfg.ConfigError):
+                r = cfg.RebootConfig()
+            return self._json({"ok": True, **rb.notice(rb.Where(), r, os.uname().release, time.time())})
+        if path == "/api/admin/reboot":      # the Machine tab and Reboot now's dialog (the helper's reboot_get)
+            if self.headers.get("X-Tinyguy-Role", "") != "admin":
+                return self._json({"ok": False, "error": "admins only"}, 403)
+            try:
+                resp = provision.request({"op": "reboot_get", **self._actor()}, timeout=60)
+            except (OSError, ValueError) as e:
+                return self._json({"ok": False, "error": f"the account helper didn't answer: {e}"}, 502)
+            if resp.get("ok"):
+                resp["dashboard"] = self.hub.recent() if self.hub is not None else []
+            return self._json(resp, 200 if resp.get("ok", True) else 400)
         if path == "/api/system":
             if self.sampler is None:
                 return self._json({"error": "sampler not running"}, 503)
@@ -959,6 +995,10 @@ class Handler(BaseHTTPRequestHandler):
         "/api/admin/upgrade/settings": lambda self, b: {"op": "upgrade_settings", **self._actor(),
                                                         "channel": b.get("channel"), "auto": b.get("auto")},
         "/api/admin/mail/test": lambda self, b: {"op": "mail_test", **self._actor()},
+        "/api/admin/reboot/settings": lambda self, b: {"op": "reboot_settings", **self._actor(), "auto": b.get("auto"),
+                                                       "day": b.get("day"), "time": b.get("time")},
+        "/api/admin/reboot/now": lambda self, b: {"op": "reboot_now", **self._actor()},
+        "/api/admin/reboot/cancel": lambda self, b: {"op": "reboot_cancel", **self._actor(), "undo": bool(b.get("undo"))},
         # DNS provider: the credentials in these bodies go to the helper only; neither this
         # log (request lines) nor the helper's audit log has them.
         "/api/admin/dns/check": lambda self, b: {"op": "dns_check", **self._actor(), "provider": b.get("provider", ""),
@@ -1125,6 +1165,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if self.hub is not None:
+            self.hub.saw(self._login())
         if path in self.LOCAL_POSTS:
             if not self.headers.get("Content-Type", "").startswith("application/json"):
                 return self._json({"ok": False, "error": "send JSON"}, 415)

@@ -213,6 +213,8 @@ class Config:
     agents: AgentsConfig = field(default_factory=lambda: AgentsConfig())
     # [plugins]: where plugins come from, and which are turned on (lib/tinyguy/plugins.py).
     plugins: PluginsConfig = field(default_factory=lambda: PluginsConfig())
+    # [reboot]: when the machine restarts by itself into a newer kernel (lib/tinyguy/reboot.py).
+    reboot: "RebootConfig" = field(default_factory=lambda: RebootConfig())
 
     @property
     def dashboard_fqdn(self) -> str:
@@ -471,6 +473,48 @@ def plugins_toml(p: PluginsConfig) -> str:
     return f"sources = {arr(p.sources)}\non = {arr(p.on)}\n"
 
 
+@dataclass(frozen=True)
+class RebootConfig:
+    """The [reboot] table: whether the machine restarts by itself when a newer kernel is
+    installed (auto, default true), on which day (day: "any", or "mon" ... "sun"; default
+    "any") and at what time (time: "HH:MM", 24-hour, the machine's own time zone; default
+    "04:00"). A machine without the table uses these defaults; only the System page's
+    Machine tab writes it (the root helper's reboot_settings), never an upgrade, so a
+    release that doesn't know the table never meets it during an upgrade."""
+    auto: bool = True
+    day: str = "any"
+    time: str = "04:00"
+
+
+REBOOT_DAYS = ("any", "mon", "tue", "wed", "thu", "fri", "sat", "sun")
+REBOOT_TIME_RE = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+REBOOT_KEYS = ("auto", "day", "time")
+
+
+def parse_reboot(raw) -> RebootConfig:
+    """[reboot]: auto (true or false), day ("any", "mon" ... "sun") and time ("HH:MM")."""
+    if raw is None:
+        return RebootConfig()
+    if not isinstance(raw, dict):
+        raise ConfigError("reboot must be a table: [reboot]")
+    unknown = sorted(set(raw) - set(REBOOT_KEYS))
+    if unknown:
+        raise ConfigError(f"[reboot]: unknown key(s) {', '.join(unknown)} (known: {', '.join(REBOOT_KEYS)})")
+    auto, day, time_ = raw.get("auto", True), raw.get("day", "any"), raw.get("time", "04:00")
+    if not isinstance(auto, bool):
+        raise ConfigError("[reboot] auto must be true or false")
+    if day not in REBOOT_DAYS:
+        raise ConfigError(f"[reboot] day must be one of {', '.join(REBOOT_DAYS)}")
+    if not isinstance(time_, str) or not REBOOT_TIME_RE.fullmatch(time_):
+        raise ConfigError("[reboot] time must be a 24-hour time such as \"04:00\"")
+    return RebootConfig(auto, day, time_)
+
+
+def reboot_toml(r: RebootConfig) -> str:
+    """The [reboot] table's lines for <r>."""
+    return f'auto = {"true" if r.auto else "false"}\nday = "{r.day}"\ntime = "{r.time}"\n'
+
+
 def parse_upgrade(up) -> dict:
     """[upgrade]: channel ("release" or "main") and auto (true or false)."""
     if not isinstance(up, dict) or set(up) - {"channel", "auto"}:
@@ -544,12 +588,13 @@ def parse(raw: dict) -> Config:
         workspaces.append(Workspace(name, w.get("label") or name, [by_name[m] for m in members],
                                     str(w.get("_source", "")), str(w.get("added_by", "")), formerly))
     return Config(domain, projects, workspaces, dashboard_host, admin_account, mail_domain,
-                  parse_dns(raw.get("dns")), parse_agents(raw.get("agents")), parse_plugins(raw.get("plugins")))
+                  parse_dns(raw.get("dns")), parse_agents(raw.get("agents")), parse_plugins(raw.get("plugins")),
+                  parse_reboot(raw.get("reboot")))
 
 
 # ------------------------------------------------------------------ rewriting one table
-# The root helper changes [dns], [upgrade], [agents] and [plugins] in /etc/tinyguy/config.toml (the
-# System page's DNS, Upgrades, Agents and Plugins tabs). Everything else in the file stays as it was written, comments included.
+# The root helper changes [dns], [upgrade], [agents], [plugins] and [reboot] in /etc/tinyguy/config.toml
+# (the System page's DNS, Upgrades, Agents, Plugins and Machine tabs). Everything else in the file stays as it was written, comments included.
 
 _HEADER_RE = re.compile(r"^\s*\[\s*([A-Za-z0-9_.\"' -]+?)\s*\]\s*(#.*)?$")
 _ARRAY_HEADER_RE = re.compile(r"^\s*\[\[")

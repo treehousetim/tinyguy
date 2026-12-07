@@ -299,6 +299,70 @@ in Claude carries on. The same session is shared between the browser and SSH.
 Claude restarts itself in the same conversation when it exits; Ctrl-C during the
 pause gives a shell instead.
 
+## Updates and reboots
+
+Debian's updates, the security ones and new kernels included, install by themselves every
+day (unattended-upgrades). A new kernel is used only after a restart. Tiny Guy restarts
+the machine in two ways, both admins only:
+
+- **Reboot now**: System settings → Machine → **Reboot now…**, or **Reboot…** beside the
+  machine monitor's "reboot needed" chip. The dialog shows the kernel the machine will
+  start, any check that stops it, and who is working (an attached terminal, or the dashboard
+  open in the last 5 minutes). The machine restarts one minute later; every dashboard shows
+  the time meanwhile, and an admin can cancel it until then.
+- **On a schedule** (`[reboot]` in the config; System settings → Machine → Automatic
+  restarts): `auto = true`, `day = "any"` (or `"mon"` … `"sun"`), `time = "04:00"` (24-hour,
+  the machine's time zone) unless set. At that time, the machine restarts when Debian says a
+  restart is needed (`/run/reboot-required`) and a kernel newer than the running one is
+  installed. Every dashboard says so from three hours before. **Cancel the restart on
+  <date>** skips that one night.
+
+Each restart is safe to leave unattended:
+
+1. **Checks first.** GRUB is set up as below and can write its environment file (a plain
+   ext2/3/4 or FAT `/boot`, not LVM, RAID, btrfs or ZFS); the new kernel's `vmlinuz` and
+   `initrd.img` are in `/boot` and have a menu entry; `/boot` has room for another initramfs;
+   with Secure Boot on, the kernel image is signed (`sbverify --list`, or a package from
+   Debian's `linux-signed-*`); no Tiny Guy upgrade is running. A failed check: no restart,
+   and the reasons are shown and recorded.
+2. **The new kernel is tried once.** GRUB starts its saved entry; Tiny Guy sets that to the
+   running kernel and sets the new one for the next start only (`grub-reboot`). A kernel
+   that panics restarts after 10 seconds (`kernel.panic = 10`, and `panic=10` on the kernel
+   command line for a panic early in a start); a machine that hangs is restarted by the
+   hardware watchdog (systemd's `RuntimeWatchdogSec=30s`), when the machine has one. Either
+   way the next start uses the saved entry: the previous kernel.
+3. **The check after the restart** (`tinyguy-boot-check.service`) waits up to 10 minutes for
+   a Tailscale address, the dashboard, the account helper and the edge web server (which
+   runs in Docker, so a kernel that breaks Docker shows here). When they are all back, the
+   new kernel becomes the saved entry (kept). When one isn't, the machine restarts once
+   more, into the previous kernel (reverted), and stays there. Sites that were running
+   before the restart and aren't running again are named in the result and the e-mail; a
+   site can fail for its own reasons, so it isn't a reason to go back. The schedule doesn't
+   try a kernel again after going back from it (Reboot now can); a newer kernel is tried
+   when it arrives.
+4. **The record.** System settings → Machine shows the running and the waiting kernel,
+   whether a restart is needed, the watchdog and panic settings, the result of the recent
+   restarts (kept or reverted, why, when, who), and the schedule. Each restart, refusal,
+   result, cancel and settings change is in the audit log (`journalctl -t tinyguy-users`).
+   The admins get an e-mail before and after each restart, when mail is set up.
+
+People's sites and Remote Control are their own systemd services (enabled, with lingering
+on), and the edge web server restarts with Docker, so they come back by themselves.
+
+`setup/base.sh` (every install and `dev upgrade`) sets this up: `/etc/default/grub.d/99-tinyguy.cfg`
+(`GRUB_DEFAULT=saved`, `GRUB_SAVEDEFAULT=false`, `panic=10`) and `update-grub`, the saved
+entry set to the running kernel when none is, `/etc/sysctl.d/90-tinyguy-panic.conf`,
+`/etc/systemd/system.conf.d/50-tinyguy-watchdog.conf` when `/dev/watchdog0` exists, and the
+units (`tinyguy-boot-check.service`, `tinyguy-reboot.service` and `.timer`). A machine that
+doesn't start with GRUB gets a note, and its restarts are refused. The state is in
+`/var/lib/tinyguy/reboot.json` (root, 600). `python3 -m tinyguy.reboot scheduled --dry-run`
+(and `boot-check --dry-run`), with `PYTHONPATH=lib`, print what the timer's service (or the
+check) would do, changing nothing.
+
+If a machine doesn't come back at all, it needs a person at the keyboard: the GRUB menu's
+**Advanced options** lists every installed kernel (choose the previous one), and root's
+password is in the password manager (docs/NEW-SERVER.md).
+
 ## Dashboard panels
 
 - **System** (`#system`): a live display of CPU, cores, memory, network, disk I/O, temperatures (°F), processes and containers. It also shows the OS, kernel, firmware, CPU mitigations and a health strip. All of it comes from `dashboard/sysmon.py`, which needs no root.

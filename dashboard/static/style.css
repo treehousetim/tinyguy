@@ -1086,3 +1086,13 @@ td[data-label]::before { content: none; }
 .agent-tabs .signin-hint, .agent-tabs .signin-note, .agent-tabs .signin-wait { font-size: 12.5px; }
 
 .repo-group .group-save { font-size: 12px; margin-left: 6px; white-space: nowrap; }
+
+/* A coming restart (reboot.js): everyone's notice, Reboot now's dialog, the Machine tab. */
+.reboot-banner { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, var(--panel)); }
+.reboot-dialog { max-width: min(520px, calc(100vw - 32px)); }
+.reboot-dialog ul, .plain-list { margin: 4px 0 10px; padding-left: 18px; }
+.reboot-dialog .msg ul { margin-bottom: 0; }
+.reboot-banner .bad, #reboot-facts .bad { color: var(--bad); }
+.chip-btn { cursor: pointer; color: var(--hud-ink); border-color: var(--warn); }
+.chip-btn:hover { background: rgba(251,179,21,.15); }

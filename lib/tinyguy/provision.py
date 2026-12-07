@@ -32,6 +32,13 @@ Operations
                                                   whether the daily check installs new releases (admins)
   system_get    {actor, role}                  -> the machine's domain, dashboard name, tailnet name and
                                                   config file (admins)
+  reboot_get    {actor, role}                  -> kernels, whether a restart is needed, the watchdog and
+                                                  panic settings, GRUB, the checks, the schedule, the
+                                                  results, who has a terminal attached (admins)
+  reboot_settings {actor, role, auto, day, time} -> [reboot] in the config, and the timer rewritten (admins)
+  reboot_now    {actor, role}                  -> the checks, then a restart in a minute (admins)
+  reboot_cancel {actor, role, undo?}           -> stop a counting-down restart, or skip the next scheduled
+                                                  one (undo: don't skip it) (admins; lib/tinyguy/reboot.py)
   mail_status   {actor, role}                  -> whether alert mail is set up, the sending address and the
                                                   recipients; never the key (admins)
   mail_test     {actor, role}                  -> one test message to the recipients (admins)
@@ -142,6 +149,7 @@ from . import mail
 from . import pluginapply as pa
 from . import pluginjob
 from . import plugins as pl
+from . import reboot as rb
 from . import serve as srv
 from . import users as usr
 
@@ -501,7 +509,8 @@ def _config_writer(fn):
 class Helper:
     def __init__(self, load_config=None, registry_path: Path | None = None, dry_run: bool = False,
                  projects_d: Path | None = None, dns_files: dict | None = None,
-                 plugin_where: "pluginjob.Where | None" = None, jobs_inline: bool = False):
+                 plugin_where: "pluginjob.Where | None" = None, jobs_inline: bool = False,
+                 reboot_machine: "rb.Machine | None" = None):
         self._load_config = load_config or cfg.load
         self.registry_path = registry_path
         self.projects_d = projects_d or cfg.PROJECTS_D
@@ -519,6 +528,8 @@ class Helper:
         self.plugin_where = plugin_where or pluginjob.Where()
         self.jobs_inline = jobs_inline             # tests: run the plugins job here, not as a unit
         self.dns_writes = dns_files is not None or not dry_run
+        # Restarts (lib/tinyguy/reboot.py): the machine's GRUB, kernels and state (tests: a fake one).
+        self.reboot = reboot_machine or rb.Machine(dry_run=dry_run, out=log.info)
 
     # ----------------------------------------------------------- plumbing
     def config(self) -> cfg.Config:
@@ -533,7 +544,7 @@ class Helper:
     # other's file (a revoke undone by an invite saved at the same moment).
     READ_ONLY_OPS = {"status", "agents_signin_link", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
-                     "agents_get", "agents_status", "agents_session", "plugins_list",
+                     "agents_get", "agents_status", "agents_session", "plugins_list", "reboot_get",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
                      "plugin_call"}
@@ -1595,6 +1606,78 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         audit("upgrade", f"settings channel={want['channel']} auto={str(want['auto']).lower()} "
                          f"(was channel={old_up['channel']} auto={str(old_up['auto']).lower()})", actor)
         return {"ok": True, **want, "changed": new_conf != old_conf}
+
+    # ----------------------------------------------------------- restarts (lib/tinyguy/reboot.py)
+    def op_reboot_get(self, req: dict) -> dict:
+        self._admin(req)
+        return {"ok": True, **rb.status(self.reboot, self.config().reboot), "working": self._working()}
+
+    TMUX_CLIENTS = ["tmux", "list-clients", "-F", "#{session_name}\t#{client_activity}\t#{client_readonly}"]
+
+    def _working(self) -> list[dict]:
+        """Who has a terminal attached now (tmux clients, read-only watchers left out): each
+        person's login, their sessions and when they last typed. The Admin terminal is the
+        machine account's."""
+        if self.dry_run:
+            return []
+        people = [(u.login, u.unix) for u in self.registry().users if u.status == "active" and account_exists(u.unix)]
+        people.append(("Admin terminal", self.config().admin_account))
+        out = []
+        for login, unix in people:
+            try:
+                r = as_user(unix, self.TMUX_CLIENTS, timeout=10)
+            except (KeyError, OSError, subprocess.SubprocessError):
+                continue
+            sessions, last = set(), 0
+            for line in r.stdout.splitlines():
+                x = line.split("\t")
+                if len(x) == 3 and x[2] != "1":
+                    sessions.add(x[0])
+                    last = max(last, int(x[1]) if x[1].isdigit() else 0)
+            if sessions:
+                out.append({"login": login, "account": unix, "sessions": sorted(sessions), "typed": last})
+        return out
+
+    @_config_writer
+    def op_reboot_settings(self, req: dict) -> dict:
+        """[reboot] in the machine's config (the Machine tab), the previous file kept as
+        config.toml.bak, and the timer rewritten from it."""
+        actor = self._admin(req)
+        import tomllib
+        try:
+            want = cfg.parse_reboot({"auto": req.get("auto"), "day": req.get("day"), "time": req.get("time")})
+        except cfg.ConfigError as e:
+            raise Refused(str(e)) from None
+        if not self.dns_config.is_file():
+            raise Refused(f"this machine has no {self.dns_config}; run install.sh once first")
+        old_conf = self.dns_config.read_text()
+        try:
+            old = cfg.parse_reboot(tomllib.loads(old_conf).get("reboot"))
+            new_conf = cfg.replace_table(old_conf, "reboot", cfg.reboot_toml(want))
+            cfg.parse_reboot(tomllib.loads(new_conf).get("reboot"))
+        except (cfg.ConfigError, tomllib.TOMLDecodeError) as e:
+            raise Refused(f"{self.dns_config}: {e}") from None
+        if self.dns_writes and new_conf != old_conf:
+            self._write_root_file(self.dns_config.with_name(self.dns_config.name + ".bak"), old_conf, 0o600)
+            self._write_root_file(self.dns_config, new_conf, 0o644)
+        done = [] if self.dry_run else rb.write_timer(self.reboot, want)
+        audit("reboot", f"settings auto={str(want.auto).lower()} day={want.day} time={want.time} "
+                        f"(was auto={str(old.auto).lower()} day={old.day} time={old.time})", actor)
+        return {"ok": True, "auto": want.auto, "day": want.day, "time": want.time, "on_calendar": rb.on_calendar(want),
+                "changed": new_conf != old_conf, "done": done}
+
+    def op_reboot_now(self, req: dict) -> dict:
+        """Reboot now: refused with the reasons when a check fails; otherwise the machine
+        restarts in a minute (everyone's dashboard says when), unless an admin cancels."""
+        actor = self._admin(req)
+        try:
+            return {"ok": True, **rb.start_now(self.reboot, actor)}
+        except rb.RebootError as e:
+            raise Refused(f"not restarting: {e}") from None
+
+    def op_reboot_cancel(self, req: dict) -> dict:
+        actor = self._admin(req)
+        return {"ok": True, "note": rb.cancel(self.reboot, actor, undo=bool(req.get("undo")))}
 
     # ----------------------------------------------------------- the System page
     def op_system_get(self, req: dict) -> dict:

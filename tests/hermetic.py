@@ -76,6 +76,8 @@ PATHS = {
     "TINYGUY_PLUGINS_CACHE": TMP / "plugin-sources",
     "TINYGUY_PLUGINS_BIN": TMP / "bin",
     "TINYGUY_PLUGINS_JOB": TMP / "plugins-job.json",
+    "TINYGUY_REBOOT_STATE": TMP / "reboot.json",
+    "TINYGUY_REBOOT_NOTICE": TMP / "reboot-notice.json",
 }
 for name, path in PATHS.items():
     os.environ[name] = str(path)

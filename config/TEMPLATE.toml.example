@@ -73,6 +73,15 @@ dashboard_host = "tinyguy.example.com"
 # sources = ["https://github.com/treehousetim/tinyguy-plugins.git"]
 # on = ["messaging"]
 
+# Restarts into a newer kernel (README, Updates and reboots). auto: when a newer kernel is
+# installed and Debian says a restart is needed, the machine restarts by itself on `day`
+# ("any", or "mon" ... "sun") at `time` (24-hour, the machine's time zone). Without the
+# table: auto = true, any day, 04:00. The System page's Machine tab writes this table.
+# [reboot]
+# auto = true
+# day = "any"
+# time = "04:00"
+
 # Keep top-level settings above this line: in TOML, keys after a [[project]] belong to it.
 
 # Per project:

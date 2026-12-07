@@ -284,6 +284,13 @@
       const s = document.createElement("span"); s.className = `chip s ${cls}`; s.textContent = text;
       if (tip) s.title = tip;
       hs.append(s);
+      // Admins: Reboot now's dialog (reboot.js), beside the "reboot needed" chip.
+      if (text.startsWith("reboot needed") && typeof me !== "undefined" && me.role === "admin" && typeof tgReboot !== "undefined") {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "chip chip-btn"; b.textContent = "Reboot…";
+        b.addEventListener("click", () => tgReboot.open());
+        hs.append(b);
+      }
     }
 
     const fmtUp = (s) => uptime(Math.floor(Date.now() / 1000) - s);

@@ -20,7 +20,7 @@ The menu names differ between makers; these are the settings to look for.
 | USB boot | **on** |
 | Onboard network card | **on** |
 | SMART reporting | **on** |
-| After a power loss (AC recovery) | **Power On** (comes back after a power cut) |
+| After a power loss (AC recovery) | **Power On** (comes back after a power cut; a machine that stops during a restart comes back when its power is switched off and on) |
 | Deep sleep / ErP | **off** |
 | Secure Boot | leave **on** (Debian 13 boots with it) |
 | Setup (admin) password | set one; keep it in a password manager |
@@ -55,6 +55,8 @@ The rest is automatic: whole disk (LVM), SSH server and standard utilities only,
 your Mac's key for root. Root gets a random password, kept in `/root/ROOT-PASSWORD.txt`
 (only root can read it); `setup/new-machine.sh` shows it at the end, to save in the
 password manager. Log in at the keyboard as root and note the address: `ip -br addr`.
+Keep that password: with a keyboard and screen at the machine, it is the last way in when
+a machine doesn't come back on the network (README, Updates and reboots).
 
 Without the preseed stick (manual install): guided LVM on the whole disk, no encryption
 (a passphrase at every boot means no unattended restart), software: SSH server +

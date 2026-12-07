@@ -44,4 +44,33 @@ TS
   chmod 755 /usr/bin/tailscale'
 
 echo "==> the installer, all steps"
-docker exec "$NAME" bash /src/setup/install-tinyguy.sh --repo /src --ref main --yes --skip-dns-check
+# It ends in NOT OK for the certificate checks (the DNS credential is fake); any other NOT OK fails the run.
+out=$(docker exec "$NAME" bash /src/setup/install-tinyguy.sh --repo /src --ref main --yes --skip-dns-check 2>&1) || true
+printf '%s\n' "$out"
+if grep "NOT OK" <<<"$out" | grep -qv "certificate is valid"; then echo "FAILED: the installer said NOT OK (above)"; exit 1; fi
+
+echo "==> restarts (lib/tinyguy/reboot.py): base.sh from this checkout, twice"
+# A container has no GRUB and no hardware watchdog: base.sh says so, writes the panic setting
+# and the units, and turns on the check after a restart and the schedule. The second run
+# changes nothing in that step.
+section() { sed -n '/==> Restarts into a new kernel/,/==> Mail/p'; }
+first=$(docker exec "$NAME" bash /src/setup/base.sh --admin tinyguy 2>&1 | section)
+printf '%s\n' "$first"
+second=$(docker exec "$NAME" bash /src/setup/base.sh --admin tinyguy 2>&1 | section)
+printf '%s\n' "$second"
+! grep -q "NOT OK" <<<"$first$second" || { echo "FAILED: base.sh's restart step said NOT OK"; exit 1; }
+grep -q "no GRUB on this machine" <<<"$first" || { echo "FAILED: no note about GRUB"; exit 1; }
+! grep -qE "installed|enabled|wrote" <<<"$second" || { echo "FAILED: the second run changed something"; exit 1; }
+docker exec "$NAME" systemctl is-enabled tinyguy-boot-check.service tinyguy-reboot.timer
+docker exec "$NAME" systemctl list-timers tinyguy-reboot.timer --no-pager
+docker exec "$NAME" cat /etc/sysctl.d/90-tinyguy-panic.conf
+
+echo "==> restarts: what the timer's service and the check after a restart would do (dry runs)"
+docker exec "$NAME" env PYTHONPATH=/src/lib python3 -m tinyguy.reboot scheduled --dry-run
+docker exec "$NAME" env PYTHONPATH=/src/lib python3 -m tinyguy.reboot boot-check --dry-run
+docker exec "$NAME" env PYTHONPATH=/src/lib python3 -m tinyguy.reboot status | python3 -c '
+import json, sys
+s = json.load(sys.stdin)
+print("running", s["running"], "| checks:", "; ".join(s["checks"]) or "all pass", "| schedule:", s["on_calendar"])
+assert s["checks"], "a machine without GRUB must refuse restarts"'
+echo "==> done"

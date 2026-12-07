@@ -49,6 +49,16 @@ protections assume that, and are these:
   applied has every credential value replaced by `[hidden]`. The previous file is kept as
   `/etc/edge/dns.env.bak` (root, 600).
 - **Caddy's admin interface** is a Unix socket only root can open.
+- **Restarts: admins only.** Reboot now, cancelling a restart and the `[reboot]` schedule are
+  the root helper's `reboot_*` operations, refused for anyone who isn't an admin, run one at
+  a time, and recorded in its audit log, as is every restart the schedule starts and every
+  result. The restart itself runs as root in its own units (`tinyguy-reboot.service`, the
+  countdown `tinyguy-reboot-now`, `tinyguy-boot-check.service`), which take no input from the
+  dashboard: the countdown reads the admin's name from the state file the helper wrote.
+  `/var/lib/tinyguy/reboot.json` (who started each restart) is root's, mode 600; the
+  dashboard's notice for everyone reads `/var/lib/tinyguy/reboot-notice.json` (644), which
+  holds only times and a kernel version. A restart is refused when the kernel image isn't
+  signed and Secure Boot is on.
 - **Coding agents run as the person.** Claude Code and the other agents an admin turns on
   (System settings → Agents) run in the person's own account, with the copy's environment
   and tokens (its GitHub and Doppler tokens, its `[env]`), the same as Claude. Each person
