@@ -462,6 +462,7 @@ button.rc-switch { font-size: 12px; padding: 1px 8px; margin-left: 6px; }
 /* A copy's (or group's) agent buttons, on their own line under its name: 22px marks (with
    their border) and a 28px hit area each (the ::before), 6px apart so the hit areas don't overlap. */
 .agent-btns { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; padding: 3px; margin: -3px 0 0 -3px; }
+.agent-btns[hidden] { display: none; }
 .agent-btn { position: relative; width: 22px; height: 22px; padding: 0; border-radius: 6px; display: inline-grid;
   place-items: center; font-size: 10.5px; font-weight: 700; line-height: 1; letter-spacing: -.02em; flex: 0 0 auto;
   border-color: currentColor; background: var(--panel); }

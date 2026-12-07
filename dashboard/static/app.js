@@ -1278,6 +1278,7 @@ function agentButtons(name, label) {
     b.addEventListener("click", () => openCardPanel(p, name, label, b));
     box.append(b);
   }
+  box.hidden = !box.childElementCount;     // no agent turned on and no card panel: no empty row
   return box;
 }
 
