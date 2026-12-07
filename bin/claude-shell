@@ -1,10 +1,15 @@
 #!/bin/bash
-# Runs inside a session's tmux session (a project copy, or a workspace): load its settings,
-# start Claude, and when Claude exits leave a shell in the same folder so the session
-# (and its scrollback) survives. Type `claude` or `claude -c` to start it again.
+# Runs in one window of a session's tmux session (a project copy, or a workspace): load
+# the copy's settings, start the coding agent (Claude unless another agent's id is given:
+# lib/tinyguy/agents.py), and when it exits start it again, or leave a shell in the same
+# folder, so the window (and its scrollback) survives.
+#
+#   claude-shell <name> [agent]
 set -uo pipefail
 name=$1
-export PATH="$HOME/.local/bin:$PATH"
+agent=${2:-claude}
+[[ $agent =~ ^[a-z]{1,20}$ ]] || { echo "That isn't an agent."; exit 1; }
+export PATH="$HOME/.grok/bin:$HOME/.local/bin:$PATH"
 # The copy's own environment, as its site's commands get it: PORT, SITE_URL, the other
 # copies' COPY_<COPY>_URL / _PORT, the repository's [env], and your options for it.
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -20,11 +25,25 @@ if [ -n "$repo_key" ] && [ -r "$tf" ]; then DOPPLER_TOKEN=$(cat "$tf"); export D
 # The GitHub token for this repository, if one of yours covers it (My setup → GitHub tokens).
 gt="$HOME/.config/tinyguy/github/repo/$repo_key.token"
 if [ -n "$repo_key" ] && [ -r "$gt" ]; then GH_TOKEN=$(cat "$gt"); export GH_TOKEN; fi
-printf '\033]0;claude · %s\007' "$name"
+# The agent's command and its settings (agents.py), when it isn't Claude; each agent
+# gets the same copy environment as Claude.
+label=Claude
+if [ "$agent" != claude ]; then
+  if ! out=$(PYTHONPATH="$here/lib" python3 -m tinyguy.agents command "$agent" 2>&1); then
+    echo "$out"
+    exec bash -l
+  fi
+  mapfile -t cmd <<<"$out"
+  while IFS='=' read -r k v; do
+    [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] && export "$k=$v"
+  done < <(PYTHONPATH="$here/lib" python3 -m tinyguy.agents env "$agent" 2>/dev/null)
+  label=$agent
+fi
+printf '\033]0;%s · %s\007' "$agent" "$name"
 
-# Claude always comes back, in the same conversation: it starts with --continue,
-# and when it exits (two Ctrl-C, /exit, a crash) it restarts the same way. Ctrl-C during the short pause
-# drops to a shell instead; `exit` in that shell starts Claude again.
+# The agent always comes back. Claude comes back in the same conversation: it starts with
+# --continue, and when it exits (two Ctrl-C, /exit, a crash) it restarts the same way. Ctrl-C during the short pause
+# drops to a shell instead; `exit` in that shell starts the agent again.
 want_shell=0
 trap 'want_shell=1' INT
 # Remote Control: on while ~/.config/tinyguy/rc/<name> exists
@@ -46,18 +65,24 @@ rc_args() {
   printf '%s\0' --remote-control "$n"
 }
 while true; do
-  mapfile -d '' rc < <(rc_args)
+  rc=()
+  [ "$agent" = claude ] && mapfile -d '' rc < <(rc_args)
   started=$(date +%s)
   # Always pick up this folder's last conversation, also on the first start
   # (after a reboot or a closed session). With none to continue, --continue
   # gives up at once: start a new one.
-  claude --continue "${rc[@]}"
-  [ $(( $(date +%s) - started )) -lt 3 ] && { started=$(date +%s); claude "${rc[@]}"; }
+  if [ "$agent" = claude ]; then
+    claude --continue "${rc[@]}"
+    [ $(( $(date +%s) - started )) -lt 3 ] && { started=$(date +%s); claude "${rc[@]}"; }
+  else
+    "${cmd[@]}"
+  fi
   # Exiting within a few seconds again means something is wrong; don't spin.
   if [ $(( $(date +%s) - started )) -lt 5 ]; then pause=15; else pause=3; fi
   want_shell=0
   echo
-  echo "Claude exited. Restarting in ${pause}s, continuing the conversation."
+  if [ "$agent" = claude ]; then echo "Claude exited. Restarting in ${pause}s, continuing the conversation."
+  else echo "$label exited. Restarting in ${pause}s."; fi
   echo "Press Ctrl-C now for a shell instead (type 'exit' there to come back)."
   sleep "$pause" & wait $! 2>/dev/null
   if [ $want_shell = 1 ]; then

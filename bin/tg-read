@@ -1,0 +1,6 @@
+#!/bin/bash
+# tg-read: messages between the coding agents in one agent terminal (lib/tinyguy/tell.py).
+# Linked as /usr/local/bin/tg-read by install.sh. It refuses to run while [agents]
+# messaging is off in /etc/tinyguy/config.toml.
+here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+PYTHONPATH="$here/lib" exec python3 -m tinyguy.tell read "$@"

@@ -14,8 +14,10 @@ overrides it. A person's account is always named from their Tailscale login
 | Invited | their Tailscale login | (no account yet) | only the welcome wizard and the documentation |
 | Anyone else on the tailnet | | | a refusal that names their login, so they can ask for an invite |
 
-The **System** page (the machine's names and version, DNS and certificates, upgrades, alert mail) is at
-`/admin/system`: the ☰ menu (top left of every page) → **System settings**, or **System** at the top of the Users page.
+The **System** page is at `/admin/system`, in tabs: **Machine** (its names and version), **DNS and
+certificates**, **Upgrades**, **E-mail** and **Agents** (the coding agents besides Claude Code, and messaging
+between them). Each tab has its own address (`/admin/system#agents`). Open it from the ☰ menu (top left of
+every page) → **System settings** (it opens on Upgrades), or **System** at the top of the Users page.
 
 The ☰ menu lists the pages each person can use: Dashboard, Printers and Documentation for
 everyone; for admins also **People** (each active person, with **Watch** and **Impersonate**,
@@ -30,6 +32,44 @@ the admins control.
 **Bootstrap:** with no admin on the list, only the machine's Tailscale owner gets in
 (as admin, working as `admin_account`). Their first job: invite themselves as admin,
 so they get a personal account.
+
+## Coding agents: switching and signing in
+
+Each copy (and each group) has one **agent terminal**: its **Agents** button on the
+dashboard. Above the terminal is a row of tabs, Claude first, then each agent an admin has
+turned on (Gemini CLI, Codex CLI, Grok Build). Choosing a tab switches to that agent; its
+window starts the first time and keeps running after you switch away or close the
+dashboard. The keyboard works too: Tab to the row, Left and Right to move, Enter to choose.
+**Agents** opens on the agent you used last in that copy (on that browser); Claude the
+first time.
+
+Every agent runs as you, in the copy's folder, with the copy's environment (its site's
+`PORT` and addresses, its GitHub and Doppler tokens), the same as Claude.
+
+**Signing in.** Each agent uses your own account with its maker (README, Agents, says what
+each needs). The profile menu (your initial, top right) → **Agents** shows each one as
+*signed in* or *not signed in*. **Sign in** opens a tab on the dashboard with that agent's
+sign-in command, in your home folder's terminal: follow the link it prints, and close the
+tab when it says you're signed in. Claude Code: type `/login` in Claude.
+
+**Remote Control** (the Claude app, claude.ai/code) is Claude's only; switching it on or
+off restarts only the Claude window.
+
+**Messages between agents** (only when an admin turns messaging on). In an agent's
+window, ask it to involve another agent, or type the command yourself:
+
+| Agent | Command |
+|---|---|
+| Claude Code | `/tell <agent> <message>` |
+| Codex CLI | `/prompts:tell <agent> <message>` |
+| Gemini CLI | `/tell <agent> <message>` |
+| Grok Build | `/tell <agent> <message>` |
+
+`<agent>` is `claude`, `gemini`, `codex` or `grok`. The message appears in that agent's
+window as `[from <agent>] <message>`. From a shell in the agent terminal, `tg-tell <agent>
+<message>` sends one and `tg-read <agent> [lines]` prints the end of an agent's window. At
+most one message every 3 seconds and 10 a minute. **Messaging on** in the tab row pauses
+it for that terminal (it then reads **Messaging paused**; select it again to resume).
 
 ## Inviting someone
 

@@ -1,0 +1,53 @@
+#!/bin/bash
+# A copy's (or a group's) agent terminal is one tmux session, claude-<name>, with one
+# window per coding agent, named by the agent's id (claude, gemini, codex, grok). This
+# starts or stops one of those windows; bin/claude-term (the dashboard's terminal) and
+# systemd/user/tinyguy-rc@.service (Remote Control) both use it.
+#
+#   agent-window start <session> <dir> <name> <agent>
+#       make sure the session has <agent>'s window, running bin/claude-shell <name> <agent>
+#       in <dir>; the session is made with it when there is none
+#   agent-window stop <session> <agent>
+#       end <agent>'s window (the session ends with its last window)
+#
+# A session made before its windows had names has one window running Claude: it is
+# named "claude" here, so Remote Control and tg-tell find it.
+set -euo pipefail
+here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+
+what=${1:-}
+case $what in
+  start) [ $# = 5 ] || { echo "usage: agent-window start <session> <dir> <name> <agent>" >&2; exit 2; }
+         session=$2 dir=$3 name=$4 agent=$5 ;;
+  stop)  [ $# = 3 ] || { echo "usage: agent-window stop <session> <agent>" >&2; exit 2; }
+         session=$2 agent=$3 ;;
+  *) echo "usage: agent-window start|stop ..." >&2; exit 2 ;;
+esac
+[[ $session =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$ ]] || { echo "that isn't a session name" >&2; exit 2; }
+[[ $agent =~ ^[a-z]{1,20}$ ]] || { echo "that isn't an agent" >&2; exit 2; }
+
+# Name the unnamed Claude window of an older session "claude": the first window whose
+# command is bin/claude-shell and whose name isn't an agent's.
+name_legacy() {
+  local id wname cmd
+  tmux list-windows -t "=$session" -F '#{window_name}' 2>/dev/null | grep -qxF claude && return 0
+  while IFS=$'\t' read -r id wname cmd; do
+    case $wname in gemini|codex|grok) continue ;; esac
+    if [[ $cmd == *claude-shell* ]]; then tmux rename-window -t "$id" claude; return 0; fi
+  done < <(tmux list-windows -t "=$session" -F $'#{window_id}\t#{window_name}\t#{pane_start_command}' 2>/dev/null)
+}
+
+if [ "$what" = stop ]; then
+  tmux has-session -t "=$session" 2>/dev/null || exit 0
+  name_legacy
+  tmux kill-window -t "=$session:=$agent" 2>/dev/null || true
+  exit 0
+fi
+
+if ! tmux has-session -t "=$session" 2>/dev/null; then
+  tmux new-session -d -s "$session" -n "$agent" -c "$dir" "$here/bin/claude-shell" "$name" "$agent"
+  exit 0
+fi
+name_legacy
+tmux list-windows -t "=$session" -F '#{window_name}' | grep -qxF "$agent" && exit 0
+tmux new-window -d -t "=$session:" -n "$agent" -c "$dir" "$here/bin/claude-shell" "$name" "$agent"

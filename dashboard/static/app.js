@@ -1,6 +1,7 @@
 "use strict";
-// tinyguy dashboard. Polls /api/state; "Open Claude" opens /term/?arg=<project>
-// (ttyd → bin/claude-term → tmux session running claude in the project's dev/).
+// tinyguy dashboard. Polls /api/state; a card's Agents button opens
+// /term/?arg=<project>&arg=<agent> (ttyd → bin/claude-term → the project's tmux session,
+// one window per coding agent: Claude, and the others turned on in System settings → Agents).
 
 const REFRESH_MS = 10000;
 
@@ -25,6 +26,9 @@ let me = {};
 let copies = null;
 let access = null;          // the repositories your GitHub tokens reach (null: not known yet: show all)
 let claudeReady = true;   // logged in to Claude (needed for Remote Control)
+// The coding agents turned on on this machine (/api/agents), Claude first; and whether
+// they may send each other messages.
+let agentsInfo = { agents: [{ id: "claude", label: "Claude Code" }], messaging: false };
 let lastState = null;
 // Clones in progress: project name -> start time. Kept apart from the cards,
 // which are redrawn every few seconds, so the indicator stays until it's done.
@@ -179,6 +183,8 @@ async function whoami() {
   bar.hidden = false;
   const want = new URLSearchParams(location.search).get("open");
   if (want === "~home") { openTerminal("~home", "My terminal"); history.replaceState(null, "", "/"); }
+  const signin = /^~signin:([a-z]{1,20})$/.exec(want || "");
+  if (signin) { openSignin(signin[1]); history.replaceState(null, "", "/"); }
   if (typeof liveStart === "function") liveStart(w);     // live help (live.js)
 }
 
@@ -296,7 +302,7 @@ function groupBox(c) {
     const b = el("button", { type: "button", class: `icon-btn ${cls}`, title: label, "aria-label": label });
     b.innerHTML = svg; b.addEventListener("click", fn); return b;
   };
-  const claude = ic("btn-claude", `Claude for the whole group, in ~/projects/${c.name}`,
+  const claude = ic("btn-claude", `Agents for the whole group, in ~/projects/${c.name}`,
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v6.2M12 15.3v6.2M2.5 12h6.2M15.3 12h6.2M5.3 5.3l4.4 4.4M14.3 14.3l4.4 4.4M18.7 5.3l-4.4 4.4M9.7 14.3l-4.4 4.4"/></svg>',
     () => openTerminal(c.name, c.label));
   const shell = ic("btn-shell", `A terminal in ~/projects/${c.name}`,
@@ -507,7 +513,7 @@ function renderCopyRow(c, m = c.members[0]) {
       b.innerHTML = svg; b.addEventListener("click", fn); return b;
     };
     actions.append(
-      ic("btn-claude", c.workspace ? `Claude for the ${c.label} group (all its projects, in ~/projects/${c.name})` : "Claude in this copy (the same one as in the Claude app)",
+      ic("btn-claude", c.workspace ? `Agents for the ${c.label} group (all its projects, in ~/projects/${c.name})` : "Agents in this copy: Claude (the same one as in the Claude app) and the other coding agents",
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v6.2M12 15.3v6.2M2.5 12h6.2M15.3 12h6.2M5.3 5.3l4.4 4.4M14.3 14.3l4.4 4.4M18.7 5.3l-4.4 4.4M9.7 14.3l-4.4 4.4"/></svg>',
         () => openTerminal(c.name, c.workspace ? c.label : m.name)),
       ic("btn-shell", "A terminal in this copy's folder",
@@ -793,7 +799,7 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null) {
   box.append(dot(st === "active" ? "ok" : st === "inactive" ? "warn" : ""),
     `Remote Control: ${st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`,
     c.workspace ? el("span", { class: "muted", text: ` (the ${c.label} group's Claude)` }) : "");
-  box.title = "The same Claude as Open Claude, also in the Claude app and on claude.ai/code";
+  box.title = "The same Claude as the Claude tab of Agents, also in the Claude app and on claude.ai/code";
   const sw = el("button", { type: "button", class: "rc-switch", text: on ? "Turn off" : "Turn on" });
   if (!on && !claudeReady) { sw.disabled = true; sw.title = "Log in to Claude first (My setup)"; }
   sw.addEventListener("click", async () => {
@@ -1053,28 +1059,131 @@ $("#add-panel").addEventListener("submit", async (e) => {
 // ---------------------------------------------------------------- terminals
 
 // "~admin": a shell as the machine's admin account (admins only, /term-admin);
-// "~home": a shell in your own home folder; anything else: Claude in that project.
-function termUrl(name) {
+// "~home": a shell in your own home folder; "~signin:<agent>": signing in to an agent, in
+// a window of your home folder's terminal; anything else: that project's agent terminal,
+// on <agent>'s window.
+function termUrl(name, agent) {
   if (name === "~admin") return "/term-admin/?arg=~home";
   if (name.startsWith("~watch:")) {                 // an admin watching someone (live.js)
     const [, unix, ...rest] = name.split(":");
     return `/term-watch/?u=${encodeURIComponent(unix)}&arg=${encodeURIComponent(`~watch:${rest.join(":")}`)}`;
   }
-  return `/term/?arg=${encodeURIComponent(name)}`;
+  const base = `/term/?arg=${encodeURIComponent(name)}`;
+  return isAgentTerm(name) ? `${base}&arg=${encodeURIComponent(agent || "claude")}` : base;
+}
+const isAgentTerm = (name) => !name.startsWith("~");
+
+// The agent last used in a copy's (or group's) agent terminal, remembered per copy in this
+// browser; Claude when none is, or when that agent has been turned off.
+const AGENT_KEY = (name) => `tinyguy.agent.${name}`;
+function agentFor(name) {
+  const want = store.get(AGENT_KEY(name), "claude");
+  return agentsInfo.agents.some((a) => a.id === want) ? want : "claude";
 }
 
 function openTerminal(name, label) {
   if (!open.has(name)) {
+    const agentTerm = isAgentTerm(name);
     const tab = el("button", { class: "tab", role: "tab", type: "button", "aria-selected": "false" });
-    const close = el("span", { class: "close", role: "button", "aria-label": `Close ${label}`, title: "Close tab (Claude keeps running)", text: "×" });
+    const close = el("span", { class: "close", role: "button", "aria-label": `Close ${label}`,
+      title: agentTerm ? "Close tab (the agents keep running)" : "Close tab (it keeps running)", text: "×" });
     tab.append(label, close);
     tab.addEventListener("click", (e) => { if (e.target === close) closeTerminal(name); else activate(name); });
-    const frame = el("iframe", { title: `Claude: ${label}`, src: termUrl(name), allow: "clipboard-read; clipboard-write" });
+    const agent = agentTerm ? agentFor(name) : null;
+    const frame = el("iframe", { title: agentTerm ? `Agents: ${label}` : label, src: termUrl(name, agent),
+      allow: "clipboard-read; clipboard-write", id: `term-frame-${open.size}-${Date.now()}` });
     $("#tabs").append(tab); $("#frames").append(frame);
-    open.set(name, { tab, frame, label });
+    open.set(name, { tab, frame, label, agent });
   }
   activate(name);
   save();
+}
+
+// Signing in to an agent: its sign-in command in a window of your home folder's terminal.
+function openSignin(id) {
+  const a = agentsInfo.agents.find((x) => x.id === id);
+  openTerminal(`~signin:${id}`, `Sign in: ${a ? a.label : id}`);
+}
+window.tgOpenSignin = openSignin;
+
+// ---------------------------------------------------------------- agent tabs
+// Above an agent terminal: a tab per turned-on agent (Claude first), the current one
+// selected. Choosing one switches the terminal to that agent's tmux window, starting it
+// the first time. With messaging on, a switch pauses messages between them here.
+async function loadAgents() {
+  const r = await api("/api/agents");
+  if (r.ok === false || !Array.isArray(r.agents) || !r.agents.length) return;
+  agentsInfo = { agents: r.agents, messaging: !!r.messaging };
+  renderAgentTabs();
+}
+
+const pauseState = new Map();    // terminal name -> paused (true / false), as last read
+async function readPause(name) {
+  const r = await api(`/api/agents/session?name=${encodeURIComponent(name)}`);
+  if (r.ok !== false) { pauseState.set(name, !!r.paused); if (active === name) renderAgentTabs(); }
+}
+
+function selectAgent(name, id) {
+  const t = open.get(name);
+  if (!t || t.agent === id) { renderAgentTabs(); return; }
+  t.agent = id;
+  store.set(AGENT_KEY(name), id);
+  t.frame.src = termUrl(name, id);
+  renderAgentTabs();
+  t.frame.focus();
+}
+
+function renderAgentTabs() {
+  const row = $("#agent-tabs");
+  if (!row) return;
+  const t = active && open.get(active);
+  row.replaceChildren();
+  if (!t || !isAgentTerm(active)) { row.classList.remove("on"); return; }
+  row.classList.add("on");
+  const name = active;
+  const list = el("div", { class: "agent-tablist", role: "tablist", "aria-label": `Agents in ${t.label}` });
+  const tabs = agentsInfo.agents.map((a) => {
+    const on = a.id === t.agent;
+    const b = el("button", { type: "button", role: "tab", class: "agent-tab", "aria-selected": String(on),
+      "aria-controls": t.frame.id, tabindex: on ? "0" : "-1", "data-agent": a.id,
+      title: a.untested ? `${a.label} (untested on real accounts)` : a.label, text: a.label });
+    b.addEventListener("click", () => selectAgent(name, a.id));
+    return b;
+  });
+  // Left / Right / Home / End move between the tabs; Enter or Space (or a click) chooses.
+  list.addEventListener("keydown", (e) => {
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    let j = null;
+    if (e.key === "ArrowRight") j = (i + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") j = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") j = 0;
+    else if (e.key === "End") j = tabs.length - 1;
+    if (j === null) return;
+    e.preventDefault();
+    tabs.forEach((b, k) => b.setAttribute("tabindex", k === j ? "0" : "-1"));
+    tabs[j].focus();
+  });
+  list.append(...tabs);
+  row.append(list);
+  const current = tabs.find((b) => b.getAttribute("aria-selected") === "true");
+  if (current) list.scrollLeft = Math.max(0, current.offsetLeft - list.offsetLeft - 8);    // in view on a phone
+  if (agentsInfo.messaging && agentsInfo.agents.length > 1) {
+    const paused = pauseState.get(name);
+    const sw = el("button", { type: "button", class: "agent-pause", "aria-pressed": String(!!paused),
+      title: "Messages between the agents in this terminal (tg-tell)",
+      text: paused ? "Messaging paused" : "Messaging on" });
+    sw.addEventListener("click", async () => {
+      sw.disabled = true;
+      const r = await api("/api/agents/pause", { name, paused: !pauseState.get(name) });
+      sw.disabled = false;
+      if (r.ok === false) { sw.title = r.error || "it didn't change"; return; }
+      pauseState.set(name, !!r.paused);
+      renderAgentTabs();
+    });
+    row.append(sw);
+    if (paused === undefined) readPause(name);
+  }
 }
 
 function activate(name) {
@@ -1088,6 +1197,7 @@ function activate(name) {
   }
   $("#terminals").hidden = open.size === 0;
   layout.classList.toggle("term-open", open.size > 0);
+  renderAgentTabs();
   save();
 }
 
@@ -1097,16 +1207,20 @@ function closeTerminal(name) {
   t.tab.remove(); t.frame.remove(); open.delete(name);
   if (active === name) active = open.size ? [...open.keys()].at(-1) : null;
   if (active) activate(active);
-  else { $("#terminals").hidden = true; layout.classList.remove("term-open", "term-max"); }
+  else { $("#terminals").hidden = true; layout.classList.remove("term-open", "term-max"); renderAgentTabs(); }
   save();
 }
 
 function save() {
-  const keep = [...open].filter(([n]) => !n.startsWith("~watch:"));   // a watch is never reopened by itself
-  store.set(TABS_KEY, { open: keep.map(([n, t]) => [n, t.label]), active: active && active.startsWith("~watch:") ? null : active });
+  // A watch or a sign-in is never reopened by itself.
+  const once = (n) => n.startsWith("~watch:") || n.startsWith("~signin:");
+  const keep = [...open].filter(([n]) => !once(n));
+  store.set(TABS_KEY, { open: keep.map(([n, t]) => [n, t.label]), active: active && once(active) ? null : active });
 }
 
-$("#term-popout").addEventListener("click", () => { if (active) window.open(termUrl(active), "_blank", "noopener"); });
+$("#term-popout").addEventListener("click", () => {
+  if (active) window.open(termUrl(active, (open.get(active) || {}).agent), "_blank", "noopener");
+});
 $("#term-max").addEventListener("click", () => {
   const on = layout.classList.toggle("term-max");
   $("#term-max").textContent = on ? "Show projects" : "Expand";
@@ -1160,8 +1274,11 @@ $("#term-back").addEventListener("click", () => layout.classList.add("list-view"
 
 const TABS_KEY = filtered ? `tinyguy.tabs?${[...only].sort().join(",")}` : "tinyguy.tabs";
 const saved = store.get(TABS_KEY, { open: [], active: null });
-for (const [n, label] of saved.open || []) if (!n.startsWith("~watch:")) openTerminal(n, label);
-if (saved.active && open.has(saved.active)) activate(saved.active);
+// The agent list first, so a reopened agent terminal starts on the agent last used there.
+loadAgents().finally(() => {
+  for (const [n, label] of saved.open || []) if (!n.startsWith("~watch:") && !n.startsWith("~signin:")) openTerminal(n, label);
+  if (saved.active && open.has(saved.active)) activate(saved.active);
+});
 // Home-screen web apps have no browser reload; this is it. Terminal tabs come
 // back (they're remembered), and tmux keeps Claude running meanwhile.
 $("#reload").addEventListener("click", () => location.reload());

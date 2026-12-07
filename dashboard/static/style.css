@@ -105,7 +105,7 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 button.icon { padding: 4px 10px; font-size: 12px; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.terminals { flex: 1 1 auto; display: grid; grid-template-rows: auto 1fr; grid-template-columns: 1fr auto; border-left: 1px solid var(--border); background: var(--term-bg); min-width: 0; }
+.terminals { flex: 1 1 auto; display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: 1fr auto; border-left: 1px solid var(--border); background: var(--term-bg); min-width: 0; }
 .tabs { display: flex; overflow-x: auto; background: var(--panel); border-bottom: 1px solid var(--border); }
 .term-tools { display: flex; gap: 6px; align-items: center; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .tab { display: flex; align-items: center; gap: 6px; padding: 8px 10px 8px 14px; border: 0; border-right: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--muted); white-space: nowrap; }
@@ -118,7 +118,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .compose textarea { flex: 1; min-width: 0; resize: none; font: 16px/1.35 var(--font); color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; max-height: 30vh; }
 .compose textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .compose button { min-height: 42px; }
-@media (pointer: coarse), (max-width: 760px) { .keys, .compose { display: flex; } .terminals { grid-template-rows: auto 1fr auto auto; } }
+@media (pointer: coarse), (max-width: 760px) { .keys, .compose { display: flex; } .terminals { grid-template-rows: auto auto 1fr auto auto; } }
+/* The agent tabs above an agent terminal (app.js renderAgentTabs); empty for other terminals. */
+.agent-tabs { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.agent-tabs.on { padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.agent-tablist { display: flex; gap: 4px; overflow-x: auto; min-width: 0; flex: 1 1 auto; scrollbar-width: thin; }
+.agent-tab { padding: 3px 10px; font-size: 12.5px; border-radius: 999px; white-space: nowrap; color: var(--muted); background: transparent; }
+.agent-tab[aria-selected="true"] { color: var(--accent-text); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.agent-pause { flex: 0 0 auto; padding: 3px 10px; font-size: 12px; white-space: nowrap; }
+.agent-pause[aria-pressed="true"] { color: var(--warn); border-color: var(--warn); }
 .frames { grid-column: 1 / -1; position: relative; min-height: 0; }
 .frames iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--term-bg); }
 .frames iframe[hidden] { display: none; }
@@ -604,6 +612,17 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .sys-settings { display: flex; flex-direction: column; gap: 8px; }
+/* System settings' tabs: one row, scrolling sideways when it doesn't fit (a phone). */
+.sys-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border); margin: 0 0 14px; contain: inline-size;
+  scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.sys-tabs [role="tab"] { flex: 0 0 auto; white-space: nowrap; border: 0; border-radius: 8px 8px 0 0; background: transparent;
+  color: var(--muted); padding: 8px 14px; }
+.sys-tabs [role="tab"][aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
+.sys-tabs [role="tab"]:hover { color: var(--text); }
+[role="tabpanel"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.agent-setting { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.agent-setting:last-child { border-bottom: 0; }
+.agent-setting .badge { margin-left: 6px; }
 .sys-settings fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
 .sys-settings label.check { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 14px; color: var(--text); }
 .narrow h3 { margin: 6px 0 0; font-size: 14px; }
@@ -626,6 +645,14 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .who-facts dd { margin: 0; overflow-wrap: anywhere; }
 .who-actor { font-size: 12px; color: var(--bad); margin-top: 4px; }
 .menu-sep { border-top: 1px solid var(--border); margin: 4px 0; }
+.menu-heading { padding: 4px 10px 2px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.menu-note { padding: 4px 10px; font-size: 12.5px; color: var(--muted); }
+.agent-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; padding: 4px 6px 4px 10px; }
+.agent-row .agent-name { font-size: 13.5px; }
+.agent-row .agent-state { grid-row: 2; font-size: 12px; }
+.agent-row .agent-state.ok { color: var(--ok); }
+.agent-row .agent-state.bad { color: var(--muted); }
+.agent-row .agent-signin { grid-row: 1 / span 2; grid-column: 2; padding: 3px 10px; font-size: 12.5px; }
 .monitor-btn[aria-expanded="true"] { border-color: #338ced; color: #338ced; }
 
 @media (max-width: 760px) {

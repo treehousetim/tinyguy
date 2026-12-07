@@ -61,7 +61,9 @@ function tgDropMenu(button, menu) {
 }
 
 // The profile button in <who>: a round initial (from the name, else the login) with the
-// login as its tooltip. Its menu: who you are, then My setup and Doppler tokens.
+// login as its tooltip. Its menu: who you are, then My setup and Doppler tokens, then
+// Agents: each coding agent turned on here, signed in or not, with a Sign in button that
+// opens its sign-in command in your home folder's terminal (on the dashboard).
 // <w> is /api/whoami's answer (login, name, user, device, role, actor).
 function tgProfile(who, w) {
   const login = w.login || "";
@@ -82,8 +84,45 @@ function tgProfile(who, w) {
   const item = (href, text) => tgMake("a", { role: "menuitem", href, text });
   menu.append(card, tgMake("div", { class: "menu-sep", role: "separator" }),
     item("/welcome", "My setup"), item("/welcome#doppler", "Doppler tokens"));
+  if (["admin", "member"].includes(w.role)) {
+    const box = tgMake("div", { class: "agents-menu", role: "none" });
+    menu.append(tgMake("div", { class: "menu-sep", role: "separator" }),
+      tgMake("div", { class: "menu-heading", role: "none", id: "agents-menu-h", text: "Agents" }), box);
+  }
   who.replaceChildren(btn, menu);
   tgDropMenu(btn, menu);
+  const box = menu.querySelector(".agents-menu");
+  if (box) {
+    const opened = () => { if (!menu.hidden) tgAgentsMenu(box); };
+    btn.addEventListener("click", opened);
+    btn.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") opened(); });
+  }
+}
+
+// The profile menu's Agents rows, read each time the menu opens (/api/agents/status:
+// checked as you, in your home folder).
+async function tgAgentsMenu(box) {
+  if (!box.childElementCount) box.append(tgMake("div", { class: "menu-note", role: "none", text: "Loading…" }));
+  let r;
+  try { r = await (await fetch("/api/agents/status", { cache: "no-store" })).json(); } catch { r = { ok: false }; }
+  if (r.ok === false || !Array.isArray(r.agents)) {
+    box.replaceChildren(tgMake("div", { class: "menu-note", role: "none", text: (r && r.error) || "The agents didn't load." }));
+    return;
+  }
+  const focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.agent : null;
+  box.replaceChildren(...r.agents.map((a) => {
+    const signin = tgMake("button", { type: "button", role: "menuitem", class: "agent-signin", "data-agent": a.id,
+      "aria-label": `Sign in to ${a.label}`, title: a.needs || "", text: "Sign in" });
+    signin.addEventListener("click", () => {
+      if (typeof window.tgOpenSignin === "function") window.tgOpenSignin(a.id);
+      else location.href = `/?open=${encodeURIComponent(`~signin:${a.id}`)}`;
+    });
+    return tgMake("div", { class: "agent-row", role: "none" },
+      tgMake("span", { class: "agent-name", text: a.label }),
+      tgMake("span", { class: `agent-state ${a.signed_in ? "ok" : "bad"}`, text: a.signed_in ? "signed in" : "not signed in" }),
+      signin);
+  }));
+  if (focused) box.querySelector(`[data-agent="${focused}"]`)?.focus();
 }
 
 // ------------------------------------------------------------------ the navigation drawer
@@ -148,12 +187,14 @@ function tgNavCurrent(href) {
       kids.push(tgMake("span", { class: "nav-badge" }, tgMake("span", { class: "nav-dot", "aria-hidden": "true" }),
         badges[entry.badge]));
     }
+    // System settings opens on its Upgrades tab (the upgrade badge is about that tab).
+    const href = entry.href === "/admin/system" ? "/admin/system#upgrades" : entry.href;
     const a = entry.href
-      ? tgMake("a", { class: "nav-item", href: entry.href, "aria-current": current ? "page" : null }, ...kids)
+      ? tgMake("a", { class: "nav-item", href, "aria-current": current ? "page" : null }, ...kids)
       : tgMake("button", { type: "button", class: "nav-item nav-action" }, ...kids);
     a.addEventListener("click", (e) => {
       if (entry.action) { e.preventDefault(); setOpen(false); ACTIONS[entry.action](); }
-      else { if (current) e.preventDefault(); setOpen(false); }
+      else { if (current && href === entry.href) e.preventDefault(); setOpen(false); }
     });
     return a;
   }

@@ -114,6 +114,23 @@ class DnsConfig:
 
 
 @dataclass(frozen=True)
+class AgentsConfig:
+    """The [agents] table: which coding agents besides Claude Code (always installed) are
+    turned on, and whether they may send each other messages (tg-tell)."""
+    gemini: bool = False
+    codex: bool = False
+    grok: bool = False
+    messaging: bool = False
+
+    def on(self, agent_id: str) -> bool:
+        """Is this agent turned on? Claude Code always is."""
+        return agent_id == "claude" or (agent_id in ("gemini", "codex", "grok") and getattr(self, agent_id))
+
+    def as_dict(self) -> dict:
+        return {k: getattr(self, k) for k in AGENTS_ORDER}
+
+
+@dataclass(frozen=True)
 class Config:
     domain: str
     projects: list[Project]
@@ -132,6 +149,9 @@ class Config:
     mail_domain: str = ""
     # Certificates' DNS challenge and `dev dns` / `dev mail setup` records.
     dns: DnsConfig = field(default_factory=DnsConfig)
+    # [agents]: the coding agents besides Claude Code, and messaging between them
+    # (lib/tinyguy/agents.py).
+    agents: AgentsConfig = field(default_factory=lambda: AgentsConfig())
 
     @property
     def dashboard_fqdn(self) -> str:
@@ -286,6 +306,31 @@ def parse_dns(raw) -> DnsConfig:
     return DnsConfig(provider, module, line)
 
 
+AGENTS_ORDER = ("gemini", "codex", "grok", "messaging")
+AGENTS_KEYS = set(AGENTS_ORDER)
+
+
+def parse_agents(raw) -> AgentsConfig:
+    """[agents]: gemini, codex, grok and messaging, each true or false (default false).
+    Claude Code is always installed and has no key."""
+    if raw is None:
+        return AgentsConfig()
+    if not isinstance(raw, dict):
+        raise ConfigError("agents must be a table: [agents]")
+    unknown = sorted(set(raw) - AGENTS_KEYS)
+    if unknown:
+        raise ConfigError(f"[agents]: unknown key(s) {', '.join(unknown)} (known: {', '.join(AGENTS_ORDER)})")
+    for k, v in raw.items():
+        if not isinstance(v, bool):
+            raise ConfigError(f"[agents] {k} must be true or false")
+    return AgentsConfig(**raw)
+
+
+def agents_toml(a: AgentsConfig) -> str:
+    """The [agents] table's lines for <a>."""
+    return "".join(f"{k} = {'true' if getattr(a, k) else 'false'}\n" for k in AGENTS_ORDER)
+
+
 def parse_upgrade(up) -> dict:
     """[upgrade]: channel ("release" or "main") and auto (true or false)."""
     if not isinstance(up, dict) or set(up) - {"channel", "auto"}:
@@ -359,12 +404,12 @@ def parse(raw: dict) -> Config:
         workspaces.append(Workspace(name, w.get("label") or name, [by_name[m] for m in members],
                                     str(w.get("_source", "")), str(w.get("added_by", "")), formerly))
     return Config(domain, projects, workspaces, dashboard_host, admin_account, mail_domain,
-                  parse_dns(raw.get("dns")))
+                  parse_dns(raw.get("dns")), parse_agents(raw.get("agents")))
 
 
 # ------------------------------------------------------------------ rewriting one table
-# The root helper changes [dns] and [upgrade] in /etc/tinyguy/config.toml (the System page's
-# DNS and Upgrades sections). Everything else in the file stays as it was written, comments included.
+# The root helper changes [dns], [upgrade] and [agents] in /etc/tinyguy/config.toml (the System page's
+# DNS, Upgrades and Agents tabs). Everything else in the file stays as it was written, comments included.
 
 _HEADER_RE = re.compile(r"^\s*\[\s*([A-Za-z0-9_.\"' -]+?)\s*\]\s*(#.*)?$")
 _ARRAY_HEADER_RE = re.compile(r"^\s*\[\[")

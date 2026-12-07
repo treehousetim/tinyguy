@@ -51,6 +51,16 @@ dashboard_host = "tinyguy.example.com"
 #   token {env.DESEC_TOKEN}
 # }"""
 
+# Coding agents besides Claude Code (which is always installed): Gemini CLI, Codex CLI and
+# Grok Build, each true or false (default false), and whether the agents in one copy's
+# terminal may send each other messages (tg-tell; default false). Set them on the System
+# page's Agents tab, or here and then `dev upgrade`.
+# [agents]
+# gemini = true
+# codex = false
+# grok = false
+# messaging = false
+
 # Keep top-level settings above this line: in TOML, keys after a [[project]] belong to it.
 
 # Per project:

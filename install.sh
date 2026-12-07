@@ -20,7 +20,8 @@
 #      provider's credentials file, /etc/edge/dns.env (or /etc/edge/do.env on a
 #      DigitalOcean machine); the credentials are never in this repository
 #   4. installs the systemd units from systemd/, filling in your user and paths
-#   5. links bin/dev as ~/.local/bin/dev and /usr/local/bin/dev (for everyone)
+#   5. links bin/dev as ~/.local/bin/dev and /usr/local/bin/dev, and bin/tg-tell and
+#      bin/tg-read as /usr/local/bin/tg-tell and tg-read (for everyone)
 #   6. `dev sync`: the dashboard's HTTPS route from this machine's config file
 #   7. (re)starts the edge Caddy, the dashboard, the admin terminal and the account helper
 #   8. checks the dashboard answers on the tailnet
@@ -233,6 +234,13 @@ else ln -sfn "$REPO/bin/dev" "$HOME/.local/bin/dev"; ok "linked ~/.local/bin/dev
 if [ "$(readlink -f /usr/local/bin/dev 2>/dev/null)" = "$REPO/bin/dev" ]; then ok "/usr/local/bin/dev → bin/dev (for everyone)"
 elif [ $CHECK = 1 ]; then note "would link /usr/local/bin/dev → bin/dev"
 else sudo ln -sfn "$REPO/bin/dev" /usr/local/bin/dev; ok "linked /usr/local/bin/dev → bin/dev (for everyone)"; fi
+# tg-tell and tg-read: messages between the agents in one agent terminal. They refuse to
+# run while [agents] messaging is off (lib/tinyguy/tell.py).
+for t in tg-tell tg-read; do
+  if [ "$(readlink -f "/usr/local/bin/$t" 2>/dev/null)" = "$REPO/bin/$t" ]; then ok "/usr/local/bin/$t → bin/$t"
+  elif [ $CHECK = 1 ]; then note "would link /usr/local/bin/$t → bin/$t"
+  else sudo ln -sfn "$REPO/bin/$t" "/usr/local/bin/$t"; ok "linked /usr/local/bin/$t → bin/$t (for everyone)"; fi
+done
 # The old shell hook (shell/dev-env.sh: a machine site's settings inside its folder) is gone.
 if grep -qF 'shell/dev-env.sh" ]' "$HOME/.bashrc" 2>/dev/null; then
   if [ $CHECK = 1 ]; then note "would remove the unused dev-env hook from ~/.bashrc"

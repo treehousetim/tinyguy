@@ -19,9 +19,10 @@ RemainAfterExit=yes
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=LANG=C.UTF-8
 Environment=TERM=xterm-256color
-# tmux session name as bin/claude-term makes it: claude-<name>, '.' and ':' -> '_'.
-ExecStart=/bin/sh -c 's=claude-$(printf %%s "%i" | tr ".:" "__"); tmux has-session -t "=$s" 2>/dev/null || tmux new-session -d -s "$s" -c "%h/projects/%i" "@REPO@/bin/claude-shell" "%i"'
-ExecStop=/bin/sh -c 's=claude-$(printf %%s "%i" | tr ".:" "__"); tmux kill-session -t "=$s" 2>/dev/null || true'
+# tmux session name as bin/claude-term makes it: claude-<name>, '.' and ':' -> '_'. Claude is
+# that session's "claude" window (bin/agent-window); the other agents' windows are left alone.
+ExecStart=/bin/sh -c 's=claude-$(printf %%s "%i" | tr ".:" "__"); "@REPO@/bin/agent-window" start "$s" "%h/projects/%i" "%i" claude'
+ExecStop=/bin/sh -c 's=claude-$(printf %%s "%i" | tr ".:" "__"); "@REPO@/bin/agent-window" stop "$s" claude || true'
 
 [Install]
 WantedBy=default.target

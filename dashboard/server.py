@@ -639,6 +639,27 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-Tinyguy-Role", "") != "admin":
                 return self._json({"ok": False, "error": "admins only"}, 403)
             return self._json({"ok": True, **dnsjob.read_state()})
+        if path == "/api/admin/agents":
+            return self._helper({"op": "agents_get", **self._actor()})
+        if path == "/api/admin/agents/job":    # the agents being installed (read here, as the DNS job)
+            from tinyguy import agentjob
+            if self.headers.get("X-Tinyguy-Role", "") != "admin":
+                return self._json({"ok": False, "error": "admins only"}, 403)
+            return self._json({"ok": True, **agentjob.read_state()})
+        if path == "/api/agents":              # the turned-on agents (the agent tabs, the profile menu)
+            from tinyguy import agents as ag
+            try:
+                c = cfg.load()
+            except (OSError, cfg.ConfigError) as e:
+                return self._json({"ok": False, "error": str(e)}, 500)
+            return self._json({"ok": True, "messaging": c.agents.messaging,
+                               "agents": [{"id": a.id, "label": a.label, "remote_control": a.remote_control,
+                                           "untested": a.untested} for a in ag.turned_on(c)]})
+        if path == "/api/agents/status":
+            return self._helper({"op": "agents_status", "login": self._login()})
+        if path == "/api/agents/session":
+            name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0]
+            return self._helper({"op": "agents_session", "login": self._login(), "name": name})
         if path == "/api/projects/repos":
             return self._helper({"op": "repos", "login": self._login()})
         if path == "/api/projects/copies":
@@ -826,6 +847,11 @@ class Handler(BaseHTTPRequestHandler):
         "/api/admin/dns/set": lambda self, b: {"op": "dns_set", **self._actor(), "provider": b.get("provider", ""),
                                                "values": b.get("values", {})},
         "/api/admin/dns/apply": lambda self, b: {"op": "dns_apply", **self._actor()},
+        "/api/admin/agents/set": lambda self, b: {"op": "agents_set", **self._actor(), "gemini": b.get("gemini"),
+                                                  "codex": b.get("codex"), "grok": b.get("grok"),
+                                                  "messaging": b.get("messaging")},
+        "/api/agents/pause": lambda self, b: {"op": "agents_pause", "login": self._login(), "name": b.get("name", ""),
+                                              "paused": b.get("paused")},
         "/api/admin/dns/records": lambda self, b: {"op": "dns_records", **self._actor()},
         "/api/admin/printers": lambda self, b: {"op": "printers", **self._actor(), "action": b.get("action", ""),
                                                 "name": b.get("name", ""), "uri": b.get("uri", ""),

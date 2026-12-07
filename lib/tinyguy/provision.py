@@ -44,6 +44,14 @@ Operations
                                                   provider's module, then the certificates (lib/tinyguy/dnsjob.py)
   dns_records   {actor, role}                  -> `dev dns --apply`: the records, through the API or listed
                                                   to create by hand (dns_*: admins; values never logged)
+  agents_get    {actor, role}                  -> each coding agent: on or off, installed version, what it
+                                                  needs; messaging between agents; the last apply (admins)
+  agents_set    {actor, role, gemini, codex, grok, messaging} -> [agents] in the config, then a background
+                                                  job installs / removes agents and messaging files
+                                                  (lib/tinyguy/agentjob.py) (admins)
+  agents_status {login}                        -> their turned-on agents, each signed in or not (checked as them)
+  agents_session {login, name}                 -> their agent terminal for a copy or group: messaging paused?
+  agents_pause  {login, name, paused}          -> pause or resume messaging in that terminal
   doppler_list  {login, role}                   -> Doppler tokens they can see (theirs, shared; admins: all names)
   doppler_add   {login, name, token, shared, repos} -> a new token, checked against what each repository reads
   doppler_update {login, id, name?, shared?, repos?} -> its owner changes it
@@ -104,6 +112,8 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+from . import agentjob
+from . import agents as ag
 from . import config as cfg
 from . import dnsjob
 from . import dnsprovider
@@ -466,6 +476,7 @@ class Helper:
         self.dns_legacy = Path(f.get("legacy", dnsprovider.LEGACY_DO_ENV))
         self.dns_state = Path(f.get("state", dnsjob.STATE))
         self.mail_env = Path(f.get("mail_env", mail.MAIL_ENV))
+        self.agents_state = Path(f.get("agents_state", agentjob.STATE))
         self.dns_writes = dns_files is not None or not dry_run
 
     # ----------------------------------------------------------- plumbing
@@ -480,7 +491,8 @@ class Helper:
     # (the helper answers several connections at once), so two changes can't overwrite each
     # other's file (a revoke undone by an invite saved at the same moment).
     READ_ONLY_OPS = {"status", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
-                     "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status"}
+                     "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
+                     "agents_get", "agents_status", "agents_session"}
     _change_lock = threading.Lock()
 
     def handle(self, req: dict) -> dict:
@@ -537,6 +549,8 @@ class Helper:
         claude, creds = self._kinds(u, [home / ".local" / "bin" / "claude", home / ".claude" / ".credentials.json"])
         if not claude:
             out["claude_install"] = self.ensure_claude(u.unix, home)    # self-repair
+        if c.agents.grok and not self._kinds(u, [home / ".grok" / "bin" / "grok"])[0]:
+            out["grok_install"] = self.ensure_grok(u.unix, True)          # self-repair
         r = as_user(u.unix, ["git", "config", "--global", "user.email"], timeout=10)
         out["steps"]["git"] = r.returncode == 0 and bool(r.stdout.strip())
         out["git_email"] = r.stdout.strip()
@@ -586,6 +600,7 @@ class Helper:
             if not (1001 <= uid <= 1299):
                 raise Refused(f"account {u.unix} got uid {uid}, outside the web terminal range (1001-1299)")
             steps.append(self.ensure_claude(u.unix, home))
+            steps += self.ensure_person_agents(u, c)
             steps.append(self.ensure_docker(u))
             as_user(u.unix, ["bash", "-c", "grep -qs '.local/bin' ~/.bashrc || "
                              "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.bashrc"])
@@ -675,6 +690,151 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
                         " | ".join((r.stderr or r.stdout).strip().splitlines()[-3:]))
             time.sleep(5)
         return "Claude Code didn't install (the status check retries it)"
+
+    # ----------------------------------------------------------- coding agents (lib/tinyguy/agents.py)
+    def ensure_grok(self, unix: str, on: bool) -> str:
+        """Grok Build in the person's own account, at the pinned version (xAI's installer,
+        run as them); removed (its programs, not their settings) when it is turned off."""
+        if self.dry_run:
+            return "Grok Build ready" if on else "Grok Build removed"
+        home = self._home(unix)
+        grok = [str(home / ".grok" / "bin" / "grok")]
+        have = run_as(unix, u_kinds, grok, timeout=30)[0]
+        if not on:
+            if not have:
+                return "Grok Build not installed"
+            r = as_user(unix, ["bash", "-c", ag.GROK_REMOVE], timeout=60)
+            return "removed Grok Build" if r.returncode == 0 else "NOT OK: Grok Build wasn't removed"
+        if have:
+            r = as_user(unix, [grok[0], "--version"], timeout=30)
+            if ag.AGENTS["grok"].version in r.stdout:
+                return "Grok Build already installed"
+        r = as_user(unix, ["bash", "-c", ag.grok_install_script(ag.AGENTS["grok"].version)], timeout=600)
+        if r.returncode == 0 and run_as(unix, u_kinds, grok, timeout=30)[0]:
+            return f"installed Grok Build {ag.AGENTS['grok'].version}"
+        log.warning("Grok Build install for %s failed: %s", unix,
+                    " | ".join((r.stderr or r.stdout).strip().splitlines()[-3:]))
+        return "NOT OK: Grok Build didn't install"
+
+    def sync_messaging(self, u: usr.User, c: cfg.Config) -> str:
+        """Their messaging files (a skill and a /tell command per turned-on agent) written
+        or removed, as them, in their home folder."""
+        want = ag.messaging_files([a.id for a in ag.turned_on(c)], c.agents.messaging)
+        if self.dry_run:
+            return f"messaging files: {len(want)}"
+        res = run_as(u.unix, ag.u_sync_files, str(self._home(u)), want, list(ag.ALL_FILES), timeout=30)
+        parts = []
+        if res["written"]:
+            parts.append(f"wrote {', '.join('~/' + f for f in res['written'])}")
+        if res["removed"]:
+            parts.append(f"removed {', '.join('~/' + f for f in res['removed'])}")
+        if res["kept"]:
+            parts.append(f"left their own {', '.join('~/' + f for f in res['kept'])}")
+        return "messaging files: " + ("; ".join(parts) if parts else "up to date")
+
+    def ensure_person_agents(self, u: usr.User, c: cfg.Config) -> list[str]:
+        """The agents installed per person (Grok Build), and the messaging files."""
+        return [self.ensure_grok(u.unix, c.agents.grok), self.sync_messaging(u, c)]
+
+    def op_agents_get(self, req: dict) -> dict:
+        self._admin(req)
+        from tinyguy import upgrade as up
+        c = self.config()
+        out = []
+        for a in ag.AGENTS.values():
+            d = ag.public(a, c.agents.on(a.id))
+            if a.install == "machine":
+                d["installed"] = "" if self.dry_run else ag.npm_installed_version(a)
+            out.append(d)
+        return {"ok": True, "agents": out, "messaging": c.agents.messaging,
+                "job": agentjob.read_state(self.agents_state),
+                "busy": False if self.dry_run else bool(up.read_state().get("running") or dnsjob.running(self.dns_state))}
+
+    def op_agents_set(self, req: dict) -> dict:
+        """[agents] in the machine's config (the previous file kept as config.toml.bak, as
+        upgrade_settings does), then the background job that applies it."""
+        actor = self._admin(req)
+        import tomllib
+        from tinyguy import upgrade as up
+        vals = {k: req.get(k) for k in cfg.AGENTS_ORDER}
+        try:
+            want = cfg.parse_agents(vals)
+        except cfg.ConfigError as e:
+            raise Refused(str(e)) from None
+        if not self.dns_config.is_file():
+            raise Refused(f"this machine has no {self.dns_config}; run install.sh once first")
+        if not self.dry_run and (up.read_state().get("running") or dnsjob.running(self.dns_state)):
+            raise Refused("an upgrade or a DNS change is running; try again when it has finished")
+        if agentjob.running(self.agents_state, active=(lambda: True) if self.dry_run else agentjob.unit_active):
+            raise Refused("the agents are being installed; try again when that has finished")
+        old_conf = self.dns_config.read_text()
+        try:
+            old = cfg.parse_agents(tomllib.loads(old_conf).get("agents"))
+        except (cfg.ConfigError, tomllib.TOMLDecodeError):
+            old = None
+        try:
+            new_conf = cfg.replace_table(old_conf, "agents", cfg.agents_toml(want))
+            cfg.parse_agents(tomllib.loads(new_conf).get("agents"))
+        except (cfg.ConfigError, tomllib.TOMLDecodeError) as e:
+            raise Refused(f"{self.dns_config}: {e}") from None
+        if self.dns_writes and new_conf != old_conf:
+            self._write_root_file(self.dns_config.with_name(self.dns_config.name + ".bak"), old_conf, 0o600)
+            self._write_root_file(self.dns_config, new_conf, 0o644)
+        shown = " ".join(f"{k}={str(v).lower()}" for k, v in want.as_dict().items())
+        was = " ".join(f"{k}={str(v).lower()}" for k, v in old.as_dict().items()) if old else "unreadable"
+        audit("agents", f"set {shown} (was {was})", actor)
+        if not self.dry_run:
+            agentjob.write_state({"running": True, "started": int(time.time()), "finished": 0, "error": "",
+                                  "output": ""}, self.agents_state)
+            cmd = ["systemd-run", "--quiet", "--collect", f"--unit={agentjob.UNIT}", "--property=TimeoutStartSec=3600",
+                   f"--setenv=PYTHONPATH={cfg.REPO_ROOT / 'lib'}", "/usr/bin/python3", "-m", "tinyguy.agentjob", "run"]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+            if r.returncode:
+                why = (r.stderr.strip().splitlines() or ["?"])[-1][:200]
+                agentjob.write_state({"running": False, "finished": int(time.time()), "error": f"couldn't start: {why}",
+                                      "output": ""}, self.agents_state)
+                raise Refused("saved, but installing didn't start: " + why)
+            audit("agents", "apply start", actor)
+        return {"ok": True, **want.as_dict(), "changed": new_conf != old_conf}
+
+    def op_agents_status(self, req: dict) -> dict:
+        """Their turned-on agents, each signed in or not: checked as them (run_as)."""
+        u = self._active(req)
+        c = self.config()
+        on = ag.turned_on(c)
+        signed = {} if self.dry_run else run_as(u.unix, ag.u_signed_in, str(self._home(u)), [a.id for a in on],
+                                                 timeout=30)
+        return {"ok": True, "messaging": c.agents.messaging,
+                "agents": [{"id": a.id, "label": a.label, "signed_in": bool(signed.get(a.id)),
+                            "untested": a.untested, "needs": a.needs} for a in on]}
+
+    def _agent_session(self, req: dict) -> tuple[usr.User, str]:
+        u = self._active(req)
+        try:
+            s = self.config().session(str(req.get("name", "")))
+        except KeyError:
+            raise Refused("no such project or group") from None
+        return u, s.tmux_session
+
+    def op_agents_session(self, req: dict) -> dict:
+        u, session = self._agent_session(req)
+        if self.dry_run:
+            return {"ok": True, "session": session, "paused": False}
+        r = as_user(u.unix, ["tmux", "show-options", "-q", "-v", "-t", f"={session}", "@tg_messaging_paused"], timeout=10)
+        return {"ok": True, "session": session, "paused": r.stdout.strip() == "1"}
+
+    def op_agents_pause(self, req: dict) -> dict:
+        u, session = self._agent_session(req)
+        paused = req.get("paused")
+        if not isinstance(paused, bool):
+            raise Refused("paused must be true or false")
+        if not self.dry_run:
+            r = as_user(u.unix, ["tmux", "set-option", "-t", f"={session}", "@tg_messaging_paused",
+                                 "1" if paused else "0"], timeout=10)
+            if r.returncode:
+                raise Refused("that agent terminal isn't running")
+        audit("agents", f"messaging {'paused' if paused else 'resumed'} session={session}", u.login)
+        return {"ok": True, "paused": paused}
 
     def op_git(self, req: dict) -> dict:
         u = self._active(req)
@@ -851,6 +1011,8 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             raise Refused("an upgrade is already running")
         if not self.dry_run and dnsjob.running(self.dns_state):
             raise Refused("a DNS provider change is being applied; upgrade after it finishes")
+        if not self.dry_run and agentjob.running(self.agents_state):
+            raise Refused("coding agents are being installed; upgrade after that finishes")
         if self.dry_run:
             return {"ok": True}
         cmd = ["systemd-run", "--quiet", "--collect", "--unit=tinyguy-upgrade-run", "--property=TimeoutStartSec=3600",
@@ -1669,16 +1831,17 @@ done
 
     RC_SWITCH = r"""
 set -u
-name=$1 what=$2
+name=$1 what=$2 aw=$3
+# Claude is the "claude" window of the copy's agent terminal; the other agents' windows stay.
 s="claude-$(printf %s "$name" | tr '.:' '__')" unit="tinyguy-rc@$name.service" mark="$HOME/.config/tinyguy/rc/$name"
 case $what in
   on)      mkdir -p "${mark%/*}"; : > "$mark"
-           tmux kill-session -t "=$s" 2>/dev/null       # its Claude restarts with Remote Control (--continue)
+           "$aw" stop "$s" claude 2>/dev/null        # its Claude restarts with Remote Control (--continue)
            systemctl --user enable -q "$unit" && systemctl --user restart "$unit" ;;
   off)     rm -f "$mark"
-           systemctl --user disable -q --now "$unit"     # ends that Claude; Open Claude starts one without
-           tmux kill-session -t "=$s" 2>/dev/null; true ;;
-  restart) tmux kill-session -t "=$s" 2>/dev/null; systemctl --user restart "$unit" ;;
+           systemctl --user disable -q --now "$unit"     # ends that Claude; Agents starts one without
+           "$aw" stop "$s" claude 2>/dev/null; true ;;
+  restart) "$aw" stop "$s" claude 2>/dev/null; systemctl --user restart "$unit" ;;
 esac
 """
 
@@ -1691,7 +1854,8 @@ esac
         if self.dry_run:
             return "active" if on != "off" else "off"
         self._linger(u)
-        r = as_user(u.unix, ["bash", "-c", self.RC_SWITCH, "rc", name, on], timeout=60)
+        r = as_user(u.unix, ["bash", "-c", self.RC_SWITCH, "rc", name, on, str(cfg.REPO_ROOT / "bin" / "agent-window")],
+                    timeout=60)
         if r.returncode:
             raise Refused("couldn't switch it: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
         return "active" if on != "off" else "off"

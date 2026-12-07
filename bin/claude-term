@@ -1,24 +1,44 @@
 #!/bin/bash
 # ttyd's command (systemd/tinyguy-term@.service: a person's own terminal, as them; and
-# tinyguy-term.service: the admin terminal). The browser opens /term/?arg=<session>;
-# ttyd passes <session> here: a project, or a workspace of several projects (a
-# member's name opens its workspace). Attach to that session's tmux session,
-# creating it (running Claude in your copy, ~/projects/<session>) if it isn't there yet.
+# tinyguy-term.service: the admin terminal). The browser opens
+# /term/?arg=<session>&arg=<agent>; ttyd passes them here: <session> is a project, or a
+# workspace of several projects (a member's name opens its workspace), and <agent> one of
+# the coding agents turned on on this machine (lib/tinyguy/agents.py; default claude).
+# Attach to that session's tmux session (its agent terminal) on the agent's window,
+# making the session and the window (bin/agent-window) when they aren't there yet.
 #
-# The argument comes from a URL, so it is only ever used after it matches a
-# project or workspace on this machine (its config file, projects.d, groups.d).
+# The arguments come from a URL, so they are only ever used after they match a
+# project or workspace on this machine (its config file, projects.d, groups.d) and a
+# turned-on agent.
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 
 fail() { printf '\r\n  %s\r\n\r\n  Close this tab and pick a project on the dashboard.\r\n' "$1"; sleep 600; exit 1; }
 
 name=${1:-}
+agent=${2:-claude}
 [ -n "$name" ] || fail "No project was given."
+[[ $agent =~ ^[a-z]{1,20}$ ]] || fail "That isn't an agent."
 # "~home": a plain shell in your home folder ("My terminal" / "Admin terminal" on
 # the dashboard), in its own tmux session so it also survives a closed tab.
 if [ "$name" = "~home" ]; then
   export TERM=xterm-256color
   exec tmux new-session -A -s home -c "$HOME" bash -l
+fi
+# "~signin:<agent>": sign in to a coding agent. A window of "~home"'s tmux session (My
+# terminal), named signin-<agent>, running the agent's sign-in command, so signing in
+# doesn't need a copy.
+if [[ $name == "~signin:"* ]]; then
+  agent=${name#"~signin:"}
+  [[ $agent =~ ^[a-z]{1,20}$ ]] || fail "That isn't an agent."
+  cmd=$(PYTHONPATH="$here/lib" python3 -m tinyguy.agents signin "$agent" 2>&1) || fail "$cmd"
+  export TERM=xterm-256color
+  tmux has-session -t "=home" 2>/dev/null || tmux new-session -d -s home -c "$HOME" bash -l
+  w="signin-$agent"
+  tmux list-windows -t "=home" -F '#{window_name}' | grep -qxF "$w" \
+    || tmux new-window -d -t "=home:" -n "$w" -c "$HOME" bash -lc "$cmd"
+  tmux select-window -t "=home:=$w"
+  exec tmux attach-session -t "=home"
 fi
 # "~watch:<tmux session>": an admin watching this person (dashboard Watch, /term-watch,
 # allowed by /auth for admins only): a read-only attach that doesn't change the window's
@@ -44,12 +64,18 @@ fi
 found=$(PYTHONPATH="$here/lib" python3 -c '
 import sys
 from tinyguy import config
+c = config.load()
 try:
-    s = config.load().session(sys.argv[1])
+    s = c.session(sys.argv[1])
 except KeyError:
     sys.exit(3)
+if not c.agents.on(sys.argv[2]):
+    sys.exit(4)
 print(s.name, s.tmux_session, "workspace" if isinstance(s, config.Workspace) else "project")
-' "$name") || fail "\"$name\" isn't a project on this machine."
+' "$name" "$agent") || case $? in
+  4) fail "$agent isn't turned on on this machine (an admin turns it on in System settings → Agents)." ;;
+  *) fail "\"$name\" isn't a project on this machine." ;;
+esac
 asked=$name
 read -r name session kind <<<"$found"
 
@@ -74,4 +100,6 @@ if [ $shell = 1 ]; then
   [ "$dir" = "$HOME/projects/$asked" ] && [ "$asked" != "$name" ] && shell_name="shell-$asked"
   exec tmux new-session -A -s "$shell_name" -c "$dir" bash -l
 fi
-exec tmux new-session -A -s "$session" -c "$dir" "$here/bin/claude-shell" "$name"
+"$here/bin/agent-window" start "$session" "$dir" "$name" "$agent" || fail "The agent terminal didn't start."
+tmux select-window -t "=$session:=$agent"
+exec tmux attach-session -t "=$session"

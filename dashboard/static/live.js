@@ -173,7 +173,7 @@ async function watchPanel(unix) {
     panel.append(scr);
     if (!r.sessions.length) panel.append(el("p", { class: "muted", text: "No terminals are open." }));
     for (const s of r.sessions) {
-      const label = s.name === "home" ? "My terminal" : s.name.startsWith("claude-") ? `Claude · ${s.name.slice(7)}` : s.name.startsWith("shell-") ? `Terminal · ${s.name.slice(6)}` : s.name;
+      const label = s.name === "home" ? "My terminal" : s.name.startsWith("claude-") ? `Agents · ${s.name.slice(7)}` : s.name.startsWith("shell-") ? `Terminal · ${s.name.slice(6)}` : s.name;
       const b = el("button", { type: "button", class: "watch-session" },
         el("b", { text: label }), el("span", { class: "muted", text: s.attached ? " · open" : " · not open" }));
       b.addEventListener("click", () => openWatch(r.account, r.login, s.name, label));

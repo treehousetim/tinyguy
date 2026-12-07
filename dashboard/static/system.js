@@ -1,6 +1,48 @@
 // Admin → System: the machine's names and version, upgrades (check, upgrade, the [upgrade]
-// settings, the last upgrade) and alert mail. The DNS and certificates section is admin-dns.js.
+// settings, the last upgrade) and alert mail. The DNS and certificates tab is admin-dns.js,
+// the Agents tab admin-agents.js.
 "use strict";
+
+// The page's tabs (the WAI-ARIA tabs pattern): one tab per section, each with its own
+// address (/admin/system#machine, #dns, #upgrades, #mail, #agents), so the back button
+// goes to the tab before. Left / Right / Home / End move between the tabs and show each.
+(() => {
+  const tabs = [...document.querySelectorAll('#sys-tabs [role="tab"]')];
+  if (!tabs.length) return;
+  const panel = (t) => document.getElementById(t.getAttribute("aria-controls"));
+  function show(hash, focus) {
+    const tab = tabs.find((t) => t.dataset.hash === hash) || tabs[0];
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      panel(t).hidden = !on;
+    }
+    if (focus) tab.focus();
+    tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  function go(tab, focus) {
+    if (location.hash !== `#${tab.dataset.hash}`) history.pushState(null, "", `#${tab.dataset.hash}`);
+    show(tab.dataset.hash, focus);
+  }
+  for (const t of tabs) t.addEventListener("click", () => go(t, false));
+  document.getElementById("sys-tabs").addEventListener("keydown", (e) => {
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    let j = null;
+    if (e.key === "ArrowRight") j = (i + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") j = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") j = 0;
+    else if (e.key === "End") j = tabs.length - 1;
+    if (j === null) return;
+    e.preventDefault();
+    go(tabs[j], true);
+  });
+  window.addEventListener("popstate", () => show(location.hash.slice(1), false));
+  window.addEventListener("hashchange", () => show(location.hash.slice(1), false));
+  show(location.hash.slice(1), false);
+})();
+
 (() => {
   const fmtTime = (t) => (t ? new Date(t * 1000).toLocaleString() : "");
   let following = false;

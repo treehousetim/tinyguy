@@ -49,10 +49,27 @@ protections assume that, and are these:
   applied has every credential value replaced by `[hidden]`. The previous file is kept as
   `/etc/edge/dns.env.bak` (root, 600).
 - **Caddy's admin interface** is a Unix socket only root can open.
+- **Coding agents run as the person.** Claude Code and the other agents an admin turns on
+  (System settings → Agents) run in the person's own account, with the copy's environment
+  and tokens (its GitHub and Doppler tokens, its `[env]`), the same as Claude. Each person
+  signs in to each agent with their own account; the credentials stay in their home
+  folder.
+- **Messages between agents stay with one person.** With messaging on, `tg-tell` types a
+  message into another agent's window only in the same tmux session: one person's agent
+  terminal for one copy or group, which only that person (and an admin watching, who is
+  shown) can open. It reaches nobody else's agents. The message goes to tmux on standard
+  input, not in a command's arguments, and the person sees it in both windows. At most one
+  message every 3 seconds and 10 a minute per terminal, and the person can pause it there.
 - **Upgrades install published releases only**: a release GitHub lists as published (not
   a draft or prerelease), whose commit is on `main`. Downloads are pinned: the Caddy
   images by digest, each DNS module and ttyd at an exact version (ttyd by checksum), and
   the apt repositories' keys by fingerprint.
+- **Agent downloads.** Gemini CLI and Codex CLI are installed from npm at exact versions
+  (`lib/tinyguy/agents.py`). Claude Code's installer (`https://claude.ai/install.sh`) and
+  Grok Build's (`https://x.ai/cli/install.sh`) are fetched when they run and can't be
+  pinned to a version of the script. Grok Build's installer is given an exact Grok
+  version, but it doesn't check a checksum or signature of what it downloads; Claude
+  Code's installs its newest release. Both run as the person, never as root.
 
 What it doesn't protect against:
 

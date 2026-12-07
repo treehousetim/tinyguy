@@ -13,6 +13,8 @@
 #      credentials, /etc/edge/dns.env, from your answers (or the options below), and tries
 #      the credentials against the domain's zone at the provider (providers that have a
 #      records client: README, DNS providers); credentials that don't work stop it;
+#      then which coding agents to install besides Claude Code, and whether they may send
+#      each other messages ([agents] in the config);
 #   5. runs setup/base.sh: packages (Docker, Tailscale, GitHub CLI, Node), SSH and kernel
 #      hardening, automatic security updates, the firewall once Tailscale is up;
 #   6. connects the machine to your tailnet (prints a login link, or uses --tailscale-authkey);
@@ -28,12 +30,16 @@
 #   --dns-credential KEY=VALUE    a credential for the provider; repeat for each. It shows in
 #                                 the process list and shell history: on a shared machine,
 #                                 write /etc/edge/dns.env yourself instead (root, 600)
+#   --agents <list>               coding agents to install besides Claude Code (which is always
+#                                 installed), separated by commas: gemini, codex, grok
+#   --agent-messaging             let the agents send each other messages (tg-tell)
 #   --tailscale-authkey <key>     join the tailnet without a login link (same caution; or set
 #                                 TS_AUTHKEY in the environment)
 #   --repo <url>                  default https://github.com/treehousetim/tinyguy.git
 #   --ref <tag|branch>            default: the newest release
 #   --yes                         use the defaults, ask nothing (the credentials are still
-#                                 checked, and the installer stops when they don't work)
+#                                 checked, and the installer stops when they don't work; no
+#                                 other agents, no messaging between them)
 #   --check                       report what it would do; change nothing
 #   --no-tailscale                skip steps 6 and 7 (for testing in a container)
 #   --skip-dns-check              don't try the DNS credentials against the provider (for
@@ -43,6 +49,7 @@ set -euo pipefail
 REPO_URL=https://github.com/treehousetim/tinyguy.git
 REF=; DOMAIN=; DASH=; DNS_PROVIDER=; AUTHKEY=${TS_AUTHKEY:-}; YES=0; CHECK=0; NO_TS=0; SKIP_DNS_CHECK=0
 CREDS=()
+AGENTS_CSV=; AGENTS_GIVEN=0; AGENT_MSG=; WROTE_CONFIG=0
 ACCOUNT=tinyguy
 while [ $# -gt 0 ]; do
   case $1 in
@@ -50,6 +57,8 @@ while [ $# -gt 0 ]; do
     --dashboard-host) DASH=${2:?}; shift ;;
     --dns-provider) DNS_PROVIDER=${2:?}; shift ;;
     --dns-credential) CREDS+=("${2:?}"); shift ;;
+    --agents) AGENTS_CSV=${2?}; AGENTS_GIVEN=1; shift ;;
+    --agent-messaging) AGENT_MSG=y ;;
     --tailscale-authkey) AUTHKEY=${2:?}; shift ;;
     --repo) REPO_URL=${2:?}; shift ;;
     --ref) REF=${2:?}; shift ;;
@@ -57,7 +66,7 @@ while [ $# -gt 0 ]; do
     --check) CHECK=1 ;;
     --no-tailscale) NO_TS=1 ;;
     --skip-dns-check) SKIP_DNS_CHECK=1 ;;
-    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -68,6 +77,9 @@ step() { printf '\n%s==> %s%s\n' "$bold" "$*" "$off"; }
 ok()   { printf '  %s✓%s %s\n' "$green" "$off" "$*"; }
 note() { printf '  %s•%s %s\n' "$yellow" "$off" "$*"; }
 die()  { printf '  %s✗ %s%s\n' "$red" "$*" "$off" >&2; exit 1; }
+for a in ${AGENTS_CSV//,/ }; do
+  case $a in gemini|codex|grok) ;; *) die "--agents: $a isn't one of gemini, codex, grok" ;; esac
+done
 ask() {  # ask <var> <question> <default>: a value from the terminal, or the default
   local var=$1 q=$2 def=${3:-} ans=
   if [ -n "${!var}" ]; then return; fi
@@ -171,6 +183,7 @@ else
       echo "provider = \"$DNS_PROVIDER\""
     } > /etc/tinyguy/config.toml
     chmod 644 /etc/tinyguy/config.toml
+    WROTE_CONFIG=1
     ok "wrote /etc/tinyguy/config.toml"
   fi
 fi
@@ -228,6 +241,53 @@ elif [ $CHECK = 0 ] && [ $YES = 0 ] && [ -r /dev/tty ] && [ -f /etc/tinyguy/conf
 else
   note "no DNS credentials yet: put the provider's KEY=value lines in /etc/edge/dns.env (root, 600)"
   note "  (the README lists each provider's keys); install.sh checks them"
+fi
+
+# Coding agents besides Claude Code ([agents]): asked when this run wrote the config. They
+# are installed by setup/base.sh (Gemini CLI, Codex CLI) and by the account helper (Grok
+# Build, in each person's home folder).
+AGENT_NAMES=(gemini codex grok)
+AGENT_LABELS=("Gemini CLI" "Codex CLI" "Grok Build")
+agents_from_numbers() {  # "1 3" -> "gemini,grok"; fails on anything else
+  local n out=()
+  for n in $1; do
+    [[ $n =~ ^[1-3]$ ]] || return 1
+    out+=("${AGENT_NAMES[$((n - 1))]}")
+  done
+  AGENTS_CSV=$(IFS=,; echo "${out[*]}")
+}
+choose_agents() {
+  local ans i
+  if [ $AGENTS_GIVEN = 0 ] && [ $YES = 0 ] && [ -r /dev/tty ]; then
+    printf '  Other coding agents (Claude Code is always installed):'
+    for i in 0 1 2; do printf ' %d) %s' $((i + 1)) "${AGENT_LABELS[$i]}"; done; echo
+    while :; do
+      read -r -p "  Install which? (numbers separated by spaces, Enter for none): " ans </dev/tty || true
+      agents_from_numbers "${ans//,/ }" && break
+      echo "  Enter numbers from 1 to 3, separated by spaces, or press Enter for none."
+    done
+  fi
+  if [ -z "$AGENT_MSG" ] && [ $YES = 0 ] && [ -r /dev/tty ] && [ -n "$AGENTS_CSV" ]; then
+    read -r -p "  Let the agents send each other messages? [y/N]: " ans </dev/tty || true
+    [[ $ans =~ ^[Yy] ]] && AGENT_MSG=y
+  fi
+}
+agent_on() { [[ ,$AGENTS_CSV, == *",$1,"* ]] && echo true || echo false; }
+if [ $WROTE_CONFIG = 1 ] || { [ $CHECK = 1 ] && [ ! -f /etc/tinyguy/config.toml ]; }; then
+  choose_agents
+  if [ $CHECK = 1 ]; then note "would add [agents] to /etc/tinyguy/config.toml (${AGENTS_CSV:-none}; messaging ${AGENT_MSG:-n})"
+  else
+    {
+      echo
+      echo "# Coding agents besides Claude Code (always installed): System settings → Agents."
+      echo "[agents]"
+      for a in "${AGENT_NAMES[@]}"; do echo "$a = $(agent_on "$a")"; done
+      if [ "$AGENT_MSG" = y ]; then echo "messaging = true"; else echo "messaging = false"; fi
+    } >> /etc/tinyguy/config.toml
+    ok "coding agents: Claude Code${AGENTS_CSV:+, ${AGENTS_CSV//,/, }}; messaging between them $([ "$AGENT_MSG" = y ] && echo on || echo off)"
+  fi
+elif [ $AGENTS_GIVEN = 1 ] || [ -n "$AGENT_MSG" ]; then
+  note "/etc/tinyguy/config.toml was already there: set the agents in System settings → Agents instead"
 fi
 
 step "5. System setup (setup/base.sh)"

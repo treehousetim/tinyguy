@@ -15,11 +15,13 @@ shows all of it and works on a phone. Every Tiny Guy provides:
 - **Claude per copy**, with **Remote Control**: the same conversation in the dashboard's
   terminal, the Claude app and claude.ai/code. Repositories worked on together can share
   one Claude as a **group** (docs/USERS.md#groups).
+- **Other coding agents** beside Claude in the same terminal, when an admin turns them on:
+  Gemini CLI, Codex CLI and Grok Build (Agents, below).
 - **An HTTPS dev site per copy**, at `https://<copy>-<person>.<domain>`, served the way the
   repository says (its `.tinyguy.toml`, or worked out from it: docs/REPO-CONFIG.md). One
   wildcard certificate covers them, and only the tailnet can reach them.
 - **A dashboard with web terminals** at `https://<dashboard_host>` (also `http://tinyguy`
-  and `:8800`): your copies, their sites and Claude, **Open Claude** in the browser.
+  and `:8800`): your copies, their sites and agents, **Agents** in the browser.
   It has an on-screen key bar for phones.
 
 ```
@@ -80,7 +82,10 @@ bash install-tinyguy.sh
 It asks for the domain for the dev sites, the dashboard's name, the DNS provider (a
 numbered menu) and its credentials ([DNS providers](#dns-providers); typing hidden). For a
 provider with a records client it tries the credentials against the domain's zone and asks
-again when the provider refuses them (3 tries). Then it:
+again when the provider refuses them (3 tries). It also asks which other coding agents to
+install besides Claude Code (Gemini CLI, Codex CLI, Grok Build; [Agents](#agents)) and
+whether they may send each other messages (`--agents gemini,codex,grok` and
+`--agent-messaging` answer in advance; `--yes` means none, and no messaging). Then it:
 
 1. creates the machine account (`tinyguy`) and clones this repository into
    `/home/tinyguy/tinyguy`, at the newest release;
@@ -141,7 +146,8 @@ fails; invitations from the Users page. `dev mail status`, `dev mail test`. See
 |---|---|
 | `config/TEMPLATE.toml.example` | The starting point for a machine's config, `/etc/tinyguy/config.toml`. |
 | `bin/dev` | The terminal command: your copies' sites as yourself; upgrades, people, mail, DNS, printers as the machine account. |
-| `bin/claude-term`, `bin/claude-shell` | What the web terminals run: tmux + Claude in your copy. |
+| `bin/claude-term`, `bin/claude-shell`, `bin/agent-window` | What the web terminals run: tmux, with a window per coding agent (Claude and the others turned on) in your copy. |
+| `bin/tg-tell`, `bin/tg-read` | Messages between the agents in one agent terminal (when messaging is on). |
 | `dashboard/` | Dashboard and access check. Python standard library only, no build step. |
 | `edge/` | The front Caddy: Dockerfile (Caddy + the DNS provider's module), compose file, Caddyfile. |
 | `lib/tinyguy/` | Config, users, the root helper (`provision`), serving copies (`serve`), mail, DNS, printers. |
@@ -284,7 +290,7 @@ After changing `[dns]` by hand: `dev upgrade` (or `./install.sh`), then `dev dns
 |---|---|
 | Dashboard | **`https://<dashboard_host>`** (trusted wildcard certificate; best for phones and Safari). Also `https://<machine>.<tailnet>.ts.net`, `http://tinyguy` and `http://tinyguy:8800`. Tailnet only. |
 | A project | **Get my copy** on its card; **New copy** for another (a branch, say). Or **Add repository** for one that isn't on the list. |
-| Claude in a copy | the card's Claude button, or `ssh` in as yourself and `tmux attach -t claude-<copy>` |
+| Agents in a copy | the card's **Agents** button, or `ssh` in as yourself and `tmux attach -t claude-<copy>` |
 | Its dev site | **Start** on the card (once); then `dev up\|down\|restart <copy>`, `dev sitelog <copy>` as yourself |
 | Everything at a glance | `dev status` (your copies; as the machine account: everyone's served copies) |
 
@@ -297,6 +303,58 @@ pause gives a shell instead.
 
 - **System** (`#system`): a live display of CPU, cores, memory, network, disk I/O, temperatures (°F), processes and containers. It also shows the OS, kernel, firmware, CPU mitigations and a health strip. All of it comes from `dashboard/sysmon.py`, which needs no root.
 - **Filtered view:** `?<project>=1` (e.g. `?web=1`) is the same dashboard, listing only that project (or group).
+
+## Agents
+
+> **Gemini CLI, Codex CLI and Grok Build are untested on real accounts** until people
+> use them. Claude Code is the agent Tiny Guy is built and tested with.
+
+Claude Code is always installed. An admin turns on the others in **System settings →
+Agents** (or `[agents]` in `/etc/tinyguy/config.toml`, then `dev upgrade`; the installer
+asks too):
+
+| Agent | Installed | Version | Signs in with |
+|---|---|---|---|
+| Claude Code | in each person's home (`~/.local/bin/claude`) | its own updater | `/login` in Claude |
+| Gemini CLI | for the whole machine, npm `@google/gemini-cli` | pinned in `lib/tinyguy/agents.py` | `gemini` (Sign in with Google; a link to open, a code to paste back), or `GEMINI_API_KEY` in `~/.gemini/.env` |
+| Codex CLI | for the whole machine, npm `@openai/codex` | pinned | `codex login --device-auth`, or an OpenAI API key |
+| Grok Build | in each person's home (`~/.grok`), with xAI's installer | pinned | `grok login --device-auth`, or `XAI_API_KEY` |
+
+Saving the Agents tab installs the agents turned on and removes the ones turned off, in
+the background, and the page shows its progress. People added later get them when their
+account is made. `dev upgrade` keeps the machine-wide ones at the pinned versions.
+
+- **Switching agents.** A copy's (or group's) **Agents** button opens its agent terminal:
+  one tmux session, `claude-<copy>`, with a window per agent. The row of tabs above the
+  terminal (Claude, then each turned-on agent) switches between them; an agent's window
+  starts the first time it is chosen and keeps running. The button opens on the agent
+  last used in that copy, in that browser.
+- **Signing in.** The profile menu's **Agents** lists each turned-on agent as signed in
+  or not. **Sign in** opens that agent's sign-in command in a window of your home
+  folder's terminal (My terminal), so it doesn't need a copy. Each agent runs as you,
+  with the copy's environment and tokens, the same as Claude.
+- **Messaging between agents** (off by default; **System settings → Agents**). The
+  agents in one agent terminal can type into each other's windows:
+  `tg-tell <agent> <message>` types `[from <this agent>] <message>` and Enter into that
+  agent's window, and `tg-read <agent> [lines]` prints the end of it. Each turned-on agent
+  gets a `/tell` command and a skill that describes this (below), in your home folder.
+  Messages stay inside one person's agent terminal, and you see each one. At most one
+  message every 3 seconds and 10 a minute per terminal; the switch in the tab row pauses
+  messaging there. While messaging is off, tg-tell and tg-read refuse to run, and the
+  files below are removed.
+
+  | Agent | `/tell` | Skill |
+  |---|---|---|
+  | Claude Code | `/tell <agent> <message>` (`~/.claude/commands/tell.md`) | `~/.claude/skills/tinyguy-messaging/` |
+  | Codex CLI | `/prompts:tell <agent> <message>` (`~/.codex/prompts/tell.md`) | `~/.agents/skills/tinyguy-messaging/` (`$tinyguy-messaging`) |
+  | Gemini CLI | `/tell <agent> <message>` (`~/.gemini/commands/tell.toml`) | `~/.agents/skills/tinyguy-messaging/` |
+  | Grok Build | `/tell <agent> <message>` (`~/.grok/skills/tell/`) | `~/.agents/skills/tinyguy-messaging/` |
+
+  Each of these files carries the line `tinyguy:messaging`; only files with it are
+  changed or removed, so a `/tell` of your own stays as it is. Nothing is written into a
+  repository.
+- **Remote Control is Claude's only.** The card's Remote Control switch restarts only the
+  Claude window; the other agents keep running.
 
 ### Groups: several projects, one Claude
 

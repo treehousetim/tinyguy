@@ -11,6 +11,7 @@
   <script src="/nav.js" defer></script>
   <script src="/system.js" defer></script>
   <script src="/admin-dns.js" defer></script>
+  <script src="/admin-agents.js" defer></script>
 </head>
 <body class="page">
   <header class="top">
@@ -23,7 +24,15 @@
     <h1>System</h1>
     <div class="msg bad" id="top-msg" hidden></div>
 
-    <section class="card" id="machine-card">
+    <div class="sys-tabs" role="tablist" aria-label="System settings" id="sys-tabs">
+      <button type="button" role="tab" id="tab-machine" aria-controls="machine-card" aria-selected="true" data-hash="machine">Machine</button>
+      <button type="button" role="tab" id="tab-dns" aria-controls="dns-card" aria-selected="false" tabindex="-1" data-hash="dns">DNS and certificates</button>
+      <button type="button" role="tab" id="tab-upgrades" aria-controls="upgrade-card" aria-selected="false" tabindex="-1" data-hash="upgrades">Upgrades</button>
+      <button type="button" role="tab" id="tab-mail" aria-controls="mail-card" aria-selected="false" tabindex="-1" data-hash="mail">E-mail</button>
+      <button type="button" role="tab" id="tab-agents" aria-controls="agents-card" aria-selected="false" tabindex="-1" data-hash="agents">Agents</button>
+    </div>
+
+    <section class="card" id="machine-card" role="tabpanel" aria-labelledby="tab-machine" tabindex="0">
       <h2>Machine</h2>
       <dl class="facts" id="machine-facts"><dt>Loading…</dt><dd></dd></dl>
       <p class="muted">The domain and the dashboard's name are set in <code id="machine-config">/etc/tinyguy/config.toml</code>
@@ -32,7 +41,7 @@
         <code>dev dns --apply</code> (or <b>Create records</b> below) creates their DNS records.</p>
     </section>
 
-    <section class="card" id="dns-card">
+    <section class="card" id="dns-card" role="tabpanel" aria-labelledby="tab-dns" tabindex="0" hidden>
       <h2>DNS and certificates</h2>
       <p class="muted">The DNS provider that serves this machine's domain. The web server gets its HTTPS
         certificate through it (a DNS challenge), and the dev sites' and the dashboard's records are kept there.</p>
@@ -68,7 +77,7 @@
       <pre class="upgrade-output" id="dns-records-out" hidden></pre>
     </section>
 
-    <section class="card" id="upgrade-card">
+    <section class="card" id="upgrade-card" role="tabpanel" aria-labelledby="tab-upgrades" tabindex="0" hidden>
       <h2>Upgrades</h2>
       <dl class="facts" id="upgrade-facts"><dt>Loading…</dt><dd></dd></dl>
       <div class="msg" id="m-upgrade" hidden></div>
@@ -97,13 +106,41 @@
       <div id="upgrade-last"><span class="muted">Loading…</span></div>
     </section>
 
-    <section class="card" id="mail-card">
+    <section class="card" id="mail-card" role="tabpanel" aria-labelledby="tab-mail" tabindex="0" hidden>
       <h2>E-mail</h2>
       <div id="mail-now"><span class="muted">Loading…</span></div>
       <div class="dns-actions" id="mail-actions" hidden>
         <button type="button" id="b-mail-test">Send a test</button>
       </div>
       <div class="msg" id="m-mail" hidden></div>
+    </section>
+
+    <section class="card" id="agents-card" role="tabpanel" aria-labelledby="tab-agents" tabindex="0" hidden>
+      <h2>Agents</h2>
+      <p class="muted">The coding agents people can run in a copy's agent terminal (the Agents button on each copy
+        and group), each on their own account. Claude Code is always installed. Gemini CLI and Codex CLI are installed
+        for the whole machine; Grok Build is installed in each person's home folder. Each person signs in to each agent
+        themselves, from the profile menu's <b>Agents</b>.</p>
+      <p class="msg dns-help">Gemini CLI, Codex CLI and Grok Build are untested on real accounts.</p>
+      <form class="form sys-settings" id="f-agents" autocomplete="off">
+        <fieldset>
+          <legend>Agents</legend>
+          <div id="agents-list"><span class="muted">Loading…</span></div>
+        </fieldset>
+        <fieldset>
+          <legend>Messaging between agents</legend>
+          <label class="check"><input type="checkbox" role="switch" name="messaging" id="ag-messaging"> Let the agents send each other messages</label>
+          <p class="muted dns-help">The agents in one copy's (or group's) agent terminal can type a message into another
+            agent's window (<code>tg-tell</code>) and read the end of its screen (<code>tg-read</code>), and each turned-on
+            agent gets a <code>/tell</code> command and a skill that describes this. A message reaches only the same
+            person's agents in the same terminal, the person sees it there, and each agent is told to send one only
+            when the person asks or the task needs another agent. At most one message every 3 seconds and 10 a minute
+            per terminal; the person can pause messaging from the terminal's agent tabs. Off by default.</p>
+        </fieldset>
+        <div class="dns-actions"><button type="button" class="primary" id="b-agents-save">Save</button></div>
+        <div class="msg" id="m-agents" hidden></div>
+      </form>
+      <div id="agents-job" hidden></div>
     </section>
   </main>
 </body>

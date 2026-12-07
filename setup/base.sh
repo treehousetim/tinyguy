@@ -14,7 +14,8 @@
 #   --check         report only; change nothing.
 #
 # What it does, in order:
-#   1. packages: Debian basics, plus the Docker, GitHub CLI and Tailscale apt repos
+#   1. packages: Debian basics, plus the Docker, GitHub CLI and Tailscale apt repos, and
+#      the coding agents turned on in [agents] that are installed for the whole machine
 #   2. network: Wi-Fi power saving off (it caused 100-280 ms pings and dropouts);
 #      every onboard Ethernet port set to DHCP (preferred over Wi-Fi when plugged in)
 #   3. SSH: no RSA anywhere, keys only, MaxAuthTries 3, only root + the admin user
@@ -143,6 +144,19 @@ if node --version 2>/dev/null | grep -q '^v2[2-9]'; then
   if command -v pnpm >/dev/null; then ok "pnpm (corepack)"
   elif [ $CHECK = 1 ]; then note "would enable corepack (pnpm, yarn)"
   else corepack enable && did "corepack enabled: pnpm, yarn"; fi
+fi
+# Coding agents for the whole machine ([agents] in /etc/tinyguy/config.toml): Gemini CLI
+# and Codex CLI from npm, at the versions pinned in lib/tinyguy/agents.py; the ones turned
+# off are removed. (Grok Build is installed per person, by the account helper.)
+if [ -f /etc/tinyguy/config.toml ] && command -v npm >/dev/null; then
+  agent_args=(); [ $CHECK = 1 ] && agent_args=(--check)
+  if out=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$HERE/../lib" python3 -m tinyguy.agents machine "${agent_args[@]}" 2>&1); then
+    while IFS= read -r line; do
+      case $line in ok\ *) ok "${line#ok }" ;; would\ *) note "$line" ;; *) did "$line" ;; esac
+    done <<<"$out"
+  else
+    note "NOT OK: coding agents: ${out//$'\n'/; }"
+  fi
 fi
 if [ $CHECK = 0 ]; then
   for s in docker tailscaled; do

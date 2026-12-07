@@ -88,6 +88,11 @@ DNS:Edit on that zone") and asks again, up to 3 times, then stops. With `--yes` 
 questions: `--dns-provider` and `--dns-credential` give the answers) the check runs too, and
 the installer stops when it fails. An existing `/etc/edge/dns.env` is checked the same way.
 
+Then it asks which coding agents to install besides Claude Code (a numbered list: Gemini CLI,
+Codex CLI, Grok Build; numbers separated by spaces, Enter for none) and whether they may send
+each other messages (Enter for no). `--agents gemini,codex,grok` and `--agent-messaging` give
+the answers; with `--yes`, none and no. They can be changed later in System settings → Agents.
+
 Then it installs the packages, prints the **Tailscale login link** (approve it with the
 right Tailscale account) and waits, turns the firewall on (tailnet only), and installs the
 dashboard. The machine's config is `/etc/tinyguy/config.toml` (every key:

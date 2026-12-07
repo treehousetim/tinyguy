@@ -806,6 +806,22 @@ class MultiUserHttpTests(unittest.TestCase):
         conn.close()
         return r, body
 
+    def test_agent_terminal_and_agent_list(self):
+        from unittest import mock
+        with mock.patch.object(server, "has_terminal", return_value=True):
+            r, _ = self.auth("100.64.0.2", "/term/?arg=web&arg=gemini", route="term")     # copy + agent
+            self.assertEqual((r.status, r.getheader("X-Tinyguy-User")), (204, "pat"))
+            r, _ = self.auth("100.64.0.2", "/term/?arg=~signin:codex", route="term")      # sign-in, own home
+            self.assertEqual((r.status, r.getheader("X-Tinyguy-User")), (204, "pat"))
+        conf = cfg.parse({**MULTI, "agents": {"codex": True, "messaging": True}})
+        with mock.patch.object(cfg, "load", return_value=conf):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            conn.request("GET", "/api/agents")
+            body = json.loads(conn.getresponse().read())
+            conn.close()
+        self.assertEqual([a["id"] for a in body["agents"]], ["claude", "codex"])
+        self.assertTrue(body["messaging"])
+
     def test_member_cant_reach_admin_by_spelling(self):
         """Caddy routes on a decoded, case-insensitive, cleaned path: /auth must judge the same."""
         for uri in ("/TERM-ADMIN/", "/Term-Admin/?arg=~home", "/%74erm-admin/", "/term%2Dadmin/", "//term-admin/",
@@ -1320,7 +1336,8 @@ class ProjectOpsTests(unittest.TestCase):
             with self.mock.patch.object(self.h, "_linger"):
                 self.h.handle({"op": "rc", "login": "pat@example.com", "name": "web", "on": "on"})
         switch = [a for u, a in self.calls if self.p.Helper.RC_SWITCH in a]
-        self.assertEqual(switch[-1][-2:], ["web", "on"])
+        self.assertEqual(switch[-1][-3:-1], ["web", "on"])
+        self.assertTrue(switch[-1][-1].endswith("/bin/agent-window"), "only Claude's window restarts")
         self.assertTrue(all(u == "pat" for u, _ in self.calls), "their own systemd, as them")
 
 
