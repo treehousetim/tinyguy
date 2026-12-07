@@ -643,25 +643,30 @@ class StoreTests(PluginCase):
 class ApplyTests(PluginCase):
     def test_on_and_off(self):
         self.src.release("1.0.0")
-        self.conf.write_text(self.conf.read_text() + "\n[agents]\ngemini = true\n")
+        self.conf.write_text(self.conf.read_text() + "\n[agents]\nagy = true\ngrok = true\n")
         self.install(on=True)
         for name in ("tg-hello", "tg-hi"):
             self.assertEqual(os.readlink(self.w.bin / name), str(self.w.root / "hello" / "current" / "bin" / name))
         self.assertEqual(cfg.load(self.conf).plugins.on, ("hello",))
         files = self.home_files()
         self.assertEqual(files, [".agents/skills/tinyguy-hello/SKILL.md", ".claude/commands/hello.md",
-                                 ".claude/skills/tinyguy-hello/SKILL.md", ".gemini/commands/hello.toml"])
+                                 ".claude/skills/tinyguy-hello/SKILL.md", ".gemini/antigravity-cli/skills/hello/SKILL.md",
+                                 ".gemini/config/skills/tinyguy-hello/SKILL.md", ".grok/skills/hello/SKILL.md"])
         skill = (self.home / ".claude/skills/tinyguy-hello/SKILL.md").read_text()
         self.assertTrue(skill.startswith('---\nname: tinyguy-hello\ndescription: "Say hello to the other agents."\n---\n'))
         self.assertIn("tinyguy:hello", skill)
-        self.assertIn("Agents here: claude, gemini. Person: pat@example.com. Greeting: hi.", skill)
+        self.assertIn("Agents here: claude, grok, agy. Person: pat@example.com. Greeting: hi.", skill)
+        self.assertEqual((self.home / ".gemini/config/skills/tinyguy-hello/SKILL.md").read_text(), skill)
         cmd = (self.home / ".claude/commands/hello.md").read_text()
         self.assertIn('argument-hint: "<agent>"', cmd)
         self.assertIn("allowed-tools: Bash(tg-hello:*)", cmd)
         self.assertIn("Run `hello $ARGUMENTS`", cmd)
-        gem = __import__("tomllib").loads((self.home / ".gemini/commands/hello.toml").read_text())
-        self.assertEqual(gem["description"], 'Say "hello" to an agent')
-        self.assertIn("Run `hello {{args}}`", gem["prompt"])
+        # Antigravity CLI: the command is a skill in the CLI's own folder (its /hello)
+        agy = (self.home / ".gemini/antigravity-cli/skills/hello/SKILL.md").read_text()
+        self.assertTrue(agy.startswith('---\nname: hello\ndescription: "Say \\"hello\\" to an agent"\n'), agy)
+        self.assertIn("<!-- tinyguy:hello: ", agy)
+        self.assertIn(f"Run `hello {pa.ARGS_TEXT}`", agy)
+        self.assertNotIn("allowed-tools", agy)
         mine = self.home / ".claude/commands/deploy.md"
         mine.write_text("mine\n")
         # settings: saved, and everyone's files written again
@@ -677,16 +682,37 @@ class ApplyTests(PluginCase):
         self.assertEqual(os.listdir(self.w.bin), [])
         self.assertEqual(self.home_files(), [".claude/commands/deploy.md"])
         self.assertFalse((self.home / ".claude/skills/tinyguy-hello").exists())
+        self.assertFalse((self.home / ".gemini/antigravity-cli/skills/hello").exists())
         self.assertEqual(cfg.load(self.conf).plugins.on, ())
 
     def test_an_agent_turned_off_loses_its_files(self):
         self.src.release("1.0.0")
-        self.conf.write_text(self.conf.read_text() + "\n[agents]\ngemini = true\n")
+        self.conf.write_text(self.conf.read_text() + "\n[agents]\nagy = true\ngrok = true\n")
         self.install(on=True)
-        self.conf.write_text(self.conf.read_text().replace("gemini = true", "gemini = false"))
+        self.conf.write_text(self.conf.read_text().replace("agy = true\ngrok = true", "agy = false\ngrok = false"))
         self.h.sync_plugins(self.h.registry().by_login("pat@example.com"), self.h.config())
-        self.assertNotIn(".gemini/commands/hello.toml", self.home_files())
-        self.assertNotIn(".agents/skills/tinyguy-hello/SKILL.md", self.home_files())
+        files = self.home_files()
+        for gone in (".gemini/antigravity-cli/skills/hello/SKILL.md", ".gemini/config/skills/tinyguy-hello/SKILL.md",
+                     ".agents/skills/tinyguy-hello/SKILL.md", ".grok/skills/hello/SKILL.md"):
+            self.assertNotIn(gone, files)
+
+    def test_gemini_cli_files_of_earlier_releases_are_removed(self):
+        """A TOML command file an earlier release wrote for Gemini CLI (recorded in plugins.json)
+        is still the plugin's: the next sync removes it; a person's own file there stays."""
+        self.src.release("1.0.0")
+        self.install(on=True)
+        old = self.home / ".gemini/commands/hello.toml"
+        old.parent.mkdir(parents=True)
+        old.write_text(f"# {pa._note('hello')}\ndescription = \"x\"\nprompt = \"y\"\n")
+        own = self.home / ".gemini/commands/mine.toml"
+        own.write_text('prompt = "mine"\n')
+        st = pl.read_state(self.w.state)
+        st["agent_paths"]["hello"] = sorted({*st["agent_paths"]["hello"], ".gemini/commands/hello.toml",
+                                             ".gemini/commands/mine.toml"})
+        pl.write_state(st, self.w.state)
+        self.h.sync_plugins(self.h.registry().by_login("pat@example.com"), self.h.config())
+        self.assertFalse(old.exists())
+        self.assertTrue(own.is_file())
 
     def test_command_collisions(self):
         m = pl.parse_manifest(manifest())
@@ -1031,7 +1057,7 @@ async function fetch(url, opts) { fetched.push([url, JSON.parse(opts.body)]); re
 const cases = {
   call: { tg: "tg.v1", id: 1, type: "call", request: { action: "thread", since: 2 } },
   context: { tg: "tg.v1", id: 2, type: "context", extra: "dropped" },
-  open: { tg: "tg.v1", id: 3, type: "openAgent", agent: "gemini" },
+  open: { tg: "tg.v1", id: 3, type: "openAgent", agent: "agy" },
   notify: { tg: "tg.v1", id: 4, type: "notify", text: " hi\u0007 " },
   resize: { tg: "tg.v1", id: 5, type: "resize", height: 99999 },
   wrongProtocol: { tg: "tg.v2", id: 1, type: "context" },
@@ -1053,7 +1079,7 @@ console.log(JSON.stringify(out));
 """)
         self.assertEqual(got["call"], {"type": "call", "id": 1, "request": {"action": "thread", "since": 2}})
         self.assertEqual(got["context"], {"type": "context", "id": 2})
-        self.assertEqual(got["open"], {"type": "openAgent", "id": 3, "agent": "gemini"})
+        self.assertEqual(got["open"], {"type": "openAgent", "id": 3, "agent": "agy"})
         self.assertEqual(got["notify"], {"type": "notify", "id": 4, "text": "hi"})
         self.assertEqual(got["resize"], {"type": "resize", "id": 5, "height": 2000})
         for k in ("wrongProtocol", "unknownType", "noId", "floatId", "badAction", "arrayRequest", "badAgent",
@@ -1066,12 +1092,12 @@ const opened = [];
 const host = tgMountPanel({ append() {} }, { plugin: "messaging", name: "Agent messaging", version: "1.0.0", label: "Messages",
   src: "/plugins/messaging/1.0.0/panel/index.html" },
   { session: "web", context: () => ({ login: "pat@example.com", role: "member", session: { name: "web", label: "web" }, agents: [] }),
-    openAgent: (id) => { opened.push(id); return id === "gemini"; } });
+    openAgent: (id) => { opened.push(id); return id === "agy"; } });
 const send = (data, source = frameWin, origin = "null") => listeners[0]({ data, source, origin });
 send({ tg: "tg.v1", id: 1, type: "context" }, {}, "null");                         // another window
 send({ tg: "tg.v1", id: 2, type: "context" }, frameWin, "https://tinyguy.example.com");   // not sandboxed
 send({ tg: "tg.v1", id: 3, type: "context" });
-send({ tg: "tg.v1", id: 4, type: "openAgent", agent: "gemini" });
+send({ tg: "tg.v1", id: 4, type: "openAgent", agent: "agy" });
 send({ tg: "tg.v1", id: 5, type: "openAgent", agent: "codex" });
 send({ tg: "tg.v1", id: 6, type: "call", request: { action: "thread" } });
 await new Promise((r) => setTimeout(r, 20));
@@ -1090,7 +1116,7 @@ console.log(JSON.stringify({ posted, fetched, opened, attrs: frame.attrs, remove
         self.assertEqual(got["posted"][3][0]["value"], {"n": 1})
         self.assertEqual(got["fetched"], [["/api/plugins/call", {"plugin": "messaging", "name": "web",
                                                                  "request": {"action": "thread"}}]])
-        self.assertEqual(got["opened"], ["gemini", "codex"])
+        self.assertEqual(got["opened"], ["agy", "codex"])
         self.assertTrue(got["removed"])
         self.assertEqual(got["attrs"]["allow"], "clipboard-write")
 
@@ -1160,7 +1186,7 @@ class PluginApiTests(PluginCase):
         with self.assertRaises(pluginapi.Refused):
             pluginapi.Terminal.of("claude-other", run)
         with self.assertRaises(pluginapi.Refused):
-            t.target("gemini")                                      # not turned on
+            t.target("agy")                                 # not turned on
         with self.assertRaises(pluginapi.Refused):
             t.option("@x; rm")
 
@@ -1236,7 +1262,10 @@ class MigrationTests(unittest.TestCase):
         conf = self.conf.read_text()
         self.assertNotIn("messaging", conf)
         self.assertIn("# mine\n", conf)
-        self.assertEqual(cfg.parse_agents(__import__("tomllib").loads(conf)["agents"]).gemini, True)
+        # gemini stays for migration 0002, which runs next
+        agents = __import__("tomllib").loads(conf)["agents"]
+        self.assertIs(agents["gemini"], True)
+        self.assertEqual(cfg.parse_agents({k: v for k, v in agents.items() if k != "gemini"}), cfg.AgentsConfig())
         self.assertEqual(self.conf.with_name("config.toml.bak").read_text(), text)
         self.assertEqual(stat.S_IMODE(self.conf.with_name("config.toml.bak").stat().st_mode), 0o600)
         pending = pl.read_state(self.state)["pending"]["messaging"]

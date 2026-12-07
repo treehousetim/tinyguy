@@ -310,12 +310,12 @@ class HttpTests(unittest.TestCase):
     def test_upgrade_names_agent_updates_for_admins(self):
         from unittest import mock
         from tinyguy import agents as ag
-        st = {"agents": {"gemini": {"update": True}, "codex": {"update": False}, "grok": {"update": True},
+        st = {"agents": {"agy": {"update": True}, "codex": {"update": False}, "grok": {"update": True},
                          "claude": {"update": True}}}
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ag, "VERSIONS", Path(d) / "v.json"):
             ag.write_versions(st)
             r, body = self.get("/api/upgrade", {"X-Tinyguy-Role": "admin"})
-            self.assertEqual(json.loads(body)["agent_updates"], ["Gemini CLI", "Grok Build"])
+            self.assertEqual(json.loads(body)["agent_updates"], ["Grok Build", "agy"])
             r, body = self.get("/api/upgrade", {"X-Tinyguy-Role": "member"})
             self.assertNotIn("agent_updates", json.loads(body))
 
@@ -832,7 +832,7 @@ class MultiUserHttpTests(unittest.TestCase):
     def test_agent_terminal_and_agent_list(self):
         from unittest import mock
         with mock.patch.object(server, "has_terminal", return_value=True):
-            r, _ = self.auth("100.64.0.2", "/term/?arg=web&arg=gemini", route="term")     # copy + agent
+            r, _ = self.auth("100.64.0.2", "/term/?arg=web&arg=agy", route="term")     # copy + agent
             self.assertEqual((r.status, r.getheader("X-Tinyguy-User")), (204, "pat"))
             r, _ = self.auth("100.64.0.2", "/term/?arg=~signin:codex", route="term")      # sign-in, own home
             self.assertEqual((r.status, r.getheader("X-Tinyguy-User")), (204, "pat"))

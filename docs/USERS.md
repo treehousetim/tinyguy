@@ -36,8 +36,8 @@ so they get a personal account.
 ## Coding agents: switching and signing in
 
 Each copy (and each group) has one **agent terminal**. Under the copy's (or group's) name
-on the dashboard is a small button for each agent an admin has turned on, Claude first:
-**C** Claude Code, **G** Gemini CLI, **Cx** Codex CLI, **Gk** Grok Build. A button opens
+on the dashboard is a small button for each agent an admin has turned on, Claude first,
+each with its tool's mark: Claude Code, Codex CLI, Grok Build, Antigravity CLI. A button opens
 the agent terminal on that agent's window, and the dashboard remembers it as that copy's
 agent (on that browser). A button that is dimmed, with a dashed border and a dot, is an
 agent you aren't signed in to: it opens that agent's sign-in instead (its tooltip says
@@ -58,6 +58,16 @@ each needs). The profile menu (your initial, top right) → **Agents** shows eac
 *signed in* or *not signed in*. **Sign in** opens a tab on the dashboard with that agent's
 sign-in command, in your home folder's terminal: follow the link it prints, and close the
 tab when it says you're signed in. Claude Code: type `/login` in Claude.
+
+**Antigravity CLI** (`agy`, Google's): its sign-in asks for a login method (choose Google
+OAuth), prints a link, and waits for the code the page shows after you sign in; paste it
+back. Then it asks a few first-run questions (colours, workspace trust). Its settings,
+conversations and sign-in are in `~/.gemini/antigravity-cli/` and `~/.gemini/config/`.
+Gemini CLI isn't one of Tiny Guy's agents (it doesn't serve personal Google accounts since
+June 18, 2026). If you used it here before, its data is still yours in `~/.gemini`
+(`oauth_creds.json`, `settings.json`, `GEMINI.md`, its history): Tiny Guy removed only the
+files it had written there. Keep or delete them as you like; Antigravity CLI reads
+`~/.gemini/GEMINI.md` as well as `~/.gemini/AGENTS.md`.
 
 **Remote Control** (the Claude app, claude.ai/code) is Claude's only; switching it on or
 off restarts only the Claude window.

@@ -69,7 +69,9 @@ def _note(pid: str) -> str:
 
 
 def mark_lines(pid: str) -> list[str]:
-    """The exact lines that make a file in a home folder this plugin's (Markdown, TOML)."""
+    """The exact lines that make a file in a home folder this plugin's: the Markdown form, and
+    the # form of the TOML command files earlier releases wrote under ~/.gemini/commands,
+    so those are still recognised and removed."""
     return [f"<!-- {_note(pid)} -->", f"# {_note(pid)}", *LEGACY_MARKS.get(pid, [])]
 
 
@@ -153,7 +155,8 @@ def agent_paths(m: pl.Manifest) -> list[str]:
 
 
 def own_dirs(m: pl.Manifest) -> list[str]:
-    """The folders made for the plugin's files (a skill's, Grok Build's command's): removed when left empty."""
+    """The folders made for the plugin's files (a skill's, Grok Build's and Antigravity CLI's
+    command's): removed when left empty."""
     return sorted({f.name for f in m.agent_files})
 
 
@@ -167,19 +170,18 @@ def fill(template: str, values: dict) -> str:
 
 
 def _q(text: str) -> str:
-    """A YAML (and TOML) double-quoted string: JSON's escapes, characters outside ASCII as they are."""
+    """A YAML double-quoted string: JSON's escapes, characters outside ASCII as they are."""
     return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def render_file(pid: str, agent: str, f: pl.AgentFile, body: str, values: dict) -> str:
-    """One agent's file for <f>: its own form (Markdown with front matter, or Gemini CLI's
-    TOML), the marker, and the body with the variables filled in."""
-    text = fill(body, {**values, "args": "{{args}}" if agent == "gemini" else "$ARGUMENTS"})
+    """One agent's file for <f>: Markdown with the agent's front matter, the marker, and the
+    body with the variables filled in. {{args}} is $ARGUMENTS, except for Antigravity CLI,
+    whose skills (its commands) document no placeholder for the text typed after them."""
+    text = fill(body, {**values, "args": ARGS_TEXT if agent == "agy" else "$ARGUMENTS"})
     note = _note(pid)
-    if agent == "gemini" and f.kind == "command":
-        return f"# {note}\ndescription = {_q(f.description)}\nprompt = {_q(text)}\n"
     front = []
-    if f.kind == "skill" or agent == "grok":
+    if f.kind == "skill" or agent in ("grok", "agy"):
         front.append(f"name: {f.name}")
     front.append(f"description: {_q(f.description)}")
     if f.kind == "command":
@@ -190,6 +192,9 @@ def render_file(pid: str, agent: str, f: pl.AgentFile, body: str, values: dict) 
         if agent == "grok":
             front += ["user-invocable: true", "disable-model-invocation: true"]
     return "---\n" + "\n".join(front) + f"\n---\n<!-- {note} -->\n\n{text}"
+
+
+ARGS_TEXT = "the text typed after the command"
 
 
 def template_values(agents: list[str], person: str, settings: dict) -> dict:
@@ -214,16 +219,9 @@ def render_files(m: pl.Manifest, pdir: Path, agents: list[str], person: str, set
 
 
 def check_templates(m: pl.Manifest, pdir: Path) -> None:
-    """Render every agent's files once with sample values: an unknown variable, or a Gemini
-    CLI command that isn't valid TOML, refuses the plugin before it is used."""
-    import tomllib
-    files = render_files(m, pdir, list(ag.PLUGIN_FILES), "person@example.com", pl.effective_settings(m, {}))
-    for path, text in files.items():
-        if path.endswith(".toml"):
-            try:
-                tomllib.loads(text)
-            except tomllib.TOMLDecodeError as e:
-                raise pl.PluginError(f"{path} wouldn't be valid TOML: {e}") from None
+    """Render every agent's files once with sample values: an unknown variable refuses the
+    plugin before it is used."""
+    render_files(m, pdir, list(ag.PLUGIN_FILES), "person@example.com", pl.effective_settings(m, {}))
 
 
 def person_plan(c: cfg.Config, st: dict, login: str, root: Path | None = None,

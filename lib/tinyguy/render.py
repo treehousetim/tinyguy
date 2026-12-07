@@ -282,6 +282,9 @@ def main(argv: list[str] | None = None) -> int:
     if a.what == "check":
         print(f"ok: {path.name}: {len(c.projects)} projects, {len(c.sessions)} Claude sessions, "
               f"domain {c.domain}, dashboard {c.dashboard_fqdn}, DNS {c.dns.provider}")
+        if c.agents.legacy:
+            print(f"note: [agents] still uses {', '.join(c.agents.legacy)} (agy's earlier name, read as agy); "
+                  "install.sh renames it at the end of an upgrade")
     elif a.what == "path":
         print(path)
     elif a.what == "domain":

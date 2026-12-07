@@ -5,11 +5,12 @@ The System page's Agents tab saves [agents] in /etc/tinyguy/config.toml through 
 account helper (op agents_set, or agents_update for a version), which starts this job as
 its own transient systemd unit (tinyguy-agents-apply). It:
 
-  1. installs the turned-on machine-wide agents (Gemini CLI, Codex CLI: npm, as root, at
-     their wanted versions, agents.wanted()) and removes the turned-off ones
-     (lib/tinyguy/agents.py);
+  1. installs the turned-on machine-wide agents (Codex CLI: npm, as root, at its wanted
+     version, agents.wanted()) and removes the turned-off ones (lib/tinyguy/agents.py);
   2. for each active person, as the person: installs Grok Build with xAI's script at its
-     wanted version when it is on (removes it when it is off), writes or removes the
+     wanted version, and Antigravity CLI with Google's script (the newest release; `agy
+     update` when theirs is older than the wanted version), when each is on (removes
+     each when it is off), writes or removes the
      turned-on plugins' files for each turned-on agent (lib/tinyguy/pluginapply.py), and
      turns off each turned-on agent's own update check in their settings (removing Tiny
      Guy's setting for the turned-off ones);
@@ -20,12 +21,18 @@ reads it): kind (apply, update, auto), running, started, finished, error, instal
 version of each turned-on agent it installed or found), and the last lines of its
 output, without terminal colour codes.
 
+An upgrade can ask for this job (request(): migration 0002 does when the config has Gemini
+CLI on, which this release reads as agy): it leaves /var/lib/tinyguy/agents-apply.pending, and
+setup/base.sh, at the end of the upgrade (as root, with the new release's code), starts the
+job with `start-pending`, the same way the Agents tab's Save does, once the machine-wide
+agents are in place.
+
 The daily timer (tinyguy-upgrade.service: upgrade.py auto, after Tiny Guy's own upgrade
 step) runs `daily`: the version check, and with [agents] auto_update = true, the newest
 published version of each agent that has a newer one, installed by this job in the
 timer's own process.
 
-    python3 -m tinyguy.agentjob run [--kind apply|update] | daily | status
+    python3 -m tinyguy.agentjob run [--kind apply|update] | daily | status | start-pending [--check]
 """
 from __future__ import annotations
 
@@ -42,6 +49,7 @@ from .upgrade import strip_ansi
 
 STATE = Path(os.environ.get("TINYGUY_AGENTS_APPLY_STATE", "/var/lib/tinyguy/agents-apply.json"))
 UNIT = "tinyguy-agents-apply"
+PENDING = Path(os.environ.get("TINYGUY_AGENTS_PENDING", "/var/lib/tinyguy/agents-apply.pending"))
 OUTPUT_TAIL = 8000
 
 
@@ -86,6 +94,58 @@ def person(helper, u, c: cfg.Config, say) -> int:
         failed += 1
         say(f"{u.login}: NOT OK: {str(e)[:300]}")
     return failed
+
+
+def request(reason: str, path: Path | None = None) -> None:
+    """Ask for the job at the end of this upgrade (setup/base.sh runs start-pending)."""
+    path = path or PENDING
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(reason.strip()[:200] + "\n")
+    os.chmod(path, 0o644)
+
+
+def start_unit(kind: str = "apply", state: Path | None = None, runner=None) -> str:
+    """Start the job as its own transient unit (as the account helper's Save does). Returns
+    "" when it started, or why it didn't."""
+    import subprocess
+    runner = runner or subprocess.run
+    write_state({"running": True, "kind": kind, "started": int(time.time()), "finished": 0, "error": "",
+                 "output": ""}, state)
+    cmd = ["systemd-run", "--quiet", "--collect", f"--unit={UNIT}", "--property=TimeoutStartSec=3600",
+           f"--setenv=PYTHONPATH={cfg.REPO_ROOT / 'lib'}", "/usr/bin/python3", "-m", "tinyguy.agentjob", "run",
+           "--kind", kind]
+    r = runner(cmd, capture_output=True, text=True, timeout=30, check=False)
+    if r.returncode:
+        why = (r.stderr.strip().splitlines() or ["?"])[-1][:200]
+        write_state({"running": False, "kind": kind, "finished": int(time.time()),
+                     "error": f"couldn't start: {why}", "output": ""}, state)
+        return why
+    return ""
+
+
+def start_pending(check: bool = False, path: Path | None = None, state: Path | None = None,
+                  active=None, runner=None, say=print) -> int:
+    """setup/base.sh's step: when an upgrade asked for the job (request()), start it, unless
+    it is running already. Returns 1 when it didn't start."""
+    path = path or PENDING
+    try:
+        reason = path.read_text().strip()
+    except OSError:
+        return 0
+    if check:
+        say(f"would install the turned-on agents for each person ({reason})")
+        return 0
+    if running(state, active=active or unit_active):
+        say(f"the agents job is running already ({reason}); it installs the turned-on agents")
+        path.unlink(missing_ok=True)
+        return 0
+    why = start_unit("apply", state, runner)
+    if why:
+        say(f"NOT OK: the agents job didn't start: {why}")
+        return 1
+    path.unlink(missing_ok=True)
+    say(f"started installing the turned-on agents for each person ({reason}; System settings → Agents shows it)")
+    return 0
 
 
 def run(helper=None, c: cfg.Config | None = None, state: Path | None = None, kind: str = "apply",
@@ -148,18 +208,23 @@ def daily(helper=None, c: cfg.Config | None = None, say=print) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tinyguy-agentjob")
-    ap.add_argument("what", choices=["run", "daily", "status"])
+    ap.add_argument("what", choices=["run", "daily", "status", "start-pending"])
     ap.add_argument("--kind", choices=["apply", "update"], default="apply")
+    ap.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
     if a.what == "status":
         print(json.dumps(read_state(), indent=1))
         return 0
+    if a.what == "start-pending" and a.check:
+        return start_pending(check=True)
     if os.geteuid() != 0:
         print(f"agentjob {a.what} is for root (the account helper and the daily timer start it)", file=sys.stderr)
         return 2
     if a.what == "daily":
         daily()
         return 0
+    if a.what == "start-pending":
+        return start_pending()
     return 0 if not run(kind=a.kind)["error"] else 1
 
 

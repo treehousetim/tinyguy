@@ -46,7 +46,7 @@ Operations
                                                   to create by hand (dns_*: admins; values never logged)
   agents_get    {actor, role}                  -> each coding agent: on or off, installed version, what it
                                                   needs; the last version check and the last apply (admins)
-  agents_set    {actor, role, gemini, codex, grok, auto_update?} -> [agents] in the config, then a
+  agents_set    {actor, role, codex, grok, agy, auto_update?} -> [agents] in the config, then a
                                                   background job installs / removes agents and writes
                                                   each person's plugin files (lib/tinyguy/agentjob.py) (admins)
   agents_check  {actor, role}                  -> each agent's installed and newest published version, now
@@ -598,6 +598,9 @@ class Helper:
             out["claude_install"] = self.ensure_claude(u.unix, home)    # self-repair
         if c.agents.grok and not self._kinds(u, [home / ".grok" / "bin" / "grok"])[0]:
             out["grok_install"] = self.ensure_grok(u.unix, True, ag.wanted(ag.AGENTS["grok"], c))   # self-repair
+        if c.agents.agy and not self._kinds(u, [home / ".local" / "bin" / "agy"])[0]:
+            out["agy_install"] = self.ensure_agy(          # self-repair
+                u.unix, True, ag.wanted(ag.AGENTS["agy"], c))
         r = as_user(u.unix, ["git", "config", "--global", "user.email"], timeout=10)
         out["steps"]["git"] = r.returncode == 0 and bool(r.stdout.strip())
         out["git_email"] = r.stdout.strip()
@@ -767,6 +770,53 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
                     " | ".join((r.stderr or r.stdout).strip().splitlines()[-3:]))
         return "NOT OK: Grok Build didn't install"
 
+    def ensure_agy(self, unix: str, on: bool, version: str = "") -> str:
+        """Antigravity CLI in the person's own account, at <version> or newer (default: the
+        pinned one). Google's installer, run as them, installs the newest published release
+        and takes no version; an installed agy older than <version> is brought up with
+        `agy update` (also the newest). Removed (agy and the PATH lines its installer wrote,
+        not their settings or sign-in) when it is turned off."""
+        a = ag.AGENTS["agy"]
+        version = version or a.version
+        if not cfg.AGENT_VERSION_RE.fullmatch(version):
+            raise Refused(f"{version!r} isn't a version")
+        if self.dry_run:
+            return f"{a.label} {version} or newer ready" if on else f"{a.label} removed"
+        home = self._home(unix)
+        agy = [str(home / ".local" / "bin" / "agy")]
+        env = dict(a.env)             # its own updater stays off while Tiny Guy runs it
+
+        def installed() -> str:
+            if not run_as(unix, u_kinds, agy, timeout=30)[0]:
+                return ""
+            try:
+                return ag.find_version(as_user(unix, [agy[0], "--version"], timeout=60, extra_env=env).stdout) or "?"
+            except subprocess.TimeoutExpired:
+                return "?"
+
+        have = installed()
+        if not on:
+            if not have:
+                return f"{a.label} not installed"
+            r = as_user(unix, ["bash", "-c", ag.AGY_REMOVE], timeout=60)
+            return f"removed {a.label}" if r.returncode == 0 else f"NOT OK: {a.label} wasn't removed"
+        if have and have != "?" and not ag.newer(version, have):
+            return f"{a.label} {have} already installed"
+        if have:
+            r = as_user(unix, [agy[0], "update"], timeout=900, extra_env=env)
+            what = "updated"
+        else:
+            r = as_user(unix, ["bash", "-c", ag.agy_install_script()], timeout=900, extra_env=env)
+            what = "installed"
+        now = installed()
+        if r.returncode == 0 and now and now != "?" and not ag.newer(version, now):
+            return f"{what} {a.label} {now}"
+        log.warning("%s %s for %s failed: %s", a.label, what, unix,
+                    " | ".join((r.stderr or r.stdout).strip().splitlines()[-3:]))
+        if now and now != "?":
+            return f"NOT OK: {a.label} is at {now}, older than {version}"
+        return f"NOT OK: {a.label} didn't install"
+
     def sync_plugins(self, u: usr.User, c: cfg.Config) -> list[str]:
         """Their turned-on plugins' files (skills and commands for each turned-on agent)
         written, and those of plugins turned off removed: as them, in their home folder."""
@@ -792,15 +842,17 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         return "agents' own update checks: " + ("; ".join(parts) if parts else "up to date")
 
     def ensure_person_agents(self, u: usr.User, c: cfg.Config) -> list[str]:
-        """The agents installed per person (Grok Build), the plugins' files for the turned-on
-        agents, and the agents' own update checks turned off."""
-        return [self.ensure_grok(u.unix, c.agents.grok, ag.wanted(ag.AGENTS["grok"], c)), *self.sync_plugins(u, c),
-                self.sync_update_settings(u, c)]
+        """The agents installed per person (Grok Build, Antigravity CLI), the plugins' files
+        for the turned-on agents, and the agents' own update checks turned off."""
+        return [self.ensure_grok(u.unix, c.agents.grok, ag.wanted(ag.AGENTS["grok"], c)),
+                self.ensure_agy(u.unix, c.agents.agy, ag.wanted(ag.AGENTS["agy"], c)),
+                *self.sync_plugins(u, c), self.sync_update_settings(u, c)]
 
     def agents_people_versions(self, c: cfg.Config) -> dict:
         """{login: {agent: version}} for the agents installed per person (Claude Code, and
-        Grok Build when it is on): each one's --version, run as the person. "" where it
-        isn't installed or didn't answer."""
+        Grok Build and Antigravity CLI when they are on): each one's --version, run as the
+        person (with the agent's own environment, Agent.env). "" where it isn't installed or
+        didn't answer."""
         out: dict = {}
         if self.dry_run:
             return out
@@ -811,6 +863,8 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             progs = {"claude": str(home / ".local" / "bin" / "claude")}
             if c.agents.grok:
                 progs["grok"] = str(home / ".grok" / "bin" / "grok")
+            if c.agents.agy:
+                progs["agy"] = str(home / ".local" / "bin" / "agy")
             kinds = run_as(u.unix, u_kinds, list(progs.values()), timeout=30)
             got = {}
             for (aid, prog), kind in zip(progs.items(), kinds):
@@ -818,7 +872,8 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
                     got[aid] = ""
                     continue
                 try:
-                    got[aid] = ag.find_version(as_user(u.unix, [prog, "--version"], timeout=30).stdout)
+                    got[aid] = ag.find_version(as_user(u.unix, [prog, "--version"], timeout=30,
+                                                       extra_env=dict(ag.AGENTS[aid].env)).stdout)
                 except subprocess.TimeoutExpired:
                     got[aid] = ""
             out[u.login] = got
@@ -836,7 +891,7 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
             if a.install == "machine":
                 d["installed"] = "" if self.dry_run else ag.npm_installed_version(a)
             out.append(d)
-        return {"ok": True, "agents": out, "auto_update": c.agents.auto_update,
+        return {"ok": True, "agents": out, "auto_update": c.agents.auto_update, "legacy_keys": list(c.agents.legacy),
                 "versions": ag.read_versions(self.agents_versions),
                 "job": agentjob.read_state(self.agents_state),
                 "busy": False if self.dry_run else bool(up.read_state().get("running") or dnsjob.running(self.dns_state))}
@@ -876,7 +931,7 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
 
         def shown(a: cfg.AgentsConfig) -> str:
             return " ".join(f"{k}={str(v).lower() if isinstance(v, bool) else v}"
-                            for k, v in dataclasses.asdict(a).items() if v != "")
+                            for k, v in dataclasses.asdict(a).items() if v != "" and k != "legacy")
         audit("agents", f"{what} {shown(want)} (was {shown(old) if old else 'unreadable'})", actor)
         return want, new_conf != old_conf
 
@@ -884,16 +939,8 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         """The background job (lib/tinyguy/agentjob.py) as its own transient unit."""
         if self.dry_run:
             return
-        agentjob.write_state({"running": True, "kind": kind, "started": int(time.time()), "finished": 0, "error": "",
-                              "output": ""}, self.agents_state)
-        cmd = ["systemd-run", "--quiet", "--collect", f"--unit={agentjob.UNIT}", "--property=TimeoutStartSec=3600",
-               f"--setenv=PYTHONPATH={cfg.REPO_ROOT / 'lib'}", "/usr/bin/python3", "-m", "tinyguy.agentjob", "run",
-               "--kind", kind]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
-        if r.returncode:
-            why = (r.stderr.strip().splitlines() or ["?"])[-1][:200]
-            agentjob.write_state({"running": False, "kind": kind, "finished": int(time.time()),
-                                  "error": f"couldn't start: {why}", "output": ""}, self.agents_state)
+        why = agentjob.start_unit(kind, self.agents_state)
+        if why:
             raise Refused("saved, but installing didn't start: " + why)
         audit("agents", f"{kind} start", actor)
 
@@ -950,6 +997,9 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
                 raise Refused("no agent besides Claude Code is turned on")
         if version and not cfg.AGENT_VERSION_RE.fullmatch(version):
             raise Refused("that isn't a version (for example 1.2.3)")
+        if version and not ag.AGENTS[agent].exact:
+            raise Refused(f"{ag.AGENTS[agent].label}'s installer installs only the newest version: "
+                          "Update installs it")
         self._agents_not_busy()
         targets, notes = {}, []
         for i in ids:
@@ -1033,7 +1083,7 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         conversation stays saved; with Remote Control on, Claude's window is left running."""
         u, session = self._agent_session(req)
         agent = str(req.get("agent", ""))
-        if agent not in ("claude", "gemini", "codex", "grok"):
+        if agent not in ag.AGENTS:
             raise Refused("no such agent")
         name = str(req.get("name", ""))
         if not self.dry_run:

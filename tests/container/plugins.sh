@@ -17,7 +17,7 @@
 #      /opt/tinyguy/bin/tg-ask links into /opt/tinyguy/plugins/messaging/current/bin; tg-ask
 #      is on pat's PATH and on neither root's nor the machine account's; a handler runs in a
 #      scope of pat's user slice, with pat's groups and only the environment Tiny Guy sets;
-#   3. in pat's tmux session claude-web, window gemini answers each ask with tg-reply, and
+#   3. in pat's tmux session claude-web, window agy answers each ask with tg-reply, and
 #      window claude runs tg-ask; the answer comes back;
 #   4. the plugin's handler, called as pat (plugin_call), lists the ask and its answer;
 #   5. turned off: the links and pat's files are gone.
@@ -95,7 +95,7 @@ docker exec "$NAME" bash -c 'cd /home/tinyguy/tinyguy && PYTHONPATH=lib python3 
 from pathlib import Path
 from tinyguy import config as cfg, users as usr
 p = Path("/etc/tinyguy/config.toml")
-text = cfg.replace_table(p.read_text(), "agents", "gemini = true\n")
+text = cfg.replace_table(p.read_text(), "agents", "agy = true\ngrok = true\n")
 p.write_text(text + "\n[[project]]\nname = \"web\"\nrepo = \"acme/web\"\n")
 cfg.load()
 reg = usr.Registry.load()
@@ -140,7 +140,8 @@ docker exec "$NAME" bash -c '
   ! bash -lc "command -v tg-ask"
   ! su - tinyguy -c "command -v tg-ask"
   for f in .claude/skills/tinyguy-messaging/SKILL.md .claude/commands/ask.md .claude/commands/tell.md \
-           .agents/skills/tinyguy-messaging/SKILL.md .gemini/commands/ask.toml .gemini/commands/tell.toml; do
+           .agents/skills/tinyguy-messaging/SKILL.md .gemini/config/skills/tinyguy-messaging/SKILL.md \
+           .gemini/antigravity-cli/skills/ask/SKILL.md .gemini/antigravity-cli/skills/tell/SKILL.md; do
     grep -q "tinyguy:messaging" "/home/pat/$f"
     [ "$(stat -c %U "/home/pat/$f")" = pat ]
   done
@@ -177,12 +178,12 @@ docker exec -u pat -w /home/pat "$NAME" bash -lc '
   set -e
   out=$(mktemp)
   loop="while IFS= read -r line; do id=\$(printf \"%s\n\" \"\$line\" | sed -n \"s/^\[from claude, ask \([a-z0-9]*\):.*/\1/p\"); [ -n \"\$id\" ] && tg-reply \"\$id\" forty-two; done"
-  tmux new-session -d -s claude-web -n gemini bash --norc -c "$loop"
+  tmux new-session -d -s claude-web -n agy bash --norc -c "$loop"
   sleep 0.5
-  tmux new-window -d -t =claude-web: -n claude bash --norc -c "tg-ask gemini --wait 30 \"what is six times seven?\" > $out 2>&1; echo \"exit \$?\" >> $out; sleep 60"
+  tmux new-window -d -t =claude-web: -n claude bash --norc -c "tg-ask agy --wait 30 \"what is six times seven?\" > $out 2>&1; echo \"exit \$?\" >> $out; sleep 60"
   for _ in $(seq 1 100); do grep -q "^exit" "$out" 2>/dev/null && break; sleep 0.2; done
   cat "$out"
-  [ "$(cat "$out")" = "$(printf "[answer from gemini]\nforty-two\nexit 0")" ]'
+  [ "$(cat "$out")" = "$(printf "[answer from agy]\nforty-two\nexit 0")" ]'
 
 echo "==> the Messages panel's handler, as pat"
 docker exec "$NAME" bash -c 'cd /home/tinyguy/tinyguy && PYTHONPATH=lib python3 - <<"PY"
@@ -192,7 +193,7 @@ r = h.handle({"op": "plugin_call", "login": "pat@example.com", "id": "messaging"
               "request": {"action": "thread"}})
 kinds = [(m["kind"], m["from"], m["to"]) for m in r["answer"]["messages"]]
 print(kinds)
-assert ("ask", "claude", "gemini") in kinds and ("reply", "gemini", "claude") in kinds, r
+assert ("ask", "claude", "agy") in kinds and ("reply", "agy", "claude") in kinds, r
 assert r["answer"]["pending"] == 0
 PY'
 

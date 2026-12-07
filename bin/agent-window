@@ -1,6 +1,6 @@
 #!/bin/bash
 # A copy's (or a group's) agent terminal is one tmux session, claude-<name>, with one
-# window per coding agent, named by the agent's id (claude, gemini, codex, grok). This
+# window per coding agent, named by the agent's id (claude, codex, grok, agy). This
 # starts or stops one of those windows; bin/claude-term (the dashboard's terminal) and
 # systemd/user/tinyguy-rc@.service (Remote Control) both use it.
 #
@@ -27,12 +27,13 @@ esac
 [[ $agent =~ ^[a-z]{1,20}$ ]] || { echo "that isn't an agent" >&2; exit 2; }
 
 # Name the unnamed Claude window of an older session "claude": the first window whose
-# command is bin/claude-shell and whose name isn't an agent's.
+# command is bin/claude-shell and whose name isn't an agent's ("gemini" included: a session
+# from a release that had Gemini CLI can still have that window).
 name_legacy() {
   local id wname cmd
   tmux list-windows -t "=$session" -F '#{window_name}' 2>/dev/null | grep -qxF claude && return 0
   while IFS=$'\t' read -r id wname cmd; do
-    case $wname in gemini|codex|grok) continue ;; esac
+    case $wname in codex|grok|agy|gemini) continue ;; esac
     if [[ $cmd == *claude-shell* ]]; then tmux rename-window -t "$id" claude; return 0; fi
   done < <(tmux list-windows -t "=$session" -F $'#{window_id}\t#{window_name}\t#{pane_start_command}' 2>/dev/null)
 }

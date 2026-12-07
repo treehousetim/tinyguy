@@ -371,6 +371,25 @@ if [ $CHECK = 0 ] && [ $fails = 1 ]; then   # most failures trace back to the ce
   [ -n "$last" ] && note "the edge Caddy's last error: $last"
 fi
 
+# The last step, once every step above has worked: [agents] in this release's names
+# (gemini, agy's earlier name, becomes agy; gemini_version goes), with config.toml.bak. An
+# upgrade's migrations leave the old names, so that a rollback to the release before finds a
+# config it loads; after this step nothing rolls back. Run again, it changes nothing.
+if [ -f /etc/tinyguy/config.toml ]; then
+  if [ $CHECK = 1 ]; then
+    out=$(PYTHONPATH="$REPO/lib" TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml python3 -m tinyguy.config migrate-agents --check 2>&1) || true
+    [ -n "$out" ] && note "$out"
+  elif [ $fails = 0 ]; then
+    if out=$(sudo env PYTHONPATH="$REPO/lib" TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml python3 -m tinyguy.config migrate-agents 2>&1); then
+      [ -n "$out" ] && ok "$out"
+    else
+      note "NOT OK: [agents] wasn't renamed: ${out//$'\n'/; }"; fails=1
+    fi
+  elif PYTHONPATH="$REPO/lib" TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml python3 -m tinyguy.config migrate-agents --check 2>/dev/null | grep -q .; then
+    note "[agents] keeps gemini (agy's earlier name) until install.sh runs without a NOT OK"
+  fi
+fi
+
 printf '\n%sDashboard:%s https://%s   (also http://tinyguy:8800; tailnet devices only)\n' "$bold" "$off" "$DASH_HOST"
 [ $CHECK = 1 ] && printf '(check only: nothing was changed)\n'
 exit $fails

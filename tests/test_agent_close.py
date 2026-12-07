@@ -17,7 +17,7 @@ PAT = {"login": "pat@example.com"}
 class AgentCloseTests(HelperCase):
     def setUp(self):
         super().setUp()
-        self.conf.write_text(self.text + '\n[agents]\ngemini = true\ncodex = true\n\n[[project]]\nname = "web"\nrepo = "acme/web"\n')
+        self.conf.write_text(self.text + '\n[agents]\nagy = true\ncodex = true\n\n[[project]]\nname = "web"\nrepo = "acme/web"\n')
 
     def run_close(self, agent, rc_active=False, stop_rc=0):
         calls = []
@@ -33,11 +33,11 @@ class AgentCloseTests(HelperCase):
         return r, calls
 
     def test_closes_that_agents_window_only(self):
-        r, calls = self.run_close("gemini")
+        r, calls = self.run_close("agy")
         self.assertEqual(r, {"ok": True})
         stop = calls[-1]
         self.assertTrue(stop[0].endswith("bin/agent-window"))
-        self.assertEqual(stop[1:], ["stop", stop[2], "gemini"])
+        self.assertEqual(stop[1:], ["stop", stop[2], "agy"])
         self.assertFalse(any(c[:2] == ["systemctl", "--user"] for c in calls))   # only Claude checks Remote Control
 
     def test_claude_with_remote_control_on_is_kept(self):
@@ -48,13 +48,13 @@ class AgentCloseTests(HelperCase):
         self.assertEqual(r, {"ok": True})
 
     def test_refusals(self):
-        for agent in ("", "bash", "../x", "Gemini"):
+        for agent in ("", "bash", "../x", "Antigravity", "gemini"):
             with self.subTest(agent=agent), self.assertRaises(provision.Refused):
                 self.h.handle({"op": "agents_close", **PAT, "name": "web", "agent": agent})
         with self.assertRaises(provision.Refused):
-            self.h.handle({"op": "agents_close", **PAT, "name": "no-such-copy", "agent": "gemini"})
+            self.h.handle({"op": "agents_close", **PAT, "name": "no-such-copy", "agent": "agy"})
         with self.assertRaises(provision.Refused):            # not a person on the list
-            self.h.handle({"op": "agents_close", "login": "stranger@example.com", "name": "web", "agent": "gemini"})
+            self.h.handle({"op": "agents_close", "login": "stranger@example.com", "name": "web", "agent": "agy"})
         with self.assertRaises(provision.Refused):            # agent-window failed
             self.run_close("codex", stop_rc=1)
 

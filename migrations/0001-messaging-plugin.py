@@ -110,7 +110,12 @@ def _config(path: Path, cfg, pluginjob) -> list[str] | None:
             text = cfg.replace_table(text, "plugins", cfg.plugins_toml(
                 cfg.PluginsConfig((*plugins.sources, cfg.BUILTIN_PLUGIN_SOURCE), plugins.on)))
             notes.append("added the built-in plugin source")
-    new = cfg.replace_table(text, "agents", cfg.agents_toml(cfg.parse_agents(agents)))
+    # The other keys as they are (true/false, "x.y.z"), and no key added: the release before
+    # this one, which an upgrade that fails later rolls back to, loads the result too.
+    import json
+    cfg.parse_agents(agents)
+    new = cfg.replace_table(text, "agents", "".join(f"{k} = {json.dumps(v)}\n" for k, v in agents.items()
+                                                    if k != "messaging"))
     _write(path.with_name(path.name + ".bak"), path.read_text(), 0o600)
     _write(path, new, 0o644)
     notes.append(f"removed messaging from [agents] (the previous file is {path.name}.bak)")

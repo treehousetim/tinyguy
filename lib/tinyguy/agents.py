@@ -3,28 +3,32 @@ installs for them.
 
 Claude Code is always installed (per person, by the root helper's ensure_claude), and
 updates itself. The others are turned on in [agents] in /etc/tinyguy/config.toml (the
-System page's Agents tab): Gemini CLI and Codex CLI are installed for the whole machine
-with npm, as root; Grok Build is installed per person, as the person, with xAI's
-installer script.
+System page's Agents tab): Codex CLI is installed for the whole machine with npm, as
+root; Antigravity CLI and Grok Build are installed per person, as the person, with
+Google's and xAI's installer scripts.
 
 Which version of each: the one pinned below, or the one an admin chose with the Agents
-tab's Update (`[agents] gemini_version = "0.73.0"`), whichever is newer (wanted()). So a
+tab's Update (`[agents] codex_version = "0.175.0"`), whichever is newer (wanted()). So a
 later Tiny Guy release with an older pin leaves a machine on the version its admin chose,
-and one with a newer pin moves it up.
+and one with a newer pin moves it up. Antigravity CLI's installer always installs the
+newest published version (it takes no version), so for it the wanted version is the
+lowest one Tiny Guy accepts: a person's older agy is brought up with `agy update`, which
+also installs the newest.
 
 Versions: check_versions() (the daily timer, through upgrade.py auto, and the Agents
 tab's Check now) writes /var/lib/tinyguy/agents-versions.json (mode 644, no secrets):
-each agent's installed version (each person's, for Claude Code and Grok Build) and the
+each agent's installed version (each person's, for Claude Code, Antigravity CLI and
+Grok Build) and the
 newest published one, from the source each one's own installer reads (LATEST_URLS).
 
 Each agent's own update check is turned off for each person while the agent is on
-(UPDATE_SETTINGS), because Tiny Guy installs their versions: Gemini CLI's
-general.enableAutoUpdate and general.enableAutoUpdateNotification in
-~/.gemini/settings.json, Codex CLI's check_for_update_on_startup in ~/.codex/config.toml,
-Grok Build's [cli] auto_update in ~/.grok/config.toml. They are merged into the person's
-file, as the person, and recorded (a marker comment in a TOML file, a record file beside
-settings.json), so turning the agent off removes exactly those settings. Claude Code's
-own updater is left as it is.
+(UPDATE_SETTINGS), because Tiny Guy installs their versions: Codex CLI's
+check_for_update_on_startup in ~/.codex/config.toml, Grok Build's [cli] auto_update in
+~/.grok/config.toml. They are merged into the person's file, as the person, and recorded
+(a marker comment above each line), so turning the agent off removes exactly those
+settings. Antigravity CLI has no settings key for it: its windows (and its sign-in window)
+get AGY_CLI_DISABLE_AUTO_UPDATE=true in their environment (Agent.env). Claude Code's own
+updater is left as it is.
 
 A copy's (or group's) agent terminal is its tmux session, claude-<name>, with one window
 per agent, named by the agent's id (bin/agent-window, bin/claude-shell).
@@ -74,6 +78,8 @@ class Agent:
     remote_control: bool
     untested: bool                  # not yet used with real accounts
     env: tuple[tuple[str, str], ...] = ()     # set in its window (and its sign-in window)
+    exact: bool = True              # its installer installs a version it is given (False: only the newest)
+    full_label: str = ""            # the label with what it is, where that helps (the Agents tab); "" = label
 
 
 AGENTS: dict[str, Agent] = {a.id: a for a in (
@@ -81,11 +87,6 @@ AGENTS: dict[str, Agent] = {a.id: a for a in (
           "claude", "In Claude, type /login and follow the link.",
           "A Claude subscription (Pro or Max) or an Anthropic Console account.",
           (".claude/.credentials.json",), (), ".claude/CLAUDE.md", True, False),
-    Agent("gemini", "Gemini CLI", ("gemini",), "machine", "@google/gemini-cli", "0.72.0",
-          "gemini", "Choose Sign in with Google; open the link it prints and paste the code back.",
-          "A Google account (a free tier exists), or a Gemini API key.",
-          (".gemini/oauth_creds.json",), ((".gemini/.env", "GEMINI_API_KEY"),), ".gemini/GEMINI.md", False, True,
-          (("NO_BROWSER", "true"),)),
     Agent("codex", "Codex CLI", ("codex",), "machine", "@openai/codex", "0.174.0",
           "codex login --device-auth", "Open the link it prints and enter the code it shows.",
           "A ChatGPT plan that includes Codex, or an OpenAI API key.",
@@ -94,24 +95,41 @@ AGENTS: dict[str, Agent] = {a.id: a for a in (
           "grok login --device-auth", "Open the link it prints and enter the code it shows.",
           "An xAI account with Grok Build access, or an xAI API key.",
           (".grok/auth.json",), ((".grok/config.toml", "api_key"),), ".grok/AGENTS.md", False, True),
+    # Antigravity CLI keeps its sign-in in the system keyring when one answers over D-Bus,
+    # and otherwise in ~/.gemini/antigravity-cli/antigravity-oauth-token; its windows set
+    # AGY_CLI_FORCE_FILE_TOKEN_STORAGE so it is always that file, which u_signed_in reads.
+    Agent("agy", "agy", ("agy",), "person", "", "1.5.25",
+          "agy", "Choose Google OAuth; open the link it prints, sign in, and paste the code it shows back here.",
+          "A Google account (Google AI Pro and Ultra included), or a Google Cloud project.",
+          (".gemini/antigravity-cli/antigravity-oauth-token",), (), ".gemini/AGENTS.md", False, True,
+          (("AGY_CLI_DISABLE_AUTO_UPDATE", "true"), ("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")), exact=False,
+          full_label="agy (Antigravity CLI)"),
 )}
 ORDER = tuple(AGENTS)
-OPTIONAL = ("gemini", "codex", "grok")
+OPTIONAL = ("codex", "grok", "agy")
 ID_RE = re.compile(r"^[a-z]{1,20}$")
 
 GROK_INSTALLER = "https://x.ai/cli/install.sh"
+AGY_INSTALLER = "https://antigravity.google/cli/install.sh"
+# The release manifest Antigravity CLI's installer reads ($DOWNLOAD_BASE_URL/manifests/<platform>.json
+# in antigravity.google/cli/install.sh): {"version", "url", "sha512"}.
+AGY_MANIFEST = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json"
+# npm packages of agents earlier releases installed for the whole machine: removed by
+# machine() (setup/base.sh) whenever they are there. Gemini CLI doesn't serve personal
+# Google accounts since June 18, 2026; agy (Antigravity CLI) is installed in its place.
+RETIRED_NPM = ("@google/gemini-cli",)
 NPM_PREFIX = Path(os.environ.get("TINYGUY_NPM_PREFIX", "/usr/local"))
 VERSIONS = Path(os.environ.get("TINYGUY_AGENTS_VERSIONS", "/var/lib/tinyguy/agents-versions.json"))
 VERSION_RE = cfg.AGENT_VERSION_RE
 # Where each agent's newest published version is read: the source its own installer uses.
-# npm's registry for Gemini CLI and Codex CLI; the file Claude Code's installer
-# (claude.ai/install.sh) reads; the channel file Grok Build's installer (x.ai/cli/install.sh)
-# reads, then its fallback host.
+# npm's registry for Codex CLI; the file Claude Code's installer (claude.ai/install.sh)
+# reads; the channel file Grok Build's installer (x.ai/cli/install.sh) reads, then its
+# fallback host; the release manifest Antigravity CLI's installer reads (JSON).
 LATEST_URLS: dict[str, tuple[str, ...]] = {
     "claude": ("https://downloads.claude.ai/claude-code-releases/latest",),
-    "gemini": ("https://registry.npmjs.org/@google/gemini-cli/latest",),
     "codex": ("https://registry.npmjs.org/@openai/codex/latest",),
     "grok": ("https://x.ai/cli/stable", "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable"),
+    "agy": (AGY_MANIFEST,),
 }
 
 
@@ -124,7 +142,8 @@ def public(a: Agent, on: bool) -> dict:
     """What the dashboard shows of an agent."""
     return {"id": a.id, "label": a.label, "on": on, "install": a.install, "version": a.version,
             "needs": a.needs, "remote_control": a.remote_control, "untested": a.untested,
-            "always": a.id == "claude"}
+            "always": a.id == "claude", "exact": a.exact,
+            "full_label": a.full_label or a.label}
 
 
 # ------------------------------------------------------------------ versions
@@ -171,7 +190,7 @@ def fetch_latest(a: Agent, opener=urllib.request.urlopen) -> str:
         except (OSError, urllib.error.URLError) as e:
             why = f"{url}: {getattr(e, 'reason', e)}"
             continue
-        if url.startswith("https://registry.npmjs.org/"):
+        if url.startswith("https://registry.npmjs.org/") or url.endswith(".json"):
             try:
                 v = str(json.loads(body).get("version", ""))
             except (ValueError, AttributeError):
@@ -212,8 +231,8 @@ def check_versions(helper=None, c: cfg.Config | None = None, fetch=None, path: P
     """Each agent's installed and newest published version, kept in VERSIONS (as root:
     the people's versions are read as each of them, through <helper>, the account helper).
 
-    For each agent: on, pinned, chosen, wanted, latest, error; installed (Gemini CLI,
-    Codex CLI: the machine's) or people ({login: version}: Claude Code, Grok Build); and
+    For each agent: on, pinned, chosen, wanted, latest, error; installed (Codex CLI: the
+    machine's) or people ({login: version}: Claude Code, Antigravity CLI, Grok Build); and
     update: a newer published version than the one installed (never for Claude Code)."""
     if helper is None:
         from . import provision
@@ -286,6 +305,19 @@ def machine(c: cfg.Config, check: bool = False, say=print) -> int:
     """Install the turned-on machine-wide agents at their wanted versions (wanted()) and
     remove the turned-off ones. Returns the number that failed."""
     failed = 0
+    for pkg in RETIRED_NPM:
+        if not (NPM_PREFIX / "lib" / "node_modules" / pkg).exists():
+            continue
+        if check:
+            say(f"would remove {pkg} (an agent earlier releases installed)")
+            continue
+        r = subprocess.run(["npm", "uninstall", "--global", "--prefix", str(NPM_PREFIX), pkg],
+                           capture_output=True, text=True, timeout=900, check=False)
+        if r.returncode:
+            failed += 1
+            say(f"NOT OK: {pkg} wasn't removed: {' | '.join((r.stderr or r.stdout).strip().splitlines()[-3:])[:400]}")
+        else:
+            say(f"removed {pkg} (an agent earlier releases installed)")
     for a, action in machine_plan(c):
         if not action:
             have = npm_installed_version(a)
@@ -314,6 +346,31 @@ def grok_install_script(version: str) -> str:
     if not VERSION_RE.fullmatch(version):
         raise ValueError(f"{version!r} isn't a version")
     return f"curl -fsSL {GROK_INSTALLER} | bash -s {version}"
+
+
+def agy_install_script() -> str:
+    """Antigravity CLI's installer, run as the person (as_user). It reads Google's release
+    manifest, downloads the newest release, checks it against the manifest's SHA-512,
+    puts agy in ~/.local/bin, and adds ~/.local/bin to PATH in ~/.bashrc and ~/.profile
+    (lines under "# Added by Antigravity CLI installer"). It takes no version."""
+    return f"curl -fsSL {AGY_INSTALLER} | bash"
+
+
+# Removing Antigravity CLI: what its installer added (the program, its download folder, the
+# PATH lines it wrote, with the blank lines it wrote above them; perl is in Debian's
+# essential perl-base), not the person's settings, sign-in and conversations in
+# ~/.gemini/antigravity-cli and ~/.gemini/config, which stay for when it is turned on again.
+AGY_REMOVE = r"""
+set -u
+rm -f "$HOME/.local/bin/agy"
+rm -rf "$HOME/.cache/antigravity"
+for rc in "$HOME/.bashrc" "$HOME/.profile" "$HOME/.zshrc"; do
+  if [ -f "$rc" ] && [ ! -L "$rc" ] && grep -qxF '# Added by Antigravity CLI installer' "$rc"; then
+    perl -0pi -e 's/(^|\n)\n*# Added by Antigravity CLI installer\nexport PATH="[^"\n]*\/\.local\/bin:\$PATH"\n/$1/g' "$rc"
+  fi
+done
+exit 0
+"""
 
 
 # Removing Grok Build: what its installer added, except the person's settings and sign-in
@@ -358,24 +415,21 @@ def u_signed_in(home: str, ids: list[str]) -> dict:
 # ------------------------------------------------------------------ the agents' own update checks
 # Tiny Guy installs these agents' versions, so each one's own update check is turned off
 # for each person while the agent is on. What is written, by agent:
-#   gemini: ~/.gemini/settings.json, general.enableAutoUpdate and
-#           general.enableAutoUpdateNotification = false (Gemini CLI's settings reference);
-#           recorded in ~/.gemini/tinyguy-update-settings.json (JSON has no comments).
 #   codex:  ~/.codex/config.toml, check_for_update_on_startup = false (a root key: Codex's
 #           configuration reference); recorded by UPDATE_MARK on the line above it.
 #   grok:   ~/.grok/config.toml, [cli] auto_update = false (Grok Build's settings
 #           reference); recorded by UPDATE_MARK on the line above it (and above [cli] when
 #           Tiny Guy added that table).
+#   agy: nothing in a file. Antigravity CLI's own updater is turned off by
+#           AGY_CLI_DISABLE_AUTO_UPDATE=true in the environment (its troubleshooting page),
+#           which its windows and its sign-in window get (Agent.env).
 # A setting the person wrote themselves (no record) is left as it is.
 UPDATE_MARK = "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off."
-GEMINI_SETTINGS = ".gemini/settings.json"
-GEMINI_RECORD = ".gemini/tinyguy-update-settings.json"
-GEMINI_KEYS = ("enableAutoUpdate", "enableAutoUpdateNotification")       # under "general"
 TOML_SETTINGS = {"codex": (".codex/config.toml", "", "check_for_update_on_startup"),
                  "grok": (".grok/config.toml", "cli", "auto_update")}
-UPDATE_SETTINGS = {"gemini": f"~/{GEMINI_SETTINGS}: general.enableAutoUpdate, general.enableAutoUpdateNotification",
-                   "codex": "~/.codex/config.toml: check_for_update_on_startup",
-                   "grok": "~/.grok/config.toml: [cli] auto_update"}
+UPDATE_SETTINGS = {"codex": "~/.codex/config.toml: check_for_update_on_startup",
+                   "grok": "~/.grok/config.toml: [cli] auto_update",
+                   "agy": "AGY_CLI_DISABLE_AUTO_UPDATE=true in its windows' environment"}
 
 
 def _write_as_is(p: Path, text: str, mode: int = 0o600) -> None:
@@ -485,7 +539,7 @@ def toml_update_remove(text: str, table: str, key: str) -> str:
 
 def u_update_settings(home: str, on_ids: list) -> dict:
     """Run as the person: turn off the own update check of each agent in <on_ids> (of
-    gemini, codex, grok), and remove what Tiny Guy wrote for the others. Returns
+    codex and grok), and remove what Tiny Guy wrote for the others. Returns
     {"written": [...], "removed": [...], "kept": [...]} (kept: a file left as it is,
     because it is a link, isn't valid, or the person set the value themselves)."""
     res: dict[str, list] = {"written": [], "removed": [], "kept": []}
@@ -516,80 +570,24 @@ def u_update_settings(home: str, on_ids: list) -> dict:
             if new != text:
                 _write_as_is(p, new)
                 res["removed"].append(rel)
-    # Gemini CLI: settings.json, and the record of what was set in it.
-    p, rec = root / GEMINI_SETTINGS, root / GEMINI_RECORD
-    if p.is_symlink() or rec.is_symlink():
-        res["kept"].append(GEMINI_SETTINGS)
-        return res
-    try:
-        record = json.loads(rec.read_text())
-        record = record if isinstance(record, dict) else {}
-    except (OSError, ValueError):
-        record = {}
-    try:
-        settings = json.loads(p.read_text())
-        existed = True
-    except FileNotFoundError:
-        settings, existed = {}, False
-    except (OSError, ValueError):
-        res["kept"].append(GEMINI_SETTINGS)
-        return res
-    general = settings.get("general", {}) if isinstance(settings, dict) else None
-    if not isinstance(general, dict):
-        res["kept"].append(GEMINI_SETTINGS)
-        return res
-    ours = [k for k in record.get("set", []) if k in GEMINI_KEYS]
-    if "gemini" in on_ids:
-        changed = False
-        for k in GEMINI_KEYS:
-            if k in general and k not in ours:
-                continue                                   # their own value
-            if general.get(k) is not False:
-                general[k] = False
-                changed = True
-            if k not in ours:
-                ours.append(k)
-        if not ours:
-            res["kept"].append(GEMINI_SETTINGS)
-            return res
-        if changed:
-            new_record = {"note": "Written by Tiny Guy: the settings it set in settings.json, removed when Gemini CLI is turned off.",
-                          "set": ours, "created_general": bool(record.get("created_general")) or "general" not in settings,
-                          "created_file": bool(record.get("created_file")) or not existed}
-            settings["general"] = general
-            _write_as_is(rec, json.dumps(new_record, indent=2) + "\n")
-            _write_as_is(p, json.dumps(settings, indent=2) + "\n")
-            res["written"].append(GEMINI_SETTINGS)
-        elif not rec.exists():
-            _write_as_is(rec, json.dumps({"set": ours}, indent=2) + "\n")
-    elif ours or rec.exists():
-        for k in ours:
-            if general.get(k) is False:
-                del general[k]
-        if "general" in settings and not general and record.get("created_general"):
-            del settings["general"]
-        if existed:
-            if not settings and record.get("created_file"):
-                p.unlink()
-            else:
-                settings_text = json.dumps(settings, indent=2) + "\n"
-                _write_as_is(p, settings_text)
-        rec.unlink(missing_ok=True)
-        res["removed"].append(GEMINI_SETTINGS)
     return res
 
 
 # ------------------------------------------------------------------ plugins' files for the agents
 # Where each agent reads a skill and a slash command (paths under ~, {name}: the skill's or
-# command's name). The shared skill folder ~/.agents/skills is read by Codex, Gemini CLI and
-# Grok Build. Gemini CLI's commands are TOML files; the others' are Markdown with a YAML
+# command's name). The shared skill folder ~/.agents/skills is read by Codex and Grok Build.
+# Antigravity CLI reads global skills from ~/.gemini/config/skills (shared with the
+# Antigravity app) and, for the CLI alone, ~/.gemini/antigravity-cli/skills; it has no
+# separate command files: each skill is also its slash command (/<name>), so a plugin's
+# command is written as a skill in the CLI's own folder. Every file is Markdown with a YAML
 # front matter (lib/tinyguy/pluginapply.py writes each form).
 SHARED_SKILL = ".agents/skills/{name}/SKILL.md"
 PLUGIN_FILES: dict[str, dict[str, str]] = {
     "claude": {"skill": ".claude/skills/{name}/SKILL.md", "command": ".claude/commands/{name}.md"},
     "codex": {"skill": SHARED_SKILL, "command": ".codex/prompts/{name}.md"},
-    "gemini": {"skill": SHARED_SKILL, "command": ".gemini/commands/{name}.toml"},
     "grok": {"skill": SHARED_SKILL, "command": ".grok/skills/{name}/SKILL.md"},
+    "agy": {"skill": ".gemini/config/skills/{name}/SKILL.md",
+                    "command": ".gemini/antigravity-cli/skills/{name}/SKILL.md"},
 }
 
 

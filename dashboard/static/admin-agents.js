@@ -15,7 +15,7 @@
 
   function canAct() { return !!info && !info.busy && !following; }
 
-  // Each person's version of an agent installed per person (Claude Code, Grok Build).
+  // Each person's version of an agent installed per person (Claude Code, Grok Build, Antigravity CLI).
   function peopleList(people) {
     const rows = Object.entries(people || {});
     if (!rows.length) return el("div", { class: "muted dns-help", text: "No one's version has been read yet (Check now reads them)." });
@@ -48,6 +48,11 @@
     }
     box.append(line);
     if (a.install === "person") box.append(el("div", { class: "muted dns-help", text: "Each person's version:" }), peopleList(v.people));
+    if (a.exact === false) {
+      box.append(el("div", { class: "muted dns-help", text: `${a.label}'s installer installs only the newest version, so there is no version to choose here: Update installs the newest for each person.` }));
+      if (a.own_update_setting) box.append(el("div", { class: "muted dns-help", text: `Its own update check is turned off (${a.own_update_setting}).` }));
+      return box;
+    }
     const field = el("input", { type: "text", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", size: "16", enterkeyhint: "go",
       placeholder: "version, e.g. 1.2.3", "aria-label": `A version of ${a.label} to install` });
     const go = el("button", { type: "button", text: "Install this version", disabled: !canAct() });
@@ -73,12 +78,15 @@
       const where = a.always ? "Installed in each person's home folder." : `Installed ${WHERE[a.install]}.`;
       return el("div", { class: "agent-setting" },
         el("label", { class: "check", for: `ag-${a.id}` }, box,
-          el("b", { text: a.label }), a.always ? el("span", { class: "muted", text: " (always on)" }) : null,
+          el("b", { text: a.full_label || a.label }), a.always ? el("span", { class: "muted", text: " (always on)" }) : null,
           a.untested ? el("span", { class: "badge warn", text: "untested on real accounts" }) : null),
         el("div", { class: "muted dns-help", text: `${a.needs} ${where}` }),
         versionsBlock(a, vs[a.id] || {}));
     }));
     $("#ag-auto-update").checked = !!info.auto_update;
+    if (info.legacy_keys && info.legacy_keys.length) {
+      say($("#m-agents"), `The config still uses ${info.legacy_keys.join(" and ")} in [agents], earlier names: gemini = true is read as agy turned on. install.sh renames them at the end of an upgrade (Save does too).`, "");
+    }
     const checked = info.versions && info.versions.checked;
     $("#agents-checked").textContent = checked ? `Versions checked ${fmtTime(checked)}.` : "Versions not checked yet.";
     $("#b-agents-save").disabled = !canAct();

@@ -16,7 +16,7 @@ shows all of it and works on a phone. Every Tiny Guy provides:
   terminal, the Claude app and claude.ai/code. Repositories worked on together can share
   one Claude as a **group** (docs/USERS.md#groups).
 - **Other coding agents** beside Claude in the same terminal, when an admin turns them on:
-  Gemini CLI, Codex CLI and Grok Build (Agents, below).
+  Codex CLI, Grok Build and agy (Antigravity CLI) (Agents, below).
 - **An HTTPS dev site per copy**, at `https://<copy>-<person>.<domain>`, served the way the
   repository says (its `.tinyguy.toml`, or worked out from it: docs/REPO-CONFIG.md). One
   wildcard certificate covers them, and only the tailnet can reach them.
@@ -83,9 +83,9 @@ It asks for the domain for the dev sites, the dashboard's name, the DNS provider
 numbered menu) and its credentials ([DNS providers](#dns-providers); typing hidden). For a
 provider with a records client it tries the credentials against the domain's zone and asks
 again when the provider refuses them (3 tries). It also asks which other coding agents to
-install besides Claude Code (Gemini CLI, Codex CLI, Grok Build; [Agents](#agents)) and
+install besides Claude Code (Codex CLI, Grok Build, agy (Antigravity CLI); [Agents](#agents)) and
 whether they may send each other messages, which requests the messaging plugin
-([Plugins](#plugins)) (`--agents gemini,codex,grok` and `--agent-messaging` answer in
+([Plugins](#plugins)) (`--agents codex,grok,agy` and `--agent-messaging` answer in
 advance; `--yes` means none, and no messaging). Then it:
 
 1. creates the machine account (`tinyguy`) and clones this repository into
@@ -313,15 +313,45 @@ pause gives a shell instead.
 
 ## Agents
 
-> **Gemini CLI and Codex CLI are untested on real accounts** until people use them. **Grok
-> Build** has been installed and signed in to a real account (with `grok login
-> --device-auth`); its use beyond that is untested. Claude Code is the agent Tiny Guy is
-> built and tested with.
+> **Codex CLI and Antigravity CLI are untested on real accounts** until people use them.
+> Antigravity CLI has been installed in a Debian container and run up to its sign-in link;
+> no one has signed in with it through Tiny Guy yet. **Grok Build** has been installed and
+> signed in to a real account (with `grok login --device-auth`); its use beyond that is
+> untested. Claude Code is the agent Tiny Guy is built and tested with.
 
-The agent buttons show each tool's mark: the Gemini logo (from Simple Icons, CC0), the OpenAI
-logo for Codex (from Bootstrap Icons, MIT) and the Grok mark (from grok.com). These are
-trademarks of Google, OpenAI and xAI, shown only to identify each company's tool; Tiny Guy
-isn't affiliated with them.
+> **Gemini CLI isn't one of Tiny Guy's agents.** Since June 18, 2026 it doesn't serve
+> personal Google accounts (Google AI Pro and Ultra, and the no-cost Gemini Code Assist for
+> individuals); Google's tool for them is Antigravity CLI ([An important update:
+> Transitioning Gemini CLI to Antigravity CLI](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)).
+> On a machine that had Gemini CLI on, the upgrade to 0.18.2 turns agy on in its place:
+> - This release reads `[agents] gemini = true` as agy turned on, and ignores
+>   `gemini_version`; `gemini` together with `agy` is an error. The Agents tab and
+>   `render check` say when the config still uses the old name.
+> - Migration 0002 doesn't change `/etc/tinyguy/config.toml`, so that an upgrade that fails
+>   later rolls back to a release that still loads it. It uninstalls the npm package
+>   `@google/gemini-cli` (setup/base.sh removes it too, whenever it is there), removes only
+>   what Tiny Guy wrote under each person's `~/.gemini` (the update settings,
+>   `~/.gemini/tinyguy-update-settings.json` and the keys it lists in
+>   `~/.gemini/settings.json`, and the plugins' files in `~/.gemini/commands`), and asks for
+>   the agents job, which setup/base.sh starts at the end of the upgrade to install agy for
+>   each person.
+> - install.sh's last step, after every other step has worked, renames the keys:
+>   `gemini` becomes `agy` and `gemini_version` goes, under the config lock, with the
+>   previous file kept as `/etc/tinyguy/config.toml.bak`
+>   (`python3 -m tinyguy.config migrate-agents`; run again, it changes nothing). Saving the
+>   Agents tab writes the new names too.
+>
+> Each person's own Gemini CLI data stays in their `~/.gemini` (its sign-in
+> `oauth_creds.json`, `settings.json`, `GEMINI.md`, history), for them to keep or delete. Antigravity CLI reads
+> `~/.gemini/GEMINI.md` too, and `agy plugin import gemini` brings Gemini CLI's extensions
+> over as Antigravity plugins.
+
+The agent buttons show each tool's mark: the OpenAI logo for Codex (from Bootstrap Icons,
+MIT), the Grok mark (from grok.com) and the Antigravity mark (the arch from
+antigravity.google's icon, `https://antigravity.google/favicon.svg`, in one colour: Simple
+Icons and Bootstrap Icons have no Antigravity logo, and Google publishes no openly licensed
+one). These are trademarks of OpenAI, xAI and Google, shown only to identify each company's
+tool; Tiny Guy isn't affiliated with them.
 
 Claude Code is always installed. An admin turns on the others in **System settings →
 Agents** (or `[agents]` in `/etc/tinyguy/config.toml`, then `dev upgrade`; the installer
@@ -330,9 +360,19 @@ asks too):
 | Agent | Installed | Version | Signs in with |
 |---|---|---|---|
 | Claude Code | in each person's home (`~/.local/bin/claude`) | its own updater | `/login` in Claude |
-| Gemini CLI | for the whole machine, npm `@google/gemini-cli` | pinned in `lib/tinyguy/agents.py`, or chosen (below) | `gemini` (Sign in with Google; a link to open, a code to paste back), or `GEMINI_API_KEY` in `~/.gemini/.env` |
-| Codex CLI | for the whole machine, npm `@openai/codex` | pinned, or chosen | `codex login --device-auth`, or an OpenAI API key |
+| Codex CLI | for the whole machine, npm `@openai/codex` | pinned in `lib/tinyguy/agents.py`, or chosen (below) | `codex login --device-auth`, or an OpenAI API key |
 | Grok Build | in each person's home (`~/.grok`), with xAI's installer | pinned, or chosen | `grok login --device-auth`, or `XAI_API_KEY` |
+| agy (Antigravity CLI) | in each person's home (`~/.local/bin/agy`), with Google's installer (`curl -fsSL https://antigravity.google/cli/install.sh \| bash`) | the newest published: the installer takes no version; the pin is the lowest accepted | `agy`: choose Google OAuth, open the link it prints, paste the code the page shows back |
+
+Antigravity CLI keeps its settings, conversations and sign-in in `~/.gemini/antigravity-cli/`
+and `~/.gemini/config/`. Its windows (and its sign-in window) get
+`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`, so the sign-in is the file
+`~/.gemini/antigravity-cli/antigravity-oauth-token` rather than a desktop keyring a
+server doesn't have, and the profile menu's Agents list can tell that a person is signed in.
+A Gemini API key (`modelProvider = "gemini"` in `~/.gemini/antigravity-cli/settings.json` and
+`GEMINI_API_KEY` in the environment) works too, but Tiny Guy doesn't detect it: the Agents
+list shows such a person as not signed in. Its global instructions are `~/.gemini/AGENTS.md`
+(it also reads `~/.gemini/GEMINI.md`).
 
 Saving the Agents tab installs the agents turned on and removes the ones turned off, in
 the background, and the page shows its progress. People added later get them when their
@@ -347,18 +387,21 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
   | Agent | Newest published version | Installed version |
   |---|---|---|
   | Claude Code | `https://downloads.claude.ai/claude-code-releases/latest` (what `claude.ai/install.sh` reads) | `claude --version`, run as each person; shown per person |
-  | Gemini CLI | `https://registry.npmjs.org/@google/gemini-cli/latest` | the package under `/usr/local/lib/node_modules` |
   | Codex CLI | `https://registry.npmjs.org/@openai/codex/latest` | the package under `/usr/local/lib/node_modules` |
   | Grok Build | `https://x.ai/cli/stable`, then `https://storage.googleapis.com/grok-build-public-artifacts/cli/stable` (what `x.ai/cli/install.sh` reads) | `~/.grok/bin/grok --version`, run as each person; shown per person |
+  | agy (Antigravity CLI) | `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json`, its `version` (the release manifest `antigravity.google/cli/install.sh` reads) | `~/.local/bin/agy --version`, run as each person; shown per person |
 
 - **Update.** When an agent's newest published version is newer than the installed one,
   the Agents tab shows **Update to <version>**; a version field beside it installs a
-  version you type (three numbers, such as `0.73.0`, and an optional `-beta.1`). Either
-  one records the version in the config, as `[agents] gemini_version = "0.73.0"` (also
-  `codex_version`, `grok_version`), and starts the same background job as Save: npm
-  installs Gemini CLI and Codex CLI for the whole machine (`npm install --global --prefix
-  /usr/local <package>@<version>`), and Grok Build's installer runs as each person with
-  that version. Claude Code has no Update button: it updates itself, for each person.
+  version you type (three numbers, such as `0.175.0`, and an optional `-beta.1`). Either
+  one records the version in the config, as `[agents] codex_version = "0.175.0"` (also
+  `grok_version`, `agy_version`), and starts the same background job as Save: npm
+  installs Codex CLI for the whole machine (`npm install --global --prefix /usr/local
+  <package>@<version>`), and Grok Build's installer runs as each person with that version.
+  Antigravity CLI has **Update** and no version field: its installer installs only the
+  newest release, so for it the recorded version is the lowest one accepted, and a person
+  whose `agy` is older gets `agy update` (the newest) run as them. Claude Code has no
+  Update button: it updates itself, for each person.
 - **Which version is installed.** The newer of the two: the version pinned in
   `lib/tinyguy/agents.py` and the version recorded in `[agents]`. A later Tiny Guy
   release with an older pin leaves the machine on the version you chose; one with a newer
@@ -377,16 +420,16 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
 
   | Agent | Setting | Recorded by |
   |---|---|---|
-  | Gemini CLI | `general.enableAutoUpdate = false` and `general.enableAutoUpdateNotification = false` in `~/.gemini/settings.json` | `~/.gemini/tinyguy-update-settings.json` (the keys Tiny Guy set) |
   | Codex CLI | `check_for_update_on_startup = false` in `~/.codex/config.toml` | a `# tinyguy:agent-updates` line above it |
   | Grok Build | `[cli] auto_update = false` in `~/.grok/config.toml` | a `# tinyguy:agent-updates` line above it (and above `[cli]` when Tiny Guy added the table) |
+  | agy (Antigravity CLI) | `AGY_CLI_DISABLE_AUTO_UPDATE=true` in the environment of its windows and its sign-in window (it has no settings key for this); `agy` run in a terminal of the person's own keeps its updater | nothing written |
   | Claude Code | not changed: it updates itself | |
 
-  A settings file that isn't valid JSON or TOML (Gemini CLI's `settings.json` with
-  comments, for example), or is a link, is left as it is; the job's output says so.
+  A settings file that isn't valid TOML, or is a link, is left as it is; the job's output
+  says so.
 - **Switching agents.** Under each copy's (and group's) name is a small button per
-  turned-on agent, Claude first: **C** Claude Code, **G** Gemini CLI, **Cx** Codex CLI,
-  **Gk** Grok Build (letters, not the makers' logos). Each opens the copy's agent
+  turned-on agent, Claude first, each with its tool's mark (above): Claude Code, Codex CLI,
+  Grok Build, agy. Each opens the copy's agent
   terminal, one tmux session, `claude-<copy>` with a window per agent, on that agent's
   window, and becomes the agent remembered for that copy in that browser. A dimmed button
   with a dot is an agent you aren't signed in to; it opens that agent's sign-in instead.

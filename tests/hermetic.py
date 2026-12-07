@@ -64,6 +64,7 @@ PATHS = {
     "TINYGUY_MIGRATIONS_DONE": TMP / "migrations.done",
     "TINYGUY_AGENTS_APPLY_STATE": TMP / "agents-apply.json",
     "TINYGUY_AGENTS_VERSIONS": TMP / "agents-versions.json",
+    "TINYGUY_AGENTS_PENDING": TMP / "agents-apply.pending",
     "TINYGUY_DNS_APPLY_STATE": TMP / "dns-apply.json",
     "TINYGUY_CERT_DIR": TMP / "certificates",
     "TINYGUY_DOPPLER_DIR": TMP / "doppler",

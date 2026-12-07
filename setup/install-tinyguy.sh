@@ -31,7 +31,7 @@
 #                                 the process list and shell history: on a shared machine,
 #                                 write /etc/edge/dns.env yourself instead (root, 600)
 #   --agents <list>               coding agents to install besides Claude Code (which is always
-#                                 installed), separated by commas: gemini, codex, grok
+#                                 installed), separated by commas: codex, grok, agy
 #   --agent-messaging             let the agents send each other messages: requests the
 #                                 messaging plugin, which an admin installs in System
 #                                 settings → Plugins (it's offered there)
@@ -80,7 +80,10 @@ ok()   { printf '  %s✓%s %s\n' "$green" "$off" "$*"; }
 note() { printf '  %s•%s %s\n' "$yellow" "$off" "$*"; }
 die()  { printf '  %s✗ %s%s\n' "$red" "$*" "$off" >&2; exit 1; }
 for a in ${AGENTS_CSV//,/ }; do
-  case $a in gemini|codex|grok) ;; *) die "--agents: $a isn't one of gemini, codex, grok" ;; esac
+  case $a in codex|grok|agy) ;;
+    gemini) die "--agents: Gemini CLI doesn't work with personal Google accounts; use agy (Antigravity CLI)" ;;
+    *) die "--agents: $a isn't one of codex, grok, agy" ;;
+  esac
 done
 ask() {  # ask <var> <question> <default>: a value from the terminal, or the default
   local var=$1 q=$2 def=${3:-} ans=
@@ -246,11 +249,11 @@ else
 fi
 
 # Coding agents besides Claude Code ([agents]): asked when this run wrote the config. They
-# are installed by setup/base.sh (Gemini CLI, Codex CLI) and by the account helper (Grok
-# Build, in each person's home folder).
-AGENT_NAMES=(gemini codex grok)
-AGENT_LABELS=("Gemini CLI" "Codex CLI" "Grok Build")
-agents_from_numbers() {  # "1 3" -> "gemini,grok"; fails on anything else
+# are installed by setup/base.sh (Codex CLI) and by the account helper (Grok Build and
+# Antigravity CLI, in each person's home folder).
+AGENT_NAMES=(codex grok agy)
+AGENT_LABELS=("Codex CLI" "Grok Build" "agy (Antigravity CLI)")
+agents_from_numbers() {  # "1 3" -> "codex,agy"; fails on anything else
   local n out=()
   for n in $1; do
     [[ $n =~ ^[1-3]$ ]] || return 1

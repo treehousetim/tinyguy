@@ -121,28 +121,31 @@ class AgentsConfig:
     turned on, whether the daily check installs their newer releases (auto_update), and
     the version an admin chose for each (<agent>_version, "" = none chosen: the version
     pinned in lib/tinyguy/agents.py)."""
-    gemini: bool = False
     codex: bool = False
     grok: bool = False
+    agy: bool = False
     auto_update: bool = False
-    gemini_version: str = ""
     codex_version: str = ""
     grok_version: str = ""
+    agy_version: str = ""
+    # The old keys the table still has (LEGACY_AGENT_KEYS, `gemini` read as agy): install.sh
+    # renames them at the end of an upgrade (migrate_agents). Not part of the settings.
+    legacy: tuple = field(default=(), compare=False)
 
     def on(self, agent_id: str) -> bool:
         """Is this agent turned on? Claude Code always is."""
-        return agent_id == "claude" or (agent_id in ("gemini", "codex", "grok") and getattr(self, agent_id))
+        return agent_id == "claude" or (agent_id in AGENT_IDS and getattr(self, agent_id))
 
     def version(self, agent_id: str) -> str:
         """The version an admin chose for this agent on this machine ("" when none)."""
-        return getattr(self, f"{agent_id}_version", "") if agent_id in ("gemini", "codex", "grok") else ""
+        return getattr(self, f"{agent_id}_version", "") if agent_id in AGENT_IDS else ""
 
     def as_dict(self) -> dict:
         """The switches (what the Agents tab's Save sends)."""
         return {k: getattr(self, k) for k in AGENTS_ORDER}
 
     def versions(self) -> dict:
-        """The chosen versions, by key (gemini_version ...), "" where none is chosen."""
+        """The chosen versions, by key (codex_version ...), "" where none is chosen."""
         return {k: getattr(self, k) for k in AGENTS_VERSION_KEYS}
 
 
@@ -379,38 +382,55 @@ def parse_dns(raw) -> DnsConfig:
     return DnsConfig(provider, module, line)
 
 
-AGENTS_ORDER = ("gemini", "codex", "grok", "auto_update")
-AGENTS_VERSION_KEYS = ("gemini_version", "codex_version", "grok_version")
+AGENT_IDS = ("codex", "grok", "agy")
+AGENTS_ORDER = (*AGENT_IDS, "auto_update")
+AGENTS_VERSION_KEYS = tuple(f"{i}_version" for i in AGENT_IDS)
 # Read only by migrations/0001-messaging-plugin.py (agent messaging is a plugin): accepted
 # here and ignored, so the release that moves it loads a config the migration hasn't
 # rewritten yet.
 AGENTS_RETIRED = ("messaging",)
-AGENTS_KEYS = set(AGENTS_ORDER) | set(AGENTS_VERSION_KEYS) | set(AGENTS_RETIRED)
+# Earlier releases' names, read until install.sh renames them (migrate_agents), the last step
+# of an upgrade: `gemini = true` is agy turned on; `gemini_version` (a Gemini CLI version) is
+# ignored. The config keeps them through the upgrade so that a release it rolls back to,
+# which knows only these names, still loads it.
+LEGACY_AGENT_KEYS = ("gemini", "gemini_version")
+AGENTS_KEYS = set(AGENTS_ORDER) | set(AGENTS_VERSION_KEYS) | set(AGENTS_RETIRED) | set(LEGACY_AGENT_KEYS)
 # An agent's version: three numbers, and an optional pre-release part (1.2.3-beta.1). The
 # same shape Grok Build's installer accepts; nothing a shell or npm would read as more.
 AGENT_VERSION_RE = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-[0-9A-Za-z][0-9A-Za-z._]{0,39})?")
 
 
 def parse_agents(raw) -> AgentsConfig:
-    """[agents]: gemini, codex, grok and auto_update, each true or false (default false);
-    gemini_version, codex_version and grok_version, each a version such as "0.73.0" (the
-    Agents tab's Update writes them). Claude Code is always installed and has no key.
-    `messaging` (AGENTS_RETIRED) is accepted and ignored."""
+    """[agents]: codex, grok, agy and auto_update, each true or false (default
+    false); codex_version, grok_version and agy_version, each a version such as
+    "1.5.25" (the Agents tab's Update writes them). Claude Code is always installed and has
+    no key. `messaging` (AGENTS_RETIRED) is accepted and ignored. `gemini` (LEGACY_AGENT_KEYS)
+    is read as agy, and `gemini_version` is ignored, until install.sh renames them; `gemini`
+    together with `agy` is refused."""
     if raw is None:
         return AgentsConfig()
     if not isinstance(raw, dict):
         raise ConfigError("agents must be a table: [agents]")
     unknown = sorted(set(raw) - AGENTS_KEYS)
+    if "gemini" in raw and "agy" in raw:
+        raise ConfigError("[agents]: gemini and agy are both set; gemini is agy's earlier name: keep agy = ... "
+                          "and remove gemini and gemini_version")
     if unknown:
         raise ConfigError(f"[agents]: unknown key(s) {', '.join(unknown)} "
                           f"(known: {', '.join(AGENTS_ORDER + AGENTS_VERSION_KEYS)})")
     for k, v in raw.items():
-        if k in AGENTS_VERSION_KEYS:
+        if k == "gemini_version":
+            if not isinstance(v, str):
+                raise ConfigError("[agents] gemini_version must be a version such as \"1.2.3\"")
+        elif k in AGENTS_VERSION_KEYS:
             if not isinstance(v, str) or not AGENT_VERSION_RE.fullmatch(v):
                 raise ConfigError(f"[agents] {k} must be a version such as \"1.2.3\"")
         elif not isinstance(v, bool):
             raise ConfigError(f"[agents] {k} must be true or false")
-    return AgentsConfig(**{k: v for k, v in raw.items() if k not in AGENTS_RETIRED})
+    vals = {k: v for k, v in raw.items() if k not in AGENTS_RETIRED and k not in LEGACY_AGENT_KEYS}
+    if "gemini" in raw:
+        vals["agy"] = raw["gemini"]
+    return AgentsConfig(**vals, legacy=tuple(k for k in LEGACY_AGENT_KEYS if k in raw))
 
 
 def agents_toml(a: AgentsConfig) -> str:
@@ -644,3 +664,57 @@ def replace_table(text: str, name: str, body: str) -> str:
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"the changed file wouldn't load ({e}); change [{name}] by hand") from None
     return out
+
+
+# ------------------------------------------------------------------ [agents]: earlier names
+def migrate_agents_text(text: str) -> str | None:
+    """<text> (the machine's config) with [agents] written in this release's names (gemini ->
+    agy, gemini_version dropped; comments and other tables stay). None when there is nothing
+    to rename. ConfigError when the table doesn't load."""
+    agents = tomllib.loads(text).get("agents")
+    if not isinstance(agents, dict) or not any(k in agents for k in LEGACY_AGENT_KEYS):
+        return None
+    return replace_table(text, "agents", agents_toml(parse_agents(agents)))
+
+
+def migrate_agents(path: Path | None = None, check: bool = False) -> str:
+    """install.sh's last step, once every other step has worked: the machine's config's
+    [agents] in this release's names, under the config lock, the previous file kept as
+    config.toml.bak (mode 600). Safe to run again: the second time it changes nothing."""
+    path = path or MACHINE_CONFIG
+    if not path.is_file():
+        return ""
+    if check:                      # read only: no lock (it is root's)
+        return f"would rename [agents] gemini to agy in {path}" if migrate_agents_text(path.read_text()) else ""
+    with config_lock(path):
+        text = path.read_text()
+        new = migrate_agents_text(text)
+        if new is None:
+            return ""
+        for target, body, mode in ((path.with_name(path.name + ".bak"), text, 0o600), (path, new, 0o644)):
+            tmp = target.with_name(f".{target.name}.tinyguy-new")
+            tmp.write_text(body)
+            os.chmod(tmp, mode)
+            os.replace(tmp, target)
+    return f"renamed [agents] gemini to agy in {path} (the previous file is {path.name}.bak)"
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import sys
+    ap = argparse.ArgumentParser(prog="tinyguy-config")
+    ap.add_argument("what", choices=["migrate-agents"])
+    ap.add_argument("--check", action="store_true")
+    a = ap.parse_args(argv)
+    try:
+        note = migrate_agents(check=a.check)
+    except ConfigError as e:
+        print(f"NOT OK: {e}", file=sys.stderr)
+        return 1
+    if note:
+        print(note)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

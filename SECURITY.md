@@ -135,14 +135,26 @@ protections assume that, and are these:
   a draft or prerelease), whose commit is on `main`. Downloads are pinned: the Caddy
   images by digest, each DNS module and ttyd at an exact version (ttyd by checksum), and
   the apt repositories' keys by fingerprint.
-- **Agent downloads.** Gemini CLI and Codex CLI are installed from npm at exact versions
-  (`lib/tinyguy/agents.py`). Claude Code's installer (`https://claude.ai/install.sh`) and
-  Grok Build's (`https://x.ai/cli/install.sh`) are fetched when they run and can't be
-  pinned to a version of the script. Grok Build's installer is given an exact Grok
-  version, but it doesn't check a checksum or signature of what it downloads; Claude
-  Code's installs its newest release. Both run as the person, never as root. A version
-  an admin installs with the Agents tab's **Update** is recorded in `[agents]` and
-  installed the same way (an exact version, checked against a strict pattern).
+- **Agent downloads.** Codex CLI is installed from npm at an exact version
+  (`lib/tinyguy/agents.py`). Claude Code's installer (`https://claude.ai/install.sh`),
+  Grok Build's (`https://x.ai/cli/install.sh`) and Antigravity CLI's
+  (`https://antigravity.google/cli/install.sh`) are vendor scripts, fetched when they run
+  and piped to bash; none can be pinned to a version of the script. Grok Build's installer
+  is given an exact Grok version, but it doesn't check a checksum or signature of what it
+  downloads; Claude Code's installs its newest release. Antigravity CLI's installer takes
+  no version: it reads Google's release manifest
+  (`antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/<platform>.json`),
+  downloads the newest release it names from `storage.googleapis.com`, and checks it
+  against the SHA-512 in that same manifest, so the checksum guards against a damaged
+  download, not against whoever controls the manifest. It puts `agy` in `~/.local/bin` and
+  adds a PATH line to `~/.bashrc` and `~/.profile`. `agy update` (Tiny Guy runs it, as the
+  person, when someone's `agy` is older than the recorded version) installs the newest
+  release the same way. All three run as the person, never as root. Antigravity CLI's own
+  updater is turned off only in the windows Tiny Guy starts for it
+  (`AGY_CLI_DISABLE_AUTO_UPDATE=true`); `agy` started from a person's own shell updates
+  itself. A version an admin installs with the Agents tab's **Update** is recorded in
+  `[agents]` and installed the same way (an exact version, checked against a strict
+  pattern; for Antigravity CLI, the newest).
 
 What it doesn't protect against:
 
@@ -182,8 +194,9 @@ What it doesn't protect against:
   whatever `[upgrade] auto` says.
 - **Automatic agent updates.** With `[agents] auto_update = true` (System settings →
   Agents → **Keep agents up to date automatically**, off by default), the daily check
-  installs each turned-on agent's newest published version (npm's registry for Gemini
-  CLI and Codex CLI, xAI's release channel for Grok Build) without anyone reviewing it
-  first. A compromised npm package or xAI release reaches the machine (Gemini CLI, Codex
-  CLI, as root through npm) and everyone's accounts (Grok Build) the next morning. Claude
+  installs each turned-on agent's newest published version (npm's registry for Codex CLI,
+  xAI's release channel for Grok Build, Google's release manifest for Antigravity CLI)
+  without anyone reviewing it first. A compromised npm package, xAI release or Google
+  release reaches the machine (Codex CLI, as root through npm) and everyone's accounts
+  (Grok Build, Antigravity CLI) the next morning. Claude
   Code updates itself for each person whether or not this is on.

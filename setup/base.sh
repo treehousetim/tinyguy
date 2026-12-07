@@ -145,16 +145,29 @@ if node --version 2>/dev/null | grep -q '^v2[2-9]'; then
   elif [ $CHECK = 1 ]; then note "would enable corepack (pnpm, yarn)"
   else corepack enable && did "corepack enabled: pnpm, yarn"; fi
 fi
-# Coding agents for the whole machine ([agents] in /etc/tinyguy/config.toml): Gemini CLI
-# and Codex CLI from npm, each at the version pinned in lib/tinyguy/agents.py or the one
-# an admin chose with the Agents tab's Update ([agents] gemini_version, codex_version),
-# whichever is newer; the ones turned off are removed. (Grok Build is installed per
-# person, by the account helper.)
+# Coding agents for the whole machine ([agents] in /etc/tinyguy/config.toml): Codex CLI
+# from npm, at the version pinned in lib/tinyguy/agents.py or the one an admin chose with
+# the Agents tab's Update ([agents] codex_version), whichever is newer; removed when it is
+# turned off. (Grok Build and Antigravity CLI are installed per person, by the agents job
+# the account helper starts.) When an upgrade asked for that job (migration 0002, when the
+# config has Gemini CLI on, read as agy), it starts here, after the machine-wide ones. The
+# npm package of Gemini CLI, which earlier releases installed, is removed here whenever it is
+# there (agents.RETIRED_NPM).
 if [ -f /etc/tinyguy/config.toml ] && command -v npm >/dev/null; then
   agent_args=(); [ $CHECK = 1 ] && agent_args=(--check)
   if out=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$HERE/../lib" python3 -m tinyguy.agents machine "${agent_args[@]}" 2>&1); then
     while IFS= read -r line; do
       case $line in ok\ *) ok "${line#ok }" ;; would\ *) note "$line" ;; *) did "$line" ;; esac
+    done <<<"$out"
+  else
+    note "NOT OK: coding agents: ${out//$'\n'/; }"
+  fi
+fi
+if [ -f /etc/tinyguy/config.toml ]; then
+  agent_args=(); [ $CHECK = 1 ] && agent_args=(--check)
+  if out=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$HERE/../lib" python3 -m tinyguy.agentjob start-pending "${agent_args[@]}" 2>&1); then
+    while IFS= read -r line; do
+      case $line in '') ;; would\ *) note "$line" ;; *) did "$line" ;; esac
     done <<<"$out"
   else
     note "NOT OK: coding agents: ${out//$'\n'/; }"

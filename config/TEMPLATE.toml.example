@@ -51,17 +51,19 @@ dashboard_host = "tinyguy.example.com"
 #   token {env.DESEC_TOKEN}
 # }"""
 
-# Coding agents besides Claude Code (which is always installed): Gemini CLI, Codex CLI and
-# Grok Build, each true or false (default false). auto_update: the daily check installs
-# their newer published versions (default false). <agent>_version: the version the Agents
-# tab's Update installed (the newer of it and the version pinned in lib/tinyguy/agents.py
-# is installed). Set them on the System page's Agents tab, or here and then `dev upgrade`.
+# Coding agents besides Claude Code (which is always installed): Codex CLI, Grok Build and
+# Antigravity CLI (Google's `agy`), each true or false (default false). auto_update: the
+# daily check installs their newer published versions (default false). <agent>_version:
+# the version the Agents tab's Update installed (the newer of it and the version pinned in
+# lib/tinyguy/agents.py is installed; for Antigravity CLI, whose installer installs only the
+# newest release, the lowest version accepted). Set them on the System page's Agents tab,
+# or here and then `dev upgrade`.
 # [agents]
-# gemini = true
 # codex = false
 # grok = false
+# agy = true
 # auto_update = false
-# gemini_version = "0.73.0"
+# agy_version = "1.5.25"
 
 # Plugins (docs/PLUGINS.md): the git repositories they are installed from (default: the
 # built-in source below) and the installed plugins turned on for everyone. The System

@@ -88,9 +88,9 @@ DNS:Edit on that zone") and asks again, up to 3 times, then stops. With `--yes` 
 questions: `--dns-provider` and `--dns-credential` give the answers) the check runs too, and
 the installer stops when it fails. An existing `/etc/edge/dns.env` is checked the same way.
 
-Then it asks which coding agents to install besides Claude Code (a numbered list: Gemini CLI,
-Codex CLI, Grok Build; numbers separated by spaces, Enter for none) and whether they may send
-each other messages (Enter for no). `--agents gemini,codex,grok` and `--agent-messaging` give
+Then it asks which coding agents to install besides Claude Code (a numbered list: Codex CLI,
+Grok Build, Antigravity CLI; numbers separated by spaces, Enter for none) and whether they may
+send each other messages (Enter for no). `--agents codex,grok,agy` and `--agent-messaging` give
 the answers; with `--yes`, none and no. The agents can be changed later in System settings →
 Agents. Messaging between them is the messaging plugin: a yes requests it, and the daily check
 installs it and turns it on once tinyguy-plugins has a release of it (System settings → Plugins

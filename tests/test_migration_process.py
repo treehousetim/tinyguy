@@ -53,6 +53,19 @@ class FreshProcessTests(unittest.TestCase):
             note = m.run({"repo": str(ROOT), "log": lambda line: None})
         self.assertIn("nothing to move", note)      # the hermetic machine config doesn't exist
 
+    def test_0002_run_itself_uses_a_fresh_process(self):
+        """0.18.1's upgrader (and older ones) call run() in their own process: 0002 does its
+        work in a new one, with this release's tinyguy.config (which reads gemini as agy)."""
+        import importlib.util
+        f = ROOT / "migrations" / "0002-gemini-to-agy.py"
+        spec = importlib.util.spec_from_file_location("m0002", f)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        with stale_config():
+            note = m.run({"repo": str(ROOT), "log": lambda line: None})
+        self.assertIn("no ", note)                  # the hermetic machine config doesn't exist
+        self.assertIn("no @google/gemini-cli installed", note)
+
     def test_a_failure_is_reported_by_its_message(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d) / "migrations"
