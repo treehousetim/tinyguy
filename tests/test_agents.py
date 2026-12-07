@@ -1,5 +1,6 @@
 """Coding agents: the [agents] table, the registry, the Agents tab's helper operations, the
-messaging files (written and removed as the person), and tg-tell / tg-read.
+messaging files (written and removed as the person), and tg-tell / tg-ask / tg-reply /
+tg-read.
 
 Run: python3 -m unittest discover -s tests
 """
@@ -175,12 +176,26 @@ class MessagingFilesTests(unittest.TestCase):
         for path, text in want.items():
             with self.subTest(path):
                 self.assertIn(ag.MARK, text)
-                self.assertIn("tg-tell", text)
+                self.assertIn("tg-ask" if "/ask" in path else "tg-tell", text)
                 self.assertIn("claude, gemini, codex, grok", text)
                 self.assertFalse(path.startswith(("/", "projects")))
         self.assertIn("$ARGUMENTS", want[".claude/commands/tell.md"])
-        self.assertIn("{{args}}", want[".gemini/commands/tell.toml"])
-        __import__("tomllib").loads(want[".gemini/commands/tell.toml"])         # valid TOML
+        self.assertIn("$ARGUMENTS", want[".claude/commands/ask.md"])
+        self.assertIn("allowed-tools: Bash(tg-ask:*)", want[".claude/commands/ask.md"])
+        for toml in (".gemini/commands/tell.toml", ".gemini/commands/ask.toml"):
+            self.assertIn("{{args}}", want[toml])
+            __import__("tomllib").loads(want[toml])                             # valid TOML
+        self.assertTrue(want[".grok/skills/ask/SKILL.md"].startswith("---\nname: ask\n"))
+        for f in (".claude/commands/tell.md", ".gemini/commands/tell.toml", ".grok/skills/tell/SKILL.md"):
+            self.assertIn("needs no answer", want[f])
+        for f in (".claude/commands/ask.md", ".codex/prompts/ask.md", ".grok/skills/ask/SKILL.md"):
+            self.assertIn("tg-ask <agent> '<question>'", want[f])
+            self.assertIn("[answer from <agent>]", want[f])
+        skill = want[ag.SHARED_SKILL]
+        for words in ("[from <agent>", "tg-ask", "tg-tell", "tg-reply <id> '<answer>'", "tg-reply <id> - <<'EOF'",
+                      "Don't send messages unless"):
+            self.assertIn(words, skill)
+        self.assertIn('"[from <agent>"', skill.split("\n")[2])                  # in the description line
         self.assertTrue(want[f".claude/skills/{ag.SKILL}/SKILL.md"].startswith(f"---\nname: {ag.SKILL}\ndescription: "))
         self.assertEqual(set(ag.messaging_files(["claude"], True)), set(ag.FILES["claude"]))
 
@@ -197,9 +212,11 @@ class MessagingFilesTests(unittest.TestCase):
         self.assertEqual(self.sync(["claude", "gemini", "codex", "grok"]), {"written": [], "removed": [], "kept": []})
         # Grok and Codex off: their own files go; the shared skill stays for Gemini.
         r = self.sync(["claude", "gemini"])
-        self.assertEqual(sorted(r["removed"]), [".codex/prompts/tell.md", ".grok/skills/tell/SKILL.md"])
+        self.assertEqual(sorted(r["removed"]), [".codex/prompts/ask.md", ".codex/prompts/tell.md",
+                                                ".grok/skills/ask/SKILL.md", ".grok/skills/tell/SKILL.md"])
         self.assertTrue((self.home / ag.SHARED_SKILL).is_file())
         self.assertFalse((self.home / ".grok" / "skills" / "tell").exists())
+        self.assertFalse((self.home / ".grok" / "skills" / "ask").exists())
         # Messaging off: every file of ours goes, nothing else.
         r = self.sync(["claude", "gemini"], messaging=False)
         self.assertEqual(self.files(), set(mine))
@@ -758,7 +775,7 @@ class TellTests(unittest.TestCase):
         self.assertEqual(msg, "Sent to gemini.")
         loads = [(a, s) for a, s in t.calls if a[0] == "load-buffer"]
         self.assertEqual(len(loads), 1)
-        self.assertEqual(loads[0][1], "[from claude] please review web/app.py")
+        self.assertEqual(loads[0][1], "[from claude: to answer, run  tg-tell claude '<answer>'] please review web/app.py")
         for args, _ in t.calls:                     # the message never appears in tmux's arguments
             self.assertNotIn("please", " ".join(args))
         paste = next(a for a, _ in t.calls if a[0] == "paste-buffer")
@@ -767,11 +784,11 @@ class TellTests(unittest.TestCase):
 
     def test_sender_is_the_window_never_an_argument(self):
         _, t = self.send(["claude", "--from", "codex", "hi"], t=FakeTmux(me="gemini"))
-        self.assertEqual(next(s for a, s in t.calls if a[0] == "load-buffer"), "[from gemini] --from codex hi")
+        self.assertEqual(next(s for a, s in t.calls if a[0] == "load-buffer"), "[from gemini: to answer, run  tg-tell gemini '<answer>'] --from codex hi")
 
     def test_one_line_and_stdin(self):
         _, t = self.send(["gemini"], stdin=io.StringIO("two\nlines\x1b[31m here\n"))
-        self.assertEqual(next(s for a, s in t.calls if a[0] == "load-buffer"), "[from claude] two lines [31m here")
+        self.assertEqual(next(s for a, s in t.calls if a[0] == "load-buffer"), tell.tell_envelope("claude", "two lines [31m here"))
 
     def test_refused_when_off(self):
         with self.assertRaisesRegex(tell.TellError, "System settings → Agents"):
@@ -852,6 +869,211 @@ class TellTests(unittest.TestCase):
         self.assertIn("tg-tell: Messaging between agents is off", err.getvalue())
 
 
+class AskTests(unittest.TestCase):
+    """tg-ask and tg-reply with FakeTmux: the asker in one window, the agent asked in another,
+    sharing one state folder."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.folder = Path(self.d.name)
+        for name, value in (("PASTE_DELAY", 0), ("MIN_GAP", 0.05)):
+            p = mock.patch.object(tell, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def asks(self) -> Path:
+        return self.folder / tell.ASKS
+
+    def ask(self, argv, t=None, stdin=None):
+        t = t or FakeTmux()
+        return tell.ask(argv, config(ON), ENV, t, stdin=stdin, folder=self.folder, poll=0.02), t
+
+    def reply(self, argv, t=None, stdin=None, sleep=None):
+        t = t or FakeTmux(me="gemini")
+        return tell.reply(argv, config(ON), ENV, t, stdin=stdin, folder=self.folder, sleep=sleep), t
+
+    def ask_in_thread(self, argv):
+        """Start tg-ask in a thread; returns (the thread, its result list, its FakeTmux, the id)."""
+        import threading
+        out, t = [], FakeTmux()
+        th = threading.Thread(target=lambda: out.append(tell.ask(argv, config(ON), ENV, t, folder=self.folder,
+                                                                 poll=0.02)))
+        th.start()
+        self.addCleanup(th.join, 5)
+        for _ in range(200):
+            ids = [p.stem for p in self.asks().glob("*.json")] if self.asks().exists() else []
+            if ids:
+                return th, out, t, ids[0]
+            time.sleep(0.01)
+        self.fail("tg-ask wrote no record")
+
+    def test_envelopes(self):
+        self.assertEqual(tell.tell_envelope("claude", "hi"), "[from claude: to answer, run  tg-tell claude '<answer>'] hi")
+        self.assertEqual(tell.ask_envelope("codex", "k3x9a2", "which port?"),
+                         "[from codex, ask k3x9a2: answer with  tg-reply k3x9a2 '<answer>'  "
+                         "(or  tg-reply k3x9a2 -  with the answer on stdin)] which port?")
+        self.assertEqual(tell.late_envelope("gemini", "k3x9a2", "line one\nline two"),
+                         "[late answer from gemini to ask k3x9a2] line one line two")
+        self.assertEqual(len(tell.late_envelope("gemini", "a", "x" * 5000)), len("[late answer from gemini to ask a] ") + 2000)
+
+    def test_ask_reply_and_receive(self):
+        th, out, t, ask_id = self.ask_in_thread(["gemini", "which", "port", "does", "web", "use?"])
+        self.assertRegex(ask_id, r"^[a-z0-9]{6}$")
+        rec = json.loads((self.asks() / f"{ask_id}.json").read_text())
+        self.assertEqual({k: rec[k] for k in ("from", "to", "session")},
+                         {"from": "claude", "to": "gemini", "session": "claude-web"})
+        self.assertAlmostEqual(rec["deadline"] - rec["created"], tell.DEFAULT_WAIT)
+        self.assertEqual(stat.S_IMODE((self.asks() / f"{ask_id}.json").stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.asks().stat().st_mode), 0o700)
+        for _ in range(200):                                # the paste comes after the record
+            if any(a[0] == "send-keys" for a, _ in t.calls):
+                break
+            time.sleep(0.01)
+        line = next(s for a, s in t.calls if a[0] == "load-buffer")
+        self.assertEqual(line, tell.ask_envelope("claude", ask_id, "which port does web use?"))
+        for args, _ in t.calls:
+            self.assertNotIn("port", " ".join(args))
+        msg, rt = self.reply([ask_id, "8080,", "from", "docker/.env"])
+        self.assertIn("was waiting", msg)
+        self.assertFalse([a for a, _ in rt.calls if a[0] in ("load-buffer", "paste-buffer")])   # nothing typed
+        th.join(5)
+        self.assertEqual(out, [("[answer from gemini]\n8080, from docker/.env", 0)])
+        self.assertEqual([p.name for p in self.asks().iterdir() if p.name != ".lock"], [])
+
+    def test_timeout_then_a_late_reply(self):
+        msg, t = self.ask(["gemini", "--wait", "1", "still", "there?"])
+        self.assertEqual(msg[1], 3)
+        ask_id = re.search(r"ask ([a-z0-9]+)", msg[0])[1]
+        self.assertIn("hasn't answered", msg[0])
+        self.assertIn(f"[late answer from gemini to ask {ask_id}]", msg[0])
+        self.assertTrue(json.loads((self.asks() / f"{ask_id}.json").read_text())["expired"])
+        out, rt = self.reply([ask_id, "yes,\nhere"])
+        self.assertIn("typed into its window", out)
+        self.assertEqual(next(s for a, s in rt.calls if a[0] == "load-buffer"),
+                         f"[late answer from gemini to ask {ask_id}] yes, here")
+        self.assertEqual(next(a for a, _ in rt.calls if a[0] == "paste-buffer")[-2:], ["-t", "=claude-web:=claude"])
+        self.assertFalse((self.asks() / f"{ask_id}.json").exists())
+        with self.assertRaisesRegex(tell.TellError, "no ask"):
+            self.reply([ask_id, "again"])
+
+    def test_interrupted_is_a_timeout(self):
+        def sleep(seconds):
+            if seconds == 0.02:                     # the wait for the answer: Ctrl-C
+                raise KeyboardInterrupt
+        with mock.patch.object(tell.time, "sleep", side_effect=sleep):
+            (out, code), _ = self.ask(["gemini", "hi"])
+        self.assertEqual(code, 3)
+        self.assertIn("hasn't answered", out)
+
+    def test_an_asker_that_is_gone_gets_a_late_answer(self):
+        a = tell.Asks(self.folder)
+        ask_id = a.create({"from": "claude", "to": "gemini", "session": "claude-web", "created": time.time(),
+                           "deadline": time.time() + 600, "pid": 2 ** 22 + 12345, "expired": False})
+        out, rt = self.reply([ask_id, "done"])
+        self.assertIn("typed into its window", out)
+
+    def test_refused_replies(self):
+        a = tell.Asks(self.folder)
+        rec = {"from": "claude", "to": "gemini", "session": "claude-web", "created": time.time(),
+               "deadline": time.time() + 600, "pid": os.getpid(), "expired": False}
+        ask_id = a.create(rec)
+        for argv, t, why in (([ask_id, "hi"], FakeTmux(me="claude"), "no ask"),      # meant for gemini
+                             (["zzzzzz", "hi"], None, "no ask"),                     # unknown
+                             (["../x", "hi"], None, "isn't an ask id"),
+                             ([ask_id], None, "usage"),
+                             ([ask_id, "hi"], FakeTmux(me="gemini", session="claude-shop"), "no ask"),
+                             ([ask_id, "hi"], FakeTmux(me="gemini", paused=True), "paused")):
+            with self.subTest(argv=argv, why=why), self.assertRaisesRegex(tell.TellError, why):
+                self.reply(argv, t=t)
+        with self.assertRaisesRegex(tell.TellError, "System settings → Agents"):
+            tell.reply([ask_id, "hi"], config("\n[agents]\ngemini = true\n"), ENV, FakeTmux(me="gemini"),
+                       folder=self.folder)
+        self.assertFalse(a.answer(ask_id).exists())
+        self.reply([ask_id, "one"])
+        with self.assertRaisesRegex(tell.TellError, "already answered"):
+            self.reply([ask_id, "two"])
+
+    def test_stdin_answer_and_the_cap(self):
+        a = tell.Asks(self.folder)
+        rec = {"from": "claude", "to": "gemini", "session": "claude-web", "created": time.time(),
+               "deadline": time.time() + 600, "pid": os.getpid(), "expired": False}
+        ask_id = a.create(rec)
+        out, _ = self.reply([ask_id, "-"], stdin=io.StringIO("line one\n  'quoted' line\x1b[0m\n"))
+        self.assertNotIn("KB", out)
+        self.assertEqual(a.answer(ask_id).read_text(), "line one\n  'quoted' line [0m")
+        self.assertEqual(stat.S_IMODE(a.answer(ask_id).stat().st_mode), 0o600)
+        ask_id = a.create(rec)
+        out, _ = self.reply([ask_id, "-"], stdin=io.StringIO("é" * 40000))
+        self.assertIn("longer than 64 KB", out)
+        got = a.answer(ask_id).read_bytes()
+        self.assertLessEqual(len(got), 64 * 1024)
+        self.assertEqual(got.decode(), "é" * 32768)
+        with self.assertRaisesRegex(tell.TellError, "No answer"):
+            self.reply([a.create(rec), "-"], stdin=io.StringIO("\n"))
+
+    def test_reply_rate_limit(self):
+        t0 = 1_000_000.0
+        slept = []
+        with mock.patch.object(tell, "MIN_GAP", 3):
+            tell.take_turn(self.folder, "claude-web", t0)
+            tell.take_turn(self.folder, "claude-web", t0 + 1, queue=True, sleep=slept.append)   # waits its turn
+            self.assertEqual(slept, [2.0])
+            with self.assertRaisesRegex(tell.TellError, "every 3 seconds"):                     # tg-tell doesn't
+                tell.take_turn(self.folder, "claude-web", t0 + 4)
+            for i in range(2, 10):
+                tell.take_turn(self.folder, "claude-web", t0 + 3 * i)
+            with self.assertRaisesRegex(tell.TellError, "10 messages"):                         # the minute's limit
+                tell.take_turn(self.folder, "claude-web", t0 + 30, queue=True, sleep=slept.append)
+
+    def test_reply_waits_for_its_turn(self):
+        a = tell.Asks(self.folder)
+        ask_id = a.create({"from": "claude", "to": "gemini", "session": "claude-web", "created": time.time(),
+                           "deadline": time.time() + 600, "pid": os.getpid(), "expired": False})
+        tell.take_turn(self.folder, "claude-web")
+        slept = []
+        with mock.patch.object(tell, "MIN_GAP", 0.3):
+            self.reply([ask_id, "ok"], sleep=lambda s: (slept.append(s), time.sleep(s)))
+        self.assertTrue(slept and 0 < slept[0] <= 0.3)
+        self.assertEqual(a.answer(ask_id).read_text(), "ok")
+
+    def test_ask_refusals(self):
+        for argv, t, why in ((["gemini", "--wait", "0", "hi"], None, "--wait"),
+                             (["gemini", "--wait", "1801", "hi"], None, "--wait"),
+                             (["gemini", "--wait=x", "hi"], None, "--wait"),
+                             (["claude", "hi"], None, "own window"),
+                             (["gemini", "hi"], FakeTmux(paused=True), "paused")):
+            with self.subTest(argv), self.assertRaisesRegex(tell.TellError, why):
+                self.ask(argv, t=t)
+        with self.assertRaisesRegex(tell.TellError, "only inside an agent terminal"):
+            tell.ask(["gemini", "hi"], config(ON), {}, FakeTmux(), folder=self.folder)
+        tell.take_turn(self.folder, "claude-web")
+        with mock.patch.object(tell, "MIN_GAP", 3), self.assertRaisesRegex(tell.TellError, "Wait"):
+            self.ask(["gemini", "hi"])
+        self.assertEqual(list(self.asks().glob("*.json")), [])
+
+    def test_old_asks_are_removed(self):
+        a = tell.Asks(self.folder)
+        old = a.create({"from": "claude", "to": "gemini", "session": "claude-web"})
+        a.write(a.answer(old), "x")
+        day_ago = time.time() - tell.ASK_TTL - 10
+        for p in (a.record(old), a.answer(old)):
+            os.utime(p, (day_ago, day_ago))
+        new = a.create({"from": "claude", "to": "gemini", "session": "claude-web", "created": time.time(),
+                        "deadline": time.time() + 600, "pid": os.getpid(), "expired": False})
+        self.reply([new, "ok"])
+        self.assertFalse(a.record(old).exists() or a.answer(old).exists())
+        self.assertTrue(a.record(new).exists())
+
+    def test_command_exit_codes(self):
+        err = io.StringIO()
+        with mock.patch.object(cfg, "load", return_value=config()), mock.patch("sys.stderr", err):
+            self.assertEqual(tell.main(["ask", "gemini", "hi"]), 1)
+            self.assertEqual(tell.main(["reply", "abc123", "hi"]), 1)
+        self.assertIn("tg-ask: Messaging between agents is off", err.getvalue())
+        self.assertIn("tg-reply: Messaging between agents is off", err.getvalue())
+
+
 @unittest.skipUnless(shutil.which("tmux"), "tmux isn't installed here")
 class AgentWindowTmuxTests(unittest.TestCase):
     """bin/agent-window and tg-tell with a real tmux server (a private socket)."""
@@ -873,9 +1095,37 @@ class AgentWindowTmuxTests(unittest.TestCase):
                             folder=Path(d))
             self.assertEqual(msg, "Sent to gemini.")
             time.sleep(0.3)
-            self.assertIn("[from claude] hello there", tell.read(["gemini"], config(ON),
+            self.assertIn(tell.tell_envelope("claude", "hello there"), tell.read(["gemini"], config(ON),
                                                                  {"TMUX": f"{sock},1,0", "TMUX_PANE": pane}, t))
 
+
+    def test_ask_and_reply_end_to_end(self):
+        """Window claude runs tg-ask; window gemini runs a shell loop that reads each line
+        typed into it, takes the ask id from it and answers with tg-reply."""
+        with tempfile.TemporaryDirectory() as d:
+            conf = Path(d) / "config.toml"
+            conf.write_text(BASE + ON)
+            env = {**os.environ, "TMUX_TMPDIR": d, "TINYGUY_CONFIG": str(conf), "TINYGUY_TELL_TMP": d,
+                   "PYTHONPATH": str(ROOT / "lib")}
+            for k in ("TMUX", "TMUX_PANE", "XDG_RUNTIME_DIR"):
+                env.pop(k, None)
+            run = lambda *a: subprocess.run(["tmux", *a], env=env, capture_output=True, text=True)  # noqa: E731
+            out = Path(d) / "out"
+            loop = ("while IFS= read -r line; do "
+                    "id=$(printf '%s\\n' \"$line\" | sed -n 's/^\\[from claude, ask \\([a-z0-9]*\\):.*/\\1/p'); "
+                    f"[ -n \"$id\" ] && {ROOT}/bin/tg-reply \"$id\" 'forty-two'; done")
+            run("new-session", "-d", "-s", "claude-web", "-n", "gemini", "bash", "--norc", "-c", loop)
+            self.addCleanup(run, "kill-server")
+            time.sleep(0.3)
+            run("new-window", "-d", "-t", "=claude-web:", "-n", "claude", "bash", "--norc", "-c",
+                f"{ROOT}/bin/tg-ask gemini --wait 20 'what is six times seven?' > {out} 2>&1; "
+                f"echo \"exit $?\" >> {out}; sleep 30")
+            deadline = time.time() + 15
+            while time.time() < deadline and "exit" not in (out.read_text() if out.exists() else ""):
+                time.sleep(0.1)
+            self.assertEqual(out.read_text(), "[answer from gemini]\nforty-two\nexit 0\n")
+            self.assertEqual([p.name for p in (Path(d) / f"tinyguy-tell-{os.getuid()}" / tell.ASKS).iterdir()
+                              if p.name != ".lock"], [])
 
 if __name__ == "__main__":
     unittest.main()

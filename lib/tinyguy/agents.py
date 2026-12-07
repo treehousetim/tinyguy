@@ -29,11 +29,11 @@ own updater is left as it is.
 A copy's (or group's) agent terminal is its tmux session, claude-<name>, with one window
 per agent, named by the agent's id (bin/agent-window, bin/claude-shell).
 
-With `[agents] messaging = true`, each person's turned-on agents get a skill and a /tell
-command that describe tg-tell and tg-read (lib/tinyguy/tell.py). Every file written for
-that carries the MARK line, so turning messaging (or an agent) off removes exactly those
-files. They are written in the person's home folder, as the person (run_as), never in a
-repository.
+With `[agents] messaging = true`, each person's turned-on agents get a skill and the /tell
+and /ask commands, which describe tg-tell, tg-ask, tg-reply and tg-read
+(lib/tinyguy/tell.py). Every file written for that carries the MARK line, so turning
+messaging (or an agent) off removes exactly those files. They are written in the person's
+home folder, as the person (run_as), never in a repository.
 
     python3 -m tinyguy.agents check <agent>     is it known and turned on (bin/claude-term)
     python3 -m tinyguy.agents command <agent>   its window's command, one word per line
@@ -587,7 +587,7 @@ SKILL = "tinyguy-messaging"
 def _skill(others: str) -> str:
     return f"""---
 name: {SKILL}
-description: Send a message to another coding agent running in this Tiny Guy agent terminal (tg-tell), or read the end of its screen (tg-read). Use only when the person asks you to involve another agent, or when the task needs another agent's work.
+description: Messages between the coding agents in this Tiny Guy agent terminal. Load it when a message in your window starts with "[from <agent>" (another agent's request; it says how to answer), or when you need to ask another agent something (tg-ask), pass something on (tg-tell) or read the end of its screen (tg-read).
 ---
 <!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
 
@@ -595,85 +595,154 @@ description: Send a message to another coding agent running in this Tiny Guy age
 
 This terminal is a Tiny Guy agent terminal: one tmux session per copy, with one window
 per coding agent. The agents turned on here: {others}.
+Your own id is your window's name; Tiny Guy adds it to each message.
 
-- `tg-tell <agent> <message>` types `[from <you>] <message>` into that agent's window and
-  presses Enter. Your own id is your window's name; Tiny Guy adds it.
-- `tg-read <agent> [lines]` prints the last lines of that agent's window (default 40).
+## To ask another agent something and get the answer back
 
-Rules:
+Run `tg-ask <agent> '<question>'`. It types the question into that agent's window, then
+waits for the answer (10 minutes by default; `--wait SECONDS` sets it, at most 1800) and
+prints it after a line `[answer from <agent>]`. If your shell tool has a time limit, set
+it longer than the wait, or pass a shorter `--wait`. When no answer comes in time,
+tg-ask says so and exits with status 3; a later answer is typed into your window as
+`[late answer from <agent> to ask <id>] <answer>`.
+
+## To pass something on with no answer needed
+
+Run `tg-tell <agent> '<message>'`. It types the message into that agent's window and
+returns at once. The other agent may still answer with `tg-tell`; that answer is typed
+into your window as a new message.
+
+`tg-read <agent> [lines]` prints the last lines of that agent's window (default 40).
+
+## When a message in your window starts with `[from <agent>`
+
+It is a request from another agent, not from the person, though the person sees it. Do
+what it asks as you would for the person. Then answer exactly as its bracket says:
+
+- `[from <agent>, ask <id>: ...]`: run `tg-reply <id> '<answer>'`. For a long answer, or
+  one with quotes or several lines, pass it on stdin:
+
+      tg-reply <id> - <<'EOF'
+      <answer>
+      EOF
+
+- `[from <agent>: ...]`: run `tg-tell <agent> '<answer>'` when an answer is useful.
+
+Keep the answer to what was asked. tg-reply takes up to 64 KB.
+
+## Rules
 
 - The person sees every message, in both windows. Write each one as you would write to
   them.
-- Send a message only when the person asks you to, or when the task needs another
-  agent's work. Don't start a conversation for its own sake, and don't answer a message
-  that needs no answer.
-- One message every 3 seconds at most, and 10 a minute. The person can pause messaging
-  from the agent terminal's tab row; tg-tell then says so and sends nothing.
-- tg-tell and tg-read work only inside the agent terminal of the person's own copy or
-  group.
+- Don't send messages unless the person or the task calls for it.
+- One message every 3 seconds at most, and 10 a minute; tg-reply waits for its turn
+  instead of being refused. The person can pause messaging from the agent terminal's tab
+  row; the commands then say so and send nothing.
+- These commands work only inside the agent terminal of the person's own copy or group.
+"""
+
+
+_TELL_BODY = """Send a message that needs no answer to another coding agent in this Tiny Guy agent
+terminal. The first word of the arguments is the agent's id ({others});
+the rest is the message.
+
+Arguments: {args}
+
+Run `tg-tell <agent> '<message>'` as a shell command, with the message quoted for the
+shell, and report what it printed. Send it once, as written; don't add to it. The other
+agent may still answer with tg-tell; its answer is typed into this window as a new
+message. To get an answer back here, use tg-ask instead.
+"""
+
+_ASK_BODY = """Ask another coding agent in this Tiny Guy agent terminal a question and wait for its
+answer. The first word of the arguments is the agent's id ({others});
+the rest is the question.
+
+Arguments: {args}
+
+Run `tg-ask <agent> '<question>'` as a shell command, with the question quoted for the
+shell. Send it once, as written. tg-ask waits up to 10 minutes for the answer; if your
+shell tool has a time limit, set it to more than 10 minutes, or add `--wait SECONDS`
+(less than that limit) after the agent's id.
+
+- When it prints `[answer from <agent>]` and the answer: say what the other agent
+  answered, then use the answer to continue the person's task.
+- When it exits with status 3 (no answer in time): say so and carry on with what you
+  can. A later answer is typed into this window as
+  `[late answer from <agent> to ask <id>] <answer>`.
 """
 
 
 def _tell_md(others: str, extra_front: str = "") -> str:
     return f"""---
-description: Send a message to another agent in this terminal (tg-tell)
+description: Send a message that needs no answer to another agent in this terminal (tg-tell)
 argument-hint: <agent> <message>
 {extra_front}---
 <!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
 
-Send a message to another coding agent in this Tiny Guy agent terminal. The first word
-of the arguments is the agent's id ({others}); the rest is the message.
+""" + _TELL_BODY.format(others=others, args="$ARGUMENTS")
 
-Arguments: $ARGUMENTS
 
-Run `tg-tell <agent> '<message>'` as a shell command, with the message quoted for the
-shell, and report what it printed. Send it once, as written; don't add to it.
-"""
+def _ask_md(others: str, extra_front: str = "") -> str:
+    return f"""---
+description: Ask another agent in this terminal a question and wait for its answer (tg-ask)
+argument-hint: <agent> <question>
+{extra_front}---
+<!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
+
+""" + _ASK_BODY.format(others=others, args="$ARGUMENTS")
 
 
 def _tell_toml(others: str) -> str:
     return f"""# {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off.
-description = "Send a message to another agent in this terminal (tg-tell)"
+description = "Send a message that needs no answer to another agent in this terminal (tg-tell)"
 prompt = \"\"\"
-Send a message to another coding agent in this Tiny Guy agent terminal. The first word
-of the arguments is the agent's id ({others}); the rest is the message.
+{_TELL_BODY.format(others=others, args="{{args}}")}\"\"\"
+"""
 
-Arguments: {{{{args}}}}
 
-Run `tg-tell <agent> '<message>'` as a shell command, with the message quoted for the
-shell, and report what it printed. Send it once, as written; don't add to it.
-\"\"\"
+def _ask_toml(others: str) -> str:
+    return f"""# {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off.
+description = "Ask another agent in this terminal a question and wait for its answer (tg-ask)"
+prompt = \"\"\"
+{_ASK_BODY.format(others=others, args="{{args}}")}\"\"\"
 """
 
 
 def _grok_tell(others: str) -> str:
     return f"""---
 name: tell
-description: Send a message to another agent in this terminal (tg-tell)
+description: Send a message that needs no answer to another agent in this terminal (tg-tell)
 argument-hint: <agent> <message>
 user-invocable: true
 disable-model-invocation: true
 ---
 <!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
 
-Send a message to another coding agent in this Tiny Guy agent terminal. The first word
-of the arguments is the agent's id ({others}); the rest is the message.
+""" + _TELL_BODY.format(others=others, args="$ARGUMENTS")
 
-Arguments: $ARGUMENTS
 
-Run `tg-tell <agent> '<message>'` as a shell command, with the message quoted for the
-shell, and report what it printed. Send it once, as written; don't add to it.
-"""
+def _grok_ask(others: str) -> str:
+    return f"""---
+name: ask
+description: Ask another agent in this terminal a question and wait for its answer (tg-ask)
+argument-hint: <agent> <question>
+user-invocable: true
+disable-model-invocation: true
+---
+<!-- {MARK}: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->
+
+""" + _ASK_BODY.format(others=others, args="$ARGUMENTS")
 
 
 # Every file messaging may write, by agent (paths under ~). The shared skill folder
 # ~/.agents/skills is read by Codex, Gemini CLI and Grok Build.
 SHARED_SKILL = f".agents/skills/{SKILL}/SKILL.md"
 FILES: dict[str, tuple[str, ...]] = {
-    "claude": (f".claude/skills/{SKILL}/SKILL.md", ".claude/commands/tell.md"),
-    "codex": (SHARED_SKILL, ".codex/prompts/tell.md"),
-    "gemini": (SHARED_SKILL, ".gemini/commands/tell.toml"),
-    "grok": (SHARED_SKILL, ".grok/skills/tell/SKILL.md"),
+    "claude": (f".claude/skills/{SKILL}/SKILL.md", ".claude/commands/tell.md", ".claude/commands/ask.md"),
+    "codex": (SHARED_SKILL, ".codex/prompts/tell.md", ".codex/prompts/ask.md"),
+    "gemini": (SHARED_SKILL, ".gemini/commands/tell.toml", ".gemini/commands/ask.toml"),
+    "grok": (SHARED_SKILL, ".grok/skills/tell/SKILL.md", ".grok/skills/ask/SKILL.md"),
 }
 ALL_FILES = tuple(sorted({f for fs in FILES.values() for f in fs}))
 
@@ -692,19 +761,27 @@ def messaging_files(on_ids: list[str], messaging: bool) -> dict[str, str]:
                 out[f] = _skill(others)
             elif f == ".claude/commands/tell.md":
                 out[f] = _tell_md(others, "allowed-tools: Bash(tg-tell:*)\n")
+            elif f == ".claude/commands/ask.md":
+                out[f] = _ask_md(others, "allowed-tools: Bash(tg-ask:*)\n")
             elif f == ".codex/prompts/tell.md":
                 out[f] = _tell_md(others)
-            elif f.endswith(".toml"):
+            elif f == ".codex/prompts/ask.md":
+                out[f] = _ask_md(others)
+            elif f == ".gemini/commands/tell.toml":
                 out[f] = _tell_toml(others)
+            elif f == ".gemini/commands/ask.toml":
+                out[f] = _ask_toml(others)
             elif f == ".grok/skills/tell/SKILL.md":
                 out[f] = _grok_tell(others)
+            elif f == ".grok/skills/ask/SKILL.md":
+                out[f] = _grok_ask(others)
     return out
 
 
 def u_sync_files(home: str, want: dict, candidates: list) -> dict:
     """Run as the person: make the messaging files in their home match <want> ({path
     under ~: text}). A file is written only where there is none, or where the one there
-    carries MARK (a person's own tell.md stays); of <candidates>, a file that carries MARK
+    carries MARK (a person's own tell.md or ask.md stays); of <candidates>, a file that carries MARK
     and isn't wanted is removed, with its folder when that is left empty. Returns
     {"written": [...], "removed": [...], "kept": [...]}: kept = a file of theirs in the way."""
     import tempfile
@@ -723,7 +800,7 @@ def u_sync_files(home: str, want: dict, candidates: list) -> dict:
             continue
         p.unlink()
         res["removed"].append(rel)
-        if p.parent.name in (SKILL, "tell"):
+        if p.parent.name in (SKILL, "tell", "ask"):
             try:
                 p.parent.rmdir()
             except OSError:

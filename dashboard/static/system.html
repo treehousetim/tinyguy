@@ -135,8 +135,9 @@
           <legend>Messaging between agents</legend>
           <label class="check"><input type="checkbox" role="switch" name="messaging" id="ag-messaging"> Let the agents send each other messages</label>
           <p class="muted dns-help">The agents in one copy's (or group's) agent terminal can type a message into another
-            agent's window (<code>tg-tell</code>) and read the end of its screen (<code>tg-read</code>), and each turned-on
-            agent gets a <code>/tell</code> command and a skill that describes this. A message reaches only the same
+            agent's window (<code>tg-tell</code>), ask one a question and wait for its answer (<code>tg-ask</code>,
+            answered with <code>tg-reply</code>) and read the end of its screen (<code>tg-read</code>), and each turned-on
+            agent gets <code>/ask</code> and <code>/tell</code> commands and a skill that describes this. A message reaches only the same
             person's agents in the same terminal, the person sees it there, and each agent is told to send one only
             when the person asks or the task needs another agent. At most one message every 3 seconds and 10 a minute
             per terminal; the person can pause messaging from the terminal's agent tabs. Off by default.</p>

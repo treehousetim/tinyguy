@@ -147,7 +147,7 @@ fails; invitations from the Users page. `dev mail status`, `dev mail test`. See
 | `config/TEMPLATE.toml.example` | The starting point for a machine's config, `/etc/tinyguy/config.toml`. |
 | `bin/dev` | The terminal command: your copies' sites as yourself; upgrades, people, mail, DNS, printers as the machine account. |
 | `bin/claude-term`, `bin/claude-shell`, `bin/agent-window` | What the web terminals run: tmux, with a window per coding agent (Claude and the others turned on) in your copy. |
-| `bin/tg-tell`, `bin/tg-read` | Messages between the agents in one agent terminal (when messaging is on). |
+| `bin/tg-tell`, `bin/tg-ask`, `bin/tg-reply`, `bin/tg-read` | Messages between the agents in one agent terminal (when messaging is on). |
 | `dashboard/` | Dashboard and access check. Python standard library only, no build step. |
 | `edge/` | The front Caddy: Dockerfile (Caddy + the DNS provider's module), compose file, Caddyfile. |
 | `lib/tinyguy/` | Config, users, the root helper (`provision`), serving copies (`serve`), mail, DNS, printers. |
@@ -390,25 +390,41 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
   folder's terminal (My terminal), so it doesn't need a copy. Each agent runs as you,
   with the copy's environment and tokens, the same as Claude.
 - **Messaging between agents** (off by default; **System settings → Agents**). The
-  agents in one agent terminal can type into each other's windows:
-  `tg-tell <agent> <message>` types `[from <this agent>] <message>` and Enter into that
-  agent's window, and `tg-read <agent> [lines]` prints the end of it. Each turned-on agent
-  gets a `/tell` command and a skill that describes this (below), in your home folder.
-  Messages stay inside one person's agent terminal, and you see each one. At most one
-  message every 3 seconds and 10 a minute per terminal; the switch in the tab row pauses
-  messaging there. While messaging is off, tg-tell and tg-read refuse to run, and the
-  files below are removed.
+  agents in one agent terminal can type into each other's windows. Each message carries
+  the command that answers it:
+  - `tg-ask <agent> [--wait SECONDS] <question>` types
+    `[from <me>, ask <id>: answer with  tg-reply <id> '<answer>'  (or  tg-reply <id> -  with the answer on stdin)] <question>`
+    and Enter into that agent's window, then waits for the answer and prints it after a
+    line `[answer from <agent>]`. It waits 600 seconds unless `--wait` says otherwise (at
+    most 1800). With no answer in time, or when interrupted (Ctrl-C), it says so and exits with status 3;
+    a later answer is typed into the asker's window as
+    `[late answer from <agent> to ask <id>] <answer>` (one line, at most 2000 characters).
+  - `tg-reply <id> <answer>` (or `tg-reply <id> -` with the answer on stdin, up to 64 KB)
+    answers an ask. Only the agent that was asked, in the same terminal, can answer it.
+  - `tg-tell <agent> <message>` types
+    `[from <me>: to answer, run  tg-tell <me> '<answer>'] <message>` and returns at once;
+    for messages that need no answer. An answer, if any, arrives as a new message.
+  - `tg-read <agent> [lines]` prints the end of an agent's window.
 
-  | Agent | `/tell` | Skill |
-  |---|---|---|
-  | Claude Code | `/tell <agent> <message>` (`~/.claude/commands/tell.md`) | `~/.claude/skills/tinyguy-messaging/` |
-  | Codex CLI | `/prompts:tell <agent> <message>` (`~/.codex/prompts/tell.md`) | `~/.agents/skills/tinyguy-messaging/` (`$tinyguy-messaging`) |
-  | Gemini CLI | `/tell <agent> <message>` (`~/.gemini/commands/tell.toml`) | `~/.agents/skills/tinyguy-messaging/` |
-  | Grok Build | `/tell <agent> <message>` (`~/.grok/skills/tell/`) | `~/.agents/skills/tinyguy-messaging/` |
+  `<me>` is the sending agent's window name. Each turned-on agent gets `/ask` and `/tell`
+  commands and a skill that describes this (below), in your home folder. Pending asks are
+  kept in `$XDG_RUNTIME_DIR/tinyguy-asks/` (or `/tmp/tinyguy-tell-<uid>/tinyguy-asks/`;
+  folder 700, files 600) and removed when answered, or after a day. Messages stay inside
+  one person's agent terminal, and you see each one. At most one message every 3 seconds
+  and 10 a minute per terminal (an answer from tg-reply waits for its turn); the switch
+  in the tab row pauses messaging there. While messaging is off, these commands refuse to
+  run, and the files below are removed.
+
+  | Agent | `/ask` | `/tell` | Skill |
+  |---|---|---|---|
+  | Claude Code | `/ask <agent> <question>` (`~/.claude/commands/ask.md`) | `/tell <agent> <message>` (`~/.claude/commands/tell.md`) | `~/.claude/skills/tinyguy-messaging/` |
+  | Codex CLI | `/prompts:ask <agent> <question>` (`~/.codex/prompts/ask.md`) | `/prompts:tell <agent> <message>` (`~/.codex/prompts/tell.md`) | `~/.agents/skills/tinyguy-messaging/` (`$tinyguy-messaging`) |
+  | Gemini CLI | `/ask <agent> <question>` (`~/.gemini/commands/ask.toml`) | `/tell <agent> <message>` (`~/.gemini/commands/tell.toml`) | `~/.agents/skills/tinyguy-messaging/` |
+  | Grok Build | `/ask <agent> <question>` (`~/.grok/skills/ask/`) | `/tell <agent> <message>` (`~/.grok/skills/tell/`) | `~/.agents/skills/tinyguy-messaging/` |
 
   Each of these files carries the line `tinyguy:messaging`; only files with it are
-  changed or removed, so a `/tell` of your own stays as it is. Nothing is written into a
-  repository.
+  changed or removed, so an `/ask` or `/tell` of your own stays as it is. Nothing is
+  written into a repository.
 - **Remote Control is Claude's only.** The card's Remote Control switch restarts only the
   Claude window; the other agents keep running.
 

@@ -54,12 +54,15 @@ protections assume that, and are these:
   and tokens (its GitHub and Doppler tokens, its `[env]`), the same as Claude. Each person
   signs in to each agent with their own account; the credentials stay in their home
   folder.
-- **Messages between agents stay with one person.** With messaging on, `tg-tell` types a
-  message into another agent's window only in the same tmux session: one person's agent
-  terminal for one copy or group, which only that person (and an admin watching, who is
-  shown) can open. It reaches nobody else's agents. The message goes to tmux on standard
-  input, not in a command's arguments, and the person sees it in both windows. At most one
-  message every 3 seconds and 10 a minute per terminal, and the person can pause it there.
+- **Messages between agents stay with one person.** With messaging on, `tg-tell` and
+  `tg-ask` type a message into another agent's window only in the same tmux session: one
+  person's agent terminal for one copy or group, which only that person (and an admin
+  watching, who is shown) can open. It reaches nobody else's agents. The message goes to
+  tmux on standard input, not in a command's arguments, and the person sees it in both
+  windows. An answer from `tg-reply` goes to the waiting `tg-ask` through a file in the
+  person's runtime folder (`tinyguy-asks/`, mode 700, files 600); tg-reply accepts only
+  an ask made in the same terminal for its own window's agent. At most one message every
+  3 seconds and 10 a minute per terminal, and the person can pause it there.
 - **Upgrades install published releases only**: a release GitHub lists as published (not
   a draft or prerelease), whose commit is on `main`. Downloads are pinned: the Caddy
   images by digest, each DNS module and ttyd at an exact version (ttyd by checksum), and
