@@ -438,8 +438,9 @@ Plugins**; the list of sources and the plugins turned on are `[plugins]` in
   requested plugins to install, show in the ☰ menu's dot with Tiny Guy's and the agents'.
 - **Requested** plugins (agent messaging, on a machine that had it on before it was a
   plugin, or with the installer's `--agent-messaging`) are offered in System settings →
-  Plugins with the version and commit to install; only with `[upgrade] auto = true` are they
-  installed without an admin. A request expires after 30 days.
+  Plugins with the version and commit to install. Plugins are installed and updated only when
+  an admin clicks Install or Update, whatever `[upgrade] auto` says. A request expires after
+  30 days.
 
 How to use them: [docs/PLUGINS.md](docs/PLUGINS.md). How to write one (the manifest, the
 plugin API, the panel messages): the

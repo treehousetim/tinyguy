@@ -4,8 +4,8 @@ and skill) moves out of Tiny Guy into the messaging plugin, in treehousetim/tiny
 - With `[agents] messaging = true`: request the messaging plugin from the built-in source,
   turned on (plugins.json "pending"). Right after the migrations, the upgrade checks the
   plugin sources (upgrade.py plugins_requests): System settings → Plugins offers the newest
-  messaging/v* release this Tiny Guy can run, with its commit, to install; on a machine with
-  [upgrade] auto = true it is installed there and then. Without a release yet, the upgrade's
+  messaging/v* release this Tiny Guy can run, with its commit, for an admin to install. Without
+  a release yet, the upgrade's
   output and the Plugins tab say so.
 - In every case: take `messaging` out of [agents] in /etc/tinyguy/config.toml (the previous
   file is kept as config.toml.bak, mode 600), and remove the files Tiny Guy wrote for

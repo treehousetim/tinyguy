@@ -59,9 +59,9 @@ a machine where messaging was on (migration 0001; that upgrade checks the source
 its migrations and says what it found). The Plugins tab shows a request as **Requested:
 install <plugin> <version>** with the commit it would install and an **Install** button (which
 also turns it on), or says that the source has no release of it yet; the ☰ menu's dot and the
-upgrade banner count it. Only on a machine with `[upgrade] auto = true` does the daily check
-(or that upgrade) install it without an admin, recorded in the audit log. A request expires
-after 30 days. As root, `python3 -m tinyguy.pluginjob request <id> [--source <url>]` (with
+upgrade banner count it. A plugin is installed only when an admin clicks Install: neither the
+daily check nor an upgrade installs or updates one, whatever `[upgrade] auto` says. A request
+expires after 30 days. As root, `python3 -m tinyguy.pluginjob request <id> [--source <url>]` (with
 `PYTHONPATH=lib`) makes one.
 
 Installing or updating always uses the commit the page showed: if the version's tag points to

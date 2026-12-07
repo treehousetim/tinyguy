@@ -177,8 +177,9 @@ What it doesn't protect against:
   plugin installs and when its code runs, not what that code does as a person. Admins
   install only plugins they trust, from sources they trust; a compromised plugin source
   (or its GitHub account) can publish a new version, which a machine installs when an admin
-  updates the plugin. The daily check only reports it, except on a machine with `[upgrade]
-  auto = true`, where it installs a requested plugin's first version by itself.
+  updates the plugin. Plugins are installed and updated only when an admin clicks Install or
+  Update; the daily check and upgrades only report new versions and requested plugins,
+  whatever `[upgrade] auto` says.
 - **Automatic agent updates.** With `[agents] auto_update = true` (System settings →
   Agents → **Keep agents up to date automatically**, off by default), the daily check
   installs each turned-on agent's newest published version (npm's registry for Gemini

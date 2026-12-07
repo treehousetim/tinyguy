@@ -33,8 +33,8 @@
 #   --agents <list>               coding agents to install besides Claude Code (which is always
 #                                 installed), separated by commas: gemini, codex, grok
 #   --agent-messaging             let the agents send each other messages: requests the
-#                                 messaging plugin, installed and turned on by the daily
-#                                 check once tinyguy-plugins has a release of it
+#                                 messaging plugin, which an admin installs in System
+#                                 settings → Plugins (it's offered there)
 #   --tailscale-authkey <key>     join the tailnet without a login link (same caution; or set
 #                                 TS_AUTHKEY in the environment)
 #   --repo <url>                  default https://github.com/treehousetim/tinyguy.git

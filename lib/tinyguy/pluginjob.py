@@ -22,7 +22,7 @@ never change plugins at once.
     remove    turn it off when it is on, then delete its folder and its records
     daily     check; unlink a command whose name has become a program on root's PATH; for
               each requested plugin (plugins.json "pending", written by migration 0001 or
-              `request`): with [upgrade] auto = true, install it (audited); otherwise leave it
+              `request`): offer it to admins (installed only when an admin clicks Install); leave it
               for an admin (System settings → Plugins offers it). A request expires after
               30 days. `requests` is the same step, run by an upgrade right after its
               migrations.
@@ -406,7 +406,7 @@ def requests(index: dict, st: dict) -> list[dict]:
 def request(w: Where, pid: str, source: str, on: bool, by: str) -> None:
     """Record that <pid> should be installed from <source> (and turned on): shown to admins
     in System settings → Plugins, with the version and commit they would install; installed
-    by the daily check only on a machine with [upgrade] auto = true. Expires after
+    only when an admin clicks Install. Expires after
     REQUEST_DAYS days."""
     if not pl.ID_RE.fullmatch(pid):
         raise pl.PluginError("bad plugin id")
@@ -436,11 +436,10 @@ def recheck_commands(w: Where, say) -> list[str]:
     return gone
 
 
-def handle_requests(helper, w: Where, index: dict, say, auto: bool) -> list[str]:
-    """Each requested plugin: with <auto> ([upgrade] auto = true), installed (and turned on)
-    at the newest compatible version, audited; otherwise left for an admin, and said so.
-    Expired requests are only reported. Returns a line per request, for the upgrade's output."""
-    from . import provision
+def handle_requests(helper, w: Where, index: dict, say) -> list[str]:
+    """Each requested plugin, said for the upgrade's output and banner: the version and commit
+    an admin would install in System settings → Plugins. A plugin is installed only when an
+    admin clicks Install, whatever [upgrade] auto says. Returns a line per request."""
     lines = []
     for r in requests(index, pl.read_state(w.state)):
         pid = r["id"]
@@ -449,33 +448,22 @@ def handle_requests(helper, w: Where, index: dict, say, auto: bool) -> list[str]
         elif not r["version"]:
             lines.append(f"{pid} is a plugin: {r['source']} has no release of it that this Tiny Guy can run yet; "
                          "System settings → Plugins shows it when one exists")
-        elif not auto:
+        else:
             lines.append(f"{pid} is a plugin: install it in System settings → Plugins ({r['version']}, commit "
                          f"{r['commit'][:12]})")
-        else:
-            try:
-                provision.audit("plugins", f"auto install id={pid} version={r['version']} commit={r['commit'][:12]} "
-                                           f"source={r['source']}", "daily check ([upgrade] auto)")
-                install(helper, w, r["source"], pid, r["version"], f"daily check ({r['by']})", say,
-                        turn_on=r["on"], reviewed=r["commit"])
-                lines.append(f"{pid} {r['version']} installed" + (" and turned on" if r["on"] else ""))
-            except Exception as e:  # noqa: BLE001  (reported; the request stays)
-                lines.append(f"{pid}: NOT OK: {str(e)[:300]}")
     for line in lines:
         say(line)
     return lines
 
 
-def daily(helper, w: Where, say, auto: bool | None = None) -> dict:
+def daily(helper, w: Where, say) -> dict:
     """The daily timer's plugins step: check every source, unlink commands that have become
-    programs on root's PATH, and handle requested plugins (handle_requests; <auto>: [upgrade]
-    auto). Returns the index."""
-    from . import upgrade as up
-    auto = up.settings()["auto"] if auto is None else auto
+    programs on root's PATH, and list requested plugins and updates for admins (nothing is
+    installed or updated without an admin). Returns the index."""
     with pl.locked(w.state):
         index = check(helper, w, say)
         recheck_commands(w, say)
-        handle_requests(helper, w, index, say, auto)
+        handle_requests(helper, w, index, say)
         st = pl.read_state(w.state)
         index["updates"], index["requests"] = updates(index, st), requests(index, st)
         pl.write_json(w.index, index)

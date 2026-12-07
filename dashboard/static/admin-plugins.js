@@ -77,7 +77,8 @@
     const head = el("div", { class: "agent-version-line" },
       el("b", { text: `${m.name} ${p.version}` }),
       el("span", { class: p.on ? "badge ok" : "badge", text: p.on ? "on" : "off" }),
-      el("span", { class: "muted plugin-origin", text: ` commit ${short(p.commit)} · from ${p.source}` }));
+      el("span", { class: "muted plugin-origin", text: ` commit ${short(p.commit)} · from ${p.source}` +
+        (p.installed ? ` · installed ${fmtTime(p.installed)}${p.by ? ` by ${p.by}` : ""}` : "") }));
     const acts = el("div", { class: "dns-actions" });
     if (update) {      // an update: only that, until it is installed
       const up = el("button", { type: "button", class: "primary", text: `Update to ${update.newest}`, disabled: !canAct(),

@@ -749,15 +749,15 @@ class ApplyTests(PluginCase):
         self.assertEqual((v["person"], v["settings.t"], v["settings.b"]), ("pat @x", "a [31mb", "true"))
 
     def test_a_request_waits_for_an_admin(self):
-        """Without [upgrade] auto, a requested plugin is offered (version and commit), never
-        installed by the daily check."""
+        """A requested plugin is offered (version and commit), never installed by the daily
+        check."""
         pluginjob.request(self.w, "hello", self.src.url, True, "migration 0001")
         said = []
-        pluginjob.daily(self.h, self.w, said.append, auto=False)
+        pluginjob.daily(self.h, self.w, said.append)
         self.assertIn("has no release of it that this Tiny Guy can run yet", " ".join(said))
         commit = self.src.release("1.0.0")
         said = []
-        pluginjob.daily(self.h, self.w, said.append, auto=False)
+        pluginjob.daily(self.h, self.w, said.append)
         self.assertIn(f"install it in System settings → Plugins (1.0.0, commit {commit[:12]})", " ".join(said))
         self.assertEqual(self.state()["installed"], {})
         [r] = self.op("plugins_list")["requests"]
@@ -766,15 +766,20 @@ class ApplyTests(PluginCase):
         self.assertEqual(self.job()["error"], "", self.job()["output"])
         self.assertEqual((self.state()["pending"], cfg.load(self.conf).plugins.on), ({}, ("hello",)))
 
-    def test_with_auto_a_request_is_installed_and_audited(self):
+    def test_automatic_upgrades_dont_install_plugins(self):
+        """Plugins are installed only by an admin's click: with [upgrade] auto = true, the
+        daily check still only offers a requested plugin (Tim: "plugins should always need an
+        admin click")."""
         pluginjob.request(self.w, "hello", self.src.url, True, "migration 0001")
-        self.src.release("1.0.0")
-        with mock.patch.object(provision, "audit") as audit:
-            pluginjob.daily(self.h, self.w, lambda t: None, auto=True)
-        self.assertIn("auto install id=hello version=1.0.0", " ".join(str(c.args) for c in audit.call_args_list))
-        self.assertEqual(self.state()["installed"]["hello"]["version"], "1.0.0")
-        self.assertEqual((self.state()["pending"], cfg.load(self.conf).plugins.on), ({}, ("hello",)))
-        self.assertTrue((self.w.bin / "tg-hello").is_symlink())
+        commit = self.src.release("1.0.0")
+        said = []
+        with mock.patch.object(provision, "audit") as audit, \
+                mock.patch("tinyguy.upgrade.settings", return_value={"channel": "release", "auto": True}):
+            pluginjob.daily(self.h, self.w, said.append)
+        self.assertIn(f"install it in System settings → Plugins (1.0.0, commit {commit[:12]})", " ".join(said))
+        self.assertEqual(self.state()["installed"], {})
+        self.assertNotIn("install", " ".join(str(c.args) for c in audit.call_args_list))
+        self.assertFalse((self.w.bin / "tg-hello").exists())
 
     def test_a_request_expires(self):
         pluginjob.request(self.w, "hello", self.src.url, True, "installer")
@@ -783,7 +788,7 @@ class ApplyTests(PluginCase):
         pl.write_state(st, self.w.state)
         self.src.release("1.0.0")
         said = []
-        pluginjob.daily(self.h, self.w, said.append, auto=True)
+        pluginjob.daily(self.h, self.w, said.append)
         self.assertIn("the request has expired", " ".join(said))
         self.assertEqual(self.state()["installed"], {})
         self.assertTrue(self.op("plugins_list")["requests"][0]["expired"])

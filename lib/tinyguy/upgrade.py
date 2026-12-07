@@ -317,7 +317,7 @@ def agents_daily(log=print) -> None:
 def plugins_requests(log=print) -> list[str]:
     """Right after an upgrade's migrations: when a plugin is requested (plugins.json
     "pending"), `python3 -m tinyguy.pluginjob requests` (the plugin sources checked; each
-    request offered to admins, or installed with [upgrade] auto = true), in a new process
+    request offered to admins, who install it with a click), in a new process
     running the release just checked out. Returns its lines about requests, which the
     upgrade banner shows. A failure here is logged; it doesn't stop the upgrade."""
     from . import plugins as pl
