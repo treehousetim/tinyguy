@@ -175,6 +175,28 @@ def done_ids(path: Path = DONE) -> set[str]:
         return set()
 
 
+def _run_migration(f: Path, log) -> str:
+    """One migration, in a new Python process with the checkout's code: this process may have
+    the previous release's tinyguy modules loaded (the upgrader runs as the release it
+    upgrades from), and a migration must see the release it belongs to."""
+    child = ("import importlib.util, sys\n"
+             "spec = importlib.util.spec_from_file_location('tinyguy_migration', sys.argv[1])\n"
+             "mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)\n"
+             "try:\n"
+             "    note = mod.run({'repo': sys.argv[2], 'log': lambda line: print(line, file=sys.stderr)})\n"
+             "except Exception as e:\n"
+             "    print(str(e) or type(e).__name__, file=sys.stderr); sys.exit(1)\n"
+             "print(note or '')\n")
+    env = {**os.environ, "PYTHONPATH": str(cfg.REPO_ROOT / "lib")}
+    r = subprocess.run([sys.executable, "-c", child, str(f), str(cfg.REPO_ROOT)], env=env,
+                       capture_output=True, text=True, timeout=1800, check=False)
+    for line in r.stderr.splitlines():
+        log(line)
+    if r.returncode:
+        raise RuntimeError((r.stderr.strip().splitlines() or [f"exit status {r.returncode}"])[-1])
+    return (r.stdout.strip().splitlines() or [""])[-1]
+
+
 def run_migrations(folder: Path = MIGRATIONS, done_path: Path = DONE, log=print) -> list[str]:
     """Every migration not yet done here, in order. Each module defines run(ctx) -> str and is
     safe to run twice. Stops at the first failure (UpgradeError)."""
@@ -184,11 +206,8 @@ def run_migrations(folder: Path = MIGRATIONS, done_path: Path = DONE, log=print)
         mid = f.stem.split("-", 1)[0]
         if mid in done:
             continue
-        spec = importlib.util.spec_from_file_location(f"tinyguy_migration_{mid}", f)
-        mod = importlib.util.module_from_spec(spec)
         try:
-            spec.loader.exec_module(mod)
-            note = mod.run({"repo": cfg.REPO_ROOT, "log": log}) or ""
+            note = _run_migration(f, log)
         except Exception as e:                       # a migration's own failure stops the upgrade
             raise UpgradeError(f"migration {f.name} failed: {e}") from None
         done_path.parent.mkdir(parents=True, exist_ok=True)

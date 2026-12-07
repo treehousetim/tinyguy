@@ -1215,7 +1215,7 @@ class MigrationTests(unittest.TestCase):
                 mock.patch.object(provision.Helper, "_home", staticmethod(lambda u: Path("/home/pat"))), \
                 mock.patch.object(provision, "run_as", side_effect=lambda unix, fn, *a, timeout=0: calls.append(
                     (unix, fn.__name__, a)) or {"removed": [".claude/commands/tell.md"]}):
-            note = self.m.run({"repo": ROOT, "log": lambda t: None})
+            note = self.m._work({"repo": ROOT, "log": lambda t: None})
         return note, calls
 
     def test_messaging_on(self):

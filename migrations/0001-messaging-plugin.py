@@ -45,6 +45,22 @@ def _write(path: Path, text: str, mode: int) -> None:
 
 
 def run(ctx) -> str:
+    """Runs the work in a new Python process with this release's code. The upgrader that calls
+    this is the previous release's, and its process has that release's tinyguy modules
+    loaded already; importing them here would give the old ones."""
+    import subprocess
+    repo = Path(ctx["repo"])
+    env = {**os.environ, "PYTHONPATH": str(repo / "lib")}
+    r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--child", str(repo)],
+                       env=env, capture_output=True, text=True, timeout=900, check=False)
+    for line in r.stderr.splitlines():
+        ctx["log"](line)
+    if r.returncode:
+        raise RuntimeError((r.stderr.strip().splitlines() or [f"exit status {r.returncode}"])[-1])
+    return (r.stdout.strip().splitlines() or [""])[-1]
+
+
+def _work(ctx) -> str:
     sys.path.insert(0, str(Path(ctx["repo"]) / "lib"))
     from tinyguy import agents as ag
     from tinyguy import config as cfg
@@ -114,3 +130,11 @@ def _remove_files(ctx, ag, provision, usr) -> str:
         except (provision.AsUserError, provision.Refused) as e:
             ctx["log"](f"  {u.login}: the old messaging files weren't removed: {e}")
     return f"removed {removed} old messaging file(s) from people's home folders"
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--child"]:      # run(): the work, in its own process
+    try:
+        print(_work({"repo": sys.argv[2], "log": lambda line: print(line, file=sys.stderr)}))
+    except Exception as e:  # noqa: BLE001  (its message is the error run() reports)
+        print(str(e) or type(e).__name__, file=sys.stderr)
+        sys.exit(1)
