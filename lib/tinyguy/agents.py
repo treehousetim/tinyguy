@@ -670,10 +670,15 @@ def window_command(a: Agent) -> list[str]:
 
 def signin_shell(a: Agent) -> str:
     """The sign-in window's shell command (bash -lc). Built from the registry's fixed
-    strings only."""
+    strings only. When the agent's program isn't there yet (turned on a moment ago, and the
+    agents job is still installing it), it waits up to 15 minutes for it, saying so."""
     env = "".join(f"export {k}={v}; " for k, v in a.env)
+    prog = a.signin.split()[0]
     return (f"export PATH=\"$HOME/.grok/bin:$HOME/.local/bin:$PATH\"; {env}"
             f"printf '\\n  Signing in to {a.label}. {a.signin_note}\\n\\n'; "
+            f"if ! command -v {prog} >/dev/null; then "
+            f"printf '  {a.label} is being installed for you. Sign-in starts when it is ready.\\n'; "
+            f"for i in $(seq 180); do sleep 5; command -v {prog} >/dev/null && break; done; fi; "
             f"{a.signin}; "
             f"printf '\\n  When you are signed in, close this tab (or type exit).\\n\\n'; exec bash -l")
 
