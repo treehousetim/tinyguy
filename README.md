@@ -311,6 +311,11 @@ pause gives a shell instead.
 > --device-auth`); its use beyond that is untested. Claude Code is the agent Tiny Guy is
 > built and tested with.
 
+The agent buttons show each tool's mark: the Gemini logo (from Simple Icons, CC0), the OpenAI
+logo for Codex (from Bootstrap Icons, MIT) and the Grok mark (from grok.com). These are
+trademarks of Google, OpenAI and xAI, shown only to identify each company's tool; Tiny Guy
+isn't affiliated with them.
+
 Claude Code is always installed. An admin turns on the others in **System settings →
 Agents** (or `[agents]` in `/etc/tinyguy/config.toml`, then `dev upgrade`; the installer
 asks too):

@@ -686,7 +686,7 @@ let agentSignedIn = { claude: true, gemini: false };
     RUN = r"""
 const box = agentButtons("web", "web");
 const out = box.kids.map((b) => ({ cls: b.props.class, title: b.props.title, aria: b.props["aria-label"],
-                                   mark: b.kids[0].props.text }));
+                                   mark: b.kids[0].props.text, icon: b.kids[0].innerHTML || "" }));
 box.kids[0].on.click(); box.kids[1].on.click();
 console.log(JSON.stringify({ label: box.props["aria-label"], out, calls }));
 """
@@ -696,13 +696,16 @@ console.log(JSON.stringify({ label: box.props["aria-label"], out, calls }));
         if not node:
             self.skipTest("node isn't installed")
         src = (ROOT / "dashboard" / "static" / "app.js").read_text()
-        m = re.search(r"^const AGENT_MARK = .*?^}\n", src, re.M | re.S)
+        m = re.search(r"^const AGENT_ICON = .*?^}\n", src, re.M | re.S)
         self.assertIsNotNone(m, "agentButtons in app.js")
         r = subprocess.run([node, "-e", self.STUB + m[0] + self.RUN], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout)
         self.assertEqual(got["label"], "Agents in web")
-        self.assertEqual([b["mark"] for b in got["out"]], ["C", "G", "Cx", "Gk"])
+        self.assertEqual([b["mark"] for b in got["out"]], ["", "", "", ""])     # each shows its logo
+        for b in got["out"]:
+            self.assertTrue(b["icon"].startswith("<svg") and 'aria-hidden="true"' in b["icon"], b)
+        self.assertEqual(len({b["icon"] for b in got["out"]}), 4)                 # a different one each
         self.assertEqual(got["out"][0]["title"], "Claude Code in web")
         self.assertEqual(got["out"][0]["aria"], got["out"][0]["title"])
         self.assertEqual(got["out"][1]["title"], "Gemini CLI in web (not signed in: opens its sign-in)")
