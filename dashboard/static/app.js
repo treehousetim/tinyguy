@@ -644,7 +644,7 @@ function renderCopyRow(c, m = c.members[0]) {
   }
   if (more.length) actions.append(moreMenu(`More for ${m.name}`, more));
   const rc = el("div", { class: "rc" });
-  renderRc(rc, c, m);
+  renderRc(rc, c, m, true);
   const sv = el("div", { class: "rc serve" });
   renderServe(sv, m, copy);
   row.append(el("div", { class: "copy-head" }, title, actions), ...(agents ? [agents] : []), line, rc, sv);
@@ -891,7 +891,9 @@ async function toggleRecipe(card, repo, reload = false) {
 }
 
 // Remote Control for your copy (single-project cards): its state, and a switch.
-function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null) {
+// <member>: a copy's own card. A copy in a group shows only "Remote Control: Grouped", its dot
+// the group's state; the group's line (above its cards) has the switch.
+function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, member = false) {
   box.replaceChildren();
   let copy = m && copies && copies[m.name];
   if (!copy || !copy.exists) { box.hidden = true; return; }
@@ -909,9 +911,14 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null) {
   }
   const st = copy.rc || "off";
   const on = st === "active" || st === "inactive";
-  box.append(el("span", { class: "rc-state" }, dot(st === "active" ? "ok" : st === "inactive" ? "warn" : ""),
-    `Remote Control: ${st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`,
-    c.workspace ? el("span", { class: "muted", text: ` (the ${c.label} group's Claude)` }) : ""));
+  const state = dot(st === "active" ? "ok" : st === "inactive" ? "warn" : "");
+  if (c.workspace && member) {
+    box.append(el("span", { class: "rc-state", title: `Remote Control is the ${c.label} group's: its line above has the switch` },
+      state, "Remote Control: Grouped"));
+    return;
+  }
+  box.append(el("span", { class: "rc-state" }, state,
+    `Remote Control: ${st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`));
   box.title = "The same Claude as the Claude tab of Agents, also in the Claude app and on claude.ai/code";
   const rc = (want, label) => async (b) => {
     working(b, true, label);
