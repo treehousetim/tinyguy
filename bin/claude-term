@@ -19,11 +19,20 @@ name=${1:-}
 agent=${2:-claude}
 [ -n "$name" ] || fail "No project was given."
 [[ $agent =~ ^[a-z]{1,20}$ ]] || fail "That isn't an agent."
+# The person's tmux server, as Tiny Guy's terminals use it: the mouse wheel scrolls a
+# window's history (tmux mouse mode; select text by holding Option on a Mac, or Shift,
+# while dragging) and each window keeps 50,000 lines of it. Set on every attach, so
+# sessions started before these settings get them too (history: new windows).
+tg_tmux_settings() {
+  tmux set-option -g mouse on \; set-option -g history-limit 50000 >/dev/null 2>&1 || true
+}
 # "~home": a plain shell in your home folder ("My terminal" / "Admin terminal" on
 # the dashboard), in its own tmux session so it also survives a closed tab.
 if [ "$name" = "~home" ]; then
   export TERM=xterm-256color
-  exec tmux new-session -A -s home -c "$HOME" bash -l
+  tmux has-session -t "=home" 2>/dev/null || tmux new-session -d -s home -c "$HOME" bash -l
+  tg_tmux_settings
+  exec tmux attach-session -t "=home"
 fi
 # "~signin:<agent>": sign in to a coding agent. A window of "~home"'s tmux session (My
 # terminal), named signin-<agent>, running the agent's sign-in command, so signing in
@@ -38,6 +47,7 @@ if [[ $name == "~signin:"* ]]; then
   tmux list-windows -t "=home" -F '#{window_name}' | grep -qxF "$w" \
     || tmux new-window -d -t "=home:" -n "$w" -c "$HOME" bash -lc "$cmd"
   tmux select-window -t "=home:=$w"
+  tg_tmux_settings
   exec tmux attach-session -t "=home"
 fi
 # "~watch:<tmux session>": an admin watching this person (dashboard Watch, /term-watch,
@@ -98,8 +108,11 @@ if [ $shell = 1 ]; then
   # One shell per folder: a workspace member's is its own, not the workspace's.
   shell_name="shell-${session#claude-}"
   [ "$dir" = "$HOME/projects/$asked" ] && [ "$asked" != "$name" ] && shell_name="shell-$asked"
-  exec tmux new-session -A -s "$shell_name" -c "$dir" bash -l
+  tmux has-session -t "=$shell_name" 2>/dev/null || tmux new-session -d -s "$shell_name" -c "$dir" bash -l
+  tg_tmux_settings
+  exec tmux attach-session -t "=$shell_name"
 fi
 "$here/bin/agent-window" start "$session" "$dir" "$name" "$agent" || fail "The agent terminal didn't start."
 tmux select-window -t "=$session:=$agent"
+tg_tmux_settings
 exec tmux attach-session -t "=$session"

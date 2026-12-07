@@ -1165,9 +1165,35 @@ async function loadAgents() {
 }
 
 const pauseState = new Map();    // terminal name -> paused (true / false), as last read
+const runningState = new Map();  // terminal name -> Set of agent ids whose windows run, as last read
 async function readPause(name) {
   const r = await api(`/api/agents/session?name=${encodeURIComponent(name)}`);
-  if (r.ok !== false) { pauseState.set(name, !!r.paused); if (active === name) renderAgentTabs(); }
+  if (r.ok !== false) {
+    pauseState.set(name, !!r.paused);
+    runningState.set(name, new Set(r.running || []));
+    if (active === name) renderAgentTabs();
+  }
+}
+
+// End one agent's window in this terminal (two clicks: the first asks).
+async function closeAgent(name, id, label, btn) {
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1"; btn.classList.add("armed"); btn.textContent = "Close?";
+    btn.setAttribute("aria-label", `Click again to close ${label}`);
+    setTimeout(() => { if (btn.isConnected) renderAgentTabs(); }, 4000);
+    return;
+  }
+  btn.disabled = true;
+  const r = await api("/api/agents/close", { name, agent: id });
+  if (r.ok === false) { btn.disabled = false; btn.textContent = "×"; btn.title = r.error; say($("#error"), r.error, "bad"); return; }
+  const t = open.get(name);
+  runningState.get(name)?.delete(id);
+  if (t && t.agent === id) {                    // it was on screen: show another running agent, else Claude
+    const left = [...(runningState.get(name) || [])].find((a) => a !== id);
+    t.agent = null;
+    selectAgent(name, left || "claude");
+  } else renderAgentTabs();
+  setTimeout(() => readPause(name), 1500);
 }
 
 function selectAgent(name, id) {
@@ -1194,9 +1220,10 @@ function renderAgentTabs() {
     const b = el("button", { type: "button", role: "tab", class: "agent-tab", "aria-selected": String(on),
       "aria-controls": t.frame.id, tabindex: on ? "0" : "-1", "data-agent": a.id,
       title: a.untested ? `${a.label} (untested on real accounts)` : a.label, text: a.label });
-    b.addEventListener("click", () => selectAgent(name, a.id));
+    b.addEventListener("click", () => { selectAgent(name, a.id); setTimeout(() => readPause(name), 2500); });
     return b;
   });
+  const running = runningState.get(name) || new Set();
   // Left / Right / Home / End move between the tabs; Enter or Space (or a click) chooses.
   list.addEventListener("keydown", (e) => {
     const i = tabs.indexOf(document.activeElement);
@@ -1211,7 +1238,19 @@ function renderAgentTabs() {
     tabs.forEach((b, k) => b.setAttribute("tabindex", k === j ? "0" : "-1"));
     tabs[j].focus();
   });
-  list.append(...tabs);
+  // each tab, and beside it a close button while that agent's window runs
+  tabs.forEach((b, k) => {
+    const a = agentsInfo.agents[k];
+    const wrap = el("span", { class: "agent-tabwrap", role: "presentation" }, b);
+    if (running.has(a.id)) {
+      const x = el("button", { type: "button", class: "agent-close", text: "×",
+        title: a.id === "claude" ? `Close ${a.label} here (its conversation stays saved)` : `Close ${a.label} here (its conversation ends)`,
+        "aria-label": `Close ${a.label}` });
+      x.addEventListener("click", () => closeAgent(name, a.id, a.label, x));
+      wrap.append(x);
+    }
+    list.append(wrap);
+  });
   row.append(list);
   const current = tabs.find((b) => b.getAttribute("aria-selected") === "true");
   if (current) list.scrollLeft = Math.max(0, current.offsetLeft - list.offsetLeft - 8);    // in view on a phone
@@ -1229,8 +1268,8 @@ function renderAgentTabs() {
       renderAgentTabs();
     });
     row.append(sw);
-    if (paused === undefined) readPause(name);
   }
+  if (!runningState.has(name)) readPause(name);
 }
 
 function activate(name) {

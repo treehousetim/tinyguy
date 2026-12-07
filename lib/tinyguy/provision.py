@@ -984,11 +984,35 @@ docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless && ec
         return u, s.tmux_session
 
     def op_agents_session(self, req: dict) -> dict:
+        """The agent terminal's state: messaging paused, and which agents' windows run."""
         u, session = self._agent_session(req)
         if self.dry_run:
-            return {"ok": True, "session": session, "paused": False}
+            return {"ok": True, "session": session, "paused": False, "running": []}
         r = as_user(u.unix, ["tmux", "show-options", "-q", "-v", "-t", f"={session}", "@tg_messaging_paused"], timeout=10)
-        return {"ok": True, "session": session, "paused": r.stdout.strip() == "1"}
+        w = as_user(u.unix, ["tmux", "list-windows", "-t", f"={session}", "-F", "#{window_name}"], timeout=10)
+        from tinyguy import agents as ag
+        ids = {a.id for a in ag.turned_on(self.config())}
+        running = [n for n in w.stdout.split() if n in ids] if w.returncode == 0 else []
+        return {"ok": True, "session": session, "paused": r.stdout.strip() == "1", "running": running}
+
+    def op_agents_close(self, req: dict) -> dict:
+        """End one agent's window in a copy's (or group's) agent terminal. Claude's
+        conversation stays saved; with Remote Control on, Claude's window is left running."""
+        u, session = self._agent_session(req)
+        agent = str(req.get("agent", ""))
+        if agent not in ("claude", "gemini", "codex", "grok"):
+            raise Refused("no such agent")
+        name = str(req.get("name", ""))
+        if not self.dry_run:
+            if agent == "claude":
+                rc = as_user(u.unix, ["systemctl", "--user", "is-active", "-q", f"tinyguy-rc@{name}.service"], timeout=10)
+                if rc.returncode == 0:
+                    raise Refused("Remote Control runs in this Claude window: turn Remote Control off first")
+            r = as_user(u.unix, [str(cfg.REPO_ROOT / "bin" / "agent-window"), "stop", session, agent], timeout=20)
+            if r.returncode:
+                raise Refused("couldn't close it: " + ((r.stderr or r.stdout).strip().splitlines() or ["?"])[-1][:200])
+        audit("agents", f"close {agent} session={session}", u.login)
+        return {"ok": True}
 
     def op_agents_pause(self, req: dict) -> dict:
         u, session = self._agent_session(req)

@@ -125,6 +125,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .agent-tablist { display: flex; gap: 4px; overflow-x: auto; min-width: 0; flex: 1 1 auto; scrollbar-width: thin; }
 .agent-tab { padding: 3px 10px; font-size: 12.5px; border-radius: 999px; white-space: nowrap; color: var(--muted); background: transparent; }
 .agent-tab[aria-selected="true"] { color: var(--accent-text); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.agent-tabwrap { display: inline-flex; align-items: center; gap: 1px; }
+.agent-close { border: 0; background: transparent; color: var(--muted); font-size: 14px; line-height: 1; padding: 2px 5px; border-radius: 999px; }
+.agent-close:hover { color: var(--text); background: var(--chip); }
+.agent-close.armed { color: #fff; background: #dc2626; font-size: 11.5px; padding: 3px 7px; }
 .agent-pause { flex: 0 0 auto; padding: 3px 10px; font-size: 12px; white-space: nowrap; }
 .agent-pause[aria-pressed="true"] { color: var(--warn); border-color: var(--warn); }
 .frames { grid-column: 1 / -1; position: relative; min-height: 0; }

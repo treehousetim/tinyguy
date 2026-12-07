@@ -24,7 +24,7 @@ RuntimeDirectoryPreserve=yes
 # -a          ?arg= is passed on        -W        keyboard input allowed
 # -O          refuse WebSockets from other origins
 ExecStart=/usr/local/bin/ttyd $TTYD_BIND -b /term -a -W -O \
-  -t fontSize=14 -t disableLeaveAlert=true -t titleFixed=tinyguy \
+  -t fontSize=14 -t disableLeaveAlert=true -t macOptionClickForcesSelection=true -t titleFixed=tinyguy \
   @REPO@/bin/claude-term
 # tmux servers started from here must outlive a restart of ttyd itself.
 KillMode=process

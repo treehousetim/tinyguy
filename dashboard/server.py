@@ -858,6 +858,8 @@ class Handler(BaseHTTPRequestHandler):
                                                      "version": b.get("version", "")},
         "/api/agents/pause": lambda self, b: {"op": "agents_pause", "login": self._login(), "name": b.get("name", ""),
                                               "paused": b.get("paused")},
+        "/api/agents/close": lambda self, b: {"op": "agents_close", "login": self._login(), "name": b.get("name", ""),
+                                              "agent": b.get("agent", "")},
         "/api/admin/dns/records": lambda self, b: {"op": "dns_records", **self._actor()},
         "/api/admin/printers": lambda self, b: {"op": "printers", **self._actor(), "action": b.get("action", ""),
                                                 "name": b.get("name", ""), "uri": b.get("uri", ""),
