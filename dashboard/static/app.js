@@ -1466,35 +1466,112 @@ function selectAgent(name, id) {
   t.frame.focus();
 }
 
-// A sign-in tab: the sign-in link the agent prints, read from its window and joined again
-// where the terminal wrapped it, offered whole with Open and Copy (a wrapped link can't be
-// clicked or selected whole in the terminal).
-const signinLinks = new Map();   // agent id -> link, as last read
-let signinPoll = null;
-async function readSigninLink(agent) {
-  const r = await api(`/api/agents/signin-link?agent=${encodeURIComponent(agent)}`);
-  const link = r && r.ok !== false && /^https:\/\/[^\s]+$/.test(r.link || "") ? r.link : "";
-  if (link !== (signinLinks.get(agent) || "")) { signinLinks.set(agent, link); renderAgentTabs(); }
+// A sign-in tab, and My terminal while it shows a sign-in window: the sign-in link the agent
+// prints, read from its window and joined again where the terminal wrapped it, offered whole
+// with Open and Copy (a wrapped link can't be clicked or selected whole in the terminal).
+// Read every 2 seconds until there is a link, then every 5, while that tab is shown.
+const signinLinks = new Map();   // terminal name -> { agent, link }, as last read
+let signinPoll = null, signinFor = null;
+// The agent a terminal signs in to: its own for a sign-in tab, "" (whichever sign-in window
+// it shows) for My terminal, null for any other terminal.
+function signinAgentOf(name) {
+  const m = /^~signin:([a-z]{1,20})$/.exec(name || "");
+  return m ? m[1] : name === "~home" ? "" : null;
 }
-function signinBar(row, agent) {
-  const link = signinLinks.get(agent) || "";
-  row.classList.add("on");
-  if (!link) {
-    row.append(el("span", { class: "muted signin-wait", text: "Waiting for the sign-in link…" }));
-  } else {
-    const msg = el("span", { class: "muted signin-note", text: "" });
-    const copy = el("button", { type: "button", class: "rc-switch", text: "Copy link" });
-    copy.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(link); msg.textContent = "Copied."; }
-      catch { msg.textContent = "Copy didn't work here: Open the link instead."; }
-    });
-    row.append(el("span", { class: "signin-label", text: "Sign-in link:" }),
-      el("a", { class: "button primary signin-open", href: link, target: "_blank", rel: "noopener noreferrer", text: "Open" }),
-      copy, msg,
-      el("span", { class: "muted signin-hint", text: "Then paste the code the page gives you into the terminal below." }));
+function watchSignin(name) {
+  if (signinFor === name) return;
+  clearTimeout(signinPoll);
+  signinFor = name;
+  if (name) readSigninLink(name);
+}
+async function readSigninLink(name) {
+  const want = signinAgentOf(name);
+  const r = document.hidden ? null : await api(`/api/agents/signin-link?agent=${encodeURIComponent(want)}`);
+  if (signinFor !== name) return;                  // another tab since
+  if (r) {
+    const ok = r.ok !== false;
+    const link = ok && /^https:\/\/[^\s]+$/.test(r.link || "") ? r.link : "";
+    const agent = want || (ok && /^[a-z]{1,20}$/.test(r.agent || "") ? r.agent : "");
+    const was = signinLinks.get(name) || { agent: "", link: "" };
+    if (link !== was.link || agent !== was.agent) { signinLinks.set(name, { agent, link }); renderAgentTabs(); }
   }
   clearTimeout(signinPoll);
-  signinPoll = setTimeout(() => { if (active === `~signin:${agent}`) readSigninLink(agent); }, link ? 5000 : 2000);
+  signinPoll = setTimeout(() => { if (signinFor === name) readSigninLink(name); }, (signinLinks.get(name) || {}).link ? 5000 : 2000);
+}
+// The terminal, focused, so the code the sign-in page gives can be pasted straight in.
+function focusTerminal(name) {
+  const t = open.get(name);
+  if (!t) return;
+  t.frame.focus();
+  try { t.frame.contentWindow.term?.focus(); } catch { /* not loaded yet */ }
+}
+// When a sign-in link is found: a dialog over the terminal offering it, once per link (Open,
+// Copy link, Close or Escape put it away and give the terminal the focus, for the code the
+// page gives). The bar above the terminal keeps offering the link.
+const signinDismissed = new Set();   // "terminal name\nlink" put away (in this page only)
+let signinPop = null;                // { key, node }
+function closeSigninPop(focus) {
+  if (!signinPop) return;
+  const { key, node } = signinPop;
+  signinDismissed.add(key);
+  signinPop = null;
+  node.remove();
+  if (focus) focusTerminal(key.split("\n")[0]);
+}
+function showSigninPop(name, label, link) {
+  const key = `${name}\n${link}`;
+  if (signinPop && signinPop.key === key) return;
+  if (signinPop) { signinPop.node.remove(); signinPop = null; }
+  if (!link || signinDismissed.has(key)) return;
+  const id = `signin-pop-${Date.now()}`;
+  const node = el("div", { class: "signin-pop", role: "dialog", "aria-modal": "false", "aria-labelledby": `${id}-h`, "aria-describedby": `${id}-p` });
+  const msg = el("p", { class: "muted signin-note", "aria-live": "polite", text: "" });
+  const go = el("a", { class: "button primary signin-open", href: link, target: "_blank", rel: "noopener noreferrer", text: "Open the sign-in page" });
+  go.addEventListener("click", () => setTimeout(() => closeSigninPop(true), 0));
+  const copy = el("button", { type: "button", text: "Copy link" });
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(link); msg.textContent = "Copied."; }
+    catch { msg.textContent = "Copy didn't work here: use Open instead."; }
+  });
+  const close = el("button", { type: "button", text: "Close" });
+  close.addEventListener("click", () => closeSigninPop(true));
+  node.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeSigninPop(true); } });
+  const coarse = matchMedia("(pointer: coarse)").matches;      // the compose box (style.css)
+  node.append(el("h2", { id: `${id}-h`, text: `Sign in to ${label}` }),
+    el("p", { id: `${id}-p`, text: coarse
+      ? "Open the sign-in page and sign in. If the page then shows a code, copy it, come back here, paste it in the box below the terminal and Send."
+      : "Open the sign-in page and sign in. If the page then shows a code, copy it, come back here and paste it into the terminal." }),
+    el("div", { class: "row" }, go, copy, close), msg);
+  $("#frames").append(node);
+  signinPop = { key, node };
+  go.focus();
+}
+
+function signinBar(row, name) {
+  const { agent, link } = signinLinks.get(name) || { agent: signinAgentOf(name), link: "" };
+  if (!agent) { row.classList.remove("on"); showSigninPop(name, "", ""); return; }     // My terminal, on another window
+  const a = agentsInfo.agents.find((x) => x.id === agent);
+  const label = a ? a.label : agent;
+  row.classList.add("on", "signin");
+  if (!link) {
+    row.append(el("span", { class: "muted signin-wait", text: `Waiting for the ${label} sign-in link…` }));
+    showSigninPop(name, label, "");
+    return;
+  }
+  const msg = el("span", { class: "muted signin-note", text: "" });
+  const go = el("a", { class: "button primary signin-open", href: link, target: "_blank", rel: "noopener noreferrer", text: "Open" });
+  go.addEventListener("click", () => setTimeout(() => { closeSigninPop(false); focusTerminal(name); }, 0));
+  const copy = el("button", { type: "button", class: "rc-switch", text: "Copy link" });
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(link); msg.textContent = "Copied."; }
+    catch { msg.textContent = "Copy didn't work here: Open the link instead."; }
+    focusTerminal(name);
+  });
+  row.append(el("span", { class: "signin-label", text: `${label} sign-in link:` }), go, copy, msg,
+    el("span", { class: "muted signin-hint", text: matchMedia("(pointer: coarse)").matches     // the compose box (style.css)
+      ? "If the page gives you a code, paste it in the box below the terminal and Send."
+      : "If the page gives you a code, paste it into the terminal below." }));
+  showSigninPop(name, label, link);
 }
 
 function renderAgentTabs() {
@@ -1502,8 +1579,11 @@ function renderAgentTabs() {
   if (!row) return;
   const t = active && open.get(active);
   row.replaceChildren();
-  const signing = /^~signin:([a-z]{1,20})$/.exec(active || "");
-  if (t && signing) { signinBar(row, signing[1]); return; }
+  row.classList.remove("signin");
+  const signing = t && signinAgentOf(active) !== null ? active : null;
+  watchSignin(signing);
+  if (signing) { signinBar(row, signing); return; }
+  if (signinPop) { signinPop.node.remove(); signinPop = null; }     // not dismissed: shown again on that tab
   if (!t || !isAgentTerm(active)) { row.classList.remove("on"); return; }
   row.classList.add("on");
   const name = active;

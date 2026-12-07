@@ -1078,10 +1078,25 @@ td[data-label]::before { content: none; }
 .repo-card .card-title h2.repo-label.whole { flex-wrap: wrap; }
 .repo-card .card-title h2.repo-label.whole .repo-owner, .repo-card .card-title h2.repo-label.whole .repo-short { white-space: normal; overflow: visible; }
 
-/* the sign-in link bar above a sign-in terminal */
+/* the sign-in link bar above a sign-in terminal (and My terminal on a sign-in window) */
+.agent-tabs.signin { flex-wrap: wrap; row-gap: 4px; }
 .agent-tabs .signin-label { font-weight: 600; font-size: 13px; }
 .agent-tabs .signin-open { text-decoration: none; padding: 4px 14px; }
 .agent-tabs .signin-hint, .agent-tabs .signin-note, .agent-tabs .signin-wait { font-size: 12.5px; }
+/* the sign-in link dialog over the terminal (app.js showSigninPop) */
+.signin-pop { position: absolute; z-index: 6; left: 16px; right: 16px; top: 24px; max-width: 480px; margin: 0 auto; box-sizing: border-box;
+  padding: 16px 18px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+.signin-pop h2 { margin: 0 0 8px; font-size: 17px; }
+.signin-pop p { margin: 0 0 12px; font-size: 14px; line-height: 1.45; }
+.signin-pop .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.signin-pop .signin-open { text-decoration: none; }
+.signin-pop .signin-note { margin: 8px 0 0; font-size: 13px; }
+.signin-pop .signin-note:empty { display: none; }
+@media (pointer: coarse) {
+  .signin-pop .row > * { min-height: 44px; display: inline-flex; align-items: center; }
+  .agent-tabs .signin-open, .agent-tabs.signin .rc-switch { min-height: 40px; display: inline-flex; align-items: center; }
+}
 
 .repo-group .group-save { font-size: 12px; margin-left: 6px; white-space: nowrap; }
 

@@ -1126,19 +1126,28 @@ rm -rf "$HOME/.local/share/claude"
     def op_agents_signin_link(self, req: dict) -> dict:
         """The link an agent's sign-in window shows (the newest https link on its screen, joined
         again where it was wrapped), so the dashboard can offer it whole, with Open and Copy.
-        Read as the person, from their own tmux session (home, window signin-<agent>)."""
+        Read as the person, from their own tmux session (home, window signin-<agent>). With no
+        agent: the sign-in window My terminal shows (home's current window, when it is a
+        signin-<agent> window), so My terminal offers the link too. Answers the agent read."""
         u = self._active(req)
         agent = str(req.get("agent", ""))
-        if not re.fullmatch(r"[a-z]{1,20}", agent):
+        if agent and not re.fullmatch(r"[a-z]{1,20}", agent):
             raise Refused("no such agent")
         if self.dry_run:
-            return {"ok": True, "link": ""}
+            return {"ok": True, "agent": agent, "link": ""}
+        if not agent:
+            w = as_user(u.unix, ["tmux", "list-windows", "-t", "=home", "-F", "#{window_active} #{window_name}"], timeout=10)
+            current = [ln[2:] for ln in (w.stdout or "").splitlines() if ln.startswith("1 ")] if not w.returncode else []
+            m = re.fullmatch(r"signin-([a-z]{1,20})", current[0]) if current else None
+            if not m:
+                return {"ok": True, "agent": "", "link": ""}
+            agent = m.group(1)
         r = as_user(u.unix, ["tmux", "capture-pane", "-p", "-S", "-300", "-t", f"=home:=signin-{agent}"], timeout=10)
         if r.returncode:
-            return {"ok": True, "link": ""}
+            return {"ok": True, "agent": agent, "link": ""}
         from tinyguy import agents as ag
         links = [x for x in ag.signin_links(r.stdout) if len(x) <= 4000]
-        return {"ok": True, "link": links[-1] if links else ""}
+        return {"ok": True, "agent": agent, "link": links[-1] if links else ""}
 
     def op_agents_session(self, req: dict) -> dict:
         """The agent terminal's state: which agents' windows run."""
