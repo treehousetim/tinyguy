@@ -315,9 +315,8 @@ pause gives a shell instead.
 
 > **Codex CLI and Antigravity CLI are untested on real accounts** until people use them.
 > Antigravity CLI has been installed in a Debian container and run up to its sign-in link;
-> no one has signed in with it through Tiny Guy yet. **Grok Build** has been installed and
-> signed in to a real account (with `grok login --device-auth`); its use beyond that is
-> untested. Claude Code is the agent Tiny Guy is built and tested with.
+> no one has signed in with it through Tiny Guy yet. Claude Code and Grok Build are used
+> with real accounts.
 
 > **Gemini CLI isn't one of Tiny Guy's agents.** Since June 18, 2026 it doesn't serve
 > personal Google accounts (Google AI Pro and Ultra, and the no-cost Gemini Code Assist for

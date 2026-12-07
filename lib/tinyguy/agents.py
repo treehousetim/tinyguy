@@ -94,7 +94,7 @@ AGENTS: dict[str, Agent] = {a.id: a for a in (
     Agent("grok", "Grok Build", ("grok",), "person", "", "1.0.104",
           "grok login --device-auth", "Open the link it prints and enter the code it shows.",
           "An xAI account with Grok Build access, or an xAI API key.",
-          (".grok/auth.json",), ((".grok/config.toml", "api_key"),), ".grok/AGENTS.md", False, True),
+          (".grok/auth.json",), ((".grok/config.toml", "api_key"),), ".grok/AGENTS.md", False, False),   # used with real accounts
     # Antigravity CLI keeps its sign-in in the system keyring when one answers over D-Bus,
     # and otherwise in ~/.gemini/antigravity-cli/antigravity-oauth-token; its windows set
     # AGY_CLI_FORCE_FILE_TOKEN_STORAGE so it is always that file, which u_signed_in reads.

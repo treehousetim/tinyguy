@@ -120,7 +120,7 @@ class RegistryTests(unittest.TestCase):
                     self.assertRegex(a.version, r"^\d+\.\d+\.\d+$")         # pinned to one release
                     self.assertTrue(a.package.startswith("@"))
                 self.assertEqual(a.remote_control, a.id == "claude")
-                self.assertEqual(a.untested, a.id != "claude")
+                self.assertEqual(a.untested, a.id in ("codex", "agy"))     # Claude and Grok: used with real accounts
         self.assertRegex(ag.AGENTS["grok"].version, r"^\d+\.\d+\.\d+$")
         self.assertIn("bash -s " + ag.AGENTS["grok"].version, ag.grok_install_script(ag.AGENTS["grok"].version))
 
