@@ -14,6 +14,13 @@ before it runs `setup/base.sh` and `install.sh`.
   install runs every migration).
 - A machine several releases behind runs every migration it hasn't done, in number order,
   then the install.
+- It can't count on a release in between having been installed: a machine that skipped
+  releases never ran their setup. It can rely only on the oldest state a machine might be
+  in, and on what the migrations before it did.
+- It runs with the newest release's code (in a process of its own) and may use Tiny Guy's
+  code. Add its old-machine state and what it must leave to
+  `tests/test_migrations_replay.py`, which replays every migration in order, from each old
+  state and from a fresh install, then again; a migration without them fails the tests.
 - When a migration fails, the upgrader switches the checkout back to the commit the
   machine was on and runs `install.sh` there.
 
