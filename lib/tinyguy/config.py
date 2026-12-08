@@ -482,7 +482,7 @@ class RebootConfig:
     """The [reboot] table: whether the machine restarts by itself when a newer kernel is
     installed (auto, default true), on which day (day: "any", or "mon" ... "sun"; default
     "any") and at what time (time: "HH:MM", 24-hour, the machine's own time zone; default
-    "04:00"). A machine without the table uses these defaults; only the System page's
+    "04:00"). A machine without the table uses these defaults; only the Settings page's
     Machine tab writes it (the root helper's reboot_settings), never an upgrade, so a
     release that doesn't know the table never meets it during an upgrade."""
     auto: bool = True
@@ -598,7 +598,7 @@ def parse(raw: dict) -> Config:
 
 # ------------------------------------------------------------------ rewriting one table
 # The root helper changes [dns], [upgrade], [agents], [plugins] and [reboot] in /etc/tinyguy/config.toml
-# (the System page's DNS, Upgrades, Agents, Plugins and Machine tabs). Everything else in the file stays as it was written, comments included.
+# (the Settings page's DNS, Upgrades, Agents, Plugins and Machine tabs). Everything else in the file stays as it was written, comments included.
 
 _HEADER_RE = re.compile(r"^\s*\[\s*([A-Za-z0-9_.\"' -]+?)\s*\]\s*(#.*)?$")
 _ARRAY_HEADER_RE = re.compile(r"^\s*\[\[")

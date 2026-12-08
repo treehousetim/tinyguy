@@ -280,12 +280,12 @@ for l in /usr/local/bin/*; do
   esac
 done
 # A plugin someone asked for (migration 0001, the installer's --agent-messaging) is offered to
-# an admin in System settings → Plugins once its source has been checked: check now, so the
+# an admin in Settings → Plugins once its source has been checked: check now, so the
 # offer is there straight after an install or an upgrade, including one run by an older
 # release's upgrader (which doesn't do this itself). With [upgrade] auto = true it is installed.
 if [ $CHECK = 0 ] && sudo python3 -c 'import json,sys; sys.exit(0 if json.load(open("/var/lib/tinyguy/plugins.json")).get("pending") else 1)' 2>/dev/null; then
   if sudo env PYTHONPATH="$REPO/lib" python3 -m tinyguy.pluginjob requests 2>&1 | sed 's/^/  /'; then :
-  else note "couldn't check the plugin sources for the requested plugins: System settings → Plugins → Check now"; fi
+  else note "couldn't check the plugin sources for the requested plugins: Settings → Plugins → Check now"; fi
 fi
 # The old shell hook (shell/dev-env.sh: a machine site's settings inside its folder) is gone.
 if grep -qF 'shell/dev-env.sh" ]' "$HOME/.bashrc" 2>/dev/null; then

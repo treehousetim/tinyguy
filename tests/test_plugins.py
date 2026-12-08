@@ -784,7 +784,7 @@ class ApplyTests(PluginCase):
         commit = self.src.release("1.0.0")
         said = []
         pluginjob.daily(self.h, self.w, said.append)
-        self.assertIn(f"install it in System settings → Plugins (1.0.0, commit {commit[:12]})", " ".join(said))
+        self.assertIn(f"install it in Settings → Plugins (1.0.0, commit {commit[:12]})", " ".join(said))
         self.assertEqual(self.state()["installed"], {})
         [r] = self.op("plugins_list")["requests"]
         self.assertEqual((r["id"], r["version"], r["commit"], r["on"], r["expired"]), ("hello", "1.0.0", commit, True, False))
@@ -802,7 +802,7 @@ class ApplyTests(PluginCase):
         with mock.patch.object(provision, "audit") as audit, \
                 mock.patch("tinyguy.upgrade.settings", return_value={"channel": "release", "auto": True}):
             pluginjob.daily(self.h, self.w, said.append)
-        self.assertIn(f"install it in System settings → Plugins (1.0.0, commit {commit[:12]})", " ".join(said))
+        self.assertIn(f"install it in Settings → Plugins (1.0.0, commit {commit[:12]})", " ".join(said))
         self.assertEqual(self.state()["installed"], {})
         self.assertNotIn("install", " ".join(str(c.args) for c in audit.call_args_list))
         self.assertFalse((self.w.bin / "tg-hello").exists())
@@ -1323,14 +1323,14 @@ class UpgradeStepTests(unittest.TestCase):
         st = pl.empty_state()
         st["pending"]["messaging"] = {"source": cfg.BUILTIN_PLUGIN_SOURCE, "on": True, "since": 0}
         out = ("https://github.com/treehousetim/tinyguy-plugins: 1 plugin(s)\n"
-               "messaging is a plugin: install it in System settings → Plugins (1.0.0, commit 0123456789ab)\n"
+               "messaging is a plugin: install it in Settings → Plugins (1.0.0, commit 0123456789ab)\n"
                "plugins: up to date\n")
         said = []
         with mock.patch.object(pl, "read_state_or_empty", return_value=st), \
                 mock.patch.object(up.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, out)) as run:
             lines = up.plugins_requests(said.append)
         self.assertEqual(run.call_args[0][0][1:], ["-m", "tinyguy.pluginjob", "requests"])
-        self.assertEqual(lines, ["messaging is a plugin: install it in System settings → Plugins (1.0.0, commit 0123456789ab)"])
+        self.assertEqual(lines, ["messaging is a plugin: install it in Settings → Plugins (1.0.0, commit 0123456789ab)"])
         self.assertIn("plugins: up to date", said[0])
 
 

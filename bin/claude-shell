@@ -26,7 +26,7 @@ repo_key=$(git remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/:]+)/([^
 # (a link the account helper keeps pointing at your token for it, or a shared one)
 tf="$HOME/.config/tinyguy/doppler/$repo_key.token"
 if [ -n "$repo_key" ] && [ -r "$tf" ]; then DOPPLER_TOKEN=$(cat "$tf"); export DOPPLER_TOKEN; fi
-# The GitHub token for this repository: yours that covers it, else a shared one (My setup → GitHub tokens).
+# The GitHub token for this repository: yours that covers it, else a shared one (Settings → GitHub tokens).
 gt="$HOME/.config/tinyguy/github/repo/$repo_key.token"
 if [ -n "$repo_key" ] && [ -r "$gt" ]; then GH_TOKEN=$(cat "$gt"); export GH_TOKEN; fi
 # The agent's command and its settings (agents.py), when it isn't Claude; each agent

@@ -29,7 +29,7 @@ protections assume that, and are these:
   600). A person can't open another person's terminal unless they are invited to watch or
   help, and the person being watched sees it.
 - **Shared GitHub tokens: admins only, readable by every account.** An admin can add a
-  GitHub token as shared (My setup → GitHub tokens), or share one of their own tokens. The
+  GitHub token as shared (Settings → GitHub tokens), or share one of their own tokens. The
   root helper keeps it outside every home folder: its value in
   `/etc/tinyguy/github/tokens/<id>` (root:dev, 640, in folders root:dev 750), so every
   account on the machine (each is in the `dev` group) can read it and only the root helper
@@ -54,7 +54,7 @@ protections assume that, and are these:
   create or change files inside a home folder as root, so a link placed there can't
   point it at system files.
 - **DNS credentials stay with root.** The DNS provider's credentials are entered by admins,
-  in the System page's DNS section (or in the installer), and stored in `/etc/edge/dns.env`
+  in the Settings page's DNS section (or in the installer), and stored in `/etc/edge/dns.env`
   (root, 600) through the root helper. They are never shown again: the page shows only
   which variables are set. Neither the dashboard's log nor the helper's audit log records
   them (the audit log names the provider), and the output the page shows while a change is
@@ -72,12 +72,12 @@ protections assume that, and are these:
   holds only times and a kernel version. A restart is refused when the kernel image isn't
   signed and Secure Boot is on.
 - **Coding agents run as the person.** Claude Code and the other agents an admin turns on
-  (System settings → Agents) run in the person's own account, with the copy's environment
+  (Settings → Agents) run in the person's own account, with the copy's environment
   and tokens (its GitHub and Doppler tokens, its `[env]`), the same as Claude. Each person
   signs in to each agent with their own account; the credentials stay in their home
   folder.
 - **Plugins: admins only, pinned, never root.** Only admins install plugins and turn them
-  on, for the whole machine (System settings → Plugins; the root helper's `plugins_*`
+  on, for the whole machine (Settings → Plugins; the root helper's `plugins_*`
   operations, each checked, run one at a time and recorded in its audit log). A plugin comes
   from a plugin source, a git repository an admin listed: https://, or file:// when every
   folder of its path is root's and writable by no one else. Each source is kept under one
@@ -101,7 +101,7 @@ protections assume that, and are these:
     against allow-lists, key by key; a manifest the parser can't read is a refusal, never a
     crash. The admin sees what the plugin will do (its extension points) before installing.
   - **Requests.** A plugin can be requested (migration 0001 for agent messaging, the
-    installer's `--agent-messaging`). A request is shown to admins in System settings →
+    installer's `--agent-messaging`). A request is shown to admins in Settings →
     Plugins with the version and commit it would install, and in the ☰ menu's dot and the
     upgrade banner; it is installed when an admin selects Install. Only on a machine with
     `[upgrade] auto = true` does the daily check (or the upgrade that made the request)
@@ -208,7 +208,7 @@ What it doesn't protect against:
   person who copied the repository.
 - **A compromised GitHub account.** Upgrades trust what the repository's GitHub account
   publishes as a release (on `main`); release tags aren't signed. Machines with
-  `[upgrade] auto = true` (the System page's **Install new releases automatically**) install a
+  `[upgrade] auto = true` (the Settings page's **Install new releases automatically**) install a
   new release without anyone looking at it first.
 - **A plugin's code.** A plugin's commands and handler run as the people who use them, with
   everything those people can read and do, network included. Tiny Guy confines what a
@@ -218,7 +218,7 @@ What it doesn't protect against:
   updates the plugin. Plugins are installed and updated only when an admin clicks Install or
   Update; the daily check and upgrades only report new versions and requested plugins,
   whatever `[upgrade] auto` says.
-- **Automatic agent updates.** With `[agents] auto_update = true` (System settings →
+- **Automatic agent updates.** With `[agents] auto_update = true` (Settings →
   Agents → **Keep agents up to date automatically**, off by default), the daily check
   installs each turned-on agent's newest published version (npm's registry for Codex CLI,
   xAI's release channel for Grok Build, Google's release manifest for Antigravity CLI)

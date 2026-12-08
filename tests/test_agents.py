@@ -193,7 +193,7 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(ag.main(["command", "gemini"]), 3)
             self.assertEqual(ag.main(["command", "nope"]), 3)
             self.assertEqual(ag.main(["command", "claude"]), 0)
-        self.assertIn("System settings → Agents", out.getvalue())
+        self.assertIn("Settings → Agents", out.getvalue())
 
 
 class SignedInTests(unittest.TestCase):
@@ -840,7 +840,7 @@ console.log(JSON.stringify({ label: box.props["aria-label"], out, calls }));
         run = ('const box = agentButtons("web", "web"); box.kids[1].on.click(); box.kids[3].on.click();'
                'console.log(JSON.stringify({ out: box.kids.map((b) => [b.props.class, b.props.title, b.props["aria-disabled"]]), calls }));')
         for busy, title in ((True, "agy: being installed for you"),
-                            (False, "agy: not installed for you (an admin's Save on System settings → Agents installs it)")):
+                            (False, "agy: not installed for you (an admin's Save on Settings → Agents installs it)")):
             with self.subTest(busy=busy):
                 state = f"agentInstalled = {{ agy: false }}; agentsInstalling = {str(busy).lower()};\n"
                 r = subprocess.run([node, "-e", self.STUB + state + m[0] + run], capture_output=True, text=True, timeout=30)

@@ -93,16 +93,16 @@ the installer stops when it fails. An existing `/etc/edge/dns.env` is checked th
 Then it asks which coding agents to install besides Claude Code (a numbered list: Codex CLI,
 Grok Build, Antigravity CLI; numbers separated by spaces, Enter for none) and whether they may
 send each other messages (Enter for no). `--agents codex,grok,agy` and `--agent-messaging` give
-the answers; with `--yes`, none and no. The agents can be changed later in System settings →
+the answers; with `--yes`, none and no. The agents can be changed later in Settings →
 Agents. Messaging between them is the messaging plugin: a yes requests it, and the daily check
-installs it and turns it on once tinyguy-plugins has a release of it (System settings → Plugins
+installs it and turns it on once tinyguy-plugins has a release of it (Settings → Plugins
 shows the request until then; docs/PLUGINS.md).
 
 Then it installs the packages, prints the **Tailscale login link** (approve it with the
 right Tailscale account) and waits, turns the firewall on (tailnet only), and installs the
 dashboard. The machine's config is `/etc/tinyguy/config.toml` (every key:
 `config/TEMPLATE.toml.example`). Then create the DNS records: `dev dns --apply` as the
-machine account, or **Create records** in the System page's DNS section (DigitalOcean,
+machine account, or **Create records** in the Settings page's DNS section (DigitalOcean,
 Cloudflare, Hetzner, Porkbun and Gandi; for other providers it prints the records to create
 by hand). The provider and its credentials can be changed later in that section
 (README, DNS providers).
@@ -151,5 +151,5 @@ the machine reports nothing to change, the dashboard opens at `https://<dashboar
 | Update a machine | the dashboard's upgrade banner, or `dev upgrade` (the newest release, its migrations, `setup/base.sh`, `install.sh`) |
 | Another Wi-Fi network | on the machine, as root: `setup/add-wifi.sh "<SSID>"` (restores the previous settings if it can't reach the router) |
 | Restart Wi-Fi | `systemctl restart ifup@<iface>`. **Never `ifup`/`ifdown` from a login shell**: the Wi-Fi then belongs to that login and stops at logout. |
-| DNS | `dev dns` (report), `dev dns --apply` (DigitalOcean, Cloudflare, Hetzner, Porkbun, Gandi; other providers: the records to create by hand); `sudo PYTHONPATH=lib python3 -m tinyguy.dns check` tries the saved credentials. The System page's DNS section does the same and changes the provider or its credentials |
+| DNS | `dev dns` (report), `dev dns --apply` (DigitalOcean, Cloudflare, Hetzner, Porkbun, Gandi; other providers: the records to create by hand); `sudo PYTHONPATH=lib python3 -m tinyguy.dns check` tries the saved credentials. The Settings page's DNS section does the same and changes the provider or its credentials |
 | Firmware | `setup/base.sh --admin tinyguy --firmware`, then a cold power cycle |

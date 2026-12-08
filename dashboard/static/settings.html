@@ -4,11 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>System · tinyguy</title>
+  <title>Settings · tinyguy</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <script src="/accounts.js" defer></script>
   <script src="/nav.js" defer></script>
+  <script src="/github.js" defer></script>
+  <script src="/doppler.js" defer></script>
+  <script src="/personal.js" defer></script>
+  <!-- admin -->
   <script src="/system.js" defer></script>
   <script src="/admin-dns.js" defer></script>
   <script src="/admin-agents.js" defer></script>
@@ -16,26 +20,108 @@
   <script src="/admin-plugins.js" defer></script>
   <script src="/reboot.js" defer></script>
   <script src="/admin-reboot.js" defer></script>
+  <!-- /admin -->
 </head>
-<body class="page" data-admin="1">
+<body class="page">
   <header class="top">
     <button type="button" class="icon-btn nav-btn" id="nav-btn" aria-label="Menu" aria-expanded="false" aria-controls="nav-drawer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9l3 2-3 2M12 13h4"/></svg></button>
     <a class="brand" href="/" title="Dashboard" aria-label="tinyguy: dashboard"><span>tinyguy</span></a>
     <div class="who" id="who"></div>
   </header>
   <main class="narrow">
-    <h1>System</h1>
+    <h1>Settings</h1>
     <div class="msg bad" id="top-msg" hidden></div>
 
-    <div class="sys-tabs" role="tablist" aria-label="System settings" id="sys-tabs">
-      <button type="button" role="tab" id="tab-machine" aria-controls="machine-card" aria-selected="true" data-hash="machine">Machine</button>
+    <!-- admin -->
+    <div class="sys-tabs" role="tablist" aria-label="Settings" id="sys-tabs">
+      <button type="button" role="tab" id="tab-personal" aria-controls="personal-card" aria-selected="true" data-hash="personal">Personal</button>
+      <button type="button" role="tab" id="tab-machine" aria-controls="machine-card" aria-selected="false" tabindex="-1" data-hash="machine">Machine</button>
       <button type="button" role="tab" id="tab-dns" aria-controls="dns-card" aria-selected="false" tabindex="-1" data-hash="dns">DNS and certificates</button>
       <button type="button" role="tab" id="tab-upgrades" aria-controls="upgrade-card" aria-selected="false" tabindex="-1" data-hash="upgrades">Upgrades</button>
-      <button type="button" role="tab" id="tab-mail" aria-controls="mail-card" aria-selected="false" tabindex="-1" data-hash="mail">E-mail</button>
+      <button type="button" role="tab" id="tab-mail" aria-controls="mail-card" aria-selected="false" tabindex="-1" data-hash="mail">Email</button>
       <button type="button" role="tab" id="tab-agents" aria-controls="agents-card" aria-selected="false" tabindex="-1" data-hash="agents">Agents</button>
       <button type="button" role="tab" id="tab-plugins" aria-controls="plugins-card" aria-selected="false" tabindex="-1" data-hash="plugins">Plugins</button>
     </div>
+    <!-- /admin -->
 
+    <div class="settings-personal" id="personal-card">
+      <section class="card doppler-tokens" id="github">
+        <h2>GitHub tokens</h2>
+        <p class="muted">A fine-grained token covers one owner's repositories (an organization's, or a person's own), so
+          you may need one per owner. Each token is used for the repositories it can push to: cloning, pushing, and
+          <code>gh</code> in your copies' terminals and Claude.</p>
+        <div id="gh-using-box" hidden>
+          <h3>Your copies use</h3>
+          <ul class="gh-using" id="gh-using"></ul>
+        </div>
+        <h3>Your tokens</h3>
+        <div id="gh-list"></div>
+        <div id="gh-shared" class="gh-shared" hidden>
+          <h3>Shared tokens</h3>
+          <p class="muted">Anyone without their own token for these repositories pushes with this one.</p>
+          <div id="gh-shared-list"></div>
+        </div>
+        <form class="form" id="f-gh-add" autocomplete="off">
+          <h3>Add a token</h3>
+          <details class="gh-howto" id="gh-howto" hidden>
+            <summary>Settings for a new token</summary>
+          </details>
+          <label>Name <input name="name" required maxlength="60" placeholder="personal repos" autocomplete="off"></label>
+          <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></label>
+          <label class="check gh-admin" hidden><input type="checkbox" name="shared"> Share with everyone on this server
+            (anyone with an account here can read it)</label>
+          <p class="muted gh-admin" hidden>A shared token should come from a GitHub account made for this machine: pushes made with it show on GitHub as that account.</p>
+          <button class="primary" type="submit">Check and save</button>
+        </form>
+        <div class="msg" id="gh-msg" hidden></div>
+      </section>
+
+      <section class="card doppler-tokens" id="doppler">
+        <h2>Doppler tokens</h2>
+        <p class="muted"><span id="dop-intro">…</span> Add a token, apply it to the repositories it's for, and decide
+          whether it's only for your copies or shared with everyone on this server. Your own token for a repository
+          is used before a shared one. A read-only <b>service token</b> for the config is recommended (Doppler: the project →
+          the config → <b>Access</b> → <b>Generate</b>).</p>
+        <p class="muted" id="dop-using"></p>
+        <div id="dop-list"></div>
+        <form class="form" id="f-doppler-add" autocomplete="off">
+          <h3>Add a token</h3>
+          <label>Name <input name="name" required maxlength="60" placeholder="web dev" autocomplete="off"></label>
+          <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="dp.st.dev.…"></label>
+          <div class="dop-repo-list" id="dop-repos"></div>
+          <label class="check"><input type="checkbox" name="shared"> Share with everyone on this server (anyone with an
+            account here can read it)</label>
+          <button class="primary" type="submit">Check and save</button>
+        </form>
+        <div class="msg" id="dop-msg" hidden></div>
+      </section>
+
+      <section class="card" id="git">
+        <h2>Name and email for your commits</h2>
+        <p class="muted">Git records these as the author of your commits. To keep your address private, use your
+          <a href="https://github.com/settings/emails" target="_blank" rel="noopener">GitHub noreply address</a>
+          (<code>12345+you@users.noreply.github.com</code>, shown under "Keep my email addresses private").</p>
+        <form class="form" id="f-git">
+          <label>Name <input name="name" autocomplete="name" required maxlength="80"></label>
+          <label>Email <input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+          <button class="primary" type="submit">Save</button>
+        </form>
+        <div class="msg" id="m-git" hidden></div>
+      </section>
+
+      <section class="card" id="claude" hidden>
+        <h2>Claude</h2>
+        <p class="muted">Claude runs on your own Claude subscription. To log in, open your terminal, type <code>claude</code>,
+          then <code>/login</code>, and follow the link it shows.</p>
+        <div class="msg" id="m-claude" hidden></div>
+        <div class="dns-actions">
+          <a class="button" id="b-term" href="/?open=~home">Open my terminal</a>
+          <button type="button" id="b-check">Check</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- admin -->
     <section class="card" id="machine-card" role="tabpanel" aria-labelledby="tab-machine" tabindex="0">
       <h2>Machine</h2>
       <dl class="facts" id="machine-facts"><dt>Loading…</dt><dd></dd></dl>
@@ -140,7 +226,7 @@
     </section>
 
     <section class="card" id="mail-card" role="tabpanel" aria-labelledby="tab-mail" tabindex="0" hidden>
-      <h2>E-mail</h2>
+      <h2>Email</h2>
       <div id="mail-now"><span class="muted">Loading…</span></div>
       <div class="dns-actions" id="mail-actions" hidden>
         <button type="button" id="b-mail-test">Send a test</button>
@@ -204,6 +290,7 @@
       </form>
       <div id="plugins-job" hidden></div>
     </section>
+    <!-- /admin -->
   </main>
 </body>
 </html>

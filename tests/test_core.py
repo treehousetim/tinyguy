@@ -354,20 +354,56 @@ class HttpTests(unittest.TestCase):
         self.assertIn("script-src 'self'", r.getheader("Content-Security-Policy"))
 
     def test_admin_pages(self):
+        admin = {"X-Tinyguy-Role": "admin"}
         for path, title in (("/admin", b"<title>Users"), ("/admin/users", b"<title>Users"),
-                            ("/admin/system", b"<title>System"), ("/admin/system/", b"<title>System"),
+                            ("/settings", b"<title>Settings"), ("/settings/", b"<title>Settings"),
                             ("/printers", b"<title>Printers"), ("/printers/", b"<title>Printers")):
             with self.subTest(path):
-                r, body = self.get(path)
+                r, body = self.get(path, admin)
                 self.assertEqual(r.status, 200)
                 self.assertIn(title, body)
-                # Scripts and styles by absolute path: /admin/system's relative "x.js" would be /admin/x.js.
+                # Scripts and styles by absolute path: /settings/'s relative "x.js" would be /settings/x.js.
                 for ref in re.findall(rb'(?:src|href)="([^"]+\.(?:js|css|svg))"', body):
                     self.assertTrue(ref.startswith(b"/"), ref)
                     self.assertEqual(self.get(ref.decode())[0].status, 200, ref)
 
+    def test_system_page_redirects_to_settings(self):
+        # The browser keeps the address's #tab across the redirect; ?tab= is Machine, for an address without one.
+        for path in ("/admin/system", "/admin/system/"):
+            with self.subTest(path):
+                r, body = self.get(path, {"X-Tinyguy-Role": "admin"})
+                self.assertEqual((r.status, r.getheader("Location"), body), (302, "/settings?tab=machine", b""))
+        self.assertFalse(server.path_allowed("member", "/admin/system"), "a member's old link: refused, as before")
+
+    def test_settings_for_an_admin_and_for_a_member(self):
+        tabs = re.compile(rb'role="tab"[^>]*data-hash="([a-z]+)">([^<]+)<')
+        r, body = self.get("/settings", {"X-Tinyguy-Role": "admin"})
+        self.assertEqual(r.status, 200)
+        self.assertIn(b"<h1>Settings</h1>", body)
+        self.assertEqual([(h.decode(), t.decode()) for h, t in tabs.findall(body)],
+                         [("personal", "Personal"), ("machine", "Machine"), ("dns", "DNS and certificates"),
+                          ("upgrades", "Upgrades"), ("mail", "Email"), ("agents", "Agents"), ("plugins", "Plugins")])
+        for part in (b'id="personal-card"', b'id="github"', b'id="doppler"', b'id="git"', b'id="claude"',
+                     b'id="machine-card"', b'id="plugins-card"', b"/system.js", b"/admin-plugins.js", b"/personal.js"):
+            self.assertIn(part, body)
+        # A member (and anyone the role header doesn't name an admin): the Personal sections alone,
+        # without the tabs, the System sections or their scripts, whatever the address.
+        for path, role in (("/settings", "member"), ("/settings", ""), ("/settings.html", "member"), ("/SETTINGS.html", "member")):
+            with self.subTest(path=path, role=role):
+                r, body = self.get(path, {"X-Tinyguy-Role": role} if role else {})
+                if r.status == 404:            # /SETTINGS.html: only where the file system ignores case
+                    continue
+                self.assertEqual(r.status, 200)
+                for part in (b'id="personal-card"', b'id="github"', b'id="doppler"', b'id="git"', b'id="claude"',
+                             b"/github.js", b"/doppler.js", b"/personal.js", b"/accounts.js", b"/nav.js"):
+                    self.assertIn(part, body)
+                for part in (b"sys-tabs", b'role="tab"', b"machine-card", b"plugins-card", b"system.js", b"admin-",
+                             b"plugins.js", b"reboot.js", b"<!-- admin", b"<!-- /admin"):
+                    self.assertNotIn(part, body)
+                self.assertEqual(body.count(b"<main"), body.count(b"</main>"))
+
     def test_every_page_has_the_menu(self):
-        for path in ("/", "/admin", "/admin/system", "/printers", "/welcome", "/docs", "/docs/users"):
+        for path in ("/", "/admin", "/settings", "/printers", "/welcome", "/docs", "/docs/users"):
             with self.subTest(path):
                 r, body = self.get(path)
                 self.assertEqual(r.status, 200)
@@ -738,6 +774,11 @@ class UsersTests(unittest.TestCase):
         self.assertTrue(allowed("member", "/term/"))
         self.assertTrue(allowed("member", "/api/state"))
         self.assertTrue(allowed("invited", "/welcome"))
+        for path in ("/settings", "/settings/", "/SETTINGS", "/%73ettings", "/settings.html"):
+            with self.subTest(path):
+                self.assertTrue(allowed("admin", path))
+                self.assertTrue(allowed("member", path))
+                self.assertFalse(allowed("invited", path))
         self.assertTrue(allowed("invited", "/style.css"))
         self.assertFalse(allowed("invited", "/"))
         self.assertFalse(allowed("invited", "/term/"))
@@ -2341,6 +2382,46 @@ class SharedGitHubTokenTests(unittest.TestCase):
         # A token of one's own: anyone
         self.assertTrue(h.handle({"op": "github_add", "login": "pat@example.com", "role": "member",
                                   "token": self.TOKEN, "name": "mine"})["ok"])
+
+    def test_welcome_github_step_with_a_shared_token(self):
+        # The GitHub step: done with their own gh login, or when every repository on the list has a
+        # token their copies use (a shared one, or their own); the shared ones in use are named.
+        def status(gh_login, shared, mine=None):
+            (self.gdir).mkdir(parents=True, exist_ok=True)
+            (self.gdir / "shared.json").write_text(json.dumps(shared))
+            self.mine("pat", mine or {})
+            def as_user(unix, cmd, **kw):
+                if cmd[:3] == ["gh", "auth", "status"]:
+                    return subprocess.CompletedProcess(cmd, 0 if gh_login else 1, "", "")
+                if cmd[:3] == ["gh", "api", "user"]:
+                    return subprocess.CompletedProcess(cmd, 0, "pat-gh\t42\tPat\n", "")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            with self.mock.patch.object(self.p, "as_user", side_effect=as_user), \
+                    self.mock.patch.object(self.p.Helper, "_home", return_value=self.homes / "pat"), \
+                    self.mock.patch.object(self.p.Helper, "_kinds", return_value=["file", "file"]):
+                return self.h.handle({"op": "status", "login": "pat@example.com"})
+        both = {self.TID: {"name": "machine", "added": 1, "repos": ["O/api", "O/web"]}}
+        s = status(False, both)
+        self.assertTrue(s["steps"]["github"])
+        self.assertEqual(s["github_shared"], [{"repo": "O/api", "name": "machine"}, {"repo": "O/web", "name": "machine"}])
+        self.assertEqual(s["github_uncovered"], [])
+        self.assertNotIn("github_noreply", s, "the shared token's GitHub account isn't theirs")
+        # One repository not covered: their own token is still needed
+        s = status(False, {self.TID: {"name": "machine", "added": 1, "repos": ["O/api"]}})
+        self.assertFalse(s["steps"]["github"])
+        self.assertEqual((s["github_shared"], s["github_uncovered"]), ([{"repo": "O/api", "name": "machine"}], ["O/web"]))
+        # ... or covered by a token of their own
+        s = status(False, {self.TID: {"name": "machine", "added": 1, "repos": ["O/api"]}},
+                   {self.MINE: {"name": "pat's", "added": 2, "repos": ["O/web"]}})
+        self.assertTrue(s["steps"]["github"])
+        self.assertEqual(s["github_shared"], [{"repo": "O/api", "name": "machine"}])
+        # No shared token, no gh login: not done; their gh login: done, and filled in from GitHub
+        s = status(False, {})
+        self.assertEqual((s["steps"]["github"], s["github_shared"]), (False, []))
+        s = status(True, both)
+        self.assertTrue(s["steps"]["github"])
+        self.assertEqual(s["github_noreply"], "42+pat-gh@users.noreply.github.com")
+        self.assertEqual(s["github_shared"], [{"repo": "O/api", "name": "machine"}, {"repo": "O/web", "name": "machine"}])
 
     def test_own_token_first_then_shared_then_none(self):
         meta = {"m1": {"added": 5, "repos": ["O/web"]}}

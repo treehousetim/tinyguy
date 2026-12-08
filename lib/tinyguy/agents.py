@@ -1,7 +1,7 @@
 """The coding agents a person can run in a copy's agent terminal, and the files Tiny Guy
 installs for them.
 
-Each one is turned on or off in [agents] in /etc/tinyguy/config.toml (the System page's
+Each one is turned on or off in [agents] in /etc/tinyguy/config.toml (the Settings page's
 Agents tab); none is required. Claude Code is on unless `claude = false`, the others are
 off unless turned on. Claude Code is installed per person (the root helper's
 ensure_claude) and updates itself; Codex CLI is installed for the whole machine with npm,
@@ -708,7 +708,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{x.agent!r} isn't a coding agent Tiny Guy knows.")
         return 3
     if not c.agents.on(a.id):
-        print(f"{a.label} isn't turned on on this machine (an admin turns it on in System settings → Agents).")
+        print(f"{a.label} isn't turned on on this machine (an admin turns it on in Settings → Agents).")
         return 4
     if x.what == "command":
         print("\n".join(window_command(a)))

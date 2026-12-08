@@ -1,7 +1,35 @@
 "use strict";
-// My setup → GitHub tokens (needs accounts.js: $, el, api, busy, say). A person's tokens,
+// Settings → GitHub tokens (needs accounts.js: $, el, api, busy, say). A person's tokens,
 // each covering the repositories it can push to, and the shared ones an admin added. For
 // each repository, your copies use your newest token covering it, else the newest shared one.
+
+// The settings for a new fine-grained token, in the order GitHub's form asks for them: the
+// welcome wizard's GitHub step and Settings → GitHub tokens. <s>: /api/welcome/status's answer.
+function ghHowto(s) {
+  const owners = [...new Set(s.repos.map((r) => r.split("/")[0]))];
+  const b = (text) => el("b", { text });
+  const perm = (name, access) => el("li", {}, b(name), `: ${access}`);
+  return el("ol", { class: "howto" },
+    el("li", {}, "Open ", el("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank",
+      rel: "noopener", text: "Settings → Developer settings → Fine-grained tokens → Generate new token" }), "."),
+    el("li", {}, b("Token name:"), " ", el("code", { text: `${s.dashboard} (${s.account})` })),
+    el("li", {}, b("Resource owner:"), " ",
+      el("code", { text: owners.join(", ") || "the organization that owns the code (e.g. example-org)" }),
+      " (the account that owns the repositories, usually the organization)"),
+    el("li", {}, b("Expiration:"), " your choice (you'll come back here for a new one when it expires)"),
+    el("li", {}, b("Repository access:"), " Only select repositories → ", s.repos.length
+      ? `${s.repos.map((r) => r.split("/")[1]).join(", ")} (this server's projects), plus any you'll add`
+      : "the repositories you'll work on here (you add them as projects on the dashboard afterwards)"),
+    el("li", {}, b("Permissions → Repositories:"), " add these (Metadata, read-only, is included automatically):",
+      el("ul", {},
+        perm("Contents", "Read and write (commits, branches, tags and releases)"),
+        perm("Pull requests", "Read and write"),
+        perm("Actions", "Read and write (see CI runs, re-run or cancel them)"),
+        el("li", {}, b("Workflows"), ": Read and write (without it GitHub refuses any push that changes ",
+          el("code", { text: ".github/workflows/" }), ")"),
+        perm("Commit statuses", "Read-only (CI results on commits and pull requests)"))),
+    el("li", {}, b("Generate token"), ", copy it, paste it here. If it says \"pending\", an organization owner has to approve it first."));
+}
 
 function expiryOf(t) {
   const exp = t.expires ? new Date(t.expires.replace(" UTC", "Z").replace(/ ([+-]\d{4})$/, "$1")) : null;

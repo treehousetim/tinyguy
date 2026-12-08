@@ -3,7 +3,7 @@ and skill) moves out of Tiny Guy into the messaging plugin, in treehousetim/tiny
 
 - With `[agents] messaging = true`: request the messaging plugin from the built-in source,
   turned on (plugins.json "pending"). Right after the migrations, the upgrade checks the
-  plugin sources (upgrade.py plugins_requests): System settings → Plugins offers the newest
+  plugin sources (upgrade.py plugins_requests): Settings → Plugins offers the newest
   messaging/v* release this Tiny Guy can run, with its commit, for an admin to install. Without
   a release yet, the upgrade's
   output and the Plugins tab say so.
@@ -104,7 +104,7 @@ def _config(path: Path, cfg, pluginjob) -> list[str] | None:
     if agents.get("messaging") is True:
         pluginjob.request(pluginjob.Where(), "messaging", cfg.BUILTIN_PLUGIN_SOURCE, True,
                           "migration 0001 ([agents] messaging = true)")
-        notes.append("requested the messaging plugin from the built-in source (System settings → Plugins)")
+        notes.append("requested the messaging plugin from the built-in source (Settings → Plugins)")
         plugins = cfg.parse_plugins(tomllib.loads(text).get("plugins"))
         if cfg.BUILTIN_PLUGIN_SOURCE not in plugins.sources:
             text = cfg.replace_table(text, "plugins", cfg.plugins_toml(

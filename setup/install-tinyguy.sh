@@ -287,7 +287,7 @@ if [ $WROTE_CONFIG = 1 ] || { [ $CHECK = 1 ] && [ ! -f /etc/tinyguy/config.toml 
   else
     {
       echo
-      echo "# Coding agents (none is required): System settings → Agents. Claude Code is on"
+      echo "# Coding agents (none is required): Settings → Agents. Claude Code is on"
       echo "# unless claude = false."
       echo "[agents]"
       for a in "${AGENT_NAMES[@]}"; do
@@ -301,7 +301,7 @@ if [ $WROTE_CONFIG = 1 ] || { [ $CHECK = 1 ] && [ ! -f /etc/tinyguy/config.toml 
     fi
   fi
 elif [ $AGENTS_GIVEN = 1 ] || [ -n "$AGENT_MSG" ]; then
-  note "/etc/tinyguy/config.toml was already there: set the agents in System settings → Agents instead"
+  note "/etc/tinyguy/config.toml was already there: set the agents in Settings → Agents instead"
 fi
 
 step "5. System setup (setup/base.sh)"

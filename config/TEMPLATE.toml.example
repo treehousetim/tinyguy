@@ -56,7 +56,7 @@ dashboard_host = "tinyguy.example.com"
 # daily check installs their newer published versions (default false). <agent>_version:
 # the version the Agents tab's Update installed (the newer of it and the version pinned in
 # lib/tinyguy/agents.py is installed; for Antigravity CLI, whose installer installs only the
-# newest release, the lowest version accepted). Set them on the System page's Agents tab,
+# newest release, the lowest version accepted). Set them on the Settings page's Agents tab,
 # or here and then `dev upgrade`.
 # [agents]
 # codex = false
@@ -76,7 +76,7 @@ dashboard_host = "tinyguy.example.com"
 # Restarts into a newer kernel (README, Updates and reboots). auto: when a newer kernel is
 # installed and Debian says a restart is needed, the machine restarts by itself on `day`
 # ("any", or "mon" ... "sun") at `time` (24-hour, the machine's time zone). Without the
-# table: auto = true, any day, 04:00. The System page's Machine tab writes this table.
+# table: auto = true, any day, 04:00. The Settings page's Machine tab writes this table.
 # [reboot]
 # auto = true
 # day = "any"

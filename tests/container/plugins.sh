@@ -117,7 +117,7 @@ pluginjob.request(pluginjob.Where(), "messaging", src, True, "container test")
 said = []
 pluginjob.daily(h, pluginjob.Where(), said.append, auto=False)
 print("\n".join(said))
-assert any("install it in System settings" in line for line in said), said
+assert any("install it in Settings" in line for line in said), said
 [req] = h.handle({**A, "op": "plugins_list"})["requests"]
 print("request:", req)
 assert req["version"] == "1.0.0" and len(req["commit"]) == 40 and req["on"], req

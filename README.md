@@ -114,7 +114,7 @@ Then:
 - In the Tailscale admin console, turn off key expiry for the machine.
 - Create the DNS records, as `tinyguy`: `dev dns --apply` (a wildcard `*.<domain>` and the
   dashboard's name, at the tailnet addresses; for providers without a records client it
-  prints the records to create), or **Create records** in the System page's DNS section.
+  prints the records to create), or **Create records** in the Settings page's DNS section.
 - Open `https://<dashboard_host>` from a device on the tailnet. While no admin is listed,
   only the machine's Tailscale owner gets in. Invite yourself as an admin (the Users page,
   or `dev users invite <your login> --admin`) and follow the welcome wizard: your account,
@@ -127,8 +127,10 @@ and `install.sh`, and goes back to the previous version if a step fails. With
 `[upgrade] auto = true` in the config, the daily check installs new releases itself;
 `channel = "main"` follows the main branch instead of releases.
 
-**The System page** (admins: the ☰ menu at the top left → **System settings**, or
-`/admin/system`; the Users page and the System page link to each other) shows:
+**The Settings page** (`/settings`, the ☰ menu at the top left → **Settings**, or the profile
+menu → **Settings**) has a **Personal** tab for everyone: their GitHub tokens, Doppler tokens,
+the name and email for their commits, and whether Claude is logged in. Members see only that.
+Admins also see these tabs (`/admin/system#<tab>` goes to `/settings#<tab>`):
 - **Machine**: the domain for dev sites, the dashboard's name, the machine's tailnet name,
   the Tiny Guy version and the config file. They are read here, not edited: to change the
   domain or the dashboard's name, edit `/etc/tinyguy/config.toml`, run `dev upgrade`, then
@@ -139,7 +141,7 @@ and `install.sh`, and goes back to the previous version if a step fails. With
   settings (**Install new releases automatically** is `auto`, **Follow** is `channel`),
   saved to the config file with the previous file kept as `config.toml.bak` (root, 600);
   and the last upgrade: when it finished, and on failure its error and output.
-- **E-mail**: whether alert mail is set up, the sending address and the recipients (never
+- **Email**: whether alert mail is set up, the sending address and the recipients (never
   the key), and **Send a test**. Setting it up stays in the terminal: `dev mail setup`.
 
 **E-mail:** `dev mail setup` once per machine (needs `mail_domain` in its config): alerts
@@ -220,13 +222,13 @@ names any variable the file is missing.
 
 "API": `dev dns --apply` and `dev mail setup` create and correct the records through the
 provider's API, and the credentials can be checked before they are saved
-(`sudo python3 -m tinyguy.dns check`, the installer, the System page). Porkbun's records get a
+(`sudo python3 -m tinyguy.dns check`, the installer, the Settings page). Porkbun's records get a
 TTL of at least 600 seconds (its minimum). "By hand": `dev dns` and `dev mail setup` print
 each record (name, type, value, TTL) to create in the provider's control panel,
 `dev dns --apply` changes nothing, and the credentials are first tried when Caddy requests
 the certificate.
 
-**On the System page.** The System page (`/admin/system`) has a **DNS and certificates** section (admins only).
+**On the Settings page.** The Settings page (`/settings#dns`) has a **DNS and certificates** tab (admins only).
 It shows the provider, which of its variables are set (names only: a saved value is never
 shown again) and when the certificate expires. **Change provider or credentials** picks a
 built-in provider and takes its credentials in password fields; **Check** tries them against
@@ -243,8 +245,8 @@ records to create by hand.
 To switch providers: add the domain at the new provider and move the domain's nameservers
 to it (at the registrar) first, and wait until the new nameservers answer for the domain;
 the certificate's DNS challenge and the records go to the new provider from then on. Then
-save the new provider on the System page, and **Create records**. A Caddy module that isn't
-built in (below) is set by editing `[dns]` in the config file; the System page sets the
+save the new provider on the Settings page, and **Create records**. A Caddy module that isn't
+built in (below) is set by editing `[dns]` in the config file; the Settings page sets the
 built-in providers only.
 
 Any other provider with a Caddy DNS module: give the module and the text that follows `dns`
@@ -274,8 +276,8 @@ After changing `[dns]` by hand: `dev upgrade` (or `./install.sh`), then `dev dns
 | Path | What |
 |---|---|
 | `/etc/edge/dns.env` | The DNS provider's credentials ([DNS providers](#dns-providers)), used for the DNS challenge and by `dev dns`. Mode 600, root. A DigitalOcean machine without it uses `/etc/edge/do.env` (`DO_AUTH_TOKEN=…`). |
-| `/etc/edge/dns.env.bak`, `/etc/tinyguy/config.toml.bak` | The files as they were before the System page last saved a DNS change or the `[upgrade]` settings (root, 600). |
-| `/var/lib/tinyguy/dns-apply.json` | The last DNS change applied from the System page: running, finished, error, the end of `install.sh`'s output (credential values replaced by `[hidden]`). |
+| `/etc/edge/dns.env.bak`, `/etc/tinyguy/config.toml.bak` | The files as they were before the Settings page last saved a DNS change or the `[upgrade]` settings (root, 600). |
+| `/var/lib/tinyguy/dns-apply.json` | The last DNS change applied from the Settings page: running, finished, error, the end of `install.sh`'s output (credential values replaced by `[hidden]`). |
 | `/etc/edge/edge.env` | Tailnet addresses, domain, where the dashboard and terminals listen (written by `install.sh`). |
 | `/etc/tinyguy/listen.env` | The dashboard's and the admin terminal's Unix sockets (written by `install.sh`). |
 | `/var/lib/edge-caddy/` | Certificates and Caddy state. |
@@ -312,12 +314,12 @@ Debian's updates, the security ones and new kernels included, install by themsel
 day (unattended-upgrades). A new kernel is used only after a restart. Tiny Guy restarts
 the machine in two ways, both admins only:
 
-- **Reboot now**: System settings → Machine → **Reboot now…**, or **Reboot…** beside the
+- **Reboot now**: Settings → Machine → **Reboot now…**, or **Reboot…** beside the
   machine monitor's "reboot needed" chip. The dialog shows the kernel the machine will
   start, any check that stops it, and who is working (an attached terminal, or the dashboard
   open in the last 5 minutes). The machine restarts one minute later; every dashboard shows
   the time meanwhile, and an admin can cancel it until then.
-- **On a schedule** (`[reboot]` in the config; System settings → Machine → Automatic
+- **On a schedule** (`[reboot]` in the config; Settings → Machine → Automatic
   restarts): `auto = true`, `day = "any"` (or `"mon"` … `"sun"`), `time = "04:00"` (24-hour,
   the machine's time zone) unless set. At that time, the machine restarts when Debian says a
   restart is needed (`/run/reboot-required`) and a kernel newer than the running one is
@@ -347,7 +349,7 @@ Each restart is safe to leave unattended:
    site can fail for its own reasons, so it isn't a reason to go back. The schedule doesn't
    try a kernel again after going back from it (Reboot now can); a newer kernel is tried
    when it arrives.
-4. **The record.** System settings → Machine shows the running and the waiting kernel,
+4. **The record.** Settings → Machine shows the running and the waiting kernel,
    whether a restart is needed, the watchdog and panic settings, the result of the recent
    restarts (kept or reverted, why, when, who), and the schedule. Each restart, refusal,
    result, cancel and settings change is in the audit log (`journalctl -t tinyguy-users`).
@@ -424,7 +426,7 @@ one). These are trademarks of OpenAI, xAI and Google, shown only to identify eac
 tool; Tiny Guy isn't affiliated with them.
 
 No coding agent is required. Claude Code is on unless an admin turns it off; the others are
-off until an admin turns them on. Both are in **System settings → Agents** (or `[agents]`
+off until an admin turns them on. Both are in **Settings → Agents** (or `[agents]`
 in `/etc/tinyguy/config.toml`: `claude = false`, `codex = true`, ..., then `dev upgrade`;
 the installer asks too). An agent turned off is removed from each person's home folder
 (its programs; their settings and conversations stay). Turning Claude Code off also turns
@@ -536,7 +538,7 @@ Plugins add commands, the agents' skills and slash commands, and panels on the d
 for everyone on the machine. They come from plugin sources: git repositories laid out as
 [treehousetim/tinyguy-plugins](https://github.com/treehousetim/tinyguy-plugins), the
 built-in source (one folder per plugin, a `catalog.toml`, versions as tags
-`<plugin>/vX.Y.Z`). Only admins install them and turn them on, in **System settings →
+`<plugin>/vX.Y.Z`). Only admins install them and turn them on, in **Settings →
 Plugins**; the list of sources and the plugins turned on are `[plugins]` in
 `/etc/tinyguy/config.toml`.
 
@@ -554,7 +556,7 @@ Plugins**; the list of sources and the plugins turned on are `[plugins]` in
 - The daily check (`tinyguy-upgrade.timer`) fetches every source; plugin updates, and
   requested plugins to install, show in the ☰ menu's dot with Tiny Guy's and the agents'.
 - **Requested** plugins (agent messaging, on a machine that had it on before it was a
-  plugin, or with the installer's `--agent-messaging`) are offered in System settings →
+  plugin, or with the installer's `--agent-messaging`) are offered in Settings →
   Plugins with the version and commit to install. Plugins are installed and updated only when
   an admin clicks Install or Update, whatever `[upgrade] auto` says. A request expires after
   30 days.

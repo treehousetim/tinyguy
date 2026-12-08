@@ -145,12 +145,19 @@ class RouteTests(unittest.TestCase):
         got = server.Handler.POSTS["/api/admin/upgrade/settings"](fake, {"channel": "main", "auto": True, "role": "admin"})
         self.assertEqual(got, {"op": "upgrade_settings", **ADMIN, "channel": "main", "auto": True})
         self.assertEqual(server.Handler.POSTS["/api/admin/mail/test"](fake, {})["op"], "mail_test")
+        # The System tabs' calls are admins' only (members load Settings without the tabs' scripts).
         for path in ("/admin/system", "/admin/system/", "/api/admin/system", "/api/admin/mail",
-                     "/api/admin/upgrade/settings", "/ADMIN/System", "/%61dmin/system"):
+                     "/api/admin/upgrade/settings", "/ADMIN/System", "/%61dmin/system", "/api/admin/dns",
+                     "/api/admin/agents", "/api/admin/plugins", "/api/admin/reboot", "/api/admin/upgrade/check"):
             with self.subTest(path):
                 self.assertTrue(server.path_allowed("admin", path))
                 self.assertFalse(server.path_allowed("member", path))
                 self.assertFalse(server.path_allowed("invited", path))
+        # Settings itself: admins and members
+        for path in ("/settings", "/settings/"):
+            self.assertTrue(server.path_allowed("admin", path))
+            self.assertTrue(server.path_allowed("member", path))
+            self.assertFalse(server.path_allowed("invited", path))
 
 
 class StripAnsiTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 """Restarting the machine into a newer kernel, safely.
 
 Debian's unattended-upgrades installs new kernels; using one needs a restart. Tiny Guy
-restarts the machine when an admin asks (System settings → Machine → Reboot now, or the
+restarts the machine when an admin asks (Settings → Machine → Reboot now, or the
 machine monitor's "reboot needed" chip) or on the [reboot] schedule, and keeps the new
 kernel only when the machine works with it.
 
@@ -310,7 +310,7 @@ Environment=PYTHONPATH={REPO}/lib
 ExecStart=/usr/bin/python3 -m tinyguy.reboot scheduled
 """,
         "tinyguy-reboot.timer": MARK + f"""[Unit]
-Description=tinyguy: the restart schedule ([reboot] in the config; the System page's Machine tab)
+Description=tinyguy: the restart schedule ([reboot] in the config; the Settings page's Machine tab)
 
 [Timer]
 OnCalendar={on_calendar(r)}
@@ -956,7 +956,7 @@ def watchdog_facts(m: Machine) -> dict:
 
 
 def status(m: Machine, r: cfg.RebootConfig | None = None) -> dict:
-    """What System settings → Machine shows (the root helper's reboot_get)."""
+    """What Settings → Machine shows (the root helper's reboot_get)."""
     w = m.w
     r = r or load_settings(w)
     running = m.release()

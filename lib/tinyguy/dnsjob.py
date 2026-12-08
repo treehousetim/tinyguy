@@ -1,6 +1,6 @@
 """Applying a DNS provider change: install.sh as the machine account, in the background.
 
-The System page's DNS section saves the provider ([dns] in /etc/tinyguy/config.toml) and
+The Settings page's DNS section saves the provider ([dns] in /etc/tinyguy/config.toml) and
 its credentials (/etc/edge/dns.env), then starts this job through the account helper
 (op dns_apply), as its own transient systemd unit (tinyguy-dns-apply), because
 install.sh restarts the helper and the dashboard while it runs. install.sh rebuilds the

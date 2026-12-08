@@ -10,9 +10,8 @@
   <script src="accounts.js" defer></script>
   <script src="nav.js" defer></script>
   <script src="mirror.js" defer></script>
-  <script src="welcome.js" defer></script>
-  <script src="doppler.js" defer></script>
   <script src="github.js" defer></script>
+  <script src="welcome.js" defer></script>
 </head>
 <body class="page">
   <header class="top">
@@ -24,7 +23,7 @@
     <h1>Welcome</h1>
     <div class="msg bad" id="top-msg" hidden></div>
 
-    <ol class="steps">
+    <ol class="steps" id="steps" hidden>
       <li class="step" id="s-account">
         <h2><span class="num">1</span> Your account</h2>
         <p>Your own Linux account (<code id="acct">…</code>), your own web terminal, and your own copy of each coding agent this machine has turned on.</p>
@@ -35,22 +34,7 @@
       <li class="step" id="s-github">
         <h2><span class="num">2</span> Your GitHub token</h2>
         <p>The server works on GitHub as <b>you</b>, with a token only for these projects. In GitHub:</p>
-        <ol class="howto">
-          <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens → Generate new token</a>.</li>
-          <li><b>Token name:</b> <code id="tok-name">…</code></li>
-          <li><b>Resource owner:</b> <code id="tok-owner">…</code> (the account that owns the repositories, usually the organization)</li>
-          <li><b>Expiration:</b> your choice (you'll come back here for a new one when it expires)</li>
-          <li><b>Repository access:</b> Only select repositories → <span id="tok-repos">…</span></li>
-          <li><b>Permissions → Repositories:</b> add these (Metadata, read-only, is included automatically):
-            <ul>
-              <li><b>Contents</b>: Read and write (commits, branches, tags and releases)</li>
-              <li><b>Pull requests</b>: Read and write</li>
-              <li><b>Actions</b>: Read and write (see CI runs, re-run or cancel them)</li>
-              <li><b>Workflows</b>: Read and write (without it GitHub refuses any push that changes <code>.github/workflows/</code>)</li>
-              <li><b>Commit statuses</b>: Read-only (CI results on commits and pull requests)</li>
-            </ul></li>
-          <li><b>Generate token</b>, copy it, paste it here. If it says "pending", an organization owner has to approve it first.</li>
-        </ol>
+        <div id="gh-howto"></div>
         <form class="form" id="f-github">
           <label>Token <input name="token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…" required></label>
           <button class="primary" type="submit">Check and save</button>
@@ -86,54 +70,6 @@
     <section class="done" id="done" hidden>
       <h2>You're set up.</h2>
       <p><a class="button primary" href="/">Go to the dashboard</a></p>
-    </section>
-
-    <section class="card doppler-tokens" id="github">
-      <h2>GitHub tokens</h2>
-      <p class="muted">A fine-grained token covers one owner's repositories (an organization's, or a person's own), so
-        you may need one per owner. Each token is used for the repositories it can push to: cloning, pushing, and
-        <code>gh</code> in your copies' terminals and Claude. Settings for a new token are in the setup step above.</p>
-      <div id="gh-using-box" hidden>
-        <h3>Your copies use</h3>
-        <ul class="gh-using" id="gh-using"></ul>
-      </div>
-      <h3>Your tokens</h3>
-      <div id="gh-list"></div>
-      <div id="gh-shared" class="gh-shared" hidden>
-        <h3>Shared tokens</h3>
-        <p class="muted">Anyone without their own token for these repositories pushes with this one.</p>
-        <div id="gh-shared-list"></div>
-      </div>
-      <form class="form" id="f-gh-add" autocomplete="off">
-        <h3>Add a token</h3>
-        <label>Name <input name="name" required maxlength="60" placeholder="personal repos" autocomplete="off"></label>
-        <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></label>
-        <label class="check gh-admin" hidden><input type="checkbox" name="shared"> Share with everyone on this server
-          (anyone with an account here can read it)</label>
-        <p class="muted gh-admin" hidden>A shared token should come from a GitHub account made for this machine: pushes made with it show on GitHub as that account.</p>
-        <button class="primary" type="submit">Check and save</button>
-      </form>
-      <div class="msg" id="gh-msg" hidden></div>
-    </section>
-
-    <section class="card doppler-tokens" id="doppler">
-      <h2>Doppler tokens</h2>
-      <p class="muted"><span id="dop-intro">…</span> Add a token, apply it to the repositories it's for, and decide
-        whether it's only for your copies or shared with everyone on this server. Your own token for a repository
-        is used before a shared one. A read-only <b>service token</b> for the config is recommended (Doppler: the project →
-        the config → <b>Access</b> → <b>Generate</b>).</p>
-      <p class="muted" id="dop-using"></p>
-      <div id="dop-list"></div>
-      <form class="form" id="f-doppler-add" autocomplete="off">
-        <h3>Add a token</h3>
-        <label>Name <input name="name" required maxlength="60" placeholder="web dev" autocomplete="off"></label>
-        <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="dp.st.dev.…"></label>
-        <div class="dop-repo-list" id="dop-repos"></div>
-        <label class="check"><input type="checkbox" name="shared"> Share with everyone on this server (anyone with an
-          account here can read it)</label>
-        <button class="primary" type="submit">Check and save</button>
-      </form>
-      <div class="msg" id="dop-msg" hidden></div>
     </section>
   </main>
 </body>

@@ -1,4 +1,4 @@
-// Shared by welcome.html, admin.html, system.html and printers.html: tiny DOM and API helpers. No dependencies.
+// Shared by welcome.html, admin.html, settings.html and printers.html: tiny DOM and API helpers. No dependencies.
 "use strict";
 const $ = (sel, root = document) => root.querySelector(sel);
 function el(tag, attrs = {}, ...kids) {

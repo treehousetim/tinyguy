@@ -1,5 +1,5 @@
 "use strict";
-// Restarts (lib/tinyguy/reboot.py), on the dashboard and the System page:
+// Restarts (lib/tinyguy/reboot.py), on the dashboard and the Settings page:
 //   - everyone: a notice when the machine is about to restart (Reboot now counting down, a
 //     restart in progress, or a scheduled restart within a few hours), from /api/reboot;
 //   - admins: Reboot now's dialog (tgReboot.open()): the kernel it starts, the checks, who

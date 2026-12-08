@@ -245,9 +245,10 @@ function tgDropMenu(button, menu) {
 }
 
 // The profile button in <who>: a round initial (from the name, else the login) with the
-// login as its tooltip. Its menu: who you are, then My setup and Doppler tokens, then
-// Agents: each coding agent turned on here, signed in or not, with a Sign in button that
-// opens its sign-in command in your home folder's terminal (on the dashboard).
+// login as its tooltip. Its menu: who you are, then Settings and Doppler tokens (My setup,
+// the welcome steps, for someone invited who has no account yet), then Agents: each coding
+// agent turned on here, signed in or not, with a Sign in button that opens its sign-in
+// command in your home folder's terminal (on the dashboard).
 // <w> is /api/whoami's answer (login, name, user, device, role, actor).
 function tgProfile(who, w) {
   const login = w.login || "";
@@ -266,9 +267,11 @@ function tgProfile(who, w) {
   if (facts.childElementCount) card.append(facts);
   if (w.actor) card.append(tgMake("div", { class: "who-actor", text: `You are ${w.actor}, impersonating this person.` }));
   const item = (href, text) => tgMake("a", { role: "menuitem", href, text });
+  const setUp = ["admin", "member"].includes(w.role);
   menu.append(card, tgMake("div", { class: "menu-sep", role: "separator" }),
-    item("/welcome", "My setup"), item("/welcome#doppler", "Doppler tokens"));
-  if (["admin", "member"].includes(w.role)) {
+    ...(setUp ? [item("/settings#personal", "Settings"), item("/settings#doppler", "Doppler tokens")]
+      : [item("/welcome", "My setup")]));
+  if (setUp) {
     const box = tgMake("div", { class: "agents-menu", role: "none" });
     menu.append(tgMake("div", { class: "menu-sep", role: "separator" }),
       tgMake("div", { class: "menu-heading", role: "none", id: "agents-menu-h", text: "Agents" }), box);
@@ -322,11 +325,11 @@ const NAV = [
   { group: "", label: "Dashboard", href: "/", roles: ["admin", "member"] },
   { group: "", label: "Stop impersonating", action: "stopImpersonating", roles: ["admin", "member"], impersonating: true },
   { group: "", label: "Printers", href: "/printers", roles: ["admin", "member"] },
+  { group: "", label: "Settings", href: "/settings", roles: ["admin", "member"], badge: "upgrade" },
   { group: "", label: "Documentation", href: "/docs", roles: ["admin", "member", "invited"] },
   { group: "", label: "Reload this page", action: "reload", roles: ["admin", "member", "invited"] },
   { group: "People", rows: "people", roles: ["admin"] },
   { group: "People", label: "Manage users", href: "/admin", roles: ["admin"] },
-  { group: "Machine", label: "System settings", href: "/admin/system", roles: ["admin"], badge: "upgrade" },
 ];
 
 // Which entry is the page being shown: /admin/users is Manage users, /docs/<name> is Documentation.
@@ -346,7 +349,7 @@ function tgNavCurrent(href) {
 
   let me = { role: "invited" };
   const badges = {};               // badge name -> text ("v0.18.0 available · 2 agent updates")
-  let systemTab = "upgrades";      // System settings opens on this tab: agents or plugins when only theirs wait
+  let settingsTab = "personal";    // Settings opens on this tab: the one its badge (admins) is about
   const ACTIONS = {
     async stopImpersonating() { await json("/api/impersonate/stop", {}); location.href = "/"; },
     reload() { tgReloadWhenReady(); },
@@ -376,9 +379,9 @@ function tgNavCurrent(href) {
       kids.push(tgMake("span", { class: "nav-badge" }, tgMake("span", { class: "nav-dot", "aria-hidden": "true" }),
         badges[entry.badge]));
     }
-    // System settings opens on the tab its badge is about: Upgrades, or Agents when only
-    // agent updates are waiting.
-    const href = entry.href === "/admin/system" ? `/admin/system#${systemTab}` : entry.href;
+    // Settings opens on the tab its badge is about: Upgrades, or Agents or Plugins when only
+    // theirs are waiting; on Personal when nothing is.
+    const href = entry.href === "/settings" ? `/settings#${settingsTab}` : entry.href;
     const a = entry.href
       ? tgMake("a", { class: "nav-item", href, "aria-current": current ? "page" : null }, ...kids)
       : tgMake("button", { type: "button", class: entry.action === "stopImpersonating" ? "nav-item nav-action" : "nav-item" }, ...kids);
@@ -497,7 +500,7 @@ function tgNavCurrent(href) {
       if (requested.length) parts.push(requested.length === 1 ? `${requested[0]} to install` : `${requested.length} plugins to install`);
       if (parts.length) {
         badges.upgrade = parts.join(" · ");
-        if (!avail.length) systemTab = agents.length && !requested.length ? "agents" : "plugins";
+        settingsTab = avail.length ? "upgrades" : agents.length && !requested.length ? "agents" : "plugins";
         dotNote.textContent = badges.upgrade;
         opener.append(dot, dotNote);
         opener.setAttribute("aria-describedby", "nav-btn-note");

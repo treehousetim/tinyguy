@@ -1,7 +1,7 @@
 """Applying the Agents tab's settings: install, update and remove coding agents, in the
 background.
 
-The System page's Agents tab saves [agents] in /etc/tinyguy/config.toml through the
+The Settings page's Agents tab saves [agents] in /etc/tinyguy/config.toml through the
 account helper (op agents_set, or agents_update for a version), which starts this job as
 its own transient systemd unit (tinyguy-agents-apply). It:
 
@@ -144,7 +144,7 @@ def start_pending(check: bool = False, path: Path | None = None, state: Path | N
         say(f"NOT OK: the agents job didn't start: {why}")
         return 1
     path.unlink(missing_ok=True)
-    say(f"started installing the turned-on agents for each person ({reason}; System settings → Agents shows it)")
+    say(f"started installing the turned-on agents for each person ({reason}; Settings → Agents shows it)")
     return 0
 
 

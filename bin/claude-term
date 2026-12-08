@@ -83,7 +83,7 @@ if not c.agents.on(sys.argv[2]):
     sys.exit(4)
 print(s.name, s.tmux_session, "workspace" if isinstance(s, config.Workspace) else "project")
 ' "$name" "$agent") || case $? in
-  4) fail "$agent isn't turned on on this machine (an admin turns it on in System settings → Agents)." ;;
+  4) fail "$agent isn't turned on on this machine (an admin turns it on in Settings → Agents)." ;;
   *) fail "\"$name\" isn't a project on this machine." ;;
 esac
 asked=$name

@@ -1,5 +1,5 @@
 "use strict";
-// My setup → Doppler tokens (needs accounts.js: $, el, api, busy, say).
+// Settings → Doppler tokens (needs accounts.js: $, el, api, busy, say).
 // A token is its own thing: a name, its owner (you), private or shared, and the
 // repositories it's applied to (any on this server's list, whoever added them). Your
 // copies of a repository use your own token for it, else a shared one.

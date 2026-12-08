@@ -1,7 +1,7 @@
 "use strict";
 // tinyguy dashboard. Polls /api/state; a copy's (or group's) agent buttons open
 // /term/?arg=<project>&arg=<agent> (ttyd → bin/claude-term → the project's tmux session,
-// one window per coding agent: Claude, and the others turned on in System settings → Agents).
+// one window per coding agent: Claude, and the others turned on in Settings → Agents).
 
 const REFRESH_MS = 10000;
 
@@ -776,7 +776,7 @@ function renderServe(box, m, copy) {
 }
 
 // Doppler for this repository: what its scripts read, and which token your copies use
-// (tokens are managed under My setup → Doppler tokens).
+// (tokens are managed under Settings → Doppler tokens).
 function renderDoppler(repo, dop) {
   const refs = dop.refs.join(", ");
   const u = dop.using;
@@ -784,7 +784,7 @@ function renderDoppler(repo, dop) {
     : `Its scripts read ${refs}. No token is applied to your copies.`;
   return el("div", { class: "doppler" }, el("h4", { text: "Doppler" }),
     el("p", {}, dot(u ? "ok" : "warn"), status, " ",
-      el("a", { href: "/welcome#doppler", text: u ? "Doppler tokens" : "Add or apply a token" })));
+      el("a", { href: "/settings#doppler", text: u ? "Doppler tokens" : "Add or apply a token" })));
 }
 
 // A copy's options: named settings its site starts with (environment variables). The
@@ -1001,7 +1001,7 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, memb
     ? [{ text: "Turn off", title: "Turn Remote Control off", run: rc("off", "Turning off…") },
       { text: "Restart", title: "Restarts this copy's Claude in the same conversation; its Remote Control name is set from the current branch",
         run: rc("restart", "Restarting…") }]
-    : [{ text: "Turn on", title: claudeReady ? "Turn Remote Control on" : "Log in to Claude first (My setup)", primary: true,
+    : [{ text: "Turn on", title: claudeReady ? "Turn Remote Control on" : "Log in to Claude first (Settings)", primary: true,
       disabled: !claudeReady, run: rc("on", "Turning on…") }];
   box.append(actionRow(`Remote Control: ${m ? m.name : c.label}`, items));
   if (copy.rc_note && st !== "active") {
@@ -1277,7 +1277,7 @@ function agentFor(name) {
 
 function openTerminal(name, label) {
   if (isAgentTerm(name) && agentsInfo.loaded && !agentsInfo.agents.length) {
-    showError("No coding agent is turned on on this machine (an admin turns one on in System settings → Agents). " +
+    showError("No coding agent is turned on on this machine (an admin turns one on in Settings → Agents). " +
       "The card's terminal button opens a shell in the copy's folder.");
     return;
   }
@@ -1317,7 +1317,7 @@ function agentButtons(name, label) {
     const missing = agentInstalled[a.id] === false;
     const out = !missing && agentSignedIn[a.id] === false;
     const text = missing
-      ? `${a.label}: ${agentsInstalling ? "being installed for you" : "not installed for you (an admin's Save on System settings → Agents installs it)"}`
+      ? `${a.label}: ${agentsInstalling ? "being installed for you" : "not installed for you (an admin's Save on Settings → Agents installs it)"}`
       : `${a.label} in ${label}${out ? " (not signed in: opens its sign-in)" : ""}`;
     const mark = el("span", { "aria-hidden": "true", text: AGENT_ICON[a.id] ? "" : a.label.slice(0, 2) });
     if (AGENT_ICON[a.id]) mark.innerHTML = AGENT_ICON[a.id];   // constant SVG, not data

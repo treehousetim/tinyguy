@@ -142,12 +142,13 @@ class Identity:
 # "invited" people see only the welcome wizard and what its page needs.
 STATIC_ASSET = (".css", ".js", ".svg", ".png", ".ico", ".webmanifest")
 PATH_RULES: list[tuple[str, tuple[str, ...]]] = [
-    ("/admin", ("admin",)),          # the Users and System pages (/admin, /admin/system)
+    ("/admin", ("admin",)),          # the Users page (/admin), and /admin/system's redirect to /settings
     ("/api/admin", ("admin",)),
     ("/term-admin", ("admin",)),     # the admin terminal (admin_account)
     ("/term-watch", ("admin",)),     # watching someone's terminal (read-only attach)
     ("/api/impersonate", ("admin",)),
     ("/printers", ("admin", "member")),  # the Printers page
+    ("/settings", ("admin", "member")),  # Settings: Personal for everyone, the System tabs for admins
     ("/plugins", ("admin", "member")),   # plugins' panel files (sandboxed: PANEL_CSP)
     ("/welcome", ("invited", "admin", "member")),
     ("/docs", ("invited", "admin", "member")),        # the documentation (the ☰ menu's only page for invited people)
@@ -854,7 +855,11 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/admin", "/admin/", "/admin/users"):
             return self._static("/admin.html")
         if path in ("/admin/system", "/admin/system/"):
-            return self._static("/system.html")
+            # Its tabs are Settings' tabs. The browser keeps the address's #tab across the redirect;
+            # without one, Settings opens on Machine (?tab=), as this page did.
+            return self._send(302, b"", "text/plain; charset=utf-8", {"Location": "/settings?tab=machine"})
+        if path in ("/settings", "/settings/"):
+            return self._settings_page()
         if path in ("/printers", "/printers/"):
             return self._static("/printers.html")
         if path == "/api/version":
@@ -1335,11 +1340,24 @@ class Handler(BaseHTTPRequestHandler):
                 f"<main class='doc'><article class='md'>{markdown.render(text)}</article></main>")
         return self._send(200, page.encode(), "text/html; charset=utf-8")
 
+    ADMIN_PART = re.compile(rb"<!-- admin -->.*?<!-- /admin -->\n?", re.S)
+
+    def _settings_page(self):
+        """settings.html. For anyone but an admin, without its admin parts (each between
+        <!-- admin --> and <!-- /admin -->): the tabs, the System tabs' sections and their
+        scripts, so a member's page is the Personal section alone."""
+        body = (STATIC / "settings.html").read_bytes()
+        if self.headers.get("X-Tinyguy-Role", "") != "admin":
+            body = self.ADMIN_PART.sub(b"", body)
+        self._send(200, body, "text/html; charset=utf-8")
+
     def _static(self, path: str):
         rel = "index.html" if path in ("", "/") else path.lstrip("/")
         f = (STATIC / rel).resolve()
         if STATIC.resolve() not in f.parents or not f.is_file():
             return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+        if f.name.lower() == "settings.html":    # its admin parts only for admins, whatever the address
+            return self._settings_page()
         ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript",):
             ctype += "; charset=utf-8"

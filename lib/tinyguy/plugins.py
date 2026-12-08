@@ -197,7 +197,7 @@ class Manifest:
             out.append(f"Adds {what} to each turned-on coding agent, in each person's home folder, written as the person.")
         for pn in self.panels:
             where = {"agent-terminal": "beside each agent terminal", "card": "from a button on each copy's card",
-                     "system-tab": "as a tab in System settings, for admins"}[pn.location]
+                     "system-tab": "as a tab in Settings, for admins"}[pn.location]
             out.append(f"Shows the panel \"{pn.label}\" {where}: a page in a sandboxed frame.")
         if self.handle:
             extra = f" Actions for admins only: {', '.join(self.admin_actions)}." if self.admin_actions else ""

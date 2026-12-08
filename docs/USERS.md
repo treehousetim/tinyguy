@@ -9,20 +9,28 @@ overrides it. A person's account is always named from their Tailscale login
 
 | | Signs in with | Works as | Gets |
 |---|---|---|---|
-| **Member** | their Tailscale login | **their own Linux account** | dashboard, **My terminal**, their own GitHub token and Claude subscription, no sudo |
-| **Admin** | their Tailscale login | **their own Linux account** | all of the above, plus **Admin terminal** (as `admin_account`, for managing the machine: sudo, Docker, `dev upgrade`) and the **Users** and **System** pages |
+| **Member** | their Tailscale login | **their own Linux account** | dashboard, **My terminal**, their own GitHub token and Claude subscription, **Settings** (Personal), no sudo |
+| **Admin** | their Tailscale login | **their own Linux account** | all of the above, plus **Admin terminal** (as `admin_account`, for managing the machine: sudo, Docker, `dev upgrade`), the **Users** page and the System tabs of **Settings** |
 | Invited | their Tailscale login | (no account yet) | only the welcome wizard and the documentation |
 | Anyone else on the tailnet | | | a refusal that names their login, so they can ask for an invite |
 
-The **System** page is at `/admin/system`, in tabs: **Machine** (its names and version), **DNS and
-certificates**, **Upgrades**, **E-mail**, **Agents** (the coding agents besides Claude Code) and **Plugins**
-(docs/PLUGINS.md). Each tab has its own address (`/admin/system#agents`). Open it from the ☰ menu (top left of
-every page) → **System settings** (it opens on Upgrades), or **System** at the top of the Users page.
+The **Settings** page is at `/settings`. Its **Personal** tab is everyone's: GitHub tokens, Doppler
+tokens, the name and email for your commits, and whether Claude is logged in (`/settings#github`,
+`#doppler`, `#git`, `#claude` go to each). A member sees only that, without tabs. Admins also get
+the System tabs: **Machine** (its names and version), **DNS and certificates**, **Upgrades**,
+**Email**, **Agents** (the coding agents besides Claude Code) and **Plugins** (docs/PLUGINS.md). Each
+tab has its own address (`/settings#agents`); the addresses of the System page before it,
+`/admin/system` and `/admin/system#<tab>`, go to the same tab (`/admin/system` alone to Machine).
+`/welcome` goes to `/settings#personal` (and `/welcome#doppler` to `/settings#doppler`) for
+anyone whose welcome steps are done. Open Settings from the ☰ menu (top left of every page) →
+**Settings**: for an admin it opens on Upgrades when a newer release is available, on Agents or
+Plugins when only their updates or requested plugins are waiting, and otherwise on Personal. The
+profile menu (top right) has **Settings** (Personal) and **Doppler tokens**.
 
-The ☰ menu lists the pages each person can use: Dashboard, Printers and Documentation for
-everyone; for admins also **People** (each active person, with **Watch** and **Impersonate**,
-then **Manage users**) and **Machine** (**System settings**, marked when a newer release is
-available). While an admin impersonates someone, it lists that person's pages, with **Stop
+The ☰ menu lists the pages each person can use: Dashboard, Printers, Settings and
+Documentation for everyone (Settings marked, for admins, when a newer release, an agent or
+plugin update, or a requested plugin is waiting); for admins also **People** (each active
+person, with **Watch** and **Impersonate**, then **Manage users**). While an admin impersonates someone, it lists that person's pages, with **Stop
 impersonating** at the top.
 
 No passwords: the identity is the Tailscale login of the connecting device
@@ -95,17 +103,22 @@ and the wizard walks them through:
    organization, or themselves), Contents, Pull requests, Actions and Workflows read and write,
    Commit statuses read. The wizard shows the exact settings and which of the server's
    repositories the token reaches. A token that reaches none of them is accepted; they can add
-   their own repositories with **Add repository**. More tokens, one per owner: My setup → GitHub tokens.
+   their own repositories with **Add repository**. More tokens, one per owner: Settings → GitHub tokens.
    A person with no token of their own for a repository uses a shared token (below) that covers it.
+   The step is done once they are signed in to GitHub with a token of their own, or when every
+   repository on the server's list has a token their copies use (shared tokens included); the step
+   names the shared token in use and the repositories it covers. Name and email (step 3) are then
+   not filled in from GitHub.
 3. **Git name and e-mail**: filled in from GitHub (their name and private
    `<id>+<username>@users.noreply.github.com` address), to save or change.
 4. **Claude**: `claude`, `/login` in their own terminal, on their own subscription.
 
-Every step is checked on the server, so they can stop and come back.
+Every step is checked on the server, so they can stop and come back. Once every step is done,
+`/welcome` goes to Settings.
 
 ### Shared GitHub tokens
 
-An admin can add a GitHub token for everyone: My setup → GitHub tokens → Add a token, with
+An admin can add a GitHub token for everyone: Settings → GitHub tokens → Add a token, with
 **Share with everyone on this server** checked (the box is shown to admins only). An admin
 can also share a token of their own (**Share**), and make a shared token they added theirs
 only again (**Make private**). A shared token gets the same checks as a person's own: the

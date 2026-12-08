@@ -627,8 +627,21 @@ class Helper:
         out["git_email"] = r.stdout.strip()
         out["git_name"] = as_user(u.unix, ["git", "config", "--global", "user.name"], timeout=10).stdout.strip()
         r = as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20)
-        out["steps"]["github"] = r.returncode == 0
-        if out["steps"]["github"] and not out.get("git_email"):
+        own_gh = r.returncode == 0
+        # The GitHub step is done with their own gh login, or when every repository on the list
+        # has a token their copies use (github_list's "using"): a shared token, or their own.
+        try:
+            shared = self._gh_shared()
+            using = self.gh_pick(self._gh_meta(u), shared)
+        except (AsUserError, OSError, subprocess.SubprocessError) as e:
+            log.warning("GitHub tokens of %s: %s", u.unix, e)
+            shared, using = {}, {}
+        repos = out["repos"]
+        out["github_shared"] = [{"repo": x, "name": str(shared.get(using[x][0], {}).get("name", ""))}
+                                for x in repos if x in using and using[x][1]]
+        out["github_uncovered"] = [x for x in repos if x not in using]
+        out["steps"]["github"] = own_gh or (bool(repos) and all(x in using for x in repos))
+        if own_gh and not out.get("git_email"):
             # For the next step: their name and private GitHub address, filled in for them.
             r = as_user(u.unix, ["gh", "api", "user", "--jq", '[.login, (.id|tostring), (.name // "")] | @tsv'], timeout=20)
             parts = r.stdout.strip().split("\t") if r.returncode == 0 else []
@@ -1647,7 +1660,7 @@ rm -rf "$HOME/.local/share/claude"
 
     @_config_writer
     def op_upgrade_settings(self, req: dict) -> dict:
-        """[upgrade] in the machine's config (the System page). The previous file is kept as
+        """[upgrade] in the machine's config (the Settings page). The previous file is kept as
         config.toml.bak, as dns_set does."""
         actor = self._admin(req)
         import tomllib
@@ -1748,7 +1761,7 @@ rm -rf "$HOME/.local/share/claude"
         actor = self._admin(req)
         return {"ok": True, "note": rb.cancel(self.reboot, actor, undo=bool(req.get("undo")))}
 
-    # ----------------------------------------------------------- the System page
+    # ----------------------------------------------------------- the Settings page
     def op_system_get(self, req: dict) -> dict:
         self._admin(req)
         c = self.config()
@@ -1791,14 +1804,14 @@ rm -rf "$HOME/.local/share/claude"
         if not self.dry_run:
             try:
                 mail.send(to, f"[{socket.getfqdn()}] test message",
-                          f"This is a test from {c.dashboard_fqdn}, sent from the System page by {actor}.\n"
+                          f"This is a test from {c.dashboard_fqdn}, sent from the Settings page by {actor}.\n"
                           "Alerts (failed services, disk, certificate) and invitations come from this address.\n", env)
             except mail.MailError as e:
                 raise Refused(f"the test message wasn't sent: {e}") from None
         audit("mail", f"test to={','.join(to)}", actor)
         return {"ok": True, "to": to}
 
-    # ----------------------------------------------------------- DNS provider (the System page's DNS section)
+    # ----------------------------------------------------------- DNS provider (the Settings page's DNS section)
     # Credentials come in, are checked or written to /etc/edge/dns.env (root, 600), and
     # never go back out: answers and the audit log name variables, never values.
     def _dns_saved(self, c: cfg.Config) -> dict[str, str]:
@@ -2486,7 +2499,7 @@ git config --global "$key.useHttpPath" true
                     return {"GH_TOKEN": value}
         r = as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20)
         if r.returncode:
-            raise Refused("your GitHub token isn't set up yet: My setup → GitHub tokens")
+            raise Refused("your GitHub token isn't set up yet: Settings → GitHub tokens")
         return {}
 
     # Which repositories the person's token was *given*. GitHub has no API for a
@@ -2524,7 +2537,7 @@ printf 'header = "Authorization: Basic %s"\n' "$(printf 'x-access-token:%s' "$to
             return False
         r = as_user(u.unix, ["bash", "-c", self.PUSH_CHECK_SCRIPT, "check", repo], timeout=30)
         if r.returncode == 3:
-            raise Refused("your GitHub token isn't set up yet: My setup → GitHub token")
+            raise Refused("your GitHub token isn't set up yet: Settings → GitHub tokens")
         return r.stdout.strip() == "200"
 
     def op_repos(self, req: dict) -> dict:
@@ -2823,9 +2836,9 @@ esac
         Claude, which continues the same conversation."""
         if on in ("on", "restart") and not self.config().agents.claude:
             raise Refused("Remote Control is Claude Code's, and Claude Code isn't turned on on this machine "
-                          "(an admin turns it on in System settings → Agents)")
+                          "(an admin turns it on in Settings → Agents)")
         if on in ("on", "restart") and not self.claude_ready(u):
-            raise Refused("log in to Claude first: My setup → Claude")
+            raise Refused("log in to Claude first: Settings → Claude")
         if self.dry_run:
             return "active" if on != "off" else "off"
         self._linger(u)

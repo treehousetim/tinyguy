@@ -39,7 +39,7 @@
       box.hidden = false;
       box.append(el("b", { text: `${requested.join(", ")}: a plugin to install. ` }),
         el("span", { class: "muted", text: ((s.plugin_notes || [])[0] || "") + " " }),
-        el("a", { href: "/admin/system#plugins", text: "System settings → Plugins" }));
+        el("a", { href: "/settings#plugins", text: "Settings → Plugins" }));
       return;
     }
     box.hidden = false;

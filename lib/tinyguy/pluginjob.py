@@ -1,6 +1,6 @@
 """Installing, turning on and off, updating and removing plugins, in the background (as root).
 
-The System page's Plugins tab asks the root helper (plugins_* operations,
+The Settings page's Plugins tab asks the root helper (plugins_* operations,
 lib/tinyguy/provision.py), which checks the request and starts this job as its own
 transient systemd unit (tinyguy-plugins-job). The daily timer runs `daily` (upgrade.py
 auto, after the agents' step). Every kind holds the plugins lock (plugins.locked()), so two
@@ -23,7 +23,7 @@ never change plugins at once.
     daily     check; unlink a command whose name has become a program on root's PATH; for
               each requested plugin (plugins.json "pending", written by migration 0001 or
               `request`): offer it to admins (installed only when an admin clicks Install); leave it
-              for an admin (System settings → Plugins offers it). A request expires after
+              for an admin (Settings → Plugins offers it). A request expires after
               30 days. `requests` is the same step, run by an upgrade right after its
               migrations.
 
@@ -405,7 +405,7 @@ def requests(index: dict, st: dict) -> list[dict]:
 
 def request(w: Where, pid: str, source: str, on: bool, by: str) -> None:
     """Record that <pid> should be installed from <source> (and turned on): shown to admins
-    in System settings → Plugins, with the version and commit they would install; installed
+    in Settings → Plugins, with the version and commit they would install; installed
     only when an admin clicks Install. Expires after
     REQUEST_DAYS days."""
     if not pl.ID_RE.fullmatch(pid):
@@ -438,18 +438,18 @@ def recheck_commands(w: Where, say) -> list[str]:
 
 def handle_requests(helper, w: Where, index: dict, say) -> list[str]:
     """Each requested plugin, said for the upgrade's output and banner: the version and commit
-    an admin would install in System settings → Plugins. A plugin is installed only when an
+    an admin would install in Settings → Plugins. A plugin is installed only when an
     admin clicks Install, whatever [upgrade] auto says. Returns a line per request."""
     lines = []
     for r in requests(index, pl.read_state(w.state)):
         pid = r["id"]
         if r["expired"]:
-            lines.append(f"{pid}: the request has expired ({pl.REQUEST_DAYS} days); install it in System settings → Plugins")
+            lines.append(f"{pid}: the request has expired ({pl.REQUEST_DAYS} days); install it in Settings → Plugins")
         elif not r["version"]:
             lines.append(f"{pid} is a plugin: {r['source']} has no release of it that this Tiny Guy can run yet; "
-                         "System settings → Plugins shows it when one exists")
+                         "Settings → Plugins shows it when one exists")
         else:
-            lines.append(f"{pid} is a plugin: install it in System settings → Plugins ({r['version']}, commit "
+            lines.append(f"{pid} is a plugin: install it in Settings → Plugins ({r['version']}, commit "
                          f"{r['commit'][:12]})")
     for line in lines:
         say(line)
@@ -537,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if a.what == "request":
         request(Where(), a.plugin, a.source or cfg.BUILTIN_PLUGIN_SOURCE, True, a.actor or "installer")
-        print(f"requested {a.plugin}: System settings → Plugins offers it to install once its source has a "
+        print(f"requested {a.plugin}: Settings → Plugins offers it to install once its source has a "
               "release this Tiny Guy can run")
         return 0
     if a.what in ("daily", "requests"):

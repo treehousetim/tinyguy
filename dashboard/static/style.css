@@ -572,7 +572,7 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
   background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
 .who-menu a { padding: 7px 10px; border-radius: 6px; color: var(--text); text-decoration: none; white-space: nowrap; }
 .who-menu a:hover, .who-menu a:focus { background: var(--chip); }
-/* My setup → Doppler tokens */
+/* Settings → Doppler tokens */
 .doppler-tokens { display: grid; gap: 10px; margin-top: 18px; text-align: left; }
 .doppler-tokens h2 { margin: 0; }
 .doppler-tokens h3 { margin: 6px 0 0; font-size: 15px; }
@@ -586,6 +586,13 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .gh-shared, #gh-list, #gh-shared-list { display: grid; gap: 10px; }
 .gh-shared p, #f-gh-add p { margin: 0; }
 .gh-using { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13.5px; overflow-wrap: anywhere; }
+/* Settings → Personal: its sections, one under the other; the settings for a new GitHub token */
+.settings-personal { display: flex; flex-direction: column; gap: 16px; }
+.settings-personal .doppler-tokens { margin-top: 0; }
+.settings-personal .card p { margin: 0; }
+.settings-personal #dop-using:empty { display: none; }
+.gh-howto summary { cursor: pointer; color: var(--accent); }
+.gh-howto .howto { margin: 8px 0 0; }
 
 
 /* a copy's options: stacked blocks that fit a narrow card */
@@ -695,7 +702,7 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .dns-help { margin: 0; font-size: 12.5px; }
 .dns-fields { display: flex; flex-direction: column; gap: 10px; }
 .dns-confirm p { margin: 0 0 8px; }
-/* Admin pages: Users / System links, and the System page */
+/* Admin pages: Users / System links, and the Settings page's System tabs */
 .admin-nav { display: flex; gap: 6px; }
 .admin-nav a { text-decoration: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; background: var(--panel); }
 .admin-nav a[aria-current="page"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
@@ -703,7 +710,7 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .sys-settings { display: flex; flex-direction: column; gap: 8px; }
-/* System settings' tabs: one row, scrolling sideways when it doesn't fit (a phone). */
+/* Settings' tabs: one row, scrolling sideways when it doesn't fit (a phone). */
 .sys-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border); margin: 0 0 14px; contain: inline-size;
   scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
 .sys-tabs [role="tab"] { flex: 0 0 auto; white-space: nowrap; border: 0; border-radius: 8px 8px 0 0; background: transparent;

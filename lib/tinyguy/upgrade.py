@@ -17,7 +17,7 @@ notes of every release between them. The dashboard shows admins a banner from th
   3. run every migration in migrations/ not yet done on this machine, in order
      (each is recorded in /var/lib/tinyguy/migrations.done); when one ran and a plugin is
      requested (migration 0001: agent messaging is a plugin), check the plugin sources and
-     handle the requests (plugins_requests: offered in System settings → Plugins, or
+     handle the requests (plugins_requests: offered in Settings → Plugins, or
      installed with [upgrade] auto = true), saying so in the output and upgrade.json;
   4. run setup/base.sh (as root) and install.sh (as the machine account).
 If a step fails, the checkout goes back to the commit from step 1, install.sh runs again
@@ -356,7 +356,7 @@ def plugins_requests(log=print) -> list[str]:
         log(out)
     if r.returncode:
         log(f"plugins: the check after the migrations failed (exit {r.returncode})")
-    return [line for line in out.splitlines() if "System settings → Plugins" in line or " installed" in line][:10]
+    return [line for line in out.splitlines() if "Settings → Plugins" in line or " installed" in line][:10]
 
 
 def plugins_daily(log=print) -> None:
