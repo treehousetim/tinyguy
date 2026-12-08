@@ -499,6 +499,8 @@ reset = "docker compose exec -T app ./reset"
 the repository. The host sets it after the first start that runs `seed` successfully or, with no
 `seed` command, after the first start that succeeds. The host clears it when it removes the
 copy's data (its volumes) or the copy, so the next start seeds again. `reset` leaves it set.
+A repository whose copies need fresh data on demand provides `reset`; without it, a copy's data
+starts over only when the host removes the copy's data (its volumes).
 
 A full start runs `prepare`, `install`, `up` and `migrate`, then `seed` when the copy has no
 marker.
