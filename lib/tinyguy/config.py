@@ -83,6 +83,8 @@ class Project:
     source: str = ""           # the shared list (load_legacy): config file or projects.d/<name>.toml
     origin: str = ""           # on a person's list: catalog, github, list, given:<login> or migrated
     added: int = 0             # on a person's list: when it was added (Unix time)
+    removed_at: int = 0        # on a person's list: when its person removed it (Remove my copy); cleanup
+                               # deletes it once the grace period has passed (lib/tinyguy/cleanup.py)
 
     @property
     def path(self) -> Path:

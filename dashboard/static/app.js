@@ -662,6 +662,7 @@ function givenBy(m) {
 }
 
 function renderCopyRow(c, m = c.members[0]) {
+  if (m.removed_at) return renderRemovedRow(m);
   const copy = (copies || {})[m.name] || {};
   const g = copyAsGit(copy);
   const row = el("div", { class: "copy-row", "data-name": m.name });
@@ -714,6 +715,11 @@ function renderCopyRow(c, m = c.members[0]) {
   if (removable) {
     actions.append(removeButton(m));
     more.push({ text: "Remove from my list…", title: "Nothing is cloned yet, so nothing in your ~/projects changes", run: () => removeCopy(m) });
+  }
+  // Remove my copy: a cloned copy outside a group (its dialog checks what would be lost first).
+  if (g.exists && !busyNow && !c.workspace) {
+    actions.append(removeButton(m, `Remove my copy ${m.name}`, () => removeMyCopy(m)));
+    more.push({ text: "Remove my copy…", title: "Checks what would be lost first", run: () => removeMyCopy(m) });
   }
   if (more.length) actions.append(moreMenu(`More for ${m.name}`, more));
   const rc = el("div", { class: "rc" });
@@ -1304,10 +1310,10 @@ function confirmTyped({ title, body, word, action = "Remove" }) {
   });
 }
 
-function removeButton(m) {
-  const b = el("button", { type: "button", class: "icon-btn remove desk-only", title: `Remove ${m.name} from my list`, "aria-label": `Remove ${m.name} from my list` });
+function removeButton(m, label = `Remove ${m.name} from my list`, run = () => removeCopy(m)) {
+  const b = el("button", { type: "button", class: "icon-btn remove desk-only", title: label, "aria-label": label });
   b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>';
-  b.addEventListener("click", () => removeCopy(m));
+  b.addEventListener("click", run);
   return b;
 }
 async function removeCopy(m) {
@@ -1319,6 +1325,169 @@ async function removeCopy(m) {
   if (!yes) return;
   const r = await api("/api/projects/remove", { name: m.name });
   if (!r.ok) showError(r.error); else refresh();
+}
+
+// ---------------------------------------------------------------- Remove my copy
+// A date the server gives as YYYY-MM-DD (the machine's day), shown as a date.
+function machineDay(s) {
+  const d = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || "");
+  return d ? new Date(+d[1], +d[2] - 1, +d[3]).toLocaleDateString([], { dateStyle: "medium" }) : "";
+}
+// A removed copy: its site is stopped and cleanup deletes it on delete_day; Keep brings it back.
+function renderRemovedRow(m) {
+  const keep = el("button", { type: "button", class: "keep-copy", text: "Keep", title: `Keep ${m.name}: it stays on your list and in your ~/projects` });
+  keep.addEventListener("click", async () => {
+    busy(keep, true, "Keeping…");
+    const r = await api("/api/projects/keep", { name: m.name });
+    busy(keep, false);
+    if (!r.ok) showError(r.error); else refresh();
+  });
+  const text = m.delete_day ? `Removed, deleted on ${machineDay(m.delete_day)}`
+    : "Removed. Cleanup is off on this machine, so it stays until an admin turns cleanup on.";
+  return el("div", { class: "copy-row removed", "data-name": m.name },
+    el("div", { class: "copy-head" }, trunc(el("div", { class: "copy-title" }, el("b", { text: m.name }))),
+      el("div", { class: "card-actions" }, keep)),
+    el("div", { class: "copy-line" }, el("span", { class: "muted", text })));
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const shortDate = (t) => (t ? new Date(t * 1000).toLocaleDateString([], { dateStyle: "medium" }) : "");
+function changeText(f) {
+  if (f.binary) return "binary";
+  return f.added == null ? "" : `+${f.added} −${f.removed}`;
+}
+// One file: its status, path and lines; opened, its diff (read when first opened).
+function rmFile(name, kind, ref, f) {
+  const det = el("details", { class: "rm-file" });
+  const sum = el("summary", {},
+    el("span", { class: `rm-status rm-${f.status}`, text: f.status }),
+    el("code", { class: "rm-path", text: f.path }),
+    el("span", { class: "muted rm-lines", text: changeText(f) }));
+  const out = el("div", { class: "rm-diff" }, el("span", { class: "muted", text: "Loading…" }));
+  det.append(sum, out);
+  det.addEventListener("toggle", async () => {
+    if (!det.open || det.dataset.loaded) return;
+    det.dataset.loaded = "1";
+    const q = new URLSearchParams({ name, kind, ref, path: f.path });
+    const r = await api(`/api/projects/remove-diff?${q}`);
+    if (!r.ok) { out.replaceChildren(el("span", { class: "bad", text: r.error })); delete det.dataset.loaded; return; }
+    if (r.binary) { out.replaceChildren(el("span", { class: "muted", text: `Binary file${r.size != null ? `, ${fmtBytes(r.size)}` : ""}.` })); return; }
+    const pre = el("pre", { class: "diff" });
+    (r.diff || "").replace(/\n$/, "").split("\n").forEach((line, i) => {
+      const cls = line.startsWith("+") && !line.startsWith("+++") ? "add" : line.startsWith("-") && !line.startsWith("---") ? "del"
+        : line.startsWith("@@") ? "hunk" : "";
+      pre.append(...(i ? ["\n"] : []), el("span", { class: cls, text: line }));
+    });
+    out.replaceChildren(pre, ...(r.truncated ? [el("p", { class: "muted", text: "The diff is longer: this is its first 200 KB. Open the terminal to see all of it." })] : []));
+  });
+  return det;
+}
+function rmFiles(name, kind, ref, files, count, truncated) {
+  const box = el("div", { class: "rm-files" }, ...files.map((f) => rmFile(name, kind, ref, f)));
+  if (truncated) box.append(el("p", { class: "muted", text: `And ${count - files.length} more files.` }));
+  return box;
+}
+// A commit or stash entry: opened, its files (read when first opened).
+function rmEntry(name, kind, ref, head) {
+  const det = el("details", { class: "rm-entry" });
+  const out = el("div", {}, el("span", { class: "muted", text: "Loading…" }));
+  det.append(el("summary", {}, ...head), out);
+  det.addEventListener("toggle", async () => {
+    if (!det.open || det.dataset.loaded) return;
+    det.dataset.loaded = "1";
+    const r = await api(`/api/projects/remove-files?${new URLSearchParams({ name, kind, ref })}`);
+    if (!r.ok) { out.replaceChildren(el("span", { class: "bad", text: r.error })); delete det.dataset.loaded; return; }
+    out.replaceChildren(r.files.length ? rmFiles(name, kind, ref, r.files, r.count, r.truncated)
+      : el("p", { class: "muted", text: "No file changes." }));
+  });
+  return det;
+}
+// What removing the copy would lose: by working folder, each branch, the stash.
+function rmCopyBox(x) {
+  const box = el("section", { class: "rm-copy" }, el("h3", {}, x.name, el("span", { class: "muted", text: ` ${x.repo}` })));
+  if (x.error) box.append(el("p", { class: "bad", text: x.error }));
+  if (x.exists && !x.git) box.append(el("p", { text: `~/projects/${x.name} isn't a git repository, so nothing can tell what would be lost. Move what you want to keep out of it, or remove it in the terminal.` }));
+  const group = (title, count, kids) => {
+    const det = el("details", { class: "rm-group", open: true },
+      el("summary", {}, el("b", { text: title }), el("span", { class: "muted", text: ` · ${count}` })), ...kids);
+    box.append(det);
+  };
+  const w = x.working || {};
+  if (w.count) group("Working folder", plural(w.count, "file", "files"), [rmFiles(x.name, "working", "", w.files, w.count, w.truncated)]);
+  for (const b of x.branches || []) {
+    const commits = b.commits.map((c) => rmEntry(x.name, "commit", c.hash, [el("code", { text: c.short }), " ",
+      el("span", { class: "rm-subject", text: c.subject }), el("span", { class: "muted", text: ` · ${shortDate(c.date)}` })]));
+    if (b.truncated) commits.push(el("p", { class: "muted", text: `And ${b.count - b.commits.length} older commits.` }));
+    group(b.name === "HEAD (detached)" ? "Detached HEAD" : `Branch ${b.name}`, `${plural(b.count, "commit", "commits")}, ${b.note}`, commits);
+  }
+  if ((x.stash || []).length) {
+    group("Stash", plural(x.stash.length, "entry", "entries"), x.stash.map((s) => rmEntry(x.name, "stash", s.ref,
+      [el("code", { text: s.ref }), " ", el("span", { class: "rm-subject", text: s.subject }), el("span", { class: "muted", text: ` · ${shortDate(s.date)}` })])));
+  }
+  return box;
+}
+async function removeMyCopy(m) {
+  const d = el("dialog", { class: "confirm-dialog remove-dialog", "aria-labelledby": "rm-title" });
+  const title = el("h2", { id: "rm-title" });
+  const body = el("div", { class: "rm-body" });
+  const msg = el("div", { class: "msg bad", hidden: true });
+  const row = el("div", { class: "row" });
+  d.append(el("form", { method: "dialog" }, title, body, msg, row));
+  d.addEventListener("close", () => d.remove());
+  const button = (text, run, cls = "") => {
+    const b = el("button", { type: "button", class: cls, text });
+    b.addEventListener("click", () => run(b));
+    return b;
+  };
+  const close = () => d.close();
+  const claude = agentsInfo.agents.find((a) => a.id === "claude") || agentsInfo.agents[0];
+  async function check() {
+    title.textContent = `Remove your copy ${m.name}?`;
+    body.replaceChildren(el("p", { class: "muted", text: "Checking what is in it…" }));
+    msg.hidden = true;
+    row.replaceChildren(button("Cancel", close));
+    const r = await api(`/api/projects/remove-check?name=${encodeURIComponent(m.name)}`);
+    if (!r.ok) { say(msg, r.error, "bad"); return; }
+    const x = r.copies[0];
+    if (x.group) {
+      title.textContent = `${m.name} is in the group ${x.group}`;
+      body.replaceChildren(el("p", { text: "Take it out of the group first (the group's card), then remove it." }));
+      row.replaceChildren(button("Close", close));
+      return;
+    }
+    if (r.blocked) {
+      title.textContent = `${m.name} has work that isn't on GitHub`;
+      body.replaceChildren(el("p", { class: "muted", text: "Removing it would lose what is listed here. Commit and push what you want " +
+        "to keep, or delete it, then check again. Open an item to see its files, and a file to see its changes." }),
+        ...r.copies.map(rmCopyBox));
+      row.replaceChildren(
+        button("Open terminal", () => { close(); openTerminal(`~sh:${m.name}`, `${m.name} · terminal`); }),
+        ...(claude ? [button(claude.id === "claude" ? "Open Claude" : `Open ${claude.label}`,
+          () => { close(); openAgent(m.name, m.name, claude.id); })] : []),
+        button("Check again", check, "primary"),
+        button("Close", close));
+      return;
+    }
+    const c = r.cleanup || {};
+    title.textContent = `Remove your copy ${m.name}?`;
+    body.replaceChildren(
+      el("p", { text: `Nothing in it is lost: every commit is on GitHub, and nothing is changed or stashed. Remove stops its site.` }),
+      el("p", { text: c.on ? `Cleanup deletes ~/projects/${m.name}, its containers and their data on ${machineDay(c.delete_day)}, ` +
+        "after checking it again. Until then, Keep on its card brings it back."
+        : `Cleanup is off on this machine, so ~/projects/${m.name} stays until an admin turns it on. Until then, Keep on its card brings it back.` }));
+    row.replaceChildren(button("Cancel", close), button("Remove", async (b) => {
+      busy(b, true, "Removing…");
+      const res = await api("/api/projects/remove-copy", { name: m.name });
+      busy(b, false);
+      if (res.blocked) { check(); return; }
+      if (!res.ok) { say(msg, res.error, "bad"); return; }
+      close();
+      refresh();
+    }, "danger-solid"));
+  }
+  document.body.append(d);
+  d.showModal();
+  check();
 }
 
 function showError(text) { const e = $("#error"); e.hidden = !text; e.textContent = text || ""; }

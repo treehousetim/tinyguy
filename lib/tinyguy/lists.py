@@ -26,6 +26,10 @@ Names (config.NAME_RE) are unique among copies and groups together (both are fol
 origin: catalog, github (added from the person's own GitHub), list (New copy of a
 repository already on it), given:<login> (an admin gave it) or migrated (from earlier
 releases' shared list, by migration 0003).
+removed_at (only on a copy its person removed with Remove my copy): when, in Unix time. The
+copy stays on the list with its site stopped until cleanup deletes it, once the grace period
+has passed (lib/tinyguy/cleanup.py), or until its person selects Keep. Earlier releases read
+the file and leave the key out when they write it, which keeps the copy.
 
 The catalog (config.load(): catalog.d) is the repositories anyone may add. Earlier releases
 kept one shared list; import_legacy() (migration 0003, and `python3 -m tinyguy.lists
@@ -131,6 +135,17 @@ class PersonalList:
             raise ListError(f"there is already a copy or group called {p.name}")
         return replace(self, copies=self.copies + (p,))
 
+    def with_removed(self, name: str, at: int) -> "PersonalList":
+        """The copy <name> marked removed at <at> (Unix time), or unmarked (at 0: Keep)."""
+        self.copy(name)
+        return replace(self, copies=tuple(replace(p, removed_at=int(at)) if p.name == name else p
+                                          for p in self.copies))
+
+    @property
+    def removed(self) -> list[cfg.Project]:
+        """The copies marked removed, waiting for cleanup."""
+        return [p for p in self.copies if p.removed_at]
+
     def without_copy(self, name: str) -> "PersonalList":
         if self.workspace_of(name) is not None:
             raise ListError(f"{name} is in a group; take it out first")
@@ -152,7 +167,8 @@ class PersonalList:
         """The list file's content (and the helper's `my_list` answer, with "account")."""
         return {"version": VERSION, "account": self.unix,
                 "copies": [{"name": p.name, "repo": p.repo, "branch": p.branch, "label": p.label,
-                            "origin": p.origin, "added": int(p.added)} for p in self.copies],
+                            "origin": p.origin, "added": int(p.added),
+                            **({"removed_at": int(p.removed_at)} if p.removed_at else {})} for p in self.copies],
                 "groups": [{"name": w.name, "label": w.label, "copies": [m.name for m in w.members],
                             "catalog": w.catalog, "formerly": list(w.formerly)} for w in self.groups]}
 
@@ -176,11 +192,15 @@ class PersonalList:
         return cls(unix or str(d.get("account", "")), tuple(copies), tuple(groups))
 
 
+def _when(v) -> int:
+    """A Unix time from a list file (0 when it isn't one)."""
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
+
+
 def _copy(x: dict) -> cfg.Project:
-    added = x.get("added", 0)
     return cfg.Project(str(x["name"]), str(x.get("repo", "")), str(x.get("label") or x["name"]),
                        branch=str(x.get("branch", "") or ""), origin=str(x.get("origin", "")),
-                       added=added if isinstance(added, int) and not isinstance(added, bool) else 0)
+                       added=_when(x.get("added", 0)), removed_at=_when(x.get("removed_at", 0)))
 
 
 def _group(x: dict, members: list[cfg.Project]) -> cfg.Workspace:
@@ -380,25 +400,31 @@ def free_name(lst: PersonalList, base: str, on_disk=()) -> str:
     return name
 
 
-def every_list(lists_dir: Path | None = None) -> list[PersonalList]:
+def every_list(lists_dir: Path | None = None, strict: bool = False) -> list[PersonalList]:
     """Every list file's list (root: the account helper). A file that isn't a list is left
-    out (the helper reports it to its person when they ask for theirs)."""
+    out (the helper reports it to its person when they ask for theirs); strict: ListError
+    instead (cleanup decides from every list that no copy of a repository is left)."""
     d = LISTS_DIR if lists_dir is None else lists_dir
     out = []
     for f in sorted(d.glob("*.json")) if d.is_dir() else []:
         try:
             out.append(parse(f.read_text(), f.stem))
-        except (OSError, ListError):
-            continue
+        except OSError as e:
+            if strict:
+                raise ListError(f"{f}: {e.strerror or e}") from None
+        except ListError as e:
+            if strict:
+                raise ListError(f"{f}: {e}") from None
     return out
 
 
-def repos_in_use(c: cfg.Config | None = None, lists_dir: Path | None = None) -> list[str]:
+def repos_in_use(c: cfg.Config | None = None, lists_dir: Path | None = None, strict: bool = False) -> list[str]:
     """Every repository something on this machine is for: the catalog's (not removed) and
-    every person's list's; sorted, each once (compared without regard to case)."""
+    every person's list's; sorted, each once (compared without regard to case). strict: a
+    list file that can't be read is a ListError (every_list)."""
     c = cfg.load() if c is None else c
     repos = list(c.catalog_repos)
-    for lst in every_list(lists_dir):
+    for lst in every_list(lists_dir, strict):
         repos += lst.repos
     return sorted(distinct(repos), key=str.lower)
 

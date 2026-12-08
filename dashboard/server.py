@@ -44,6 +44,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from tinyguy import cleanup  # noqa: E402
 from tinyguy import config as cfg  # noqa: E402
 from tinyguy import users as usr  # noqa: E402
 from tinyguy import lists  # noqa: E402
@@ -570,6 +571,7 @@ def build_state(c: cfg.Config, lst: lists.PersonalList) -> dict:
     copy, or one per group covering several copies. The dashboard draws them with the
     person's own clones (the account helper's `copies`)."""
     projects = {}
+    sweep = cleanup.read_settings()
     for p in lst.copies:
         w = lst.workspace_of(p.name)
         projects[p.name] = {
@@ -581,6 +583,10 @@ def build_state(c: cfg.Config, lst: lists.PersonalList) -> dict:
             "origin": p.origin,
             "session": w.name if w else p.name,
         }
+        if p.removed_at:        # Remove my copy: deleted by cleanup on delete_on (when cleanup is on)
+            due = cleanup.delete_on(p.removed_at, sweep)
+            projects[p.name].update(removed_at=p.removed_at, delete_on=due if sweep.on else 0,
+                                    delete_day=cleanup.day(due) if sweep.on else "")
     cards = []
     for s in lst.sessions:
         members = s.members if isinstance(s, cfg.Workspace) else [s]
@@ -895,6 +901,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/projects/errors":
             name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0]
             return self._helper({"op": "errors", "login": self._login(), "name": name})
+        if path in self.REMOVE_READS:          # Remove my copy's dialog: what the copy holds, read as its person
+            q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+            if self.headers.get("X-Tinyguy-Actor", ""):     # an admin viewing as them: only the person sees it
+                return self._json({"ok": False, "error": "Only the copy's own person sees what it holds."}, 403)
+            op = self.REMOVE_READS[path]
+            return self._helper({"op": op, "login": self._login(), "name": q.get("name", ""), "kind": q.get("kind", ""),
+                                 "ref": q.get("ref", ""), "path": q.get("path", "")})
+        if path == "/api/admin/cleanup":       # Settings → Machine → Cleanup
+            return self._helper({"op": "cleanup_get", **self._actor()})
         if path == "/api/projects/recipe":
             repo = (parse_qs(urlsplit(self.path).query).get("repo") or [""])[0]
             return self._helper({"op": "recipe", "login": self._login(), "repo": repo})
@@ -1002,8 +1017,10 @@ class Handler(BaseHTTPRequestHandler):
         return {"actor": self._login(), "role": self.headers.get("X-Tinyguy-Role", "")}
 
     # Operations that may take longer than the helper's usual 15 minutes (a reset loading a
-    # large database dump).
-    HELPER_TIMEOUTS = {"reset": 2 * 3600 + 60}
+    # large database dump; a cleanup run deleting several copies).
+    HELPER_TIMEOUTS = {"reset": 2 * 3600 + 60, "cleanup_run": 2 * 3600 + 60}
+    REMOVE_READS = {"/api/projects/remove-check": "copy_check", "/api/projects/remove-files": "copy_files",
+                    "/api/projects/remove-diff": "copy_diff"}
 
     def _helper(self, payload: dict):
         actor = self.headers.get("X-Tinyguy-Actor", "")
@@ -1023,7 +1040,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(resp, 200 if resp.get("ok", True) else 400)
 
     # Operations that change the person's own list.
-    LIST_OPS = {"project_add", "project_remove", "group_create", "group_update", "group_remove"}
+    LIST_OPS = {"project_add", "project_remove", "group_create", "group_update", "group_remove", "copy_remove",
+                "copy_keep"}
 
     POSTS = {
         "/api/welcome/account": lambda self, b: {"op": "welcome", "login": self._login(), "code": b.get("code", "")},
@@ -1090,6 +1108,11 @@ class Handler(BaseHTTPRequestHandler):
                                               "repo": b.get("repo", ""), "branch": b.get("branch", ""),
                                               "name": b.get("name", ""), "label": b.get("label", "")},
         "/api/projects/remove": lambda self, b: {"op": "project_remove", "login": self._login(), "name": b.get("name", "")},
+        "/api/projects/remove-copy": lambda self, b: {"op": "copy_remove", "login": self._login(), "name": b.get("name", "")},
+        "/api/projects/keep": lambda self, b: {"op": "copy_keep", "login": self._login(), "name": b.get("name", "")},
+        "/api/admin/cleanup/settings": lambda self, b: {"op": "cleanup_settings", **self._actor(), "on": b.get("on"),
+                                                        "grace_days": b.get("grace_days")},
+        "/api/admin/cleanup/run": lambda self, b: {"op": "cleanup_run", **self._actor()},
         "/api/projects/clone": lambda self, b: {"op": "clone", "login": self._login(), "name": b.get("name", "")},
         "/api/projects/repo-check": lambda self, b: {"op": "repo_check", "login": self._login(), "repo": b.get("repo", "")},
         "/api/projects/rc": lambda self, b: {"op": "rc", "login": self._login(), "name": b.get("name", ""),

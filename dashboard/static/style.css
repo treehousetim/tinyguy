@@ -1223,3 +1223,40 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .seed-table progress { width: 120px; vertical-align: middle; }
 @media (max-width: 600px) { .seed-table .seed-actions { text-align: left; padding-top: 6px; } }
 .seed-table td:first-child .muted { font-weight: 400; }
+/* Remove my copy (app.js removeMyCopy): what would be lost, by copy, then working folder,
+   branch and stash; a commit or stash entry opens to its files, a file to its diff. */
+.remove-dialog { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.remove-dialog .rm-body { max-height: min(60vh, 640px); overflow: auto; }
+.remove-dialog .row { flex-wrap: wrap; }
+.rm-copy h3 { margin: 4px 0 6px; font-size: 15px; overflow-wrap: anywhere; }
+.rm-group { margin: 8px 0; }
+.rm-group > summary { cursor: pointer; padding: 4px 0; }
+.rm-group > :not(summary) { margin-left: 14px; }
+.rm-entry > summary, .rm-file > summary { cursor: pointer; padding: 3px 0; overflow-wrap: anywhere; }
+.rm-entry > div { margin-left: 16px; }
+.rm-file > summary { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; list-style: none; }
+.rm-file > summary::-webkit-details-marker { display: none; }
+.rm-file > summary::before { content: "▸"; color: var(--muted); }
+.rm-file[open] > summary::before { content: "▾"; }
+.rm-path { overflow-wrap: anywhere; font-size: 13px; }
+.rm-status { font-size: 12px; min-width: 6.5em; color: var(--muted); }
+.rm-status.rm-deleted { color: var(--bad); }
+.rm-status.rm-untracked, .rm-status.rm-added { color: var(--ok); }
+.rm-lines { font-size: 12px; font-variant-numeric: tabular-nums; }
+.rm-diff { margin: 4px 0 8px 16px; }
+.rm-diff pre.diff { margin: 0; padding: 8px 10px; max-height: 360px; overflow: auto; font-size: 12px; line-height: 1.4;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; white-space: pre; }
+.rm-diff pre.diff .add { color: var(--ok); }
+.rm-diff pre.diff .del { color: var(--bad); }
+.rm-diff pre.diff .hunk { color: var(--muted); }
+.copy-row.removed .copy-line { margin-top: 2px; }
+.cleanup-report ul { margin: 0; }
+#machine-card h4 { margin: 14px 0 4px; font-size: 14px; }
+#cleanup-last > p:first-child { margin-top: 0; }
+#cleanup-waiting { margin-bottom: 8px; }
+@media (max-width: 760px) {
+  .remove-dialog { width: 100%; }
+  .remove-dialog .rm-body { max-height: calc(var(--vvh, 100dvh) - 240px); }
+  .rm-status { min-width: 0; }
+  .remove-dialog .row button { flex: 1 1 40%; }
+}

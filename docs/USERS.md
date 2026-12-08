@@ -58,7 +58,7 @@ your list" and **Add repository**.
   GitHub check while the repository is in the catalog, and through your own GitHub access
   when it isn't.
 - **Remove from my list** is on a copy that isn't cloned yet (and isn't cloning or in a
-  group). A cloned copy stays on your list.
+  group). A cloned copy is removed with **Remove my copy** (below).
 - **The catalog** is Settings → **Catalog** (admins): **Add** a repository (owner/name or its
   GitHub address, which the admin's own GitHub access must be able to read), with a label and
   the branch copies start on; **Edit** them; **Remove** it: nobody can add it from the catalog,
@@ -89,6 +89,69 @@ your list" and **Add repository**.
   `config.toml.lists.bak`). projects.d and groups.d stay as they were. A `[[project]]` added
   to config.toml afterwards is read as a catalog entry, and copied into the catalog by the
   next upgrade.
+
+### Removing your copy
+
+**Remove my copy** is on each cloned copy of yours that isn't in a group (the trash button;
+on a phone, the copy's ⋯ menu). Only you can remove your copy. Its dialog first checks the
+copy, as you, for work that isn't on GitHub. Any of these blocks removing it:
+
+- changes in its working folder: modified, added, deleted and untracked files (files git
+  ignores don't count);
+- commits on any local branch that aren't on a remote, branches you never pushed included,
+  and commits on a detached HEAD;
+- any stash entry.
+
+When something blocks it, the dialog shows what would be lost, and nothing is removed. There
+is no way to remove it anyway. The dialog lists the **Working folder** (each changed file with
+its status and lines added and removed), **each branch** (its commits that aren't on a remote,
+with "never pushed" or "N ahead of origin/<branch>") and the **Stash**, each with a count.
+Open a commit or a stash entry to see its files, and a file to see its diff (a binary file
+shows its size). **Open terminal** and **Open Claude** work in the copy; **Check again** reads
+it again, and once nothing blocks, the dialog asks to remove it. What the dialog shows is read
+from your copy when you open it and isn't kept anywhere; nobody else sees it, an admin viewing
+the dashboard as you included.
+
+When nothing blocks it, **Remove** stops the copy's site (its service, its route and its
+containers) and marks it removed on your list. Its card then says **Removed, deleted on
+<date>**, with **Keep**, which takes the mark off. Until cleanup deletes it, the folder, its
+containers' data and its settings are all still there.
+
+### Cleanup
+
+Cleanup deletes removed copies. It is in Settings → Machine → **Cleanup** (admins):
+
+- **Delete removed copies every day**, and the **grace period** (7 days unless an admin
+  changes it, 1 to 365). A machine installed with this release or a later one has cleanup on;
+  a machine upgraded from an earlier release has it off, so nothing is deleted after the
+  upgrade until an admin turns it on. The setting is `/var/lib/tinyguy/cleanup.json`, written
+  by the account helper.
+- **The daily run** (tinyguy-cleanup.timer, about 04:40 machine time) takes each removed copy
+  whose grace period has passed (the date its card shows) and:
+  1. checks it again, as its person; work that appeared since takes the removed mark off and
+     the copy stays;
+  2. takes down its compose project with its data: `docker compose --project-name <the copy's
+     project> down -v --remove-orphans`, then any container, volume or network still labeled
+     with that project, in its person's own Docker;
+  3. deletes `~/projects/<copy>`, its state folder (`~/.config/tinyguy/serve/<copy>`: ports,
+     options and secrets files, the seed marker), its Remote Control and site units, its
+     per-copy option values, and its port slot and route;
+  4. takes it off its person's list;
+  5. records it in the audit log (`journalctl -t tinyguy-users`).
+- **Leftovers.** A copy whose folder was deleted by hand but still has a route, a port slot,
+  a site or Remote Control unit, a state folder, or containers and volumes under its compose
+  project, is cleaned the same way by the daily run, with no grace period. A copy still on its
+  person's list stays there (it shows **Get my copy**), unless it was removed.
+- **Removed catalog entries.** When no copy of a removed catalog entry is left on anyone's
+  list, cleanup deletes its repository and branch option values, its shared secret values and
+  everyone's own values for it, and its catalog entry. Doppler and GitHub tokens stay; the
+  repository comes off their repositories. Seed files stay in Settings → Machine → Seed files.
+- **Run cleanup now** does the same at once (also while the daily run is off) and lists what
+  it did: copies deleted, kept (work appeared), still waiting, leftovers, catalog entries and
+  problems. **Waiting** lists the removed copies and the date each is deleted.
+
+A copy whose cleanup fails (its Docker not answering, files that can't be deleted) keeps its
+mark and is tried again the next day.
 
 ## Coding agents: switching and signing in
 

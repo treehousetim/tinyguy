@@ -83,6 +83,8 @@ PATHS = {
     "TINYGUY_PLUGINS_JOB": TMP / "plugins-job.json",
     "TINYGUY_REBOOT_STATE": TMP / "reboot.json",
     "TINYGUY_REBOOT_NOTICE": TMP / "reboot-notice.json",
+    "TINYGUY_CLEANUP": TMP / "cleanup.json",            # not created: cleanup is off
+    "TINYGUY_CLEANUP_LAST": TMP / "cleanup-last.json",
 }
 for name, path in PATHS.items():
     os.environ[name] = str(path)

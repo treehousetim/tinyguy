@@ -97,6 +97,21 @@ protections assume that, and are these:
 - **Work in people's home folders runs as that person.** The root helper doesn't open,
   create or change files inside a home folder as root, so a link placed there can't
   point it at system files.
+- **Removing a copy: read and deleted as its person.** Remove my copy's dialog shows what the
+  copy holds that isn't on GitHub: its changed files, the commits on its branches that aren't
+  on a remote, its stash entries and, when one is opened, a file's diff. The root helper reads
+  them with git, as the copy's person, when the dialog asks (`copy_check`, `copy_files`,
+  `copy_diff`), and keeps nothing. Only the person's own requests get them: the dashboard
+  refuses them while an admin views it as that person. A diff is only of a file git lists as
+  changed in that working folder, commit or stash entry, and at most 200 KB; a binary file
+  gives only its size. Cleanup deletes a copy as its person too (their Docker, their folders);
+  the helper changes only its own records (serve.json, options.json, the lists). A copy is
+  deleted only after its person removed it, its grace period has passed, and a check as them
+  just before finds nothing that isn't on a remote. Cleanup is off on a machine upgraded from
+  an earlier release until an admin turns it on; its setting is
+  `/var/lib/tinyguy/cleanup.json` (root, 644), written by the helper for admins only. The
+  daily run is a root timer (`tinyguy-cleanup.timer`); the helper accepts a scheduled run only
+  from a connection made as root, and every deletion is recorded in its audit log.
 - **DNS credentials stay with root.** The DNS provider's credentials are entered by admins,
   in the Settings page's DNS section (or in the installer), and stored in `/etc/edge/dns.env`
   (root, 600) through the root helper. They are never shown again: the page shows only

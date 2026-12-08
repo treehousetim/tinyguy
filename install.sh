@@ -131,6 +131,10 @@ else
   sudo install -d -m 755 /etc/tinyguy
   sudo install -m 644 "$CONFIG" /etc/tinyguy/config.toml
   ok "copied ${CONFIG#"$REPO"/} to /etc/tinyguy/config.toml (this machine's config; edit it there)"
+  # A new machine: cleanup is on (Settings → Machine → Cleanup). A machine upgraded from a
+  # release before it has no /var/lib/tinyguy/cleanup.json, which is off (lib/tinyguy/cleanup.py).
+  if out=$(sudo env PYTHONPATH="$REPO/lib" python3 -m tinyguy.cleanup fresh 2>&1); then ok "$out"
+  else note "NOT OK: $out"; fi
   if [ -d "$REPO/workspaces" ] && [ ! -d /etc/tinyguy/workspaces ]; then
     sudo cp -a "$REPO/workspaces" /etc/tinyguy/workspaces && sudo chown -R root:root /etc/tinyguy/workspaces
     ok "copied workspaces/ to /etc/tinyguy/workspaces"
@@ -323,6 +327,8 @@ if [ $CHECK = 0 ]; then
   fi
   sudo systemctl enable --now tinyguy-dashboard.service tinyguy-term.service >/dev/null 2>&1
   sudo systemctl enable --now tinyguy-github-recheck.timer >/dev/null 2>&1 && ok "daily GitHub token recheck scheduled"
+  # Daily; it does nothing while cleanup is off (Settings → Machine → Cleanup).
+  sudo systemctl enable --now tinyguy-cleanup.timer >/dev/null 2>&1 && ok "daily cleanup scheduled (it runs while cleanup is on)"
   # The copy sites' routes, in this release's form (sign-in, header rules), then Caddy reloads.
   if sudo env PYTHONPATH="$REPO/lib" python3 -m tinyguy.provision routes; then ok "copy site routes written"
   else note "NOT OK: couldn't write the copy site routes"; fi

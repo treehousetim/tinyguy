@@ -163,6 +163,13 @@ A copy that an earlier Tiny Guy started has its containers under the project nam
 then. Its next Start, Stop or Migrate finds them (by the copy's override file) and keeps using
 that name for the copy, so Stop and Restart stop them and its volumes stay.
 
+**A copy is its compose project and its folder.** When the host deletes a copy, it runs
+`docker compose --project-name <the copy's project> down -v --remove-orphans`, removes any
+container, volume or network still labeled with that project, then deletes the copy's folder.
+There is no separate teardown command: data a copy keeps anywhere else (a bind mount outside
+its folder, a database on another host) isn't deleted with it. When the project name is
+hard-coded and another of the person's copies uses it too, the host leaves that project as it is.
+
 ## `[env]`: fixed settings
 
 Settings every copy gets, the same for everyone. A value may use `${NAME}` for any of the

@@ -127,6 +127,19 @@ Their list and the catalog (any active person; each uses their *own* GitHub logi
                                                   repository on their list)
   project_remove {login, name}                 -> off their list: only a copy they haven't cloned (and that
                                                   isn't cloning or in a group)
+  copy_check    {login, name}                  -> Remove my copy's dialog: what removing their copy would
+                                                  lose (working folder, branches, stash), read as them now
+                                                  and never kept (lib/tinyguy/cleanup.py)
+  copy_files    {login, name, kind, ref}       -> a commit's or stash entry's files, read as them
+  copy_diff     {login, name, kind, ref, path} -> one file's diff (capped; a binary file: its size)
+  copy_remove   {login, name}                  -> Remove my copy: refused while anything would be lost;
+                                                  else its site stops and the copy is marked for cleanup
+  copy_keep     {login, name}                  -> Keep: the mark comes off
+  cleanup_get   {actor, role}                  -> cleanup's settings, its last run, the copies waiting (admins)
+  cleanup_settings {actor, role, on, grace_days} -> turn cleanup on or off, the grace period (admins)
+  cleanup_run   {actor, role} | {scheduled}    -> delete marked copies past their grace period, leftovers
+                                                  and removed catalog entries no copy is left of (admins'
+                                                  Run cleanup now; scheduled: tinyguy-cleanup.timer, as root)
   copies        {login}                        -> their copy of each one on their list: branch, changes
   clone         {login, name}                  -> gh repo clone into their ~/projects/<name>
                                                   (then Remote Control for it, if they're logged in to Claude)
@@ -186,6 +199,7 @@ from pathlib import Path
 
 from . import agentjob
 from . import agents as ag
+from . import cleanup
 from . import config as cfg
 from . import dnsjob
 from . import dnsprovider
@@ -614,6 +628,7 @@ class Helper:
         self.catalog_groups_d = (catalog_groups_d if catalog_groups_d is not None
                                  else cfg.CATALOG_GROUPS_D if catalog_d is None else self.catalog_d.parent / "catalog-groups.d")
         self.lists_dir = lists.LISTS_DIR if lists_dir is None else lists_dir
+        self.cleanup_settings, self.cleanup_last = cleanup.SETTINGS, cleanup.LAST    # (tests: temporary ones)
         self.dry_run = dry_run      # tests: decide everything, run nothing
         # The DNS section's files (tests: temporary ones, which dns_set writes even in dry_run).
         f = dns_files or {}
@@ -646,14 +661,16 @@ class Helper:
                      "copies", "options_get", "github_list", "secrets_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
                      "agents_get", "agents_status", "agents_session", "plugins_list", "reboot_get", "checks",
-                     "errors",
+                     "errors", "copy_check", "copy_files", "copy_diff", "cleanup_get",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
                      "plugin_call"}
     # Operations that change only what is their own (a copy's data, the seed folders), for
     # minutes at a time: they don't hold the change lock (op_reset takes it to start a copy).
-    UNLOCKED_OPS = {"reset", "seed_list", "seed_remove"}
+    # cleanup_run runs for minutes: it takes the change lock for each copy it deletes.
+    UNLOCKED_OPS = {"reset", "seed_list", "seed_remove", "cleanup_run"}
     _change_lock = threading.Lock()
+    _cleanup_lock = threading.Lock()       # one cleanup run at a time
     _seed_lock = threading.Lock()          # one seed file upload at a time
 
     def handle(self, req: dict) -> dict:
@@ -1681,6 +1698,9 @@ rm -rf "$HOME/.local/share/claude"
             taken = [f"{p} (in {busy[p]})" for p in projects if p in busy]
             if taken:
                 raise Refused("already in a group: " + ", ".join(taken))
+            removed = [p for p in projects if lst.copy(p).removed_at]
+            if removed:
+                raise Refused("removed (Keep brings it back first): " + ", ".join(removed))
             slug = self.group_slug(label)
             name = lists.free_name(lst, slug, self._on_disk(u, slug))
             box[0] = lst.with_group(cfg.Workspace(name, label, [lst.copy(n) for n in projects]))
@@ -1709,6 +1729,8 @@ rm -rf "$HOME/.local/share/claude"
                 other = lst.workspace_of(add)
                 if other is not None and other.name != w.name:
                     raise Refused(f"{add} is in {other.label}; take it out there first")
+                if lst.copy(add).removed_at:
+                    raise Refused(f"{add} is removed: Keep brings it back first")
                 if add not in projects:
                     projects.append(add)
             if remove:
@@ -3381,6 +3403,8 @@ esac
                     raise Refused("couldn't make the workspace: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
         elif not self.dry_run and not self._copies_present(u, [name]):
             raise Refused(f"you have no copy of {name} yet")
+        if w is None and on != "off" and lst.copy(name).removed_at:
+            raise Refused(f"{name} is removed: select Keep to use it again")
         state = self.rc_set(u, name, on)
         audit("rc", f"name={name} {on} -> {state}", u.login)
         return {"ok": True, "name": name, "rc": state}
@@ -3669,6 +3693,8 @@ esac
         lst = self._list(u, c)
         if not any(p.name == name for p in lst.copies):
             raise Refused(f"no project called {name}")
+        if on != "off" and lst.copy(name).removed_at:
+            raise Refused(f"{name} is removed: select Keep to use it again")
         try:
             pw = pwd.getpwnam(u.unix)
         except KeyError:
@@ -4903,6 +4929,459 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         done.append("account locked; terminal, clone and check jobs, user services and processes stopped")
         return done
 
+    # ----------------------------------------------------------- removing a copy, and cleanup
+    # lib/tinyguy/cleanup.py: what blocks removing a copy and what it would lose (read as the
+    # person, never kept), the teardown (as the person), the settings. Here: the requests, the
+    # helper's own files (serve.json, options.json, the lists, the catalog, tokens, secrets).
+    def _my_copy(self, req: dict) -> tuple[usr.User, cfg.Project, lists.PersonalList]:
+        u = self._active(req)
+        lst = self._list(u)
+        name = str(req.get("name", ""))
+        try:
+            return u, lst.copy(name), lst
+        except KeyError:
+            raise Refused(f"you have no copy called {name} on your list") from None
+
+    def _cleanup_public(self, removed_at: int = 0) -> dict:
+        """Cleanup's settings for a person, and when it deletes a copy removed at
+        <removed_at> (0: one removed now)."""
+        s = cleanup.read_settings(self.cleanup_settings)
+        due = cleanup.delete_on(removed_at or int(time.time()), s)
+        return {"on": s.on, "grace_days": s.grace_days, "delete_on": due, "delete_day": cleanup.day(due)}
+
+    def op_copy_check(self, req: dict) -> dict:
+        """Remove my copy's dialog: what removing it would lose, read as them now (nothing is
+        kept). Grouped by copy (one), then working folder, each branch, the stash."""
+        u, p, lst = self._my_copy(req)
+        w = lst.workspace_of(p.name)
+        if self.dry_run:
+            d = {"exists": True, "git": True, "blocked": False, "working": {"count": 0, "files": [], "truncated": False},
+                 "branches": [], "stash": []}
+        else:
+            d = run_as(u.unix, cleanup.u_details, str(self._home(u)), p.name, timeout=180)
+        copy = {"name": p.name, "repo": p.repo, "label": p.label, "group": w.label if w else "",
+                "removed_at": p.removed_at, **d}
+        return {"ok": True, "copies": [copy], "blocked": bool(d.get("blocked")),
+                "cleanup": self._cleanup_public(p.removed_at)}
+
+    def _git_item(self, req: dict, kinds: tuple[str, ...]) -> tuple[usr.User, cfg.Project, str, str]:
+        u, p, _ = self._my_copy(req)
+        kind, ref = str(req.get("kind", "")), str(req.get("ref", ""))
+        if kind not in kinds:
+            raise Refused(f"kind must be {' or '.join(kinds)}")
+        if kind == "commit" and not cleanup.HASH_RE.fullmatch(ref) or kind == "stash" and not cleanup.STASH_RE.fullmatch(ref):
+            raise Refused(f"{ref!r} isn't a {kind}")
+        return u, p, kind, ref
+
+    def op_copy_files(self, req: dict) -> dict:
+        """A commit's (not on a remote) or a stash entry's files, read as them."""
+        u, p, kind, ref = self._git_item(req, ("commit", "stash"))
+        if self.dry_run:
+            return {"ok": True, "files": [], "count": 0, "truncated": False}
+        r = run_as(u.unix, cleanup.u_item_files, str(self._home(u)), p.name, kind, ref, timeout=120)
+        if r.get("error"):
+            raise Refused(r["error"])
+        return {"ok": True, **r}
+
+    def op_copy_diff(self, req: dict) -> dict:
+        """One file's diff, read as them (at most cleanup.DIFF_LIMIT bytes; a binary file: its size)."""
+        u, p, kind, ref = self._git_item(req, ("working", "commit", "stash"))
+        path = str(req.get("path", ""))
+        if self.dry_run:
+            return {"ok": True, "path": path, "diff": "", "truncated": False}
+        r = run_as(u.unix, cleanup.u_file_diff, str(self._home(u)), p.name, kind, ref, path, timeout=120)
+        if r.get("error"):
+            raise Refused(r["error"])
+        return {"ok": True, **r}
+
+    def _stop_copy_site(self, u: usr.User, name: str) -> None:
+        """The copy's site off: its route, its service (whose stop takes its containers down),
+        and its compose project's containers when the service wasn't running. Its port slot
+        stays until cleanup deletes the copy."""
+        c = self.config()
+        d = self._serve_db()
+        gone = [k for k, s in d["sites"].items() if s.get("unix") == u.unix and s.get("copy") == name]
+        for k in gone:
+            d["sites"].pop(k)
+        if gone:
+            self._save_serve_db(d)
+            self.write_routes(c, d)
+        if self.dry_run:
+            return
+        unit = f"tinyguy-serve@{name}.service"
+        running = as_user(u.unix, ["systemctl", "--user", "is-active", "-q", unit], timeout=30).returncode == 0
+        as_user(u.unix, ["bash", "-c", self.SERVE_SWITCH, "serve", name, "off"], timeout=240)
+        if not running:
+            as_user(u.unix, ["python3", "-m", "tinyguy.serve", "stop", name], timeout=300,
+                    extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+
+    def op_copy_remove(self, req: dict) -> dict:
+        """Remove my copy: refused while anything in it would be lost (cleanup.blockers, read
+        as them); else its site stops and the copy is marked on their list (removed_at).
+        Cleanup deletes it once the grace period has passed; Keep unmarks it."""
+        u, p, lst = self._my_copy(req)
+        if p.removed_at:
+            return {"ok": True, "removed_at": p.removed_at, "cleanup": self._cleanup_public(p.removed_at)}
+        w = lst.workspace_of(p.name)
+        if w is not None:
+            raise Refused(f"{p.name} is in the group {w.label}: take it out of the group first")
+        if not self.dry_run:
+            home = self._home(u)
+            if not self._kinds(u, [home / "projects" / p.name])[0]:
+                raise Refused(f"you have no ~/projects/{p.name}: Remove from my list takes it off your list")
+            b = run_as(u.unix, cleanup.u_blockers, str(home), p.name, timeout=180)
+            if b.get("blocked"):
+                return {"ok": False, "blocked": True,
+                        "error": f"{p.name} has work that isn't on GitHub: check again to see it"}
+        self._stop_copy_site(u, p.name)
+        now = int(time.time())
+        with self._changing_list(u) as box:
+            box[0] = box[0].with_removed(p.name, now)
+        audit("copy-remove", f"name={p.name} repo={p.repo} account={u.unix}", u.login)
+        return {"ok": True, "removed_at": now, "cleanup": self._cleanup_public(now)}
+
+    def op_copy_keep(self, req: dict) -> dict:
+        """Keep: the removed mark comes off; the copy is theirs as before (its site starts
+        again when they start it)."""
+        u, p, _ = self._my_copy(req)
+        if p.removed_at:
+            with self._changing_list(u) as box:
+                box[0] = box[0].with_removed(p.name, 0)
+            audit("copy-keep", f"name={p.name} account={u.unix}", u.login)
+        return {"ok": True}
+
+    def op_cleanup_get(self, req: dict) -> dict:
+        """Settings → Machine → Cleanup: on or off, the grace period, the last run, and the
+        copies waiting (account, copy, repository and when each is deleted; nothing of what
+        the copies hold)."""
+        self._admin(req)
+        s = cleanup.read_settings(self.cleanup_settings)
+        waiting = sorted(({"account": lst.unix, "copy": p.name, "repo": p.repo, "removed_at": p.removed_at,
+                           "delete_on": cleanup.delete_on(p.removed_at, s),
+                           "delete_day": cleanup.day(cleanup.delete_on(p.removed_at, s))}
+                          for lst in lists.every_list(self.lists_dir) for p in lst.removed),
+                         key=lambda x: (x["delete_on"], x["account"], x["copy"]))
+        return {"ok": True, "on": s.on, "grace_days": s.grace_days, "default_grace_days": cleanup.GRACE_DAYS,
+                "max_grace_days": cleanup.MAX_GRACE_DAYS, "changed_by": s.changed_by, "changed_at": s.changed_at,
+                "waiting": waiting, "last": cleanup.read_last(self.cleanup_last)}
+
+    def op_cleanup_settings(self, req: dict) -> dict:
+        actor = self._admin(req)
+        s = cleanup.read_settings(self.cleanup_settings)
+        on = s.on if req.get("on") is None else req["on"]
+        days = s.grace_days if req.get("grace_days") is None else req["grace_days"]
+        if not isinstance(on, bool):
+            raise Refused("on must be true or false")
+        if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= cleanup.MAX_GRACE_DAYS:
+            raise Refused(f"the grace period is 1 to {cleanup.MAX_GRACE_DAYS} days")
+        new = cleanup.Settings(on=on, grace_days=days, changed_by=actor, changed_at=int(time.time()))
+        cleanup.write_settings(new, self.cleanup_settings)
+        audit("cleanup-settings", f"on={on} grace_days={days}", actor)
+        return {"ok": True, "on": on, "grace_days": days}
+
+    def op_cleanup_run(self, req: dict) -> dict:
+        """Run cleanup now (an admin), or the daily run (tinyguy-cleanup.timer, connecting as
+        root; only while cleanup is on). One run at a time."""
+        scheduled = bool(req.get("scheduled"))
+        if scheduled:
+            if req.get("_peer_uid") != 0:
+                raise Refused("only the daily cleanup timer starts a scheduled run")
+            actor = "daily cleanup"
+        else:
+            actor = self._admin(req)
+        if not self._cleanup_lock.acquire(blocking=False):
+            raise Refused("cleanup is running already")
+        try:
+            report = self.cleanup_run(actor, scheduled)
+        finally:
+            self._cleanup_lock.release()
+        return {"ok": True, "report": report}
+
+    def cleanup_run(self, actor: str, scheduled: bool = False, now: int | None = None) -> dict:
+        """Marked copies past their grace period, then leftovers, then removed catalog entries
+        no copy is left of. The report names accounts, copies and repositories, never what
+        the copies held; it is kept in cleanup.LAST for the Cleanup section."""
+        s = cleanup.read_settings(self.cleanup_settings)
+        now = int(time.time()) if now is None else now
+        report: dict = {"started": int(time.time()), "by": actor, "scheduled": scheduled, "on": s.on,
+                        "grace_days": s.grace_days, "removed": [], "kept": [], "waiting": [], "leftovers": [],
+                        "catalog": [], "errors": []}
+        if scheduled and not s.on:
+            report["off"] = True
+        else:
+            for lst in lists.every_list(self.lists_dir):
+                for p in lst.removed:
+                    due = cleanup.delete_on(p.removed_at, s)
+                    if due > now:
+                        report["waiting"].append({"account": lst.unix, "copy": p.name, "repo": p.repo,
+                                                  "delete_on": due, "delete_day": cleanup.day(due)})
+                        continue
+                    with self._change_lock:
+                        self._collect(lst.unix, p.name, report, actor)
+            self._leftovers(report, actor)
+            with self._change_lock:
+                self._tombstones(report, actor)
+        report["finished"] = int(time.time())
+        cleanup.write_last(report, self.cleanup_last)
+        audit("cleanup-run", cleanup.summary(report), actor)
+        return report
+
+    def _teardown(self, unix: str, name: str, others: list[str], recheck: bool) -> dict:
+        """cleanup.teardown as the person (their systemd running first, for their units and
+        Docker), then the helper's own records of the copy (_release) once it is gone."""
+        if self.dry_run:
+            res = {"ok": True, "done": ["(dry run)"], "problems": []}
+        else:
+            try:
+                self._linger(usr.User("", unix, "member", "active"))
+            except (Refused, subprocess.SubprocessError, OSError) as e:
+                log.warning("cleanup: %s's systemd: %s", unix, e)
+            try:
+                res = run_as(unix, cleanup.u_teardown, str(self._home(unix)), name, others, recheck, timeout=3600)
+            except AsUserError as e:
+                res = {"ok": False, "done": [], "problems": [str(e)]}
+        if res.get("ok"):
+            res["done"] = res.get("done", []) + self._release(unix, name)
+        return res
+
+    def _release(self, unix: str, name: str) -> list[str]:
+        """The helper's own records of a deleted copy: its route and port slot (serve.json),
+        its per-copy option values (options.json), its clone and checks jobs."""
+        done = []
+        d = self._serve_db()
+        sites = [k for k, s in d["sites"].items() if s.get("unix") == unix and s.get("copy") == name]
+        for k in sites:
+            d["sites"].pop(k)
+        slot = (d["slots"].get(unix) or {}).pop(name, None)
+        if unix in d["slots"] and not d["slots"][unix]:
+            d["slots"].pop(unix)
+        if sites or slot is not None:
+            self._save_serve_db(d)
+            done.append("route and port slot released" if sites else "port slot released")
+            if sites:
+                self.write_routes(self.config(), d)
+        o = self._options()
+        if name in (o["copy"].get(unix) or {}):
+            o["copy"][unix].pop(name)
+            if not o["copy"][unix]:
+                o["copy"].pop(unix)
+            self._save_options(o)
+            done.append("its option values deleted")
+        if not self.dry_run:
+            for unit in (self.clone_unit(unix, name), self.checks_unit(unix, name)):
+                subprocess.run(["systemctl", "stop", unit], check=False, capture_output=True, timeout=60)
+        return done
+
+    def _collect(self, unix: str, name: str, report: dict, actor: str) -> None:
+        """One marked copy past its grace period (the change lock held): checked again as its
+        person, then deleted and taken off their list, or unmarked when work appeared."""
+        try:
+            lst = self._list(unix)
+            p = lst.copy(name)
+        except (Refused, KeyError):
+            return
+        if not p.removed_at:            # Keep, meanwhile
+            return
+        item = {"account": unix, "copy": name, "repo": p.repo}
+        w = lst.workspace_of(name)
+        if w is not None:
+            report["errors"].append({**item, "error": f"it is in the group {w.label}"})
+            return
+        if unix not in self._working_accounts():
+            report["errors"].append({**item, "error": f"{unix} isn't an active account here"})
+            return
+        res = self._teardown(unix, name, [x.name for x in lst.copies if x.name != name], recheck=True)
+        if res.get("blocked"):
+            with lists.locked(self.lists_dir):
+                now = self._list(unix)
+                if any(x.name == name and x.removed_at for x in now.copies):
+                    lists.save(now.with_removed(name, 0), self.lists_dir)
+            why = self.blocked_text(res["blocked"])
+            report["kept"].append({**item, "reason": why})
+            audit("cleanup-keep", f"account={unix} copy={name}: unmarked, {why}", actor)
+            return
+        if not res.get("ok"):
+            report["errors"].append({**item, "error": "; ".join(res.get("problems") or ["it couldn't be deleted"])})
+            return
+        self._off_list(unix, name)
+        report["removed"].append({**item, "done": res["done"]})
+        audit("cleanup", f"account={unix} copy={name} repo={p.repo}: {'; '.join(res['done'])}", actor)
+
+    def _working_accounts(self) -> list[str]:
+        """The accounts cleanup works in: everyone active on the user list, and the machine
+        account, whose Linux account exists. (A revoked person's account is locked and
+        nothing of theirs runs; cleanup leaves it as it is.)"""
+        names = [u.unix for u in self.registry().users if u.status == "active"] + [self.config().admin_account]
+        return [n for n in dict.fromkeys(names) if self.dry_run or account_exists(n)]
+
+    def _off_list(self, unix: str, name: str) -> None:
+        with lists.locked(self.lists_dir):
+            lst = self._list(unix)
+            if any(x.name == name for x in lst.copies):
+                lists.save(lst.without_copy(name), self.lists_dir)
+
+    @staticmethod
+    def blocked_text(b: dict) -> str:
+        """What blocks deleting a copy, counted (no file names or commit subjects)."""
+        parts = []
+        if not b.get("git", True):
+            parts.append("its folder isn't a git repository")
+        if b.get("working"):
+            parts.append(f"{b['working']} changed files")
+        for br, n in (b.get("branches") or {}).items():
+            parts.append(f"{n} commits on {br} not on GitHub")
+        if b.get("stash"):
+            parts.append(f"{b['stash']} stash entries")
+        return "work appeared: " + ", ".join(parts) if parts else "work appeared"
+
+    def _leftovers(self, report: dict, actor: str) -> None:
+        """Copies whose ~/projects/<name> is gone but which still have a route, a port slot,
+        a site or Remote Control unit, a state folder (and through it containers and volumes):
+        cleaned with no grace period. A copy on its person's list stays there unless it is
+        marked removed. Names of their groups are left alone."""
+        db = self._serve_db()
+        found: dict[str, dict[str, list[str]]] = {}
+        for unix, slots in db["slots"].items():
+            for n in slots or {}:
+                found.setdefault(unix, {}).setdefault(n, []).append("port slot")
+        for s in db["sites"].values():
+            found.setdefault(str(s.get("unix", "")), {}).setdefault(str(s.get("copy", "")), []).append("route")
+        working = self._working_accounts()
+        for unix in working:
+            if self.dry_run:
+                continue
+            try:
+                r = run_as(unix, cleanup.u_leftover_names, str(self._home(unix)), timeout=60)
+            except AsUserError as e:
+                report["errors"].append({"account": unix, "copy": "", "error": f"leftovers: {e}"})
+                continue
+            for n, what in (r.get("names") or {}).items():
+                found.setdefault(unix, {}).setdefault(n, []).extend(what)
+        for unix, names in sorted(found.items()):
+            names = {n: w for n, w in names.items() if cfg.NAME_RE.fullmatch(n)}
+            if not names or not usr.UNIX_RE.fullmatch(unix):
+                continue
+            if not self.dry_run and not account_exists(unix):       # no account: only the helper's records
+                with self._change_lock:
+                    for n, what in sorted(names.items()):
+                        done = self._release(unix, n)
+                        if done:
+                            report["leftovers"].append({"account": unix, "copy": n, "had": what,
+                                                        "done": done + [f"there is no account {unix}"]})
+                continue
+            if unix not in working:            # a revoked person's: left as it is
+                continue
+            try:
+                lst = self._list(unix)
+            except Refused as e:
+                report["errors"].append({"account": unix, "copy": "", "error": str(e)})
+                continue
+            groups = {w.name for w in lst.groups}
+            todo = [n for n in sorted(names) if n not in groups]
+            if not todo:
+                continue
+            present = set(todo) if self.dry_run else set(
+                run_as(unix, cleanup.u_present, str(self._home(unix)), todo, timeout=60))
+            for n in todo:
+                if n in present:
+                    continue
+                if not self.dry_run and subprocess.run(["systemctl", "is-active", "-q", self.clone_unit(unix, n)],
+                                                       check=False, timeout=10).returncode == 0:
+                    continue
+                item = {"account": unix, "copy": n, "had": sorted(set(names[n]))}
+                with self._change_lock:
+                    res = self._teardown(unix, n, [x.name for x in lst.copies if x.name != n], recheck=False)
+                    if not res.get("ok"):
+                        report["errors"].append({**item, "error": "; ".join(res.get("problems") or ["not cleaned"])})
+                        continue
+                    on_list = next((x for x in self._list(unix).copies if x.name == n), None)
+                    if on_list is not None and on_list.removed_at:
+                        self._off_list(unix, n)
+                        res["done"].append("taken off the list (it was removed)")
+                report["leftovers"].append({**item, "done": res["done"]})
+                audit("cleanup-leftover", f"account={unix} copy={n} had={','.join(item['had'])}: {'; '.join(res['done'])}",
+                      actor)
+
+    def _tombstones(self, report: dict, actor: str) -> None:
+        """Each removed catalog entry no copy is left of (not in lists.repos_in_use, read
+        from every list; a list that can't be read stops this step): its machine-level
+        settings, then its catalog.d file. Doppler and GitHub tokens stay; the repository
+        comes off their repositories."""
+        c = self.config()
+        try:
+            in_use = {r.lower() for r in lists.repos_in_use(c, self.lists_dir, strict=True)}
+        except lists.ListError as e:
+            report["errors"].append({"account": "", "copy": "", "error": f"removed catalog entries not cleaned: {e}"})
+            return
+        for e in c.catalog:
+            if not e.removed or e.read_only or e.repo.lower() in in_use:
+                continue
+            done = self.forget_repo(e.repo)
+            cfg.catalog_file(e.repo, self.catalog_d).unlink(missing_ok=True)
+            done.append("its catalog entry deleted")
+            report["catalog"].append({"repo": e.repo, "done": done})
+            audit("catalog-forget", f"repo={e.repo}: {'; '.join(done)}", actor)
+
+    def forget_repo(self, repo: str) -> list[str]:
+        """A repository nothing on the machine is for any more: its repository and branch
+        option values, its shared secret values and everyone's own values for it, and the
+        repository off every Doppler and GitHub token's repositories (the tokens stay)."""
+        low = repo.lower()
+        done = []
+        o = self._options()
+        dropped = [(lvl, k) for lvl in ("repo", "branch") for k in list(o[lvl]) if k.lower() == low]
+        for lvl, k in dropped:
+            o[lvl].pop(k)
+        if dropped:
+            self._save_options(o)
+            done.append("repository and branch option values deleted")
+
+        def off(entries: dict) -> bool:
+            changed = False
+            for t in entries.values():
+                rs = t.get("repos") if isinstance(t, dict) else None
+                if isinstance(rs, list) and any(str(r).lower() == low for r in rs):
+                    t["repos"] = [r for r in rs if str(r).lower() != low]
+                    changed = True
+            return changed
+        if self.dry_run:
+            return done
+        tokens = self._tokens()
+        if off(tokens):
+            self._save_tokens(tokens)
+            done.append("taken off Doppler tokens' repositories")
+        gs = self._gh_shared()
+        if off(gs):
+            self._gh_save_shared(gs)
+            done.append("taken off shared GitHub tokens' repositories")
+        mine = 0
+        for u in [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]:
+            try:
+                meta = self._gh_meta(u)
+                if off(meta):
+                    self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
+                    mine += 1
+            except (AsUserError, OSError) as e:
+                log.warning("cleanup: GitHub tokens of %s: %s", u.unix, e)
+        if mine:
+            done.append(f"taken off {mine} people's own GitHub tokens' repositories")
+        shared = self._sec_shared_file(repo)
+        if shared.exists():
+            shared.unlink()
+            done.append("shared secret values deleted")
+        people = 0
+        for f in sorted((SECRETS_DIR / "people").glob("*.json")) if (SECRETS_DIR / "people").is_dir() else []:
+            d = self._sec_read(f)
+            keys = [k for k in d if str(k).lower() == low]
+            if keys:
+                for k in keys:
+                    d.pop(k)
+                self._sec_write(f, d, False)
+                people += 1
+        if people:
+            done.append(f"{people} people's own secret values for it deleted")
+        return done
+
 
 # ------------------------------------------------------------------ server ---
 
@@ -4914,14 +5393,16 @@ def peer_uid(sock: socket.socket) -> int:
 def serve(helper: Helper, allowed_uid: int, path: Path = SOCKET) -> None:
     class H(socketserver.StreamRequestHandler):
         def handle(self):
-            if peer_uid(self.request) not in (allowed_uid, 0):
-                log.warning("refused a connection from uid %s", peer_uid(self.request))
+            uid = peer_uid(self.request)
+            if uid not in (allowed_uid, 0):
+                log.warning("refused a connection from uid %s", uid)
                 return
             raw = self.rfile.readline(MAX_REQUEST)
             try:
                 req = json.loads(raw)
                 if not isinstance(req, dict):
                     raise ValueError("not an object")
+                req["_peer_uid"] = uid      # who connected (root: a timer of Tiny Guy's), never the request's
                 if req.get("op") == "seed_put":     # a file follows the request line, after {"ready": true}
                     self.request.settimeout(600)     # a stalled upload ends
                     try:
