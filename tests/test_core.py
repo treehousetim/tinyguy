@@ -1765,8 +1765,67 @@ class CopyComposeProjectTests(unittest.TestCase):
         with mock.patch.object(srv.subprocess, "run", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(srv.project_name(self.home, "web", c, srv.detect(c), {}), ("web", ""))   # its own is there
             srv._down_others(self.home, "web", "web", {}, c)
-        self.assertIn(["docker", "compose", "--project-name", "old", "down"], calls)
-        self.assertNotIn(["docker", "compose", "--project-name", "web", "down"], calls)
+        self.assertIn(["docker", "compose", "--project-name", "old", "--profile", "*", "down"], calls)
+        self.assertFalse([x for x in calls if x[:4] == ["docker", "compose", "--project-name", "web"]])
+
+    def test_compose_profiles_reach_every_command_and_stop_takes_every_profile(self):
+        """A copy's COMPOSE_PROFILES option: up, migrate and the logs start and follow those
+        profiles' services; Stop runs down with every profile (COMPOSE_PROFILES=*)."""
+        import contextlib, io
+        from unittest import mock
+        services = {"web": {"container": "", "targets": [80]}, "search": {"container": "", "targets": [9200]}}
+        c = self.copy("shop", {"compose.yaml": "services: {}\n",
+                               ".tinyguy.toml": '[serve]\nmigrate = "./migrate"\n'
+                                                '[options.COMPOSE_PROFILES]\nchoices = ["", "search"]\ndefault = ""\n'})
+        (srv.state_dir(self.home, "shop") / "options.env").write_text("COMPOSE_PROFILES=search\n")
+        said, calls, logs = self.start("shop", services)
+        self.assertEqual(logs["COMPOSE_PROFILES"], "search")
+        envs = []
+
+        def run(cmd, **kw):
+            envs.append((cmd, dict(kw.get("env") or {})))
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        with mock.patch.object(srv.subprocess, "run", side_effect=run), mock.patch.object(srv.Path, "home", return_value=self.home), \
+                contextlib.redirect_stdout(io.StringIO()):
+            srv.migrate("shop")
+            srv.stop("shop")
+        by = {cmd[-1]: env for cmd, env in envs if cmd[:2] == ["bash", "-lc"]}
+        self.assertEqual(by["./migrate"]["COMPOSE_PROFILES"], "search")
+        self.assertEqual(by["docker compose down"]["COMPOSE_PROFILES"], "*")
+        self.assertEqual(srv.copy_env(self.home, "shop")["COMPOSE_PROFILES"], "search")      # the copy's Claude too
+
+    @unittest.skipUnless(shutil.which("docker") and subprocess.run(["docker", "info"], capture_output=True).returncode == 0,
+                         "needs a running Docker")
+    def test_down_with_every_profile_stops_a_profiles_service(self):
+        """On a real Docker: `down` without the profile leaves its service running, and
+        COMPOSE_PROFILES=* (what Stop uses) stops it."""
+        c = self.copy("prof", {"compose.yaml": "services:\n  web:\n    image: busybox:latest\n    command: sleep 300\n"
+                                               "  search:\n    image: busybox:latest\n    command: sleep 300\n"
+                                               "    profiles: [search]\n"})
+        project = "tgtest-profiles-" + str(os.getpid())
+        env = {**os.environ, "COMPOSE_PROJECT_NAME": project}
+        if subprocess.run(["docker", "image", "inspect", "busybox:latest"], capture_output=True).returncode and \
+                subprocess.run(["docker", "pull", "-q", "busybox:latest"], capture_output=True).returncode:
+            self.skipTest("no busybox image")
+
+        def running() -> set:
+            out = subprocess.run(["docker", "ps", "-a", "--filter", f"label=com.docker.compose.project={project}",
+                                  "--format", '{{.Label "com.docker.compose.service"}}'], capture_output=True, text=True).stdout
+            return set(out.split())
+
+        try:
+            up = subprocess.run(["docker", "compose", "up", "-d"], cwd=c, capture_output=True, text=True,
+                                env={**env, "COMPOSE_PROFILES": "search"})
+            self.assertEqual(up.returncode, 0, up.stderr)
+            self.assertEqual(running(), {"web", "search"})
+            subprocess.run(["docker", "compose", "down"], cwd=c, capture_output=True, env=env)
+            self.assertEqual(running(), {"search"})
+            subprocess.run(["docker", "compose", "up", "-d"], cwd=c, capture_output=True, env={**env, "COMPOSE_PROFILES": "search"})
+            subprocess.run(["docker", "compose", "down"], cwd=c, capture_output=True, env={**env, "COMPOSE_PROFILES": "*"})
+            self.assertEqual(running(), set())
+        finally:
+            subprocess.run(["docker", "compose", "--profile", "*", "down"], cwd=c, capture_output=True, env=env)
 
     def start(self, name: str, services: dict) -> tuple[str, list, dict]:
         """srv.start with Docker left out: (what it said, the commands it ran, the logs' env)."""
@@ -2040,9 +2099,18 @@ class OptionTests(unittest.TestCase):
         self.assertEqual(eff["FREE"]["source"], "repository")      # undeclared names work too
 
     def test_names(self):
-        for bad in ("PORT", "PORT_DB", "COMPOSE_FILE", "LD_PRELOAD", "lower", "1X", "TINYGUY_X", "PATH"):
+        for bad in ("PORT", "PORT_DB", "COMPOSE_FILE", "COMPOSE_PROJECT_NAME", "COMPOSE_PROFILES_X", "COMPOSE_",
+                    "LD_PRELOAD", "lower", "1X", "TINYGUY_X", "PATH"):
             self.assertFalse(srv.option_name_ok(bad), bad)
-        self.assertTrue(srv.option_name_ok("PHP_DEPRECATIONS"))
+        for good in ("PHP_DEPRECATIONS", "COMPOSE_PROFILES"):
+            self.assertTrue(srv.option_name_ok(good), good)
+            self.assertTrue(srv.option_allowed(good), good)
+        with tempfile.TemporaryDirectory() as d:
+            c = self.copy_with(d, '[options.COMPOSE_PROFILES]\nchoices = ["", "search", "search,webhooks"]\ndefault = ""\n'
+                                  '[options.COMPOSE_FILE]\ndefault = "x.yml"\n')
+            opts, err = srv.declared_options(c)
+            self.assertEqual(sorted(opts), ["COMPOSE_PROFILES"])
+            self.assertIn("options.COMPOSE_FILE", err)
 
     def test_set_and_clear(self):
         from unittest import mock
@@ -2083,6 +2151,12 @@ class OptionTests(unittest.TestCase):
                 set_("bob", level="copy", key="PHP_DEPRECATIONS", value="off")
                 set_("bob", level="copy", key="FREE", value="secret-value")
                 self.assertIn("FREE=secret-value", env("bob"))
+                set_("bob", level="copy", key="COMPOSE_PROFILES", value="search")     # the one COMPOSE_ name
+                self.assertIn("COMPOSE_PROFILES=search", env("bob"))
+                for name in ("COMPOSE_FILE", "COMPOSE_PROJECT_NAME"):
+                    with self.assertRaises(provision.Refused):
+                        set_("bob", level="copy", key=name, value="x")
+                set_("bob", level="copy", key="COMPOSE_PROFILES", value=None)
                 self.assertNotIn("secret-value", str(audit.call_args_list), "values aren't logged, only keys")
                 # everyone's copies (repository, branch): a member who didn't add the project can't
                 for level in ("repo", "branch"):

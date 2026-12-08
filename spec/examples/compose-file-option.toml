@@ -1,0 +1,3 @@
+# COMPOSE_PROFILES is the one COMPOSE_ name an option may have.
+[options.COMPOSE_FILE]
+default = "compose.yaml:compose.extra.yaml"

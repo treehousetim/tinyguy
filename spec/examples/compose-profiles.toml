@@ -1,0 +1,5 @@
+[options.COMPOSE_PROFILES]
+label = "Optional services"
+choices = ["", "search", "webhooks", "search,webhooks"]
+default = ""
+help = "search starts OpenSearch; webhooks starts the webhook worker."

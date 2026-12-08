@@ -97,7 +97,13 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(set(self.defs["option"]["properties"]["type"]["enum"]), {"bool", "choice", "text"})
         reserved = self.defs["reservedName"]["anyOf"]
         self.assertEqual(set(reserved[0]["enum"]), srv.RESERVED_OPTIONS)
-        self.assertEqual(reserved[1]["pattern"], "^(" + "|".join(srv.RESERVED_PREFIXES) + ")")
+        import re
+        pattern = re.compile(reserved[1]["pattern"])
+        for name in ["COMPOSE_PROFILES", "COMPOSE_PROFILESX", "PHP_X"] + [p + "X" for p in srv.RESERVED_PREFIXES]:
+            with self.subTest(name):        # the prefixes, except the names that may be set (COMPOSE_PROFILES)
+                self.assertEqual(bool(pattern.search(name)),
+                                 name.startswith(srv.RESERVED_PREFIXES) and name not in srv.UNRESERVED)
+        self.assertEqual(len(reserved), 2)
         for table in ("env", "options"):
             self.assertEqual(self.defs[table]["patternProperties"].keys() - {"^x-"}, {srv.OPTION_NAME_RE.pattern})
 

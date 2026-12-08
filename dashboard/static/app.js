@@ -823,7 +823,7 @@ async function fillOptions(panel, name, note) {
   };
   const control = (o, cur, onPick) => {
     if (o && (o.type === "bool" || o.type === "choice")) {
-      const sel = el("select", {}, ...o.choices.map((c) => el("option", { value: c, text: c, selected: c === cur })));
+      const sel = el("select", {}, ...o.choices.map((c) => el("option", { value: c, text: c === "" ? "(empty)" : c, selected: c === cur })));
       sel.addEventListener("change", () => onPick(sel.value));
       const ok = el("button", { type: "button", class: "rc-switch", text: "Save" });
       ok.addEventListener("click", () => onPick(sel.value));

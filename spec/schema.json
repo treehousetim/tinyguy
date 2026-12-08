@@ -67,7 +67,7 @@
       "description": "One line: text, a number or true/false."
     },
     "reservedName": {
-      "description": "Names Tiny Guy sets itself: not allowed in [env] or [options].",
+      "description": "Names Tiny Guy sets itself: not allowed in [env] or [options]. COMPOSE_PROFILES is the one COMPOSE_ name allowed: the compose profiles a copy starts.",
       "anyOf": [
         {
           "enum": [
@@ -93,7 +93,7 @@
           ]
         },
         {
-          "pattern": "^(PORT_|COMPOSE_|TINYGUY_)"
+          "pattern": "^(PORT_|COMPOSE_(?!PROFILES$)|TINYGUY_)"
         }
       ]
     },
@@ -339,8 +339,25 @@
       "additionalProperties": false
     },
     "options": {
-      "description": "[options.NAME]: settings a copy's site starts with, set per copy, branch or repository on the host.",
+      "description": "[options.NAME]: settings a copy's site starts with, set per copy, branch or repository on the host. [options.COMPOSE_PROFILES] picks the compose profiles a copy starts.",
       "type": "object",
+      "examples": [
+        {
+          "PHP_DEPRECATIONS": {
+            "label": "Show PHP deprecation notices",
+            "choices": ["on", "off"],
+            "default": "on",
+            "restart": "php"
+          }
+        },
+        {
+          "COMPOSE_PROFILES": {
+            "label": "Optional services",
+            "choices": ["", "search", "webhooks", "search,webhooks"],
+            "default": ""
+          }
+        }
+      ],
       "propertyNames": {
         "not": {
           "$ref": "#/$defs/reservedName"

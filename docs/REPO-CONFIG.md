@@ -218,6 +218,7 @@ them, e.g. in a compose file:
 
 Names are `UPPER_CASE` (letters, digits, `_`). Tiny Guy's own variables can't be options
 (`PORT`, `PORT_*`, `SITE_HOST`, `SITE_URL`, `DOPPLER_TOKEN`, `COMPOSE_*`, `TINYGUY_*`, `PATH`, …).
+The one `COMPOSE_` name that can be an option is `COMPOSE_PROFILES` ([Optional services](#optional-services)).
 Variables that start programs or change how they load code can't be options either, at any
 level: `NODE_OPTIONS` and other `NODE_*` (except `NODE_ENV`), `GIT_*`, `PYTHON*`, `PERL*`,
 `RUBY*`, `LD_*`, `NPM_CONFIG_*`, `SSH_*`, `GH_*`, `GITHUB_*`, names ending in `_OPTIONS` or
@@ -234,6 +235,65 @@ Who sets what:
 
 A change takes effect the next time the site starts (Restart). Values are visible to the
 people on the machine, so put secrets in Doppler.
+
+## Optional services
+
+A service in a profile doesn't start unless the copy's COMPOSE_PROFILES option turns it on.
+Compose files put services that not every copy needs in
+[profiles](https://docs.docker.com/compose/how-tos/profiles/):
+
+```yaml
+services:
+  web:
+    build: .
+    ports: ["80"]
+  search:
+    image: opensearchproject/opensearch:2
+    profiles: [search]
+  webhooks:
+    build: .
+    command: ./bin/webhook-worker
+    profiles: [webhooks]
+```
+
+and the repository declares the option, so people pick them per copy, branch or repository:
+
+```toml
+[options.COMPOSE_PROFILES]
+label = "Optional services"
+choices = ["", "search", "webhooks", "search,webhooks"]
+default = ""
+help = "search starts OpenSearch; webhooks starts the webhook worker."
+```
+
+A person can also set `COMPOSE_PROFILES` on their own copy when the repository doesn't declare
+it. Its value is a comma-separated list of profile names, as `docker compose` reads it. Tiny Guy
+passes it to every command it runs for the copy (`prepare`, `install`, `up`, `migrate`, the
+logs) and to the copy's Claude, so `docker compose` in those starts and shows the profiles'
+services. Stop runs `down` with `COMPOSE_PROFILES=*`, so it stops every profile's services the
+copy started, also after the option has changed. `COMPOSE_PROFILES` is the one `COMPOSE_` name
+an option or `[env]` may have; Tiny Guy sets `COMPOSE_FILE` and `COMPOSE_PROJECT_NAME` itself.
+
+**Without compose** (a `command` dev server, or scripts that start their own processes), a
+plain option does the same: declare it, and have the start script read it.
+
+```toml
+[serve]
+command = "./dev.sh"
+
+[options.START_WORKER]
+label = "Start the webhook worker"
+default = false
+```
+
+```sh
+#!/bin/sh
+# dev.sh
+if [ "${START_WORKER:-false}" = true ]; then
+  ./bin/webhook-worker &
+fi
+exec ./bin/server --port "$PORT"
+```
 
 ## Examples
 

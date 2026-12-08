@@ -1,0 +1,6 @@
+[serve]
+command = "./dev.sh"
+
+[options.START_WORKER]
+label = "Start the webhook worker"
+default = false

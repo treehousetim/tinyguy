@@ -651,7 +651,7 @@ def _down_others(home: Path, copy_name: str, keep: str, env: dict, cwd: Path) ->
     none hold its ports."""
     for p in sorted(started_here(home, copy_name, env) - {keep}):
         _say(f"removing this copy's containers under the compose project name {p}")
-        subprocess.run(["docker", "compose", "--project-name", p, "down"], cwd=cwd, env=env)
+        subprocess.run(["docker", "compose", "--project-name", p, "--profile", "*", "down"], cwd=cwd, env=env)
 
 
 # ------------------------------------------------------------------ names
@@ -742,10 +742,14 @@ RESERVED_OPTIONS = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "PWD", "
                     "DOPPLER_TOKEN", "DOCKER_HOST", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "LD_PRELOAD",
                     "LD_LIBRARY_PATH", "PYTHONPATH", "BASH_ENV", "ENV"}
 RESERVED_PREFIXES = ("PORT_", "COMPOSE_", "TINYGUY_")
+# The one COMPOSE_ name a copy may set: which of the compose files' profiles start (up,
+# migrate, the logs). Stop stops every profile's containers (COMPOSE_PROFILES=* for down).
+UNRESERVED = {"COMPOSE_PROFILES"}
 
 
 def option_name_ok(name: str) -> bool:
-    return bool(OPTION_NAME_RE.fullmatch(name)) and name not in RESERVED_OPTIONS and not name.startswith(RESERVED_PREFIXES)
+    return bool(OPTION_NAME_RE.fullmatch(name)) and name not in RESERVED_OPTIONS and (
+        name in UNRESERVED or not name.startswith(RESERVED_PREFIXES))
 
 
 # Variables that make a shell, an interpreter, a loader or a tool run other code or read
@@ -1072,6 +1076,9 @@ def stop(copy_name: str) -> int:
     env["COMPOSE_FILE"] = ":".join([str(copy / f) for f in r.compose_files] + ([str(ov)] if ov.exists() else []))
     # A copy an earlier release started: its stack's name is found and kept (project_name).
     project = env["COMPOSE_PROJECT_NAME"] = project_name(home, copy_name, copy, r, env)[0]
+    # Every profile: a service the copy's COMPOSE_PROFILES started stops too, also when the
+    # option has changed since (`down` with no profile leaves a profile's containers running).
+    env["COMPOSE_PROFILES"] = "*"
     _say(f"stopping: {r.down} (compose project {project})")
     rc = subprocess.run(["bash", "-lc", r.down], cwd=copy / r.dir, env=env).returncode
     _down_others(home, copy_name, project, env, copy / r.dir)
