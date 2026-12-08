@@ -179,6 +179,15 @@ Names are `UPPER_CASE`, and can't be Tiny Guy's own. `COMPOSE_PROFILES` can't be
 name either: it is an option only ([Optional services](#optional-services)). The values are committed with the
 repository, so put secrets in [`[secrets]`](#secrets-values-the-repository-needs-and-doesnt-hold).
 
+A repository's defaults are for development: safe to run with nothing sent outside (mail, SMS,
+chat and payment calls off or pointed at sandboxes), and working when the host sets none of its
+variables, as on a laptop. Put them in the app's own config, or in the compose file as
+`${NAME:-default}` so a host or a person can override them. A plain value under `environment:`
+can't be overridden, and compose interpolation reads the shell environment and compose's `.env`,
+not files listed in `env_file:`. A host adds only its own values (`PORT`, `SITE_HOST`,
+`SITE_URL`, secrets, …), and a repository doesn't behave differently depending on which host it
+is on: a copy on any host runs the way a developer's does.
+
 ## `[links]`: where to go on the site
 
 The pages people open, in order, each with a description. Paths are on the copy's own site,
