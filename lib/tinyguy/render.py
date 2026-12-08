@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import config as cfg
 from . import dnsprovider
+from . import lists
 
 # The machine account's ~/.local/state/tinyguy, which the edge Caddy mounts as /etc/edge-gen
 # (beside copies.caddy, the account helper's routes); imported at the top level of edge/Caddyfile.
@@ -250,9 +251,9 @@ def main(argv: list[str] | None = None) -> int:
     except (cfg.ConfigError, OSError) as e:
         print(f"config: {e}", file=sys.stderr)
         return 2
-    if a.what in ("workspace", "groups"):   # groups made on the dashboard too (groups.d), not just the file
+    if a.what in ("workspace", "groups"):   # the groups on the list of the account it runs as
         try:
-            c = cfg.load()
+            mine = lists.load_mine()
         except (cfg.ConfigError, OSError) as e:
             print(f"config: {e}", file=sys.stderr)
             return 2
@@ -261,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
             print(line)
         return 0
     if a.what == "groups":          # every group you have a member copy of (after a clone)
-        for w in c.workspaces:
+        for w in mine.groups:
             if any((m.path / ".git").is_dir() for m in w.members):
                 for line in sync_workspace(w):
                     print(line)
@@ -269,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.what == "workspace":
         # One workspace's folder in the running account's ~/projects (each person
         # makes their own, from their own copies of its members).
-        w = next((x for x in c.workspaces if x.name == a.name), None)
+        w = mine.group(a.name)
         if w is None:
             print(f"no workspace called {a.name!r}", file=sys.stderr)
             return 2

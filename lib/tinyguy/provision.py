@@ -94,6 +94,8 @@ Operations
   revoke        {actor, role=admin, login}
 
 Projects (any active person; each uses their *own* GitHub login, from the wizard)
+  my_list       {login}                        -> their list (lib/tinyguy/lists.py): copies and groups, for
+                                                  the dashboard's /api/state
   repos         {login}                        -> private repos their token was given, + public ones to check
   repo_check    {login, repo}                  -> was this public repo given to their token? (push check)
   branches      {login, repo}                  -> its branches, newest commit first, and which are projects
@@ -150,6 +152,7 @@ from . import agents as ag
 from . import config as cfg
 from . import dnsjob
 from . import dnsprovider
+from . import lists
 from . import mail
 from . import pluginapply as pa
 from . import pluginjob
@@ -552,7 +555,7 @@ class Helper:
     # changes users.json, serve.json, options.json, tokens or groups, and runs one at a time
     # (the helper answers several connections at once), so two changes can't overwrite each
     # other's file (a revoke undone by an invite saved at the same moment).
-    READ_ONLY_OPS = {"status", "agents_signin_link", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
+    READ_ONLY_OPS = {"status", "my_list", "agents_signin_link", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
                      "agents_get", "agents_status", "agents_session", "plugins_list", "reboot_get",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
@@ -584,6 +587,34 @@ class Helper:
             raise Refused("finish the account step first")
         return u
 
+    # ----------------------------------------------------------- lists (lib/tinyguy/lists.py)
+    def _list(self, u: usr.User | str, c: cfg.Config | None = None) -> lists.PersonalList:
+        """A person's list (u: them, or an account name); c: the config, when it is loaded
+        already. Every name a request gives (a copy or group) is looked up here."""
+        return lists.PersonalList.from_config(u if isinstance(u, str) else u.unix, self.config() if c is None else c)
+
+    def _known_repos(self, u: usr.User | str | None, c: cfg.Config | None = None) -> list[str]:
+        """The repositories this server knows for a person: the catalog and the repositories
+        on their list, sorted, each once (compared without regard to case). u None: no one's
+        list, the catalog only (the shared GitHub tokens)."""
+        c = self.config() if c is None else c
+        seen: dict[str, str] = {}
+        for r in lists.catalog_repos(c) + (self._list(u, c).repos if u is not None else []):
+            seen.setdefault(r.lower(), r)
+        return sorted(seen.values())
+
+    def op_my_list(self, req: dict) -> dict:
+        """Their list. Before any admin is on the user list, the machine's owner works as the
+        machine account (users.decide), and gets its list."""
+        c = self.config()
+        reg = self.registry()
+        u = reg.by_login(str(req.get("login", "")))
+        if u is not None and u.status == "active":
+            return {"ok": True, **self._list(u, c).as_dict()}
+        if not reg.has_active_admin():
+            return {"ok": True, **self._list(c.admin_account, c).as_dict()}
+        raise Refused("finish the account step first")
+
     # ----------------------------------------------------------- inside a person's home (run_as)
     @staticmethod
     def _home(u: usr.User | str) -> Path:
@@ -608,7 +639,7 @@ class Helper:
         if u is None:
             raise Refused("not on this machine's user list")
         out = {"login": u.login, "account": u.unix, "role": u.role, "status": u.status,
-               "dashboard": c.dashboard_fqdn, "repos": sorted({p.repo for p in c.projects}),
+               "dashboard": c.dashboard_fqdn, "repos": self._known_repos(u, c),
                "steps": {"account": False, "git": False, "github": False, **({"claude": False} if c.agents.claude else {})}}
         if u.status != "active" or not account_exists(u.unix) or self.dry_run:
             return out
@@ -1146,7 +1177,7 @@ rm -rf "$HOME/.local/share/claude"
     def _agent_session(self, req: dict) -> tuple[usr.User, str]:
         u = self._active(req)
         try:
-            s = self.config().session(str(req.get("name", "")))
+            s = self._list(u).session(str(req.get("name", "")))
         except KeyError:
             raise Refused("no such project or group") from None
         return u, s.tmux_session
@@ -1423,7 +1454,7 @@ rm -rf "$HOME/.local/share/claude"
         if action in m.admin_actions and u.role != "admin":
             raise Refused("admins only")
         payload = {"api": pl.API, "plugin": {"id": pid, "version": rec["version"]}, "request": request,
-                   "context": {"login": u.login, "unix": u.unix, "role": u.role, "session": self._call_session(c, req),
+                   "context": {"login": u.login, "unix": u.unix, "role": u.role, "session": self._call_session(u, c, req),
                                "settings": pl.effective_settings(m, st["settings"].get(pid)),
                                "agents": [{"id": a.id, "label": a.label} for a in ag.turned_on(c)]}}
         with self._call_slot(u.login):
@@ -1457,14 +1488,13 @@ rm -rf "$HOME/.local/share/claude"
                     del self._calls_by_login[login]
             self._call_slots.release()
 
-    @staticmethod
-    def _call_session(c: cfg.Config, req: dict) -> dict | None:
+    def _call_session(self, u: usr.User, c: cfg.Config, req: dict) -> dict | None:
         """The copy's or group's agent terminal a call is about ({name, label, tmux}), or None."""
         name = req.get("name") or ""
         if not name:
             return None
         try:
-            s = c.session(str(name))
+            s = self._list(u, c).session(str(name))
         except KeyError:
             raise Refused("no such project or group") from None
         return {"name": s.name, "label": s.label, "tmux": s.tmux_session}
@@ -1511,8 +1541,8 @@ rm -rf "$HOME/.local/share/claude"
         os.chmod(tmp, 0o644)
         os.replace(tmp, f)
 
-    def _group(self, name: str) -> cfg.Workspace:
-        w = next((x for x in self.config().workspaces if x.name == name), None)
+    def _group(self, u: usr.User, name: str) -> cfg.Workspace:
+        w = self._list(u).group(name)
         if w is None:
             raise Refused(f"no group called {name}")
         return w
@@ -1545,18 +1575,18 @@ rm -rf "$HOME/.local/share/claude"
     def op_group_create(self, req: dict) -> dict:
         u = self._active(req)
         self._group_admin(req, u)
-        c = self.config()
+        lst = self._list(u)
         label = clean_label(req.get("label", "")) or "Group"
         projects = [str(x) for x in req.get("projects") or []]
-        names = {p.name for p in c.projects}
+        names = {p.name for p in lst.copies}
         if len(projects) < 2 or len(set(projects)) != len(projects) or not set(projects) <= names:
             raise Refused("a group needs two or more of this server's projects")
-        busy = {m.name: w.label for w in c.workspaces for m in w.members}
+        busy = {m.name: w.label for w in lst.groups for m in w.members}
         taken = [f"{p} (in {busy[p]})" for p in projects if p in busy]
         if taken:
             raise Refused("already in a group: " + ", ".join(taken))
         base = name = self.group_slug(label)
-        used = names | {w.name for w in c.workspaces}
+        used = lst.names
         i = 2
         while name in used:
             name, i = f"{base}-{i}", i + 1
@@ -1567,16 +1597,16 @@ rm -rf "$HOME/.local/share/claude"
 
     def op_group_update(self, req: dict) -> dict:
         u = self._active(req)
-        w = self._group(str(req.get("name", "")))
+        w = self._group(u, str(req.get("name", "")))
         self._may_change_group(req, w, u)
-        c = self.config()
+        lst = self._list(u)
         projects = [m.name for m in w.members]
         label, name, formerly = w.label, w.name, list(w.formerly)
         add, remove = str(req.get("add", "") or ""), str(req.get("remove", "") or "")
         if req.get("label"):
             label = clean_label(req["label"]) or w.label
             new = self.group_slug(label)
-            used = {p.name for p in c.projects} | {x.name for x in c.workspaces if x.name != w.name}
+            used = lst.names - {w.name}
             base, i = new, 2
             while new in used:
                 new, i = f"{base}-{i}", i + 1
@@ -1584,9 +1614,9 @@ rm -rf "$HOME/.local/share/claude"
                 formerly = [x for x in [w.name, *formerly] if x != new][:5]
                 name = new
         if add:
-            if add not in {p.name for p in c.projects}:
+            if add not in {p.name for p in lst.copies}:
                 raise Refused(f"no project called {add}")
-            other = next((x for x in c.workspaces if x.name != w.name and add in [m.name for m in x.members]), None)
+            other = next((x for x in lst.groups if x.name != w.name and add in [m.name for m in x.members]), None)
             if other:
                 raise Refused(f"{add} is in {other.label}; take it out there first")
             if add not in projects:
@@ -1612,7 +1642,7 @@ rm -rf "$HOME/.local/share/claude"
 
     def op_group_remove(self, req: dict) -> dict:
         u = self._active(req)
-        w = self._group(str(req.get("name", "")))
+        w = self._group(u, str(req.get("name", "")))
         self._may_change_group(req, w, u)
         notes = []
         if not self.dry_run:
@@ -2181,7 +2211,8 @@ git config --global "$key.useHttpPath" true
         if self.dry_run:
             return {**report, "ok": True}
         report["user"], report["expires"] = self._gh_identify(u.unix, token)
-        report["repos"] = self._gh_cover(u, sorted({p.repo for p in c.projects}), token=token)
+        # a shared token: the catalog's repositories (it serves everyone); their own: theirs too
+        report["repos"] = self._gh_cover(u, self._known_repos(None if shared else u, c), token=token)
         covered = [r for r, v in report["repos"].items() if v == "read and write"]
         # A token that covers none of this server's repositories yet is fine: its owner may be
         # about to add their own (Add repository), and it starts covering it then.
@@ -2244,7 +2275,7 @@ git config --global "$key.useHttpPath" true
         meta = self._gh_meta(u)
         if only and only not in meta:
             raise Refused("no such token")
-        repos = sorted({p.repo for p in self.config().projects})
+        repos = self._known_repos(u)
         changes = []
         for tid, t in meta.items():
             if only and tid != only:
@@ -2269,7 +2300,7 @@ git config --global "$key.useHttpPath" true
         gs = self._gh_shared()
         if only and only not in gs:
             raise Refused("no such token")
-        repos = sorted({p.repo for p in self.config().projects})
+        repos = self._known_repos(None)
         changes = []
         for tid, t in gs.items():
             if only and tid != only:
@@ -2393,7 +2424,7 @@ git config --global "$key.useHttpPath" true
         shared = self._gh_shared()
         admin = self._gh_is_admin(req, u)
         using = self.gh_pick(meta, shared)
-        repos = sorted({p.repo for p in self.config().projects})
+        repos = self._known_repos(u)
         names = {**{tid: t.get("name", "") for tid, t in shared.items()}, **{tid: t.get("name", "") for tid, t in meta.items()}}
         keys = ("name", "login", "repos", "added", "expires", "checked")
         return {"ok": True, "admin": admin,
@@ -2491,7 +2522,7 @@ git config --global "$key.useHttpPath" true
             return {}
         if repo:
             shared = {r.lower(): tid for r, tid in self.gh_choose(self._gh_shared()).items()}
-            listed = {p.repo.lower() for p in self.config().projects}
+            listed = {r.lower() for r in self._known_repos(u)}
             tid = shared.get(repo.lower()) if repo.lower() in listed else None
             if tid and repo.lower() not in {r.lower() for r in self.gh_choose(self._gh_meta(u))}:
                 value = self._gh_shared_value(tid)
@@ -2544,7 +2575,7 @@ printf 'header = "Authorization: Basic %s"\n' "$(printf 'x-access-token:%s' "$to
         """{granted: private repos (given to the token), check: public ones to repo_check}."""
         u = self._active(req)
         self._gh_ready(u)
-        have = {p.repo.lower(): p.name for p in self.config().projects}
+        have = {p.repo.lower(): p.name for p in self._list(u).copies}
         granted, check = [], []
         for r in sorted(self._repo_list(u), key=lambda r: r["repo"].lower()):
             r["project"] = have.get(r["repo"].lower(), "")
@@ -2604,9 +2635,8 @@ query($owner: String!, $name: String!, $endCursor: String) {
                     data["refs"]["nodes"] += page.get("nodes") or []
         default = ((data.get("defaultBranchRef") or {}).get("name")) or ""
         used = {}
-        for p in self.config().projects:
-            if p.repo.lower() == repo.lower():
-                used[p.branch or default] = p.name
+        for p in self._list(u).copies_of(repo):
+            used[p.branch or default] = p.name
         out = []
         for n in (data.get("refs") or {}).get("nodes") or []:
             t = n.get("target") or {}
@@ -2625,7 +2655,7 @@ query($owner: String!, $name: String!, $endCursor: String) {
         if branch and not cfg.BRANCH_RE.fullmatch(branch):
             raise Refused(f"{branch!r} isn't a git branch name")
         c = self.config()
-        taken = {p.name for p in c.projects} | {w.name for w in c.workspaces}
+        taken = self._list(u, c).names
         name = str(req.get("name", "")).strip()
         if not name:                     # made from the repository and branch; numbered if taken
             base = self.default_name(repo, branch)
@@ -2643,7 +2673,7 @@ query($owner: String!, $name: String!, $endCursor: String) {
         # The branch is only where new copies start; people switch branches in their copy.
         if self._gh_ready(u, repo):
             # Already on the list, and a shared token covers it: another copy of it, as theirs do.
-            repo = next(p.repo for p in c.projects if p.repo.lower() == repo.lower())
+            repo = next(r for r in self._known_repos(u, c) if r.lower() == repo.lower())
         else:
             known = {r["repo"].lower(): r for r in self._repo_list(u)}
             r = known.get(repo.lower())
@@ -2674,15 +2704,15 @@ query($owner: String!, $name: String!, $endCursor: String) {
     def op_project_remove(self, req: dict) -> dict:
         u = self._active(req)
         name = str(req.get("name", ""))
-        c = self.config()
-        p = next((x for x in c.projects if x.name == name), None)
+        lst = self._list(u)
+        p = next((x for x in lst.copies if x.name == name), None)
         if p is None:
             raise Refused(f"no project called {name}")
         if not p.source.startswith("projects.d/"):
             raise Refused(f"{name} is in {p.source} (in git); remove it there")
         if req.get("role") != "admin" and p.added_by.lower() != u.login.lower():
             raise Refused("only an admin, or whoever added it, can remove a project")
-        if any(name in [m.name for m in w.members] for w in c.workspaces):
+        if lst.workspace_of(name) is not None:
             raise Refused(f"{name} is in a workspace; take it out there first")
         if not self.dry_run:
             cfg.project_file(name, self.projects_d).unlink(missing_ok=True)
@@ -2718,9 +2748,10 @@ done
     def op_copies(self, req: dict) -> dict:
         u = self._active(req)
         c = self.config()
-        names = [p.name for p in c.projects]
+        lst = self._list(u, c)
+        names = [p.name for p in lst.copies]
         out = {n: {"exists": False} for n in names}
-        wss = {w.name: w for w in c.workspaces}
+        wss = {w.name: w for w in lst.groups}
         for w in wss.values():      # a workspace: its folder (made on first use), and its Claude
             out[w.name] = {"exists": False, "workspace": True, "members": [m.name for m in w.members], "rc": "off"}
         if names and not self.dry_run:
@@ -2854,9 +2885,9 @@ esac
         on = str(req.get("on", ""))
         if on not in ("on", "off", "restart"):
             raise Refused("on must be on, off or restart")
-        c = self.config()
-        w = next((x for x in c.workspaces if x.name == name), None)
-        if w is None and not any(p.name == name for p in c.projects):
+        lst = self._list(u)
+        w = lst.group(name)
+        if w is None and not any(p.name == name for p in lst.copies):
             raise Refused(f"no project or workspace called {name}")
         if w is not None:           # a workspace: your copies of every member, then its folder
             names = [m.name for m in w.members]
@@ -2914,8 +2945,8 @@ cd "$HOME"
 mv "$work" "$final" || fail "couldn't move it into place"
 # In a group: the copy joins the group's folder, and the group's Claude is its Claude.
 grp=$(PYTHONPATH="${TINYGUY_REPO:-}/lib" python3 -c 'import sys
-from tinyguy import config as c
-w = c.load().workspace_of(sys.argv[1]); print(w.name if w else "")' "$name" 2>/dev/null)
+from tinyguy import lists
+w = lists.load_mine().workspace_of(sys.argv[1]); print(w.name if w else "")' "$name" 2>/dev/null)
 if [ -n "$grp" ]; then
   echo "TINYGUY-PHASE Joining its group"
   PYTHONPATH="$TINYGUY_REPO/lib" python3 -m tinyguy.render workspace "$grp" >/dev/null 2>&1 || true
@@ -2981,9 +3012,9 @@ echo "TINYGUY-DONE"
 
     def op_clone(self, req: dict) -> dict:
         u = self._active(req)
-        c = self.config()
+        lst = self._list(u)
         name = str(req.get("name", ""))
-        p = next((x for x in c.projects if x.name == name), None)
+        p = next((x for x in lst.copies if x.name == name), None)
         if p is None:
             raise Refused(f"no project called {name}")
         if self._gh_ready(u, p.repo):           # a shared token: their link to it (and git's helper), now
@@ -2999,7 +3030,7 @@ echo "TINYGUY-DONE"
             return {"ok": True, "started": False, "note": "already cloning"}
         # Another copy of the same repository already here: clone from it (local, fast),
         # with its objects copied in (--dissociate), so this copy stands alone.
-        same = [x.name for x in c.projects if x.repo.lower() == p.repo.lower() and x.name != name]
+        same = [x.name for x in lst.copies_of(p.repo) if x.name != name]
         ref = next(iter(self._copies_present(u, same)), "")
         if self.claude_ready(u):
             try:
@@ -3143,7 +3174,8 @@ esac
         on = str(req.get("on", ""))
         if on not in ("on", "off", "restart"):
             raise Refused("on must be on, off or restart")
-        if not any(p.name == name for p in c.projects):
+        lst = self._list(u, c)
+        if not any(p.name == name for p in lst.copies):
             raise Refused(f"no project called {name}")
         try:
             pw = pwd.getpwnam(u.unix)
@@ -3171,7 +3203,7 @@ esac
                 # As them, so setfacl changes only files they own. Files their containers
                 # made (owned by their subordinate IDs) keep the permissions they have.
                 run_as(u.unix, u_grant_containers, str(copy), u.unix, pw.pw_uid, timeout=600)
-            proj = next(x for x in c.projects if x.name == name)
+            proj = lst.copy(name)
             self.write_options_env(u, proj, copy)                 # the options it starts with
             port = self.port_base(pw.pw_uid, self._slot(d, u.unix, name))
             d["sites"][label] = {"unix": u.unix, "copy": name, "port": port, "proxy_host": bool(recipe["proxy_host"])}
@@ -3192,9 +3224,8 @@ esac
 
     def op_migrate(self, req: dict) -> dict:
         u = self._active(req)
-        c = self.config()
         name = str(req.get("name", ""))
-        if not any(p.name == name for p in c.projects):
+        if not any(p.name == name for p in self._list(u).copies):
             raise Refused(f"no project called {name}")
         if self.dry_run:
             return {"ok": True, "output": ""}
@@ -3346,7 +3377,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
     def _copy_and_project(self, req: dict) -> tuple[usr.User, cfg.Project, Path, dict]:
         u = self._active(req)
         name = str(req.get("name", ""))
-        p = next((x for x in self.config().projects if x.name == name), None)
+        p = next((x for x in self._list(u).copies if x.name == name), None)
         if p is None:
             raise Refused(f"no project called {name}")
         if self.dry_run:
@@ -3444,7 +3475,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
                 if other.status != "active" or not account_exists(other.unix) or (level == "copy" and other.unix != u.unix):
                     continue
                 home = self._home(other)
-                for q in self.config().projects:
+                for q in self._list(other).copies:
                     if q.repo != p.repo or (level == "copy" and q.name != p.name):
                         continue
                     c2 = home / "projects" / q.name
@@ -3465,11 +3496,12 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         u = self._active(req)
         repo = str(req.get("repo", ""))
         c = self.config()
-        names = [p.name for p in c.projects if p.repo.lower() == repo.lower()]
-        if not names:
+        if repo.lower() not in {r.lower() for r in self._known_repos(u, c)}:
             raise Refused(f"{repo} isn't on this server's list")
+        names = [p.name for p in self._list(u, c).copies_of(repo)]
         if self.dry_run:
-            return {"ok": True, "repo": repo, "from": names[0], "describe": srv.describe(Path("/nonexistent"))}
+            return {"ok": True, "repo": repo, "from": names[0] if names else "",
+                    "describe": srv.describe(Path("/nonexistent"))}
         have = self._copies_present(u, names)
         if not have:
             return {"ok": True, "repo": repo, "from": "", "note": "Get a copy first: the settings are worked out from it."}
@@ -3551,13 +3583,12 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         if self.dry_run:
             return
         tokens = self._tokens() if tokens is None else tokens
-        repos = sorted({p.repo for p in c.projects})
         tdir = str(self._tdir())
         for u in self.registry().users:
             if u.status != "active" or not account_exists(u.unix):
                 continue
             want = {}
-            for repo in repos:
+            for repo in self._known_repos(u, c):
                 tid = self._resolve(tokens, u.login, repo)
                 if tid:
                     want[repo.replace("/", "__") + ".token"] = f"{tdir}/{tid}"
@@ -3591,10 +3622,10 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
             old.unlink()
             old.with_suffix(".json").unlink(missing_ok=True)
             changed = True
-        known = {p.repo for p in c.projects}
         for u in reg.users:                                                # each person's own
             if u.status != "active" or not account_exists(u.unix):
                 continue
+            known = set(self._known_repos(u, c))
             # read as them: only files they can read themselves
             d = self._home(u) / ".config" / "tinyguy" / "doppler"
             try:
@@ -3618,16 +3649,18 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         return tokens
 
     def _repo_refs(self, c: cfg.Config) -> dict:
-        """Each repository on the list -> the Doppler project/configs it reads (from any copy
-        on the box, each person's read as them)."""
-        out: dict[str, list[str]] = {p.repo: [] for p in c.projects}
+        """Each repository this server knows -> the Doppler project/configs it reads (from any
+        copy on the box, each person's read as them, from the copies on their list)."""
+        out: dict[str, list[str]] = {r: [] for r in self._known_repos(None, c)}
         accounts = [u.unix for u in self.registry().users if u.status == "active" and account_exists(u.unix)]
         if account_exists(c.admin_account):
             accounts.append(c.admin_account)
         for unix in accounts:
-            todo = [p for p in c.projects if not out[p.repo]]
-            if not todo:
+            if all(out.values()):
                 break
+            todo = [p for p in self._list(unix, c).copies if p.repo in out and not out[p.repo]]
+            if not todo:
+                continue
             try:
                 refs = run_as(unix, u_doppler_refs, str(self._home(unix)), [p.name for p in todo], timeout=60)
             except AsUserError as e:
@@ -3666,12 +3699,12 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
                    if t["shared"] or t["owner"].lower() == u.login.lower() or role == "admin"]
         visible.sort(key=lambda t: (not t["mine"], t["name"].lower()))
         refs = self._repo_refs(c) if not self.dry_run else {}
-        using = {repo: self._resolve(tokens, u.login, repo) for repo in sorted({p.repo for p in c.projects})}
+        using = {repo: self._resolve(tokens, u.login, repo) for repo in self._known_repos(u, c)}
         return {"ok": True, "tokens": visible, "repos": [{"repo": r, "doppler": refs.get(r, []), "using": using[r]}
                                                          for r in sorted(using)]}
 
-    def _clean_repos(self, c: cfg.Config, repos) -> list[str]:
-        known = {p.repo.lower(): p.repo for p in c.projects}
+    def _clean_repos(self, c: cfg.Config, u: usr.User, repos) -> list[str]:
+        known = {r.lower(): r for r in self._known_repos(u, c)}
         if not isinstance(repos, list):
             raise Refused("repos must be a list")
         out = []
@@ -3693,7 +3726,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
             raise Refused("give it a name (one line, up to 60 characters)")
         if not DOPPLER_TOKEN_RE.fullmatch(value):
             raise Refused("that isn't a Doppler token (a service token starts with dp.st.)")
-        repos = self._clean_repos(c, req.get("repos", []))
+        repos = self._clean_repos(c, u, req.get("repos", []))
         if self.dry_run:
             return {"ok": True, "id": "dry", "check": {}}
         r = as_user(u.unix, ["doppler", "me", "--json", "--no-check-version"], timeout=30, extra_env={"DOPPLER_TOKEN": value})
@@ -3729,7 +3762,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
                 raise Refused("give it a name (one line, up to 60 characters)")
             t["name"] = name
         if "repos" in req:
-            repos = self._clean_repos(c, req["repos"])
+            repos = self._clean_repos(c, u, req["repos"])
             added = [r for r in repos if r not in t["repos"]]
             if added and not self.dry_run:
                 value = (self._tdir() / t["id"]).read_text().strip()
@@ -3769,7 +3802,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         """What the repository reads from Doppler, and which token this person's copies use."""
         if self.dry_run:
             return {"refs": [], "using": None}
-        names = [p.name for p in c.projects if p.repo.lower() == repo.lower()]
+        names = [p.name for p in self._list(u, c).copies_of(repo)]
         found = run_as(u.unix, u_doppler_refs, str(self._home(u)), names, timeout=60)
         refs = next((found[n] for n in names if n in found), [])
         tokens = self._migrate_doppler(c)

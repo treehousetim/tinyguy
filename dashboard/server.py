@@ -4,7 +4,7 @@
 Listens on a Unix socket only the edge Caddy (root) can open, which is the only thing
 in front of it:
   GET  /auth          forward_auth target for every dashboard and terminal request
-  GET  /api/state     JSON: projects, groups, host load
+  GET  /api/state     JSON: the person's copies and groups (their list), host load
   GET  /api/whoami    JSON: the tailnet identity Caddy's /auth check resolved
   GET  /api/system    JSON: live system metrics with 5 minutes of history (visualizer)
   GET  /api/reboot    JSON: everyone's notice of a coming restart (lib/tinyguy/reboot.py)
@@ -45,6 +45,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from tinyguy import config as cfg  # noqa: E402
 from tinyguy import users as usr  # noqa: E402
+from tinyguy import lists  # noqa: E402
 from tinyguy import provision  # noqa: E402
 from tinyguy import reboot as rb  # noqa: E402
 import sysmon  # noqa: E402
@@ -505,35 +506,65 @@ def host_info() -> dict:
     }
 
 
+class ListError(Exception):
+    """A person's list couldn't be read; the message is for the page."""
+
+
+def list_from_helper(login: str) -> lists.PersonalList:
+    """<login>'s list, from the account helper (`my_list`)."""
+    try:
+        resp = provision.request({"op": "my_list", "login": login}, timeout=30)
+    except FileNotFoundError:
+        raise ListError("user management isn't running here (tinyguy-provision)") from None
+    except (OSError, ValueError) as e:
+        raise ListError(f"the account helper didn't answer: {e}") from None
+    if not resp.get("ok"):
+        raise ListError(str(resp.get("error") or "the account helper didn't give your list"))
+    return lists.PersonalList.from_dict(resp)
+
+
 class State:
-    def __init__(self):
+    """/api/state for each person: built from their list (load_list: the account helper's
+    `my_list`), and kept for STATE_TTL per person."""
+
+    def __init__(self, load_list=None):
         self._lock = threading.Lock()
-        self._at = 0.0
-        self._value: dict | None = None
+        self._load_list = load_list or list_from_helper
+        self._cache: dict[tuple[str, str], tuple[float, dict]] = {}
 
-    def get(self) -> dict:
+    def get(self, unix: str, login: str) -> dict:
+        key = (unix, login.lower())
         with self._lock:
-            if self._value is None or time.monotonic() - self._at > STATE_TTL:
-                self._value = self._build()
-                self._at = time.monotonic()
-            return self._value
+            now = time.monotonic()
+            hit = self._cache.get(key)
+            if hit is not None and now - hit[0] <= STATE_TTL:
+                return hit[1]
+            for k in [k for k, (at, _) in self._cache.items() if now - at > STATE_TTL]:
+                del self._cache[k]
+            value = self._build(login)
+            self._cache[key] = (time.monotonic(), value)
+            return value
 
-    @staticmethod
-    def _build() -> dict:
+    def _build(self, login: str) -> dict:
         try:
             c = cfg.load()
         except (cfg.ConfigError, OSError) as e:
             return {"error": f"config: {e}", "projects": [], "sessions": [], "host": host_info()}
-        return build_state(c)
+        try:
+            lst = self._load_list(login)
+        except ListError as e:
+            return {"error": str(e), "projects": [], "sessions": [], "host": host_info()}
+        return build_state(c, lst)
 
 
-def build_state(c: cfg.Config) -> dict:
-    """Projects, and the Claude sessions they're worked on in: one per project,
-    or one per workspace (group) covering several projects. The dashboard draws
-    them with each person's own copies (the account helper's `copies`)."""
+def build_state(c: cfg.Config, lst: lists.PersonalList | None = None) -> dict:
+    """A person's copies (lst: their list; None: the machine's shared list), and the agent
+    terminals they're worked in: one per copy, or one per group covering several copies.
+    The dashboard draws them with the person's own clones (the account helper's `copies`)."""
+    lst = lists.PersonalList.from_config("", c) if lst is None else lst
     projects = {}
-    for p in c.projects:
-        w = c.workspace_of(p.name)
+    for p in lst.copies:
+        w = lst.workspace_of(p.name)
         projects[p.name] = {
             "name": p.name,
             "label": p.label,
@@ -545,7 +576,7 @@ def build_state(c: cfg.Config) -> dict:
             "session": w.name if w else p.name,
         }
     cards = []
-    for s in c.sessions:
+    for s in lst.sessions:
         members = s.members if isinstance(s, cfg.Workspace) else [s]
         cards.append({
             "name": s.name,
@@ -699,7 +730,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/") and self.hub is not None:
             self.hub.saw(self._login())
         if path == "/api/state":
-            return self._json(self.state.get())
+            return self._json(self.state.get(self.headers.get("X-Tinyguy-User", ""), self._login()))
         if path == "/api/reboot":            # everyone: a coming restart, for the notice on every page
             try:
                 r = cfg.load().reboot

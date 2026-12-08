@@ -73,10 +73,10 @@ fi
 [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]] || fail "That isn't a project name."
 found=$(PYTHONPATH="$here/lib" python3 -c '
 import sys
-from tinyguy import config
+from tinyguy import config, lists
 c = config.load()
 try:
-    s = c.session(sys.argv[1])
+    s = lists.load_mine(c).session(sys.argv[1])
 except KeyError:
     sys.exit(3)
 if not c.agents.on(sys.argv[2]):

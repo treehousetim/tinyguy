@@ -286,7 +286,7 @@ class HttpTests(unittest.TestCase):
         handler.identity = FakeIdentity(IdentityTests.table)
         handler.access = server.Access(handler.identity, load_config=lambda: cfg.parse(BASE),
                                        load_registry=lambda: usr.Registry([]), current_user="tg")
-        handler.state = type("S", (), {"get": staticmethod(lambda: {"projects": [], "host": None, "generated": 0})})()
+        handler.state = type("S", (), {"get": staticmethod(lambda *a: {"projects": [], "host": None, "generated": 0})})()
         cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.port = cls.srv.server_address[1]
