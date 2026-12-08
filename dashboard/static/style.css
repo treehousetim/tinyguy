@@ -650,6 +650,18 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .repo-card.maximized .repo-card .card-title h2.label, .repo-card.maximized > header .card-title h2.label { white-space: normal; overflow: visible; }
 
 
+/* a copy's errors ([errors]): the count since it started, and the list */
+.errors-line { flex-basis: 100%; font-size: 12.5px; }
+button.errors-link { border: 0; background: none; padding: 0; font: inherit; color: var(--bad); cursor: pointer; text-decoration: underline; }
+.recipe.errors { margin-top: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.errors-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.err-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.err details { min-width: 0; }
+.err { display: grid; gap: 3px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
+.err-msg { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.err-meta { font-size: 12.5px; }
+.err-trace { background: var(--chip); padding: 8px 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; margin: 6px 0 0; }
+
 /* a copy's named entry points ([links]) */
 .site-links { flex-basis: 100%; font-size: 12.5px; padding-left: 14px; overflow-wrap: anywhere; }
 .recipe-links { margin: 0; padding-left: 18px; }
@@ -926,6 +938,7 @@ td[data-label]::before { content: none; }
   .rc > .site-link { order: 5; flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     padding: 10px 0; line-height: 24px; font-size: 14px; }
   .rc > .site-links { order: 6; padding-left: 0; font-size: 15px; line-height: 2; }
+  .rc > .errors-line { order: 6; font-size: 14px; line-height: 2; }
   .rc > .rc-note { order: 7; flex: 1 1 100%; font-size: 14px; }
   .repo-group { padding: 8px; }
   .repo-group > header { flex-wrap: nowrap; }

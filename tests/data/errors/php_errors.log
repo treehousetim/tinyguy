@@ -1,0 +1,17 @@
+[08-Dec-2026 20:19:41 UTC] PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout for order 1042 in /var/www/html/fatal.php:3
+Stack trace:
+#0 /var/www/html/fatal.php(5): charge(1042)
+#1 {main}
+  thrown in /var/www/html/fatal.php on line 3
+[08-Dec-2026 20:19:41 UTC] PHP Warning:  Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2
+[08-Dec-2026 20:19:41 UTC] PHP Warning:  Undefined array key "missing" in /var/www/html/warn.php on line 5
+[08-Dec-2026 20:19:41 UTC] PHP Deprecated:  Old helper used in /var/www/html/warn.php on line 6
+[08-Dec-2026 20:19:41 UTC] PHP Fatal error:  Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7
+Stack trace:
+#0 {main}
+  thrown in /var/www/html/warn.php on line 7
+[08-Dec-2026 20:19:42 UTC] PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3
+Stack trace:
+#0 /var/www/html/fatal.php(5): charge(1043)
+#1 {main}
+  thrown in /var/www/html/fatal.php on line 3

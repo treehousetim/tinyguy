@@ -133,6 +133,8 @@ Projects (any active person; each uses their *own* GitHub login, from the wizard
   seed_put      {actor, role, repo, name, size} + the file -> one seed file, streamed after the helper's
                                                   {"ready": true} line (admins; see serve() and request_stream)
   seed_remove   {actor, role, repo, name}      -> delete one seed file (admins)
+  errors        {login, name}                  -> their copy's errors ([errors] in its .tinyguy.toml), grouped,
+                                                  read now as them (`copies` has each running copy's count)
   printers      {actor, role, action, ...}     -> add / remove / default / test a print queue (admins);
                                                   cancel a job (admins, or the job's own person) (its site's environment)
   recipe        {login, repo}                  -> how that repository runs (detected, or its .tinyguy.toml),
@@ -438,7 +440,7 @@ def u_copies(home: str, names: list[str]) -> dict:
             r = srv.detect(copy)
             x["recipe"] = {"kind": r.kind, "migrate": r.migrate, "reset": r.reset, "links": r.links,
                            "health": r.health, "secrets": list(r.secrets),
-                           "doppler_secrets": srv.doppler_names(Path(home), n)}
+                           "doppler_secrets": srv.doppler_names(Path(home), n), "errors": bool(r.errors)}
             if r.checks:
                 x["checks"] = srv.checks_state(Path(home), n, r, brief=True)
         log_file = Path(home) / "projects" / f".cloning-{n}.log"
@@ -622,6 +624,7 @@ class Helper:
                      "secrets_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
                      "agents_get", "agents_status", "agents_session", "plugins_list", "reboot_get", "checks",
+                     "errors",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
                      "plugin_call"}
@@ -2873,8 +2876,47 @@ done
                     st = self.clone_state(u, n, log_tail)
                     if st:
                         cp["clone"] = st
+            self._error_counts(u, out, facts)
         return {"ok": True, "account": u.unix, "copies": out, "claude": self.claude_ready(u),
                 "access": self.gh_access(u)}
+
+    def _error_counts(self, u: usr.User, out: dict, facts: dict) -> None:
+        """Each running (or failed) copy whose repository declares [errors]: how many errors
+        since it last started (cp["errors"]), read as the person (serve.error_count)."""
+        declared = [n for n, cp in out.items() if cp.get("exists") and ((facts.get(n) or {}).get("recipe") or {}).get("errors")]
+        for n in declared:
+            out[n]["errors_declared"] = True
+        names = [n for n in declared if out[n].get("serve") in ("active", "activating", "failed")]
+        if not names:
+            return
+        try:                # the copies are shown without counts rather than not at all
+            r = as_user(u.unix, ["python3", "-m", "tinyguy.serve", "error-counts", *names], timeout=60,
+                        extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+            counts = json.loads(r.stdout) if r.returncode == 0 else {}
+        except (subprocess.SubprocessError, OSError, ValueError) as e:
+            log.warning("error counts for %s: %s", u.unix, e)
+            counts = {}
+        for n, k in counts.items():
+            if n in names and isinstance(k, int) and k > 0:
+                out[n]["errors"] = k
+
+    def op_errors(self, req: dict) -> dict:
+        """A copy's Errors view: its errors from the sources its .tinyguy.toml's [errors] names,
+        grouped, newest first, read now as the person (serve.read_errors)."""
+        u = self._active(req)
+        c = self.config()
+        name = str(req.get("name", ""))
+        if not any(p.name == name for p in c.projects):
+            raise Refused(f"no project called {name}")
+        if self.dry_run:
+            return {"ok": True, "copy": name, "declared": False, "count": 0, "groups": [], "notes": [], "sources": []}
+        r = as_user(u.unix, ["python3", "-m", "tinyguy.serve", "errors", name, "--json"], timeout=120,
+                    extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+        try:
+            res = json.loads(r.stdout)
+        except ValueError:
+            raise Refused("couldn't read its errors: " + (r.stderr.strip().splitlines() or ["?"])[-1][:300]) from None
+        return {"ok": True, **res}
 
     def gh_access(self, u: usr.User) -> list[str] | None:
         """The server's repositories this person's GitHub tokens can push to (the dashboard

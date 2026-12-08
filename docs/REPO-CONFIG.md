@@ -49,8 +49,8 @@ The dashboard shows the file's settings under the repository card's gear. It ref
 file with mistakes (unknown keys, wrong types, missing required keys) and shows the error.
 
 At the top level, a file has `spec`, `[serve]`, `[links]`, `[env]`, `[options]`,
-`[checks]`, `[secrets]` and `[seed_files]`, each optional, and names that start with `x-`. Any
-other top-level key or table is an error.
+`[checks]`, `[secrets]`, `[seed_files]` and `[errors]`, each optional, and names that start with
+`x-`. Any other top-level key or table is an error.
 
 ## What a copy gets
 
@@ -573,6 +573,66 @@ reset = 'docker compose rm -s -f db && docker volume rm "${COMPOSE_PROJECT_NAME}
 
 Tiny Guy releases before v0.18.23 refuse a file with a `[seed_files]` table (an unknown
 top-level table) or a `seed` or `reset` key in `[serve]` (an unknown key).
+
+## `[errors]`: where errors appear
+
+Where a copy's errors are written: log files in the repository, and the output of compose
+services. A host reads them, picks out the error entries by their format, and groups repeats.
+
+```toml
+[errors]
+files = ["storage/logs/app.log"]   # paths inside the repository
+services = ["php", "nginx"]        # compose services whose output to read
+format = "php-fpm"                 # php-fpm, nginx, json-lines or plain
+```
+
+| Key | |
+|---|---|
+| `files` | Log files, from the repository's top level (inside it: no `/…`, no `..`). |
+| `services` | Compose services whose output (`docker compose logs`) is read. |
+| `format` | How entries are picked out of the sources that don't name their own format. Default: `plain`. |
+
+At least one file or service. A source with a format of its own is a table:
+`{ path = "…", format = "…" }` in `files`, `{ service = "…", format = "…" }` in `services`. A
+PHP application whose own log is plain text, with PHP-FPM and nginx in compose:
+
+```toml
+[serve]
+up = "./up"
+down = "./down"
+health = "/login/"
+
+[errors]
+files = ["storage/logs/laravel.log", { path = "storage/logs/worker.jsonl", format = "json-lines" }]
+services = [{ service = "php", format = "php-fpm" }, { service = "nginx", format = "nginx" }]
+format = "plain"
+```
+
+| Format | Error entries |
+|---|---|
+| `php-fpm` | PHP's `Fatal error`, `Parse error`, `Recoverable fatal error` and `Warning` lines (an `error_log` file, or `PHP message:` lines in PHP-FPM's output), with the stack trace after them, and PHP-FPM's own `WARNING`, `ERROR`, `ALERT` and `EMERG` lines. |
+| `nginx` | The error log's `[error]`, `[crit]`, `[alert]` and `[emerg]` lines. |
+| `json-lines` | One JSON object per line whose `level`, `severity` or `levelname` is error or higher: `error`, `err`, `severe`, `critical`, `crit`, `alert`, `fatal`, `emergency`, `emerg` or `panic` (any case), or a number from 50 to 99 (pino, Bunyan) or of 400 and more (Monolog). The message is `message` or `msg`, followed by `err.message` or `error` when there is one; the time is `time`, `timestamp`, `@timestamp`, `ts`, `datetime`, `date` or `asctime` (a number is seconds, or milliseconds when it is over 10¹¹); the stack trace is `stack`, `stack_trace`, `exc_info`, `err.stack`, `error.stack` or `exception`. |
+| `plain` | Lines containing `ERROR`, `FATAL` or `Exception`, and the stack-trace lines after them (indented lines, `#0 …`, `[stacktrace]`, `Caused by:`); a Python traceback is one entry, with its last line as the message. |
+
+**What a Tiny Guy does with it.** A copy's **Errors** button, on its Site line, opens a list it
+reads from the sources at that moment, as the person whose copy it is: the last 2 MB of each file,
+and of each service's output. Repeats are grouped: the same message once numbers, ids and hex
+values are taken out (a file's line number, `index.php:3`, stays). Each group shows the latest
+message, its source, when it was last seen and how many times it appears, newest first; a time
+without a zone is read as UTC. Nothing reads the logs in the background. While the copy's site
+is running, or has failed, the copy shows **Errors: N since it started** when there were errors
+since it last started, and nothing when there were none.
+
+The copy's Claude, and anyone in a terminal, reads the same list with `dev errors <copy>`
+(`--since-start`: only since the site last started; `--json`: the list as JSON). Claude is
+told at its start where the copy's errors are written and about `dev errors`, beside its checks.
+
+**`ERRORS_URL` and `ERRORS_TOKEN`** can't be options or `[env]` names. A host may set them for
+an app to post its errors to; Tiny Guy doesn't. An app works without them.
+
+Tiny Guy releases before v0.18.24 refuse a file with an `[errors]` table (an unknown top-level
+table).
 
 ## Examples
 

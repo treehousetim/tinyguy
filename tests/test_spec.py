@@ -132,9 +132,20 @@ class SchemaTests(unittest.TestCase):
                 self.assertFalse(re.fullmatch(names["pattern"][1:-1], name) and len(name) <= names["maxLength"])
         self.assertFalse(srv.seed_name_ok("a..b"))
 
+    def test_errors(self):
+        from tinyguy import errorlog
+        self.assertEqual(self.keys(self.defs["errors"]), set(srv.ERRORS_KEYS))
+        self.assertEqual(self.defs["errorFormat"]["enum"], list(errorlog.FORMATS))
+        self.assertEqual(self.keys(self.defs["errorFile"]), {"path", "format"})
+        self.assertEqual(self.keys(self.defs["errorService"]), {"service", "format"})
+        self.assertEqual(self.defs["serviceName"]["pattern"], "^" + srv.SERVICE_NAME.pattern + "$")
+        self.assertLessEqual({"ERRORS_URL", "ERRORS_TOKEN"}, set(self.defs["reservedName"]["anyOf"][0]["enum"]))
+
     def test_x_names_at_every_level(self):
         tables = [SCHEMA] + [n for n in self.defs.values() if n.get("type") == "object"]
-        self.assertEqual(len(tables), 10)     # the top level, serve, links, seed_files, env, options, an option, checks, a check, secrets
+        # the top level, serve, links, seed_files, env, options, an option, checks, a check, secrets,
+        # errors, an error file, an error service
+        self.assertEqual(len(tables), 13)
         for t in tables:
             with self.subTest(t.get("description", "")[:30]):
                 self.assertIn("^x-", t["patternProperties"])

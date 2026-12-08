@@ -30,6 +30,9 @@
     },
     "seed_files": {
       "$ref": "#/$defs/seed_files"
+    },
+    "errors": {
+      "$ref": "#/$defs/errors"
     }
   },
   "patternProperties": {
@@ -85,6 +88,8 @@
             "DOCKER_HOST",
             "DOPPLER_TOKEN",
             "ENV",
+            "ERRORS_TOKEN",
+            "ERRORS_URL",
             "HOME",
             "LANG",
             "LD_LIBRARY_PATH",
@@ -592,6 +597,144 @@
           "type": "string",
           "pattern": "^[^\\n]*\\S[^\\n]*$",
           "description": "What the secret is and where it comes from: one line, not empty."
+        }
+      },
+      "additionalProperties": false
+    },
+    "errorFormat": {
+      "enum": [
+        "php-fpm",
+        "nginx",
+        "json-lines",
+        "plain"
+      ],
+      "description": "How error entries are picked out: php-fpm (PHP fatal errors and warnings, the FPM pool's WARNING and ERROR lines), nginx ([error], [crit], [alert], [emerg]), json-lines (objects whose level, severity or levelname is error or higher), plain (lines containing ERROR, FATAL or Exception, with their stack-trace lines)."
+    },
+    "errors": {
+      "description": "Where a copy's errors appear: files in the repository and compose services' output. A host reads them when someone looks, picks out error entries by format and groups repeats. Hosts may set ERRORS_URL and ERRORS_TOKEN for an app to post errors to; an app works without them.",
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/inside"
+              },
+              {
+                "$ref": "#/$defs/errorFile"
+              }
+            ]
+          },
+          "description": "Log files, from the repository's top level: a path, or { path, format }."
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/serviceName"
+              },
+              {
+                "$ref": "#/$defs/errorService"
+              }
+            ]
+          },
+          "description": "Compose services whose output (docker compose logs) is read: a name, or { service, format }."
+        },
+        "format": {
+          "$ref": "#/$defs/errorFormat",
+          "description": "The format of files and services that don't name their own. Default: plain."
+        }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "files"
+          ],
+          "properties": {
+            "files": {
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "required": [
+            "services"
+          ],
+          "properties": {
+            "services": {
+              "minItems": 1
+            }
+          }
+        }
+      ],
+      "examples": [
+        {
+          "files": [
+            "storage/logs/laravel.log"
+          ],
+          "services": [
+            {
+              "service": "php",
+              "format": "php-fpm"
+            },
+            {
+              "service": "nginx",
+              "format": "nginx"
+            }
+          ],
+          "format": "plain"
+        }
+      ]
+    },
+    "serviceName": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+      "description": "A compose service."
+    },
+    "errorFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/inside"
+        },
+        "format": {
+          "$ref": "#/$defs/errorFormat"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        }
+      },
+      "additionalProperties": false
+    },
+    "errorService": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "$ref": "#/$defs/serviceName"
+        },
+        "format": {
+          "$ref": "#/$defs/errorFormat"
+        }
+      },
+      "required": [
+        "service"
+      ],
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
         }
       },
       "additionalProperties": false

@@ -1,0 +1,20 @@
+[2026-12-08T20:20:41.381825+00:00] local.INFO: User signed in {"id":7}
+[2026-12-08T20:20:41.382072+00:00] local.WARNING: Cache miss for key cart:7
+[2026-12-08T20:20:41.382102+00:00] local.ERROR: SQLSTATE[HY000] [2002] Connection refused {"exception":"[object] (RuntimeException(code: 0): SQLSTATE[HY000] [2002] Connection refused at /var/www/html/app/Db.php:18)
+[stacktrace]
+#0 {main}
+"}
+[2026-12-08T20:20:41.382133+00:00] local.CRITICAL: Queue worker stopped
+2026-12-08 14:20:45,226 WARNING worker: retrying job 17
+2026-12-08 14:20:45,226 ERROR worker: job 17 failed
+Traceback (most recent call last):
+  File "/srv/worker.py", line 7, in <module>
+KeyError: 'user_id'
+2026-12-08 14:20:45,227 ERROR worker: job 18 failed
+Traceback (most recent call last):
+  File "/srv/worker.py", line 7, in <module>
+KeyError: 'user_id'
+Traceback (most recent call last):
+  File "/srv/report.py", line 1, in <module>
+ValueError: invalid literal for int() with base 10: 'x'
+FATAL: password authentication failed for user "app"

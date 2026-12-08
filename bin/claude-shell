@@ -74,7 +74,7 @@ while true; do
   rc=()
   [ "$agent" = claude ] && mapfile -d '' rc < <(rc_args)
   # The copy's checks ([checks] in its .tinyguy.toml): which exist, which are required, and
-  # `dev check` to run them, added to Claude's system prompt. Read at each start, so a
+  # `dev check` to run them, and `dev errors` when it has [errors], added to Claude's system prompt. Read at each start, so a
   # restart after a pull sees a changed file. (Every agent gets TINYGUY_CHECKS, above.)
   sp=()
   if [ "$agent" = claude ]; then

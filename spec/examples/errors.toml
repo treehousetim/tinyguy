@@ -1,0 +1,4 @@
+[errors]
+files = ["storage/logs/app.log"]   # paths inside the repository
+services = ["php", "nginx"]        # compose services whose output to read
+format = "php-fpm"                 # php-fpm, nginx, json-lines or plain

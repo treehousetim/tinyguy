@@ -37,7 +37,10 @@ import threading
 import time
 import tomllib
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
+
+from tinyguy import errorlog
 
 RECIPE_FILE = ".tinyguy.toml"
 SPEC = 1                     # the newest spec version of the file this Tiny Guy reads (spec/schema.json)
@@ -79,6 +82,7 @@ class Recipe:
     links: list[list[str]] = field(default_factory=list)      # [[path, description], ...] from [links]
     checks: list[dict] = field(default_factory=list)          # [checks.NAME], in the file's order (parse_checks)
     seed_files: list[list[str]] = field(default_factory=list)  # [[file name, description], ...] from [seed_files]
+    errors: list[dict] = field(default_factory=list)          # [errors]: [{"file" | "service": name, "format": f}]
     implied: list[str] = field(default_factory=list)          # keys worked out, not written (left out of to_toml)
     ignored: list[str] = field(default_factory=list)          # x- names in the file (other hosts' settings), dotted
     error: str = ""                 # why the file is refused ("" when it isn't)
@@ -111,22 +115,31 @@ class Recipe:
             out += [f"timeout = {c['timeout']}"] if c["timeout"] else []
         if self.seed_files:
             out += ["", "[seed_files]"] + [f"{json.dumps(n)} = {json.dumps(d)}" for n, d in self.seed_files]
+        if self.errors:
+            out += ["", "[errors]"]
+            for key, kind, name in (("files", "file", "path"), ("services", "service", "service")):
+                items = [f"{{ {name} = {json.dumps(s[kind])}, format = {json.dumps(s['format'])} }}"
+                         for s in self.errors if kind in s]
+                if items:
+                    out.append(f"{key} = [{', '.join(items)}]")
         return "\n".join(out) + "\n"
 
 
 # ------------------------------------------------------------------ the repository's file
 
 # The keys the file may have (docs/REPO-CONFIG.md); tests/test_spec.py checks spec/schema.json has the same.
-TOP_KEYS = ("spec", "serve", "links", "env", "options", "checks", "secrets", "seed_files")
+TOP_KEYS = ("spec", "serve", "links", "env", "options", "checks", "secrets", "seed_files", "errors")
 SERVE_KEYS = tuple(f for f in Recipe.__dataclass_fields__
-                   if f not in ("source", "links", "checks", "seed_files", "implied", "env", "secrets", "ignored",
-                                "error"))
+                   if f not in ("source", "links", "checks", "seed_files", "errors", "implied", "env", "secrets",
+                                "ignored", "error"))
 OPTION_KEYS = ("label", "type", "choices", "default", "restart", "help")
+ERRORS_KEYS = ("files", "services", "format")
 
 
 def drop_other_hosts(table: dict, at: str = "") -> tuple[dict, list[str]]:
     """The table without the names that start with x-, at every level (another host's
-    settings: ignored, whatever their value), and those names, dotted (serve.x-toby-timeout)."""
+    settings: ignored, whatever their value), and those names, dotted (serve.x-toby-timeout;
+    in a list's tables, errors.files[0].x-toby-tag)."""
     out, dropped = {}, []
     for k, v in table.items():
         name = f"{at}.{k}" if at else k
@@ -135,6 +148,13 @@ def drop_other_hosts(table: dict, at: str = "") -> tuple[dict, list[str]]:
         elif isinstance(v, dict):
             out[k], more = drop_other_hosts(v, name)
             dropped += more
+        elif isinstance(v, list) and any(isinstance(x, dict) for x in v):
+            out[k] = []
+            for i, x in enumerate(v):
+                if isinstance(x, dict):
+                    x, more = drop_other_hosts(x, f"{name}[{i}]")
+                    dropped += more
+                out[k].append(x)
         else:
             out[k] = v
     return out, dropped
@@ -160,7 +180,7 @@ def load_file(text: str) -> tuple[dict, list[str]]:
         raise ValueError(f"unknown key(s) at the top level: {', '.join(unknown)}")
     if "seed_files" in doc and not isinstance(doc["seed_files"], dict):
         raise ValueError('[seed_files] must be a table of "name" = "description"')
-    for k in ("serve", "links", "env", "options", "checks"):
+    for k in ("serve", "links", "env", "options", "checks", "errors"):
         if k in doc and not isinstance(doc[k], dict):
             raise ValueError(f"{k} must be a table ([{k}])")
     return doc, ignored
@@ -425,6 +445,7 @@ def detect(copy: Path) -> Recipe:
             checks = parse_checks(doc.get("checks"))
             secrets = parse_secrets(doc.get("secrets"), env, doc.get("options"))
             seed_files = parse_seed_files(doc.get("seed_files"))
+            errors = parse_errors(doc.get("errors"))
         except ValueError as e:
             return refused(e)
         serve = doc.get("serve")
@@ -443,7 +464,8 @@ def detect(copy: Path) -> Recipe:
                     return refused(e)
                 if r.kind != "none":
                     r.health, r.notes, r.seed, r.reset = extra.health, extra.notes, extra.seed, extra.reset
-        r.links, r.env, r.checks, r.secrets, r.seed_files, r.ignored = links, env, checks, secrets, seed_files, ignored
+        r.links, r.env, r.checks, r.secrets, r.seed_files, r.errors, r.ignored = (
+            links, env, checks, secrets, seed_files, errors, ignored)
         return r
     return _by_rules(copy)
 
@@ -572,6 +594,49 @@ def parse_seed_files(raw) -> list[list[str]]:
         if not isinstance(desc, str) or not desc.strip() or "\n" in desc:
             raise ValueError(f"seed_files: {json.dumps(name)} must have a one-line description")
         out.append([name, desc.strip()[:200]])
+    return out
+
+
+SERVICE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+
+
+def parse_errors(raw) -> list[dict]:
+    """[errors]: where a copy's errors appear. `files` (paths inside the repository) and
+    `services` (compose services whose output is read), each entry a name or a table with
+    its own format ({path = "...", format = "json-lines"}, {service = "nginx", format =
+    "nginx"}); `format` is the others' (default plain). -> [{"file" | "service": name, "format": f}]."""
+    if raw is None:
+        return []
+    unknown = sorted(set(raw) - set(ERRORS_KEYS))
+    if unknown:
+        raise ValueError(f"errors: unknown key(s): {', '.join(unknown)}")
+    known = ", ".join(errorlog.FORMATS)
+    default = raw.get("format", "plain")
+    if default not in errorlog.FORMATS:
+        raise ValueError(f"errors: format must be one of {known}")
+    out = []
+    for key, kind, name_key in (("files", "file", "path"), ("services", "service", "service")):
+        items = raw.get(key, [])
+        if not isinstance(items, list):
+            raise ValueError(f"errors: {key} must be a list")
+        for item in items:
+            name, fmt = item, default
+            if isinstance(item, dict):
+                bad = sorted(set(item) - {name_key, "format"})
+                if bad:
+                    raise ValueError(f"errors: {key}: unknown key(s) {', '.join(bad)} (an entry has {name_key} and format)")
+                name, fmt = item.get(name_key), item.get("format", default)
+            if not isinstance(name, str) or not name:
+                raise ValueError(f"errors: each of {key} is a {kind} name, or {{ {name_key} = \"…\", format = \"…\" }}")
+            if fmt not in errorlog.FORMATS:
+                raise ValueError(f"errors: {name}: format must be one of {known}")
+            if kind == "file" and (not _rel_ok(name) or "\n" in name):
+                raise ValueError(f"errors: {name!r} must be a path inside the repository")
+            if kind == "service" and not SERVICE_NAME.fullmatch(name):
+                raise ValueError(f"errors: {name!r} isn't a compose service name")
+            out.append({kind: name, "format": fmt})
+    if not out:
+        raise ValueError("errors: needs files or services")
     return out
 
 
@@ -897,7 +962,9 @@ OPTION_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 # What Tiny Guy itself sets, or what would change how commands run: not options.
 RESERVED_OPTIONS = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "PWD", "PORT", "SITE_HOST", "SITE_URL",
                     "SEED_DIR", "DOPPLER_TOKEN", "DOCKER_HOST", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "LD_PRELOAD",
-                    "LD_LIBRARY_PATH", "PYTHONPATH", "BASH_ENV", "ENV"}
+                    "LD_LIBRARY_PATH", "PYTHONPATH", "BASH_ENV", "ENV",
+                    # a host may set these for an app to post its errors to (Tiny Guy doesn't)
+                    "ERRORS_URL", "ERRORS_TOKEN"}
 RESERVED_PREFIXES = ("PORT_", "COMPOSE_", "TINYGUY_")
 # The one COMPOSE_ name a copy may set: which of the compose files' profiles start (up,
 # migrate, the logs). Stop stops every profile's containers (COMPOSE_PROFILES=* for down).
@@ -1235,6 +1302,8 @@ def _start(home: Path, copy_name: str) -> int:
     work = copy / r.dir
     sd = state_dir(home, copy_name)
     sd.mkdir(parents=True, exist_ok=True)
+    if r.errors:                        # the copy's error count is of errors from here on
+        mark_errors_start(copy, r, sd)
 
     if r.kind in ("compose", "scripts"):
         info = compose_services(copy, r)
@@ -1783,6 +1852,179 @@ def stop(copy_name: str) -> int:
     return rc
 
 
+# ------------------------------------------------------------------ errors ([errors])
+# Read on demand, as the person: the last ERRORS_READ_BYTES of each declared file, and of
+# each declared service's `docker compose logs`; error entries picked out by format, and
+# repeats grouped (lib/tinyguy/errorlog.py). Nothing reads them in the background. Each
+# start keeps the time and each declared file's size (ERRORS_START), so the copy's count is
+# of the errors since it last started.
+
+ERRORS_READ_BYTES = 2 * 1024 * 1024
+ERRORS_TAIL_LINES = 20_000
+ERRORS_START = "errors.start"
+ERRORS_COUNT = "errors.count"           # the count since the start, kept ERRORS_COUNT_TTL seconds
+ERRORS_COUNT_TTL = 30
+
+
+def _inside(copy: Path, rel: str) -> Path | None:
+    """The file, links resolved, when it is inside the copy."""
+    try:
+        real = (copy / rel).resolve()
+        real.relative_to(copy.resolve())
+    except (OSError, ValueError):
+        return None
+    return real
+
+
+def mark_errors_start(copy: Path, r: Recipe, sd: Path) -> None:
+    files = {}
+    for s in r.errors:
+        if "file" in s:
+            f = _inside(copy, s["file"])
+            try:
+                st = f.stat() if f and f.is_file() else None
+            except OSError:
+                st = None
+            files[s["file"]] = [st.st_ino, st.st_size] if st else [0, 0]
+    (sd / ERRORS_START).write_text(json.dumps({"started": time.time(), "files": files}) + "\n")
+
+
+def _errors_mark(sd: Path) -> dict | None:
+    try:
+        mark = json.loads(_read(sd / ERRORS_START))
+    except ValueError:
+        return None
+    return mark if isinstance(mark, dict) and isinstance(mark.get("started"), (int, float)) else None
+
+
+def _file_tail(f: Path, start: int = 0) -> str:
+    """The file from byte `start`, at most its last ERRORS_READ_BYTES (from a whole line)."""
+    with open(f, "rb") as fh:
+        size = os.fstat(fh.fileno()).st_size
+        at = max(start, size - ERRORS_READ_BYTES, 0)
+        fh.seek(at)
+        text = fh.read(ERRORS_READ_BYTES).decode(errors="replace")
+    return text.partition("\n")[2] if at > start else text
+
+
+def _service_logs(copy: Path, r: Recipe, env: dict, service: str, since: float | None) -> str:
+    """A service's output (`docker compose logs`, each line with Docker's time), at most its
+    last ERRORS_READ_BYTES."""
+    cmd = ["docker", "compose", "logs", "--no-color", "--timestamps", "--no-log-prefix", "--tail", str(ERRORS_TAIL_LINES)]
+    if since:
+        cmd += ["--since", datetime.fromtimestamp(since, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")]
+    p = subprocess.run([*cmd, service], cwd=copy / r.dir, env=env, capture_output=True, timeout=15)
+    if p.returncode:
+        raise OSError((p.stderr.decode(errors="replace").strip().splitlines() or [f"exit {p.returncode}"])[-1][:200])
+    text = p.stdout[-ERRORS_READ_BYTES:].decode(errors="replace")
+    return text.partition("\n")[2] if len(p.stdout) > ERRORS_READ_BYTES else text
+
+
+def read_errors(home: Path, copy_name: str, since_start: bool = False) -> dict:
+    """The copy's errors, grouped, newest first (errorlog.group), with the number of error
+    entries (count) and what couldn't be read (notes). since_start: only those since the
+    copy last started (none when it hasn't started since [errors] was read at a start)."""
+    copy = home / "projects" / copy_name
+    r = detect(copy)
+    sd = state_dir(home, copy_name)
+    out = {"copy": copy_name, "declared": bool(r.errors), "read_bytes": ERRORS_READ_BYTES, "since": None,
+           "sources": [s.get("file") or f"service {s.get('service')}" for s in r.errors],
+           "count": 0, "groups": [], "notes": [r.source] if r.error else []}
+    mark = _errors_mark(sd)
+    if not r.errors or (since_start and not mark):
+        return out
+    if since_start:
+        out["since"] = mark["started"]
+    env: dict | None = None
+    parsed = []
+    for s, label in zip(r.errors, out["sources"]):
+        try:
+            if "file" in s:
+                f = _inside(copy, s["file"])
+                if f is None or not f.is_file():
+                    out["notes"].append(f"{label}: no such file in the copy")
+                    continue
+                start = 0
+                if since_start:
+                    ino, size = ((mark.get("files") or {}).get(s["file"]) or [0, 0])[:2]
+                    st = f.stat()
+                    same = st.st_ino == ino and st.st_size >= size          # else replaced or emptied: all of it
+                    start = size if same else 0
+                parsed.append((label, s["format"], errorlog.parse(_file_tail(f, start), s["format"])))
+            else:
+                if not r.compose_files:
+                    out["notes"].append(f"{label}: services are read with docker compose, and the copy has no compose file")
+                    continue
+                if env is None:
+                    try:
+                        env = compose_env(home, copy_name, copy, r)
+                    except SystemExit:
+                        out["notes"].append(f"{label}: the site hasn't been started yet")
+                        env = {}
+                if not env:
+                    continue
+                text = _service_logs(copy, r, env, s["service"], out["since"])
+                parsed.append((label, s["format"], errorlog.parse(text, s["format"], stamped=True)))
+        except (OSError, subprocess.SubprocessError) as e:
+            out["notes"].append(f"{label}: couldn't be read ({e})")
+    out["groups"] = errorlog.group(parsed)
+    out["count"] = sum(len(entries) for _, _, entries in parsed)
+    return out
+
+
+def error_count(home: Path, copy_name: str) -> int:
+    """How many errors the copy has had since it last started (read_errors), kept for
+    ERRORS_COUNT_TTL seconds."""
+    sd = state_dir(home, copy_name)
+    mark = _errors_mark(sd)
+    if not mark:
+        return 0
+    try:
+        kept = json.loads(_read(sd / ERRORS_COUNT))
+        if kept["started"] == mark["started"] and 0 <= time.time() - kept["at"] < ERRORS_COUNT_TTL:
+            return int(kept["count"])
+    except (ValueError, KeyError, TypeError):
+        pass
+    n = read_errors(home, copy_name, since_start=True)["count"]
+    try:
+        (sd / ERRORS_COUNT).write_text(json.dumps({"started": mark["started"], "at": time.time(), "count": n}) + "\n")
+    except OSError:
+        pass
+    return n
+
+
+def errors_prompt(copy_name: str, r: Recipe) -> str:
+    """What the copy's Claude is told about its errors (bin/claude-shell: --append-system-prompt)."""
+    if not r.errors:
+        return ""
+    where = ", ".join(f"{s['file']} ({s['format']})" if "file" in s else f"the {s['service']} service's output ({s['format']})"
+                      for s in r.errors)
+    return (f"Tiny Guy: this copy's errors are written to {where}, from the [errors] table of its .tinyguy.toml. "
+            f"`dev errors {copy_name}` lists them, grouped by message, newest first, with when each was last seen, "
+            f"how many times, and its stack trace; `dev errors {copy_name} --since-start` lists only those since the "
+            "site last started.")
+
+
+def errors_text(res: dict) -> str:
+    """read_errors as text, for a terminal and the copy's Claude (`dev errors <copy>`)."""
+    name = res["copy"]
+    if not res["declared"]:
+        return "\n".join([f"{name}: its {RECIPE_FILE} has no [errors] table, so Tiny Guy doesn't know where its errors "
+                          "appear (docs/REPO-CONFIG.md, [errors])."] + res["notes"]) + "\n"
+    since = (f" since it started at {time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(res['since']))}"
+             if res["since"] else "")
+    mb = res["read_bytes"] // (1024 * 1024)
+    n, g = res["count"], len(res["groups"])
+    out = [f"{name}: {n} error{'' if n == 1 else 's'}{since} ({g} different), newest first; "
+           f"read from the last {mb} MB of {', '.join(res['sources'])}"]
+    for x in res["groups"]:
+        seen = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(x["last_seen"])) if x["last_seen"] else "no time in the log"
+        out += ["", f"{x['count']}x {x['level']}, last {seen}, {x['source']}", f"  {x['message']}"]
+        out += [f"    {d}" for d in x["detail"]]
+    out += [f"note: {x}" for x in res["notes"]]
+    return "\n".join(out) + "\n"
+
+
 def describe(copy: Path) -> dict:
     """What the dashboard shows: the recipe, and for Docker setups the services and the port plan."""
     r = detect(copy)
@@ -1811,14 +2053,25 @@ def describe(copy: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tinyguy-serve")
-    ap.add_argument("what", choices=["start", "stop", "migrate", "reset", "describe", "env", "check", "prompt"])
+    ap.add_argument("what", choices=["start", "stop", "migrate", "reset", "describe", "env", "check", "prompt",
+                                     "errors", "error-counts"])
     ap.add_argument("copy")
-    ap.add_argument("names", nargs="*", help="check: only these checks")
+    ap.add_argument("names", nargs="*", help="check: only these checks; error-counts: more copies")
     ap.add_argument("--quiet", action="store_true", help="check: don't print the checks' output")
     ap.add_argument("--wait", action="store_true", help="reset: the copy was just started; wait for its start")
+    ap.add_argument("--json", action="store_true", help="errors: as JSON")
+    ap.add_argument("--since-start", action="store_true", help="errors: only those since the copy last started")
     a = ap.parse_args(argv)
-    if a.names and a.what != "check":
+    if a.names and a.what not in ("check", "error-counts"):
         ap.error("only check takes check names")
+    if a.what == "error-counts":        # for the dashboard: {copy: errors since it last started}
+        names = [n for n in (a.copy, *a.names) if re.fullmatch(r"[A-Za-z0-9._-]+", n)]
+        print(json.dumps({n: error_count(Path.home(), n) for n in names}))
+        return 0
+    if a.what == "errors":              # `dev errors <copy>`: the copy's errors, for people and its Claude
+        res = read_errors(Path.home(), a.copy, a.since_start)
+        print(json.dumps(res) if a.json else errors_text(res), end="\n" if a.json else "")
+        return 0
     if a.what == "reset":
         return reset(a.copy, a.wait)
     if a.what == "start":
@@ -1829,9 +2082,10 @@ def main(argv: list[str] | None = None) -> int:
         return migrate(a.copy)
     if a.what == "check":
         return check(a.copy, a.names, echo=not a.quiet)
-    if a.what == "prompt":  # for claude-shell: what the copy's Claude is told about its checks
+    if a.what == "prompt":  # for claude-shell: what the copy's Claude is told about its checks and errors
         copy = Path.home() / "projects" / a.copy
-        text = checks_prompt(a.copy, detect(copy)) if (copy / RECIPE_FILE).is_file() else ""
+        r = detect(copy) if (copy / RECIPE_FILE).is_file() else None
+        text = "\n\n".join(t for t in (checks_prompt(a.copy, r), errors_prompt(a.copy, r)) if t) if r else ""
         if text:
             print(text)
         return 0

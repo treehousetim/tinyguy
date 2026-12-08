@@ -729,6 +729,7 @@ function renderCopyRow(c, m = c.members[0]) {
   row.append(el("div", { class: "copy-head" }, title, actions), ...(agents ? [agents] : []), line, ...(missing ? [missing] : []), rc, sv, ck);
   if (optionPanels.has(m.name)) row.append(optionPanels.get(m.name));   // the same panel, not rebuilt
   if (checkPanels.has(m.name)) row.append(checkPanels.get(m.name));
+  if (errorPanels.has(m.name)) row.append(errorPanels.get(m.name));
   return row;
 }
 
@@ -789,8 +790,15 @@ function renderServe(box, m, copy) {
   }
   if (!running) items.push({ text: "Start", title: "Start this copy's dev site (its own ports and address)", primary: true, run: serve("on", "Start…") });
   items.push({ text: "Logs", title: "Follow this copy's site log", run: () => openTerminal(`~log:${m.name}`, `${m.name} · site log`) });
+  const showErrors = () => toggleErrors(box.closest(".copy-row"), m.name);
+  if (copy.errors_declared) items.push({ text: "Errors", title: "This copy's errors, read from its logs now", run: showErrors });
   box.append(actionRow(`Site: ${m.name}`, items));
   if (copy.site && running && links.length) box.append(siteLinks(copy.site, links));
+  if (copy.errors > 0) {        // errors since the copy last started; no line when there are none
+    const b = el("button", { type: "button", class: "errors-link", text: `Errors: ${copy.errors} since it started` });
+    b.addEventListener("click", showErrors);
+    box.append(el("div", { class: "errors-line" }, dot("bad"), b));
+  }
   if (copy.serve_note && st !== "active") box.append(el("div", { class: "rc-note", text: copy.serve_note }));
 }
 
@@ -815,6 +823,48 @@ async function resetData(b, m, copy, running) {
   if (!r.ok) { showError(`${m.name}: ${r.error}`); loadCopies(); return; }
   showError("");
   loadCopies();
+}
+
+// A copy's errors: what its .tinyguy.toml's [errors] names (files in the copy, compose
+// services' output), read when this opens, grouped by message, newest first.
+const errorPanels = new Map();
+
+async function toggleErrors(row, name) {
+  const open = errorPanels.get(name);
+  if (open) { open.remove(); errorPanels.delete(name); return; }
+  const panel = el("div", { class: "recipe errors" }, el("p", { class: "muted", text: "Reading errors…" }));
+  errorPanels.set(name, panel);
+  row.append(panel);
+  await fillErrors(panel, name);
+}
+
+async function fillErrors(panel, name) {
+  const r = await api(`/api/projects/errors?name=${encodeURIComponent(name)}`);
+  const again = el("button", { type: "button", class: "rc-switch", text: "Read again" });
+  again.addEventListener("click", async () => { working(again, true, "Reading…"); await fillErrors(panel, name); });
+  panel.replaceChildren(el("div", { class: "errors-head" }, el("h3", { text: "Errors" }), again));
+  if (!r.ok) { panel.append(el("p", { class: "msg bad", text: r.error })); return; }
+  if (!r.declared) {
+    panel.append(el("p", { class: "muted" }, "The repository's .tinyguy.toml doesn't say where its errors appear. ",
+      el("a", { href: "/docs/repo-config#errors-where-errors-appear", target: "_blank", rel: "noopener", text: "Declaring [errors]" })));
+    for (const n of r.notes || []) panel.append(el("p", { class: "rc-note", text: n }));
+    return;
+  }
+  const mb = Math.round(r.read_bytes / 1048576);
+  panel.append(el("p", { class: "muted", text: `From the last ${mb} MB of ${r.sources.join(", ")}, newest first.` }));
+  if (!r.groups.length) panel.append(el("p", { text: "No errors." }));
+  const list = el("ol", { class: "err-list" });
+  for (const g of r.groups) {
+    const when = g.last_seen ? new Date(g.last_seen * 1000) : null;
+    const seen = when ? el("span", { text: `last ${ago(when.toISOString())}`, title: when.toLocaleString() }) : null;
+    const meta = el("div", { class: "muted err-meta" }, `${g.level} · ${g.source} · `, ...(seen ? [seen, " · "] : []),
+      g.count === 1 ? "once" : `${g.count} times`);
+    const item = el("li", { class: "err" }, el("div", { class: "err-msg", text: g.message }), meta);
+    if (g.detail.length) item.append(el("details", {}, el("summary", { text: "Stack trace" }), el("pre", { class: "err-trace", text: g.detail.join("\n") })));
+    list.append(item);
+  }
+  if (r.groups.length) panel.append(list);
+  for (const n of r.notes || []) panel.append(el("p", { class: "rc-note", text: n }));
 }
 
 // Doppler for this repository: what its scripts read, and which token your copies use
@@ -1131,6 +1181,7 @@ async function toggleRecipe(card, repo, reload = false) {
   row("Settings", Object.entries(rc.env || {}).map(([k, v]) => `${k}=${v}`).join("   "));
   row("Health", rc.health ? `${rc.health}   (must answer 200–399)` : "(none: any answer counts; add health = \"/…\")");
   row("Needs", (rc.needs || []).join(", "));
+  row("Errors", (rc.errors || []).map((s) => `${s.file || `service ${s.service}`} (${s.format})`).join("   "));
   panel.append(dl);
   if (cp && cp.warning) panel.append(el("p", { class: "rc-note", text: cp.warning }));
   if (d.project_name_unused) panel.append(el("p", { class: "muted", text: cp && cp.shared

@@ -1,0 +1,3 @@
+# A host may set ERRORS_URL and ERRORS_TOKEN; a repository can't.
+[env]
+ERRORS_URL = "https://errors.example.com/ingest"

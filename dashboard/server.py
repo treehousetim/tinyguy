@@ -879,6 +879,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/projects/checks":
             name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0]
             return self._helper({"op": "checks", "login": self._login(), "name": name})
+        if path == "/api/projects/errors":
+            name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0]
+            return self._helper({"op": "errors", "login": self._login(), "name": name})
         if path == "/api/projects/recipe":
             repo = (parse_qs(urlsplit(self.path).query).get("repo") or [""])[0]
             return self._helper({"op": "recipe", "login": self._login(), "repo": repo})

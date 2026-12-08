@@ -1,0 +1,2 @@
+[errors]
+services = [{ service = "web", format = "json-lines", x-toby-sample = 0.1 }]

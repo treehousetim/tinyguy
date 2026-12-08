@@ -1,0 +1,13 @@
+{"level":30,"time":1796761237363,"pid":57466,"hostname":"web","msg":"server listening on 3000"}
+{"level":40,"time":1796761237363,"pid":57466,"hostname":"web","msg":"slow query took 1200ms"}
+{"level":50,"time":1796761237363,"pid":57466,"hostname":"web","err":{"type":"Error","message":"connect ECONNREFUSED 127.0.0.1:5432","stack":"Error: connect ECONNREFUSED 127.0.0.1:5432\n    at Object.<anonymous> (/app/run.js:5:11)\n    at Module._compile (node:internal/modules/cjs/loader:1929:14)"},"msg":"database unavailable"}
+{"level":60,"time":1796761237364,"pid":57466,"hostname":"web","msg":"out of memory"}
+{"time":"2026-12-08T14:20:39.164572-06:00","level":"INFO","msg":"listening","port":8080}
+{"time":"2026-12-08T14:20:39.164838-06:00","level":"ERROR","msg":"charge failed","order":1042,"err":"gateway timeout"}
+{"message":"User signed in","context":{"id":7},"level":200,"level_name":"INFO","channel":"local","datetime":"2026-12-08T20:20:41.381825+00:00","extra":{}}
+{"message":"Cache miss for key cart:7","context":{},"level":300,"level_name":"WARNING","channel":"local","datetime":"2026-12-08T20:20:41.382072+00:00","extra":{}}
+{"message":"SQLSTATE[HY000] [2002] Connection refused","context":{"exception":{"class":"RuntimeException","message":"SQLSTATE[HY000] [2002] Connection refused","code":0,"file":"/app/run.php:18"}},"level":400,"level_name":"ERROR","channel":"local","datetime":"2026-12-08T20:20:41.382102+00:00","extra":{}}
+{"message":"Queue worker stopped","context":{},"level":500,"level_name":"CRITICAL","channel":"local","datetime":"2026-12-08T20:20:41.382133+00:00","extra":{}}
+{"levelname": "ERROR", "message": "job 17 failed", "asctime": "2026-12-08 14:20:45,226"}
+{"severity": "WARNING", "message": "disk 81% full"}
+not json: a line some library printed

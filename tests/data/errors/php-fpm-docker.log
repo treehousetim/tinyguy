@@ -1,0 +1,28 @@
+2026-12-08T20:19:33.869545513Z [08-Dec-2026 20:19:33] NOTICE: fpm is running, pid 1
+2026-12-08T20:19:33.869886929Z [08-Dec-2026 20:19:33] NOTICE: ready to handle connections
+2026-12-08T20:19:36.978069125Z 172.19.0.3 -  08/Dec/2026:20:19:36 +0000 "GET /fatal.php" 500
+2026-12-08T20:19:36.978094583Z NOTICE: PHP message: PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout for order 1042 in /var/www/html/fatal.php:3
+2026-12-08T20:19:36.978096791Z Stack trace:
+2026-12-08T20:19:36.978098333Z #0 /var/www/html/fatal.php(5): charge(1042)
+2026-12-08T20:19:36.978099750Z #1 {main}
+2026-12-08T20:19:36.978100625Z   thrown in /var/www/html/fatal.php on line 3
+2026-12-08T20:19:36.987829708Z NOTICE: PHP message: PHP Warning:  Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2
+2026-12-08T20:19:36.987850625Z NOTICE: PHP message: PHP Warning:  Undefined array key "missing" in /var/www/html/warn.php on line 5
+2026-12-08T20:19:36.987852041Z NOTICE: PHP message: PHP Deprecated:  Old helper used in /var/www/html/warn.php on line 6
+2026-12-08T20:19:36.987853541Z NOTICE: PHP message: PHP Fatal error:  Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7
+2026-12-08T20:19:36.987854833Z 172.19.0.3 -  08/Dec/2026:20:19:36 +0000 "GET /warn.php" 200
+2026-12-08T20:19:36.987856541Z Stack trace:
+2026-12-08T20:19:36.987858041Z #0 {main}
+2026-12-08T20:19:36.987859000Z   thrown in /var/www/html/warn.php on line 7
+2026-12-08T20:19:36.996410541Z 172.19.0.3 -  08/Dec/2026:20:19:36 +0000 "GET /fatal.php" 500
+2026-12-08T20:19:36.996431916Z NOTICE: PHP message: PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3
+2026-12-08T20:19:36.996433708Z Stack trace:
+2026-12-08T20:19:36.996438458Z #0 /var/www/html/fatal.php(5): charge(1043)
+2026-12-08T20:19:36.996439916Z #1 {main}
+2026-12-08T20:19:36.996440958Z   thrown in /var/www/html/fatal.php on line 3
+2026-12-08T20:20:05.101000000Z [08-Dec-2026 20:20:05] WARNING: [pool www] child 7, script '/var/www/html/slow.php' (request: "GET /slow.php") execution timed out (1.256680 sec), terminating
+2026-12-08T20:20:05.102000000Z [08-Dec-2026 20:20:05] WARNING: [pool www] child 7 exited on signal 15 (SIGTERM) after 4.363908 seconds from start
+2026-12-08T20:20:05.103000000Z [08-Dec-2026 20:20:05] NOTICE: [pool www] child 8 started
+2026-12-08T20:20:06.101000000Z [08-Dec-2026 20:20:06] WARNING: [pool www] child 8, script '/var/www/html/slow.php' (request: "GET /slow.php") execution timed out (1.000843 sec), terminating
+2026-12-08T20:20:06.102000000Z [08-Dec-2026 20:20:06] WARNING: [pool www] child 8 exited on signal 15 (SIGTERM) after 1.010567 seconds from start
+2026-12-08T20:20:06.103000000Z [08-Dec-2026 20:20:06] NOTICE: [pool www] child 9 started

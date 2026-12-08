@@ -1,0 +1,10 @@
+/docker-entrypoint.sh: Configuration complete; ready for start up
+2026/12/08 20:19:13 [notice] 1#1: using the "epoll" event method
+2026/12/08 20:19:13 [notice] 1#1: start worker process 21
+172.19.0.1 - - [08/Dec/2026:20:19:16 +0000] "GET /missing.html HTTP/1.1" 404 153 "-" "curl/8.7.1" "-"
+2026/12/08 20:19:16 [error] 26#26: *5 open() "/var/www/html/missing.html" failed (2: No such file or directory), client: 172.19.0.1, server: , request: "GET /missing.html HTTP/1.1", host: "127.0.0.1:18493"
+2026/12/08 20:19:16 [error] 30#30: *6 connect() failed (111: Connection refused) while connecting to upstream, client: 172.19.0.1, server: , request: "GET /down/x HTTP/1.1", upstream: "http://127.0.0.1:9/down/x", host: "127.0.0.1:18493"
+172.19.0.1 - - [08/Dec/2026:20:19:16 +0000] "GET /down/x HTTP/1.1" 502 157 "-" "curl/8.7.1" "-"
+2026/12/08 20:20:05 [error] 22#22: *3 recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: "GET /slow.php HTTP/1.1", upstream: "fastcgi://172.19.0.2:9000", host: "127.0.0.1:18494"
+2026/12/08 20:20:06 [error] 23#23: *1 recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: "GET /slow.php HTTP/1.1", upstream: "fastcgi://172.19.0.2:9000", host: "127.0.0.1:18494"
+2026/12/08 20:20:07 [crit] 21#21: *9 open() "/var/cache/nginx/client_temp/0000000001" failed (13: Permission denied) while reading upstream, client: 172.19.0.1, server: , request: "POST /upload HTTP/1.1", host: "127.0.0.1:18494"

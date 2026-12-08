@@ -1,0 +1,3 @@
+[errors]
+files = ["log/app.log"]
+format = "syslog"

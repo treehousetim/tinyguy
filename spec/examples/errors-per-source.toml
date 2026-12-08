@@ -1,0 +1,9 @@
+[serve]
+up = "./up"
+down = "./down"
+health = "/login/"
+
+[errors]
+files = ["storage/logs/laravel.log", { path = "storage/logs/worker.jsonl", format = "json-lines" }]
+services = [{ service = "php", format = "php-fpm" }, { service = "nginx", format = "nginx" }]
+format = "plain"
