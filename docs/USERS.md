@@ -69,7 +69,7 @@ tab when it says you're signed in. Claude Code: type `/login` in Claude.
 
 **Antigravity CLI** (`agy`, Google's): its sign-in asks for a login method (choose Google
 OAuth), prints a link, and waits for the code the page shows after you sign in; paste it
-back. Then it asks a few first-run questions (colours, workspace trust). Its settings,
+back. Then it asks a few first-run questions (colors, workspace trust). Its settings,
 conversations and sign-in are in `~/.gemini/antigravity-cli/` and `~/.gemini/config/`.
 Gemini CLI isn't one of Tiny Guy's agents (it doesn't serve personal Google accounts since
 June 18, 2026). If you used it here before, its data is still yours in `~/.gemini`
@@ -89,7 +89,7 @@ agents in that terminal and pauses them there (docs/PLUGINS.md).
 ## Inviting someone
 
 ☰ menu → **Manage users** → enter their Tailscale login → **Create invitation**. With mail set up
-(`dev mail setup`) and **E-mail it to them** ticked, it's sent to that login; it's shown to
+(`dev mail setup`) and **Email it to them** ticked, it's sent to that login; it's shown to
 **Copy** either way. Or on the machine: `dev users invite alice@example.com [--admin]`.
 
 The invitation tells them to install Tailscale and sign in, then to tell you, so you
@@ -109,7 +109,7 @@ and the wizard walks them through:
    repository on the server's list has a token their copies use (shared tokens included); the step
    names the shared token in use and the repositories it covers. Name and email (step 3) are then
    not filled in from GitHub.
-3. **Git name and e-mail**: filled in from GitHub (their name and private
+3. **Git name and email**: filled in from GitHub (their name and private
    `<id>+<username>@users.noreply.github.com` address), to save or change.
 4. **Claude**: `claude`, `/login` in their own terminal, on their own subscription.
 

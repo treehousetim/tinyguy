@@ -33,7 +33,7 @@
     const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     return d ? `${d}d ${h}h ${m}m` : `${h}h ${m}m`;
   };
-  // Status by threshold: returns [class, word]; colour never stands alone.
+  // Status by threshold: returns [class, word]; color never stands alone.
   const tempStatus = (c, crit) => {
     const hi = crit || 100;
     if (c >= hi - 5) return ["crit", "critical"];
@@ -260,7 +260,7 @@
     if (!f) return;
     const o = f.os, m = f.machine, k = f.kernel, c = f.cpu, st = f.storage, n = f.network, sw = f.software, hl = f.health;
 
-    // Health strip: one chip per check, word + colour.
+    // Health strip: one chip per check, word + color.
     const chips = [
       [sw.upgradable ? "warn" : "good", sw.upgradable ? `${sw.upgradable} updates (${sw.security_updates} security)` : "up to date"],
       [hl.reboot_required ? "warn" : "good", hl.reboot_required ? `reboot needed${hl.newer_kernel ? ` · kernel ${hl.newer_kernel}` : ""}` : "no reboot needed"],

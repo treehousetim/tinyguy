@@ -57,7 +57,7 @@ STATE = Path(os.environ.get("TINYGUY_UPGRADE_STATE", "/var/lib/tinyguy/upgrade.j
 DONE = Path(os.environ.get("TINYGUY_MIGRATIONS_DONE", "/var/lib/tinyguy/migrations.done"))
 MIGRATIONS = cfg.REPO_ROOT / "migrations"
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
-# Terminal colour and cursor codes (install.sh and setup/base.sh colour their output): CSI
+# Terminal color and cursor codes (install.sh and setup/base.sh color their output): CSI
 # sequences such as ESC[32m, OSC sequences, character-set choices such as ESC(B (tput
 # sgr0 writes one), and two-character escapes.
 ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]|\x1b[@-Z\\-_]")

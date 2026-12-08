@@ -1303,7 +1303,7 @@ function openTerminal(name, label) {
 // as the copy's agent); for an agent you aren't signed in to, it opens its sign-in instead.
 // Each agent's mark (constant SVG): the Claude sparkle Tiny Guy uses for Claude; the OpenAI
 // logo for Codex (Bootstrap Icons, MIT), the Grok mark (from grok.com's icon) and the
-// Antigravity mark (the arch from antigravity.google's icon, favicon.svg, in one colour). The
+// Antigravity mark (the arch from antigravity.google's icon, favicon.svg, in one color). The
 // logos are their owners' trademarks, shown to identify each tool.
 const AGENT_ICON = {
   claude: '<svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v6.2M12 15.3v6.2M2.5 12h6.2M15.3 12h6.2M5.3 5.3l4.4 4.4M14.3 14.3l4.4 4.4M18.7 5.3l-4.4 4.4M9.7 14.3l-4.4 4.4"/></svg>',

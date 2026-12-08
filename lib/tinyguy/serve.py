@@ -107,7 +107,7 @@ def _rel_ok(path: str) -> bool:
 
 def parse(raw: dict, copy: Path | None = None) -> Recipe:
     """A [serve] table -> Recipe, or ValueError saying what's wrong (strict: unknown
-    keys and wrong types are errors, so a typo never silently changes behaviour).
+    keys and wrong types are errors, so a typo never silently changes behavior).
     What isn't written is worked out: kind from the keys (command -> a dev server,
     up/down -> the repository's scripts, else Docker Compose), the compose file from
     the folder, needs from the kind, and when prepare runs."""

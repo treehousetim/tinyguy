@@ -452,7 +452,7 @@ class Gandi(_RecordSets):
     """Gandi's LiveDNS API v5, with a personal access token (Bearer)."""
     label = "Gandi"
     API = "https://api.gandi.net/v5/livedns"
-    zone_hint = "give the token the domain's technical configuration (or all domains) in the organisation"
+    zone_hint = "give the token the domain's technical configuration (or all domains) in the organization"
 
     def __init__(self, env: dict[str, str]):
         self.token = env["GANDI_BEARER_TOKEN"]

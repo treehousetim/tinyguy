@@ -1,4 +1,4 @@
-"""E-mail from a machine: alerts to its admins, and invitations. Through Resend.
+"""Email from a machine: alerts to its admins, and invitations. Through Resend.
 
     dev mail setup [--alerts-to a@x,b@y] [--new-key]   once per machine (root)
     dev mail status                                     what's set up
@@ -17,10 +17,10 @@ How it fits together
     writes the system side: msmtp as /usr/sbin/sendmail, relaying to
     smtp.resend.com with that key; /etc/aliases sending root's mail to ALERTS_TO
     (smartd's disk warnings, unattended-upgrades errors); and an OnFailure= hook on
-    the services that matter, so a crash or a Wi-Fi interface going down e-mails the
+    the services that matter, so a crash or a Wi-Fi interface going down emails the
     admins (tinyguy-alert@.service, at most one message per unit per hour).
   - `daily` (tinyguy-mail-daily.timer): certificate expiry and disk space.
-  - Invitations: the Users page can e-mail one, through the root helper.
+  - Invitations: the Users page can email one, through the root helper.
 
 Only root can send: /etc/msmtprc and mail.env are root-only, so the people
 working on the machine can't use it to send mail.
@@ -60,7 +60,7 @@ API = "https://api.resend.com"
 UA = "tinyguy/1"
 MARK = "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n"
 
-# Services whose failure e-mails the admins. Templates cover every instance.
+# Services whose failure emails the admins. Templates cover every instance.
 WATCHED = [
     "ifup@.service",                 # Wi-Fi / Ethernet
     "tailscaled.service", "ssh.service", "docker.service", "smartmontools.service",
@@ -311,7 +311,7 @@ Unattended-Upgrade::Sender "{env['MAIL_FROM']}";
 
 def alert_unit() -> str:
     return MARK + f"""[Unit]
-Description=tinyguy: e-mail the admins that %i failed
+Description=tinyguy: email the admins that %i failed
 # OnFailure= of the watched services points here (see {DROPIN_NAME} drop-ins).
 
 [Service]
@@ -324,7 +324,7 @@ ExecStart=/usr/bin/python3 -m tinyguy.mail alert %i
 def daily_units() -> dict[str, str]:
     return {
         f"{DAILY_UNIT}.service": MARK + f"""[Unit]
-Description=tinyguy: daily check (certificate expiry, disk space); e-mails the admins
+Description=tinyguy: daily check (certificate expiry, disk space); emails the admins
 
 [Service]
 Type=oneshot
@@ -362,7 +362,7 @@ def apply_system(check: bool, out=print) -> bool:
     """Bring the system side in line with mail.env. Returns True if it changed something."""
     env = read_env()
     if not configured(env):
-        out("  • mail not set up (dev mail setup): no alerts are e-mailed")
+        out("  • mail not set up (dev mail setup): no alerts are emailed")
         return False
     changed = units_changed = False
     for path, (text, mode) in system_files(env).items():
@@ -456,7 +456,7 @@ def daily_problems(c: cfg.Config) -> list[str]:
 # ------------------------------------------------------------------ setup
 
 def default_alerts_to(c: cfg.Config) -> str:
-    """The active admins' logins (those that are e-mail addresses)."""
+    """The active admins' logins (those that are email addresses)."""
     from . import users as usr
     try:
         admins = [u.login for u in usr.Registry.load().users if u.role == "admin" and u.status == "active"]
@@ -555,7 +555,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("to", nargs="?", default="")
     a_ = sub.add_parser("apply", help="(setup/base.sh) write the system side")
     a_.add_argument("--check", action="store_true")
-    al = sub.add_parser("alert", help="(tinyguy-alert@.service) e-mail that a unit failed")
+    al = sub.add_parser("alert", help="(tinyguy-alert@.service) email that a unit failed")
     al.add_argument("unit")
     sub.add_parser("daily", help="(tinyguy-mail-daily.timer) certificate + disk check")
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)

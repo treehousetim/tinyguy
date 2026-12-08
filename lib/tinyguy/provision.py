@@ -89,7 +89,7 @@ Operations
   doppler_delete {login, role, id}             -> its owner or an admin deletes it
   list          {actor, role=admin}            -> everyone (no invite hashes)
   invite        {actor, role=admin, login, admin?, account?, email?} -> new invite + the text to send
-                (email: also e-mail it to the login, when this machine sends mail)
+                (email: also email it to the login, when this machine sends mail)
   set_role      {actor, role=admin, login, new_role}
   revoke        {actor, role=admin, login}
 
@@ -1475,7 +1475,7 @@ rm -rf "$HOME/.local/share/claude"
         if not NAME_RE.fullmatch(name):
             raise Refused("enter your name (up to 80 characters)")
         if not EMAIL_RE.fullmatch(email):
-            raise Refused("that doesn't look like an e-mail address")
+            raise Refused("that doesn't look like an email address")
         if not self.dry_run:
             for k, v in (("user.name", name), ("user.email", email), ("init.defaultBranch", "main")):
                 r = as_user(u.unix, ["git", "config", "--global", k, v], timeout=10)
@@ -3801,7 +3801,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
                "invitation": text, "mailed": False}
         if req.get("email"):
             if not EMAIL_RE.fullmatch(u.login):
-                out["mail_error"] = f"{u.login} isn't an e-mail address; copy the invitation instead"
+                out["mail_error"] = f"{u.login} isn't an email address; copy the invitation instead"
             elif not self.mail_ready():
                 out["mail_error"] = "this machine doesn't send mail yet (dev mail setup); copy the invitation instead"
             else:
@@ -3811,7 +3811,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
                     out["mailed"] = True
                     audit("invite-mailed", f"login={u.login}", actor)
                 except mail.MailError as e:
-                    out["mail_error"] = f"e-mail failed: {e}"
+                    out["mail_error"] = f"email failed: {e}"
         return out
 
     def op_set_role(self, req: dict) -> dict:

@@ -225,7 +225,7 @@ if [ ${#old_units[@]} -gt 0 ]; then
   else
     mapfile -t running < <(systemctl list-units --all --plain --no-legend 'tinyguy-site@*' 'claude-rc@*' | awk '{print $1}')
     [ ${#running[@]} = 0 ] || sudo systemctl disable --now "${running[@]}" >/dev/null 2>&1 || true
-    # (with the e-mail alert drop-in lib/tinyguy/mail.py gave each)
+    # (with the email alert drop-in lib/tinyguy/mail.py gave each)
     for u in "${old_units[@]}"; do sudo rm -rf "/etc/systemd/system/$u" "/etc/systemd/system/$u.d"; done
     rm -f "$HOME/.local/state/tinyguy/sites.caddy"
     sudo systemctl daemon-reload

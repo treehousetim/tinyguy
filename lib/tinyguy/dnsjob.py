@@ -11,7 +11,7 @@ included.
 The job's state is /var/lib/tinyguy/dns-apply.json (root's, mode 644: the dashboard
 reads it): running, started, finished, error, and the last lines of install.sh's output.
 Every credential value in the credentials file is replaced by "[hidden]" in that output,
-and terminal colour codes are removed, before it is written.
+and terminal color codes are removed, before it is written.
 
     python3 -m tinyguy.dnsjob run | status
 """

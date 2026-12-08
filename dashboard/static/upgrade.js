@@ -7,7 +7,7 @@
 (() => {
   const box = document.getElementById("upgrade-banner");
   if (!box) return;
-  // Program output without terminal colour codes (as stripAnsi in accounts.js, which this page doesn't load).
+  // Program output without terminal color codes (as stripAnsi in accounts.js, which this page doesn't load).
   const stripAnsi = (t) => String(t || "").replace(/\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]|\x1b[@-Z\\-_]/g, "");
 
   async function state() {

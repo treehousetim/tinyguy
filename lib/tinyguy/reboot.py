@@ -17,7 +17,7 @@ How a restart goes (restart(), one function for both)
      the new kernel is set for the next boot only (grub-reboot). A kernel that hangs or
      panics is restarted by the hardware watchdog or the panic setting, and that boot uses
      the saved default: the previous kernel.
-  4. The admins are e-mailed (when mail is set up), the restart is in the audit log, and
+  4. The admins are emailed (when mail is set up), the restart is in the audit log, and
      the machine restarts.
 
 After the restart (tinyguy-boot-check.service, boot_check())
@@ -45,9 +45,9 @@ The machine's side (setup(), run by setup/base.sh as root on every install and u
 
 Files
   /var/lib/tinyguy/reboot.json         root, 600: the attempt in progress, the results,
-                                       a cancelled night, a pending Reboot now
+                                       a canceled night, a pending Reboot now
   /var/lib/tinyguy/reboot-notice.json  644: what the dashboard needs for everyone's notice
-                                       (when a pending restart happens, a cancelled night)
+                                       (when a pending restart happens, a canceled night)
 
     python3 -m tinyguy.reboot setup [--check]        base.sh
     python3 -m tinyguy.reboot scheduled [--dry-run]  tinyguy-reboot.service (the timer)
@@ -513,18 +513,18 @@ def audit(action: str, detail: str, actor: str, m: Machine | None = None) -> Non
 
 
 def tell_admins(m: Machine, subject: str, body: str) -> str:
-    """E-mail the admins (mail.py's recipients), when mail is set up. Returns a note."""
+    """Email the admins (mail.py's recipients), when mail is set up. Returns a note."""
     from . import mail
     env = mail.read_env()
     if not mail.configured(env):
-        return "mail isn't set up: no e-mail sent"
+        return "mail isn't set up: no email sent"
     if m.dry_run:
-        m.out(f"would e-mail {', '.join(mail.recipients(env))}: {subject}")
+        m.out(f"would email {', '.join(mail.recipients(env))}: {subject}")
         return ""
     try:
         mail.send(mail.recipients(env), f"{socket.gethostname()}: {subject}", body, env)
     except (mail.MailError, OSError, subprocess.SubprocessError) as e:
-        return f"the e-mail wasn't sent: {e}"
+        return f"the email wasn't sent: {e}"
     return ""
 
 
@@ -620,7 +620,7 @@ def running_sites(m: Machine) -> list[dict]:
 
 def restart(m: Machine, actor: str, kind: str) -> dict:
     """The one restart: checks, record, GRUB (saved default = this kernel, the new one once),
-    e-mail, audit, then `systemctl reboot`. kind: "now" (an admin) or "schedule". Returns
+    email, audit, then `systemctl reboot`. kind: "now" (an admin) or "schedule". Returns
     {"ok", "kernel", "problems"}; with problems, nothing was changed but the record."""
     w = m.w
     running = m.release()
@@ -771,7 +771,7 @@ def boot_check(m: Machine) -> str:
         while down and m.now() < end:
             m.sleep(CHECK_EVERY)
             down = sites_down(m, a.get("sites", []))
-        if down:          # reported (the result and the admins' e-mail), not a reason to go back
+        if down:          # reported (the result and the admins' email), not a reason to go back
             notes.append(f"site(s) not running again after 10 minutes: {', '.join(down)} (see each site's Logs)")
         return _finish(m, st, a, "kept", result_notes + notes)
     if running == a["previous"]:                      # the same kernel: nothing to go back to
@@ -808,7 +808,7 @@ def _finish(m: Machine, st: dict, a: dict, result: str, reasons: list[str]) -> s
 
 # ------------------------------------------------------------------ the schedule, Reboot now
 def scheduled(m: Machine) -> str:
-    """tinyguy-reboot.service: restart when [reboot] auto is on, tonight isn't cancelled, and
+    """tinyguy-reboot.service: restart when [reboot] auto is on, tonight isn't canceled, and
     a newer kernel waits."""
     r = load_settings(m.w)
     if not r.auto:
@@ -818,8 +818,8 @@ def scheduled(m: Machine) -> str:
     if st.get("skip") == today:
         st["skip"] = ""
         save_state(m, st)
-        audit("skipped", f"date={today} (cancelled by an admin)", "schedule", m)
-        return f"tonight's restart was cancelled ({today})"
+        audit("skipped", f"date={today} (canceled by an admin)", "schedule", m)
+        return f"tonight's restart was canceled ({today})"
     due, kernel = needed(m)
     if not due:
         return "no restart needed" + (f" (kernel {kernel} is installed, but Debian doesn't ask for a restart)"
@@ -835,11 +835,11 @@ def scheduled(m: Machine) -> str:
 
 
 def reboot_now_due(m: Machine) -> str:
-    """Reboot now's countdown unit, when it ends: the restart, unless it was cancelled."""
+    """Reboot now's countdown unit, when it ends: the restart, unless it was canceled."""
     st = read_state(m.w)
     p = st.get("pending")
     if not p:
-        return "no restart pending (cancelled)"
+        return "no restart pending (canceled)"
     res = restart(m, str(p.get("actor", "")), "now")
     if not res["ok"]:
         st = read_state(m.w)
@@ -890,7 +890,7 @@ def cancel(m: Machine, actor: str, undo: bool = False) -> str:
         st.pop("pending")
         save_state(m, st)
         audit("cancel", "reboot-now", actor, m)
-        return "the restart was cancelled"
+        return "the restart was canceled"
     r = load_settings(m.w)
     day = next_run(r, m.local()).date().isoformat()
     st["skip"] = day

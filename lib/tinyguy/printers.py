@@ -267,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.what == "test":
             print(test_page(a.args[0]))
         elif a.what == "cancel":
-            cancel(a.args[0]); print(f"cancelled {a.args[0]}")
+            cancel(a.args[0]); print(f"canceled {a.args[0]}")
         else:
             sys.stdout.buffer.write(scan(a.args[0], a.mode, a.resolution, a.format))
     except (PrintError, IndexError) as e:

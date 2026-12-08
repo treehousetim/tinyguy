@@ -597,7 +597,7 @@ class ScheduleTests(Case):
         self.assertEqual(rb.cancel(m, "alice@example.com"), "the scheduled restart on 2026-12-08 won't happen")
         self.assertEqual(json.loads(m.w.notice.read_text())["skip"], "2026-12-08")
         m.clock = dt.datetime(2026, 12, 8, 4, 0).timestamp()
-        self.assertIn("was cancelled", rb.scheduled(m))
+        self.assertIn("was canceled", rb.scheduled(m))
         self.assertEqual(m.ran, [])
         self.assertEqual(rb.read_state(m.w)["skip"], "")              # the next night restarts again
         self.assertEqual(rb.scheduled(m), f"restarting into {NEW}")
@@ -627,9 +627,9 @@ class ScheduleTests(Case):
     def test_reboot_now_cancelled(self):
         m = self.machine()
         rb.start_now(m, "alice@example.com")
-        self.assertEqual(rb.cancel(m, "bob@example.com"), "the restart was cancelled")
+        self.assertEqual(rb.cancel(m, "bob@example.com"), "the restart was canceled")
         self.assertIn(["systemctl", "stop", "tinyguy-reboot-now.timer", "tinyguy-reboot-now.service"], m.ran)
-        self.assertEqual(rb.reboot_now_due(m), "no restart pending (cancelled)")
+        self.assertEqual(rb.reboot_now_due(m), "no restart pending (canceled)")
         self.assertNotIn(["systemctl", "reboot"], m.ran)
 
     def test_reboot_now_refused(self):
@@ -789,7 +789,7 @@ class HelperTests(Case):
         r = self.h.handle({"op": "reboot_now", **ADMIN})
         self.assertEqual(r["kernel"], NEW)
         r = self.h.handle({"op": "reboot_cancel", **ADMIN})
-        self.assertEqual(r["note"], "the restart was cancelled")
+        self.assertEqual(r["note"], "the restart was canceled")
 
     def test_now_refused(self):
         (self.m.w.boot / f"initrd.img-{NEW}").unlink()

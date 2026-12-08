@@ -215,7 +215,7 @@ let tgAddSystemTab = null;
     loadUpgrade();
   });
 
-  // ---------------------------------------------------------------- E-mail
+  // ---------------------------------------------------------------- Email
   async function loadMail() {
     const m = await api("/api/admin/mail");
     const box = $("#mail-now");
@@ -238,7 +238,7 @@ let tgAddSystemTab = null;
       facts(dl, [
         ["Sending domain", m.mail_domain ? el("code", { text: m.mail_domain }) : el("span", { class: "muted", text: "not set (mail_domain in the config file)" })],
         ["Recipients", to ? [to, el("span", { class: "muted", text: " (the active admins; setup uses these unless given --alerts-to)" })]
-          : el("span", { class: "muted", text: "no admin login is an e-mail address; setup asks for the addresses" })],
+          : el("span", { class: "muted", text: "no admin login is an email address; setup asks for the addresses" })],
       ]);
       box.replaceChildren(el("div", { class: "msg bad", text: "Alert mail isn't set up: this machine sends no alerts, and invitations are copied by hand." }), dl,
         el("p", { class: "muted dns-help" }, "Set it up in the Admin terminal with ", el("code", { text: "dev mail setup" }),

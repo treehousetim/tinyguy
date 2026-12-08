@@ -26,6 +26,6 @@ function busy(button, on, label) {
   else { button.textContent = button.dataset.label || button.textContent; button.disabled = false; }
 }
 function say(node, text, kind = "") { node.textContent = text; node.className = `msg ${kind}`; node.hidden = !text; }
-// Program output without terminal colour codes (ESC[32m and the like), as lib/tinyguy/upgrade.py's strip_ansi.
+// Program output without terminal color codes (ESC[32m and the like), as lib/tinyguy/upgrade.py's strip_ansi.
 const ANSI_RE = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()*+][0-9A-Za-z]|\x1b[@-Z\\-_]/g;
 function stripAnsi(text) { return String(text || "").replace(ANSI_RE, ""); }

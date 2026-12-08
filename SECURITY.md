@@ -61,7 +61,7 @@ protections assume that, and are these:
   applied has every credential value replaced by `[hidden]`. The previous file is kept as
   `/etc/edge/dns.env.bak` (root, 600).
 - **Caddy's admin interface** is a Unix socket only root can open.
-- **Restarts: admins only.** Reboot now, cancelling a restart and the `[reboot]` schedule are
+- **Restarts: admins only.** Reboot now, canceling a restart and the `[reboot]` schedule are
   the root helper's `reboot_*` operations, refused for anyone who isn't an admin, run one at
   a time, and recorded in its audit log, as is every restart the schedule starts and every
   result. The restart itself runs as root in its own units (`tinyguy-reboot.service`, the

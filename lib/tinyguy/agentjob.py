@@ -19,7 +19,7 @@ its own transient systemd unit (tinyguy-agents-apply). It:
 The job's state is /var/lib/tinyguy/agents-apply.json (root's, mode 644: the dashboard
 reads it): kind (apply, update, auto), running, started, finished, error, installed (the
 version of each turned-on agent it installed or found), and the last lines of its
-output, without terminal colour codes.
+output, without terminal color codes.
 
 An upgrade can ask for this job (request(): migration 0002 does when the config has Gemini
 CLI on, which this release reads as agy): it leaves /var/lib/tinyguy/agents-apply.pending, and

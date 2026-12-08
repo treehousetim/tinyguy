@@ -32,7 +32,7 @@ from pathlib import Path
 
 USERS_FILE = Path(os.environ.get("TINYGUY_USERS_FILE", "/etc/tinyguy/users.json"))
 UNIX_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
-LOGIN_RE = re.compile(r"^[^\s@]+@[^\s@]+$")   # Tailscale logins look like e-mail addresses (or user@github)
+LOGIN_RE = re.compile(r"^[^\s@]+@[^\s@]+$")   # Tailscale logins look like email addresses (or user@github)
 ROLES = ("admin", "member")
 STATUSES = ("active", "invited", "revoked")
 INVITE_TTL = 48 * 3600
@@ -208,7 +208,7 @@ class Access:
 
 
 def invitation_text(dashboard_host: str, login: str, code: str, team: str = "", expires: int = 0) -> str:
-    """What an admin copies and sends (chat or e-mail). Step 2 is the admin's part:
+    """What an admin copies and sends (chat or email). Step 2 is the admin's part:
     nobody reaches this machine before they are on its Tailscale network."""
     team = team or dashboard_host
     when = time.strftime("%a %b %-d, %H:%M %Z", time.localtime(expires)) if expires else "48 hours"
@@ -228,7 +228,7 @@ def invitation_text(dashboard_host: str, login: str, code: str, team: str = "", 
 
 3. On that device, open:
      {url}
-   It sets up your account step by step: your name and e-mail for commits,
+   It sets up your account step by step: your name and email for commits,
    your own GitHub token (it shows you exactly which settings), and your own
    Claude login. About 10 minutes.
 

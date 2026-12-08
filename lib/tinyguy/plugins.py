@@ -575,7 +575,7 @@ def on_plugins(c: cfg.Config, st: dict) -> list[str]:
 
 def safe_rel(rel: str) -> PurePosixPath | None:
     """A relative path inside a plugin's folder, or None: no absolute path, no empty, . or ..
-    part (checked on the text as written, before any normalising)."""
+    part (checked on the text as written, before any normalizing)."""
     parts = rel.split("/") if isinstance(rel, str) else []
     if not parts or any(x in ("", ".", "..") or "\x00" in x for x in parts):
         return None

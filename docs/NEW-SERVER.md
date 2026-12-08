@@ -131,7 +131,7 @@ by hand). The provider and its credentials can be changed later in that section
   them, or put one `NAME=value` line each in `/etc/edge/dns.env`.
 
 **GitHub and Claude** (per person): each person sets up their own GitHub token, git name
-and e-mail, and Claude login in the dashboard's welcome wizard, from their invitation link.
+and email, and Claude login in the dashboard's welcome wizard, from their invitation link.
 
 **Tailscale**: admin console → the machine → **Disable key expiry** (otherwise its key expires
 after about 180 days and it loses its tailnet connection).

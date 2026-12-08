@@ -32,7 +32,7 @@ dashboard_host = "tinyguy.example.com"
 # terminal). Default "tinyguy".
 # admin_account = "tinyguy"
 
-# E-mail through Resend (`dev mail setup`): alerts to the admins and invitations are
+# Email through Resend (`dev mail setup`): alerts to the admins and invitations are
 # sent from this domain. Without it the machine sends no mail.
 # mail_domain = "example.com"
 

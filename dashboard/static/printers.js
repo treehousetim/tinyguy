@@ -114,7 +114,7 @@
     sbox.replaceChildren(keep);
     if (!r.ok || !r.scanners.length) { sbox.append(el("p", { class: "muted", text: "No scanners found on the network." })); scannerCache = null; return; }
     const dev = el("select", { "aria-label": "Scanner" }, ...r.scanners.map((s) => el("option", { value: s.device, text: s.description })));
-    const mode = el("select", { "aria-label": "Colour" }, el("option", { value: "Color", text: "Colour" }), el("option", { value: "Gray", text: "Grey" }));
+    const mode = el("select", { "aria-label": "Color" }, el("option", { value: "Color", text: "Color" }), el("option", { value: "Gray", text: "Gray" }));
     const res = el("select", { "aria-label": "Resolution" }, ...[150, 200, 300, 600].map((d) => el("option", { value: String(d), text: `${d} dpi`, selected: d === 300 })));
     const fmt = el("select", { "aria-label": "File format" }, el("option", { value: "pdf", text: "PDF" }), el("option", { value: "jpeg", text: "JPEG" }), el("option", { value: "png", text: "PNG" }));
     const go = el("button", { type: "submit", class: "primary", text: "Scan" });

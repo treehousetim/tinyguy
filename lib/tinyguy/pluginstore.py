@@ -6,7 +6,7 @@ out: catalog.toml and each plugin.toml are read with `git cat-file` at a commit,
 version is installed by streaming `git archive <commit> <path>` through extract(), which
 writes only plain files and folders inside the new version's folder.
 
-Pins (plugins.json): the first time a source's (normalised address) plugin version is seen,
+Pins (plugins.json): the first time a source's (normalized address) plugin version is seen,
 the commit its tag points to is recorded ("pins", by id@version), and the folder the catalog
 gives for each id ("paths"). A version whose tag later points to another commit, or a plugin
 whose folder changed, is "moved": it is shown, and installing it is refused. An install also

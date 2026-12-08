@@ -1,5 +1,5 @@
 """The System page's helper operations: [upgrade] settings, the machine's names, alert
-mail's status and test message; and terminal colour codes removed from stored output.
+mail's status and test message; and terminal color codes removed from stored output.
 
 Run: python3 -m unittest discover -s tests
 """

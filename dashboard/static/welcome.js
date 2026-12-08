@@ -8,7 +8,7 @@ const code = new URLSearchParams(location.search).get("code") || "";
 let st = null;
 let first = true;
 
-// Finished steps you may redo (a new GitHub token, a different commit e-mail):
+// Finished steps you may redo (a new GitHub token, a different commit email):
 // "Change" opens the step again; saving it closes it.
 const CHANGEABLE = new Set(["s-git", "s-github"]);
 const editing = new Set();

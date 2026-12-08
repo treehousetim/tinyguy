@@ -58,7 +58,7 @@ async function load() {
 async function invite(login, admin, email) {
   const r = await api("/api/admin/invite", { login, admin, email: !!email });
   if (!r.ok) { say($("#m-invite"), r.error, "bad"); $("#invitation").hidden = true; return; }
-  const sent = r.mailed ? ` E-mailed to ${r.login}.` : (r.mail_error ? ` Not e-mailed: ${r.mail_error}.` : "");
+  const sent = r.mailed ? ` Emailed to ${r.login}.` : (r.mail_error ? ` Not emailed: ${r.mail_error}.` : "");
   say($("#m-invite"), `Invitation for ${r.login} (account ${r.account}, ${r.role}). Valid until ${fmtTime(r.expires)}.${sent}`,
       r.mail_error ? "bad" : "ok");
   $("#inv-text").value = r.invitation;

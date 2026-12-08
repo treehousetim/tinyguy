@@ -16,7 +16,7 @@ The ☰ menu at the top left of every page → **Printers** (`/printers`; admins
 | **Jobs**: what's printing and recently printed; Cancel | everyone sees them; you cancel your own, admins any |
 | **Find printers**: what's on the network, and **Add** | admins add; anyone can look |
 | **Test page**, **Make default**, **Remove** | admins |
-| **Scan**: scanner, colour or grey, resolution, PDF / JPEG / PNG | everyone; the file downloads to your device; the machine keeps no copy |
+| **Scan**: scanner, color or gray, resolution, PDF / JPEG / PNG | everyone; the file downloads to your device; the machine keeps no copy |
 
 **Add** sets up a driverless queue (`lpadmin -m everywhere`), shared on the tailnet. The
 firewall accepts connections only from the tailnet, so the queue is reachable only there.

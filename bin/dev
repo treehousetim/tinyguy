@@ -69,7 +69,7 @@ dev users [list] [--json]     who may use it, their account and role
 dev users invite <login> [--admin]
                               invite a Tailscale login; prints the invitation to send
 dev users role <login> admin|member  ·  dev users revoke <login>  ·  dev users docker <login>
-dev mail setup|status|test     e-mail (alerts, invitations) through Resend
+dev mail setup|status|test     email (alerts, invitations) through Resend
 dev printers [queues|jobs|discover|scanners|add|remove|default|test|cancel|scan]
                               printers and scanners (docs/PRINTERS.md)
 Projects, copies and their sites belong to each person: the dashboard, or dev as them.

@@ -86,7 +86,7 @@
     const sched = $("#rb-schedule");
     if (!r.auto) sched.textContent = `Automatic restarts are off. Set: ${dayNames[r.day]} at ${r.time}${tz}.`;
     else if (s.skip) {
-      sched.replaceChildren(`Restarts ${dayNames[r.day]} at ${r.time}${tz}, when needed. The restart on ${s.skip} is cancelled. `,
+      sched.replaceChildren(`Restarts ${dayNames[r.day]} at ${r.time}${tz}, when needed. The restart on ${s.skip} is canceled. `,
         el("button", { type: "button", text: "Undo", onclick: () => cancel(true) }));
     } else {
       sched.textContent = `Restarts ${dayNames[r.day]} at ${r.time}${tz}, when needed. Next: ${when(s.next_run)}` +

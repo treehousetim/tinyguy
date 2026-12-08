@@ -5,7 +5,7 @@
   --muted: #5f6b7a;
   --border: #dde2e8;
   --accent: #2563eb;
-  --group-tint: 7%;      /* how much accent colours a group's box */
+  --group-tint: 7%;      /* how much accent colors a group's box */
   --accent-text: #ffffff;
   --ok: #15803d;
   --warn: #b45309;
@@ -206,8 +206,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 
 /* ---------------------------------------------------------------- system HUD
    Always dark: a deliberate "instrument panel" look in both page themes. Data
-   colours follow the reference palette (blue #338ced, orange #e76624); status
-   colours are reserved for state and always come with a word. */
+   colors follow the reference palette (blue #338ced, orange #e76624); status
+   colors are reserved for state and always come with a word. */
 
 .sysviz {
   --hud-bg: #060a10; --hud-panel: #0b121c; --hud-line: #16314f; --hud-ink: #dbe7f5; --hud-dim: #7f93ab;
@@ -820,7 +820,7 @@ html.nav-open, html.nav-open body { overflow: hidden; }
    Layout by width (a phone: up to 760 px; the ⋯ menus and bottom sheets: up to 600 px), touch
    targets by pointer (44 px wherever a finger is the pointer). */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-/* A page is never wider than the screen: a flex column's centred child otherwise grows to its
+/* A page is never wider than the screen: a flex column's centered child otherwise grows to its
    widest line (a long address, a table, a code block), and the whole page scrolls sideways. */
 .narrow, main.doc { width: 100%; min-width: 0; }
 /* Shown only on a narrow screen (the ⋯ menus), or only on a wider one (the buttons they hold). */
@@ -1043,7 +1043,7 @@ td[data-label]::before { content: none; }
   .confirm-dialog .row { margin-top: 16px; }
   .confirm-dialog .row button { flex: 1 1 0; min-height: 48px; font-size: 16px; }
 
-  /* tables as stacked rows: each cell on a line, labelled */
+  /* tables as stacked rows: each cell on a line, labeled */
   table.users tr { padding: 10px 0; }
   table.users td { padding: 3px 0; }
   table.users td:first-child { font-weight: 600; overflow-wrap: anywhere; }

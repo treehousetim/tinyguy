@@ -205,7 +205,7 @@ class Config:
     # web server's routes, and admins get a shell as it ("Admin terminal"). Who gets
     # in is the user list; each person works in their own account.
     admin_account: str = "tinyguy"
-    # E-mail (lib/tinyguy/mail.py): the domain alerts and invitations are sent from,
+    # Email (lib/tinyguy/mail.py): the domain alerts and invitations are sent from,
     # through Resend. Empty: this machine sends no mail.
     mail_domain: str = ""
     # Certificates' DNS challenge and `dev dns` / `dev mail setup` records.

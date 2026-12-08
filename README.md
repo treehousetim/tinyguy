@@ -66,7 +66,7 @@ Optional:
 
 - **Doppler**, for repositories that keep their development settings there (each person
   adds their own token).
-- **Resend**, for e-mail from the machine: alerts to the admins and invitations
+- **Resend**, for email from the machine: alerts to the admins and invitations
   (`dev mail setup`; it puts the sending domain's records in DNS through the provider's
   API for DigitalOcean, Cloudflare, Hetzner, Porkbun and Gandi, and prints them to create by
   hand for the others).
@@ -144,7 +144,7 @@ Admins also see these tabs (`/admin/system#<tab>` goes to `/settings#<tab>`):
 - **Email**: whether alert mail is set up, the sending address and the recipients (never
   the key), and **Send a test**. Setting it up stays in the terminal: `dev mail setup`.
 
-**E-mail:** `dev mail setup` once per machine (needs `mail_domain` in its config): alerts
+**Email:** `dev mail setup` once per machine (needs `mail_domain` in its config): alerts
 to the admins when a service fails, a disk or the certificate is in trouble, or an update
 fails; invitations from the Users page. `dev mail status`, `dev mail test`. See
 `lib/tinyguy/mail.py`.
@@ -345,7 +345,7 @@ Each restart is safe to leave unattended:
    runs in Docker, so a kernel that breaks Docker shows here). When they are all back, the
    new kernel becomes the saved entry (kept). When one isn't, the machine restarts once
    more, into the previous kernel (reverted), and stays there. Sites that were running
-   before the restart and aren't running again are named in the result and the e-mail; a
+   before the restart and aren't running again are named in the result and the email; a
    site can fail for its own reasons, so it isn't a reason to go back. The schedule doesn't
    try a kernel again after going back from it (Reboot now can); a newer kernel is tried
    when it arrives.
@@ -353,7 +353,7 @@ Each restart is safe to leave unattended:
    whether a restart is needed, the watchdog and panic settings, the result of the recent
    restarts (kept or reverted, why, when, who), and the schedule. Each restart, refusal,
    result, cancel and settings change is in the audit log (`journalctl -t tinyguy-users`).
-   The admins get an e-mail before and after each restart, when mail is set up.
+   The admins get an email before and after each restart, when mail is set up.
 
 People's sites and Remote Control are their own systemd services (enabled, with lingering
 on), and the edge web server restarts with Docker, so they come back by themselves.
@@ -420,7 +420,7 @@ password is in the password manager (docs/NEW-SERVER.md).
 
 The agent buttons show each tool's mark: the OpenAI logo for Codex (from Bootstrap Icons,
 MIT), the Grok mark (from grok.com) and the Antigravity mark (the arch from
-antigravity.google's icon, `https://antigravity.google/favicon.svg`, in one colour: Simple
+antigravity.google's icon, `https://antigravity.google/favicon.svg`, in one color: Simple
 Icons and Bootstrap Icons have no Antigravity logo, and Google publishes no openly licensed
 one). These are trademarks of OpenAI, xAI and Google, shown only to identify each company's
 tool; Tiny Guy isn't affiliated with them.

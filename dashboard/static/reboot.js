@@ -167,7 +167,7 @@ const tgReboot = (() => {
       stop.disabled = true;
       const r = await post("/api/admin/reboot/cancel", {});
       msg.textContent = r.ok ? r.note : r.error; msg.className = `msg ${r.ok ? "ok" : "bad"}`; msg.hidden = false;
-      if (r.ok) { clearInterval(t); line.textContent = "The restart was cancelled."; load(); document.dispatchEvent(new CustomEvent("tg-reboot-changed")); }
+      if (r.ok) { clearInterval(t); line.textContent = "The restart was canceled."; load(); document.dispatchEvent(new CustomEvent("tg-reboot-changed")); }
       else stop.disabled = false;
     });
     d.replaceChildren(mk("h2", { id: "rb-title", text: "Restarting" }), line, msg,
