@@ -1,0 +1,6 @@
+[checks.test]
+run = "make test"
+x-toby-retries = 1
+
+[checks.x-toby-smoke]
+run = "./smoke"

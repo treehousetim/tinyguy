@@ -698,6 +698,12 @@ function renderCopyRow(c, m = c.members[0]) {
       () => toggleOptions(row, m.name));
     actions.append(opts);
     more.push({ text: "Options", title: "Settings this copy's site starts with", run: () => toggleOptions(row, m.name) });
+    if (copy.checks && copy.checks.checks.length) {
+      actions.append(ic("btn-checks desk-only", "Checks: this copy's tests and other checks",
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5l2 2 3.5-3.5M4 15.5l2 2 3.5-3.5M13 7h7M13 16h7"/></svg>',
+        () => toggleChecks(row, m.name)));
+      more.push({ text: "Checks", title: "This copy's tests and other checks", run: () => toggleChecks(row, m.name) });
+    }
     line.append(trunc(el("code", { class: "ref", text: g.ref || "?", title: g.ref || "" })));
     if (g.changed) line.append(el("span", { class: "badge warn", text: `${g.changed} changed` }));
     if (g.commit) line.append(trunc(el("span", { class: "muted commit-inline", text: `${g.commit.sha} ${g.commit.subject}`, title: `${g.commit.sha} ${g.commit.subject} · ${g.commit.when}` })));
@@ -713,8 +719,11 @@ function renderCopyRow(c, m = c.members[0]) {
   renderRc(rc, c, m, true);
   const sv = el("div", { class: "rc serve" });
   renderServe(sv, m, copy);
-  row.append(el("div", { class: "copy-head" }, title, actions), ...(agents ? [agents] : []), line, rc, sv);
+  const ck = el("div", { class: "rc checks-line" });
+  renderChecksLine(ck, row, m, copy);
+  row.append(el("div", { class: "copy-head" }, title, actions), ...(agents ? [agents] : []), line, rc, sv, ck);
   if (optionPanels.has(m.name)) row.append(optionPanels.get(m.name));   // the same panel, not rebuilt
+  if (checkPanels.has(m.name)) row.append(checkPanels.get(m.name));
   return row;
 }
 
@@ -785,6 +794,149 @@ function renderDoppler(repo, dop) {
   return el("div", { class: "doppler" }, el("h4", { text: "Doppler" }),
     el("p", {}, dot(u ? "ok" : "warn"), status, " ",
       el("a", { href: "/settings#doppler", text: u ? "Doppler tokens" : "Add or apply a token" })));
+}
+
+// A copy's checks ([checks] in its .tinyguy.toml: tests, a linter, …). The copy's line
+// shows them only while they run, or when a required check failed on its last result
+// (passing shows nothing); the Checks panel runs them and shows each one's last result.
+const checkPanels = new Map();
+const openCheckDetails = new Set();     // "<copy>:<check>": output shown, kept across redraws
+const RESULT_TEXT = { passed: "passed", failed: "failed", "timed out": "timed out", "not run": "not run",
+  running: "running", waiting: "waiting", stopped: "stopped before it finished" };
+const FAILED_RESULTS = ["failed", "timed out", "not run"];
+
+function fmtSeconds(s) {
+  if (s == null) return "";
+  if (s < 60) return `${Math.round(s * 10) / 10} s`;
+  const m = Math.floor(s / 60), r = Math.round(s % 60);
+  return m < 60 ? `${m} min${r ? ` ${r} s` : ""}` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
+function renderChecksLine(box, row, m, copy) {
+  const ck = copy.checks;
+  if (!copy.exists || !ck || !ck.checks.length || (!ck.running && !ck.failed_required.length)) { box.hidden = true; return; }
+  const show = el("a", { href: `#checks-${m.name}`, text: ck.running ? "Show" : "Result" });
+  show.addEventListener("click", (e) => { e.preventDefault(); openChecks(row, m.name); });
+  if (ck.running) {
+    const names = (ck.run && ck.run.names) || [];
+    const i = names.indexOf(ck.current);
+    const text = ck.current ? `Checks: running ${ck.current}${names.length > 1 && i >= 0 ? ` (${i + 1} of ${names.length})` : ""}` : "Checks: starting";
+    box.append(el("span", { class: "rc-state" }, dot("warn"), text), " ", show);
+  } else {
+    box.append(el("span", { class: "rc-state" }, dot("bad"), `Required check failed: ${ck.failed_required.join(", ")}`), " ", show);
+  }
+}
+
+function toggleChecks(row, name) {
+  const open = checkPanels.get(name);
+  if (open) { open.remove(); checkPanels.delete(name); return; }
+  openChecks(row, name);
+}
+
+async function openChecks(row, name) {
+  let panel = checkPanels.get(name);
+  if (!panel) {
+    panel = el("div", { class: "recipe options checks", id: `checks-${name}` }, el("p", { class: "muted", text: "Reading checks…" }));
+    checkPanels.set(name, panel);
+    // the row on the page now (the list is redrawn every few seconds)
+    (document.querySelector(`.copy-row[data-name="${CSS.escape(name)}"]`) || row).append(panel);
+    await fillChecks(panel, name);
+  }
+  panel.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
+}
+
+async function fillChecks(panel, name, note, soon = false) {
+  const r = await api(`/api/projects/checks?name=${encodeURIComponent(name)}`);
+  if (checkPanels.get(name) !== panel) return;           // closed meanwhile
+  panel.replaceChildren();
+  if (!r.ok) { panel.append(el("p", { class: "msg bad", text: r.error })); return; }
+  // while they run (or just after Run: the job takes a moment to start), read them again
+  clearTimeout(panel.pollTimer);              // one reader per panel
+  if (r.running || soon) {
+    const poll = () => {
+      if (checkPanels.get(name) !== panel) return;
+      if (document.hidden) { panel.pollTimer = setTimeout(poll, 3000); return; }
+      fillChecks(panel, name);
+    };
+    panel.pollTimer = setTimeout(poll, soon && !r.running ? 1500 : 3000);
+  }
+  if (panel.dataset.running === "1" && !r.running) loadCopies();    // the copy's line: the new result
+  panel.dataset.running = r.running ? "1" : "";
+  const msg = el("div", { class: "msg", hidden: !note, text: note || "" });
+  const act = (body, label) => async (b) => {
+    working(b, true, label);
+    const x = await api("/api/projects/checks", { name, ...body });
+    working(b, false);
+    if (!x.ok) { say(msg, x.error, "bad"); return; }
+    await fillChecks(panel, name, "", body.action === "run");
+    loadCopies();
+  };
+  const head = el("div", { class: "checks-head" }, el("h3", { text: "Checks" }));
+  if (r.running) head.append(actionRow(`Checks: ${name}`, [{ text: "Stop", title: "Stop the checks; the one running is stopped with everything it started", primary: true, run: act({ action: "stop" }, "Stopping…") }]));
+  else if (r.checks.length) head.append(actionRow(`Checks: ${name}`, [{ text: "Run checks", title: "Every check, in order, one at a time", primary: true, run: act({ action: "run" }, "Starting…") }]));
+  panel.append(head);
+  const required = r.checks.filter((c) => c.required).map((c) => c.name);
+  panel.append(el("p", { class: "muted" }, required.length
+    ? `Work in this copy counts as done when ${required.length === 1 ? "the required check passes" : "every required check passes"}. `
+    : "No check is required. ",
+    el("a", { href: "/docs/repo-config#checks-tests-and-other-checks", target: "_blank", rel: "noopener", text: "Writing checks" })));
+  if (r.error) panel.append(el("p", { class: "msg bad", text: `.tinyguy.toml: ${r.error}` }));
+  if (!r.running && r.run && r.run.stopped) panel.append(el("p", { class: "muted", text: r.run.stopped_at ? `The last run was stopped during ${r.run.stopped_at}.` : "The last run was stopped." }));
+  const list = el("div", { class: "opt-list" });
+  for (const c of r.checks) {
+    const res = c.result;
+    const item = el("div", { class: "opt check" });
+    const top = el("div", { class: "opt-name" }, el("b", { text: c.name }), c.required ? el("span", { class: "muted", text: " · required" }) : null);
+    if (!r.running) {
+      const one = el("button", { type: "button", class: "rc-switch", text: "Run", title: `Run ${c.name} only` });
+      one.addEventListener("click", () => act({ action: "run", check: c.name }, "Starting…")(one));
+      top.append(" ", one);
+    }
+    item.append(top, el("div", {}, el("code", { class: "check-run", text: c.run })));
+    const facts = [];
+    if (c.needs === "site") facts.push("starts the site first and waits for it");
+    facts.push(`timeout ${fmtSeconds(c.timeout)}${c.timeout_lowered ? " (this Tiny Guy's limit)" : ""}`);
+    if (c.report) facts.push(`report ${c.report}`);
+    item.append(el("div", { class: "muted", text: facts.join(" · ") }));
+    if (!res) {
+      item.append(el("div", { class: "muted", text: "Not run yet." }));
+    } else {
+      const bad = FAILED_RESULTS.includes(res.status), live = res.status === "running" || res.status === "waiting";
+      const parts = [RESULT_TEXT[res.status] || res.status];
+      if (res.status === "failed" && res.exit != null) parts[0] += ` (exit ${res.exit})`;
+      if (!live && res.duration) parts.push(fmtSeconds(res.duration));
+      if (!live && res.finished) parts.push(ago(new Date(res.finished * 1000).toISOString()));
+      item.append(el("div", { class: "check-result" }, bad || live ? dot(bad ? "bad" : "warn") : null, parts.join(" · ")));
+      if (res.note && res.status !== "waiting") item.append(el("div", { class: bad ? "rc-note" : "muted", text: res.note }));
+      else if (res.status === "waiting" && res.note) item.append(el("div", { class: "muted", text: `${res.note[0].toUpperCase()}${res.note.slice(1)}…` }));
+      const rep = res.report;
+      if (rep) {
+        if (rep.note) item.append(el("div", { class: "muted", text: `${rep.path}: ${rep.note}` }));
+        else {
+          item.append(el("div", { class: "muted", text: `${rep.path}: ${rep.total} ${rep.total === 1 ? "test" : "tests"}, ${rep.failed} failed` }));
+          if (rep.cases.length) {
+            const ul = el("ul", { class: "check-cases" });
+            for (const k of rep.cases) {
+              const li = el("li", {}, el("code", { text: k.classname ? `${k.classname} › ${k.name}` : k.name }),
+                k.message ? ` ${k.message}` : "");
+              if (k.text) li.append(el("details", {}, el("summary", { text: k.kind === "error" ? "Error" : "Failure" }), el("pre", { class: "toml", text: k.text })));
+              ul.append(li);
+            }
+            item.append(ul);
+            if (rep.failed > rep.cases.length) item.append(el("div", { class: "muted", text: `and ${rep.failed - rep.cases.length} more` }));
+          }
+        }
+      }
+      if (res.tail) {
+        const key = `${name}:${c.name}`;
+        const d = el("details", { open: openCheckDetails.has(key) }, el("summary", { text: "Output (its last lines)" }), el("pre", { class: "toml check-tail", text: res.tail }));
+        d.addEventListener("toggle", () => { if (d.open) openCheckDetails.add(key); else openCheckDetails.delete(key); });
+        item.append(d);
+      }
+    }
+    list.append(item);
+  }
+  panel.append(list, msg);
 }
 
 // A copy's options: named settings its site starts with (environment variables). The
@@ -903,10 +1055,26 @@ async function toggleRecipe(card, repo, reload = false) {
   const specLink = () => el("a", { href: "/docs/repo-config", target: "_blank", rel: "noopener", text: "how to write a .tinyguy.toml" });
   // x- names in the file: another host's settings, which this Tiny Guy skips (information, not a warning)
   const otherHosts = () => (d.ignored || []).length ? [el("p", { class: "muted", text: `For other hosts (not used here): ${d.ignored.join(", ")}` })] : [];
+  // [checks]: each copy's Checks button runs them
+  const checksList = () => {
+    if (!(d.checks || []).length) return [];
+    const ul = el("ul", { class: "recipe-links" });
+    for (const c of d.checks) {
+      const facts = [];
+      if (c.required) facts.push("required");
+      if (c.needs === "site") facts.push("needs the site");
+      if (c.report) facts.push(`report ${c.report}`);
+      facts.push(c.timeout_written > d.check_timeout.max
+        ? `timeout ${c.timeout_written} s, lowered to ${c.timeout} s (this Tiny Guy's limit)`
+        : `timeout ${c.timeout} s${c.timeout_written ? "" : " (the default)"}`);
+      ul.append(el("li", {}, el("b", { text: c.name }), " ", el("code", { text: c.run }), el("span", { class: "muted", text: ` · ${facts.join(" · ")}` })));
+    }
+    return [el("p", { class: "muted", text: `Checks (each copy's Checks button runs them, in this order, in ${rc.dir === "." ? "the top-level folder" : rc.dir}):` }), ul];
+  };
   if (!d.configured) {
     panel.append(el("h3", { text: "Serve settings · not served" }),
       el("p", {}, `${rc.source}. Copies of it work as code (clone, Claude, terminal) without a site. To serve it, the repository commits a `,
-        el("code", { text: ".tinyguy.toml" }), " (", specLink(), ")."), ...otherHosts());
+        el("code", { text: ".tinyguy.toml" }), " (", specLink(), ")."), ...checksList(), ...otherHosts());
     return;
   }
   const kinds = { scripts: "its own scripts (Docker)", compose: "Docker Compose", command: "a dev server" };
@@ -952,7 +1120,7 @@ async function toggleRecipe(card, repo, reload = false) {
     panel.append(el("p", { class: "muted", text: "Links (shown on each copy):" }), ul);
   }
   for (const n of rc.notes || []) panel.append(el("p", { class: "rc-note", text: n }));
-  panel.append(...otherHosts());
+  panel.append(...checksList(), ...otherHosts());
   if (r.doppler && r.doppler.refs && r.doppler.refs.length) panel.append(renderDoppler(repo, r.doppler));
   const pre = el("pre", { class: "toml", text: d.toml });
   const details = el("details", {}, el("summary", { text: d.from_file ? "What the Tiny Guy read (.tinyguy.toml)" : "The .tinyguy.toml for this, to commit and change" }));

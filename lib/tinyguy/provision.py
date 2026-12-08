@@ -115,6 +115,10 @@ Projects (any active person; each uses their *own* GitHub login, from the wizard
   options_get   {login, name}                  -> their copy's options: declared, values per level, effective
   options_set   {login, name, level, key, value|null} -> set (or clear) one at repo / branch / copy level
   migrate       {login, name}                  -> run their copy's migrate script now
+  checks        {login, name}                  -> their copy's checks ([checks] in its .tinyguy.toml) and
+                                                  each one's last result, read as them
+  checks_run    {login, name, action, check?}  -> run (every check, or `check`, as a background job, as
+                                                  them; the site started first for needs = "site"), stop
   printers      {actor, role, action, ...}     -> add / remove / default / test a print queue (admins);
                                                   cancel a job (admins, or the job's own person) (its site's environment)
   recipe        {login, repo}                  -> how that repository runs (detected, or its .tinyguy.toml),
@@ -410,6 +414,8 @@ def u_copies(home: str, names: list[str]) -> dict:
         if (copy / ".git").is_dir():
             r = srv.detect(copy)
             x["recipe"] = {"kind": r.kind, "migrate": r.migrate, "links": r.links, "health": r.health}
+            if r.checks:
+                x["checks"] = srv.checks_state(Path(home), n, r, brief=True)
         log_file = Path(home) / "projects" / f".cloning-{n}.log"
         if log_file.is_file():
             with open(log_file, "rb") as f:
@@ -417,6 +423,11 @@ def u_copies(home: str, names: list[str]) -> dict:
                 x["clone_log"] = f.read().decode(errors="replace")
         out[n] = x
     return out
+
+
+def u_checks(home: str, name: str) -> dict:
+    """A copy's checks and their last results (serve.checks_state), for op_checks."""
+    return srv.checks_state(Path(home), name)
 
 
 def u_recipe(copy: str) -> dict:
@@ -557,7 +568,7 @@ class Helper:
     # other's file (a revoke undone by an invite saved at the same moment).
     READ_ONLY_OPS = {"status", "my_list", "agents_signin_link", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
-                     "agents_get", "agents_status", "agents_session", "plugins_list", "reboot_get",
+                     "agents_get", "agents_status", "agents_session", "plugins_list", "reboot_get", "checks",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
                      "plugin_call"}
@@ -2778,6 +2789,8 @@ done
                 if cp.get("exists") and rcp:
                     cp["serve_kind"], cp["migrate"] = rcp["kind"], rcp["migrate"]
                     cp["links"], cp["health_path"] = rcp["links"], rcp["health"]
+                    if (facts.get(n) or {}).get("checks"):
+                        cp["checks"] = facts[n]["checks"]
                     if label and cp.get("serve") == "active":
                         port = db["sites"][label]["port"]
                         others = sorted(set(port_listeners(port)) - {uid})
@@ -3237,6 +3250,76 @@ esac
         if r.returncode:
             raise Refused(f"migrate failed (exit {r.returncode}): " + (out.splitlines() or ["?"])[-1][:300])
         return {"ok": True, "output": tail}
+
+    # ----------------------------------------------------------- checks
+    # Run checks is a background job (a transient systemd unit, as the person, like Get my
+    # copy): `python3 -m tinyguy.serve check <copy>`, which runs each check as them, in a
+    # process group of its own, enforces its timeout, and keeps the results in their copy's
+    # state folder (serve.check). RuntimeMaxSec is only a backstop for a stuck runner.
+    @staticmethod
+    def checks_unit(unix: str, name: str) -> str:
+        return f"tinyguy-checks-{unix}_{name}.service"      # "_": as clone_unit
+
+    def op_checks(self, req: dict) -> dict:
+        """The copy's checks and their last results (read-only: the panel reads it while they run)."""
+        return self.op_checks_run({**req, "action": "get"})
+
+    def op_checks_run(self, req: dict) -> dict:
+        u = self._active(req)
+        name = str(req.get("name", ""))
+        action = str(req.get("action", ""))
+        only = str(req.get("check", ""))
+        if not any(p.name == name for p in self._list(u).copies):
+            raise Refused(f"no project called {name}")
+        if action not in ("get", "run", "stop"):
+            raise Refused("action must be get, run or stop")
+        if only and not srv.CHECK_NAME_RE.fullmatch(only):
+            raise Refused(f"no check called {only}")
+        if self.dry_run:
+            return {"ok": True, "checks": [], "running": False, "started": action == "run"}
+        if not self._copies_present(u, [name]):
+            raise Refused(f"you have no copy of {name} yet")
+        unit = self.checks_unit(u.unix, name)
+        if action == "stop":
+            subprocess.run(["systemctl", "stop", unit], capture_output=True, timeout=60, check=False)
+            audit("checks", f"name={name} stop", u.login)
+            return {"ok": True}
+        home = self._home(u)
+        st = run_as(u.unix, u_checks, str(home), name, timeout=60)
+        if action == "get":
+            return {"ok": True, **st}
+        if st.get("error"):
+            raise Refused(f".tinyguy.toml: {st['error']}")
+        names = [x["name"] for x in st["checks"]]
+        if not names:
+            raise Refused("this repository has no checks ([checks] in its .tinyguy.toml)")
+        if only and only not in names:
+            raise Refused(f"no check called {only} (its checks: {', '.join(names)})")
+        running = subprocess.run(["systemctl", "is-active", "-q", unit], check=False, timeout=10).returncode == 0
+        if running or st.get("running"):
+            raise Refused("checks are already running for this copy")
+        sel = [x for x in st["checks"] if not only or x["name"] == only]
+        if any(x["needs"] == "site" for x in sel):
+            state = as_user(u.unix, ["systemctl", "--user", "is-active", f"tinyguy-serve@{name}.service"], timeout=20)
+            if state.stdout.strip() not in ("active", "activating", "reloading"):
+                self.op_serve({**req, "on": "on"})          # its ports and address; the job waits for health
+        pw = pwd.getpwnam(u.unix)
+        env = {"HOME": str(home), "USER": u.unix, "LOGNAME": u.unix, "LANG": "C.UTF-8", "PATH": user_path(str(home)),
+               "XDG_RUNTIME_DIR": f"/run/user/{pw.pw_uid}",
+               "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{pw.pw_uid}/bus",
+               "DOCKER_HOST": f"unix:///run/user/{pw.pw_uid}/docker.sock",
+               "PYTHONPATH": str(cfg.REPO_ROOT / "lib")}
+        limit = sum(x["timeout"] for x in sel) + srv.SITE_WAIT + 600
+        cmd = ["systemd-run", "--quiet", "--collect", f"--unit={unit}", f"--uid={pw.pw_uid}", f"--gid={pw.pw_gid}",
+               f"--working-directory={home}", f"--property=RuntimeMaxSec={limit}",
+               *[f"--setenv={k}={v}" for k, v in env.items()],
+               "/bin/bash", "-c", 'exec python3 -m tinyguy.serve check "$@" --quiet', "check", name,
+               *([only] if only else [])]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+        if r.returncode:
+            raise Refused("couldn't start the checks: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        audit("checks", f"name={name} run={only or 'all'} account={u.unix}", u.login)
+        return {"ok": True, "started": True}
 
     # ----------------------------------------------------------- live help (admins)
     def _watched(self, req: dict) -> usr.User:
@@ -3905,11 +3988,12 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         for cmd in (["usermod", "--lock", "--expiredate", "1", u.unix],          # PAM refuses every later start
                     ["systemctl", "disable", "--now", f"tinyguy-term@{u.unix}.service"],
                     ["systemctl", "stop", f"tinyguy-clone-{u.unix}_*.service"],
+                    ["systemctl", "stop", f"tinyguy-checks-{u.unix}_*.service"],
                     ["loginctl", "disable-linger", u.unix],
                     ["systemctl", "stop", f"user@{uid}.service"],
                     ["pkill", "-KILL", "-u", u.unix]):
             subprocess.run(cmd, check=False, capture_output=True, timeout=120)
-        done.append("account locked; terminal, clone jobs, user services and processes stopped")
+        done.append("account locked; terminal, clone and check jobs, user services and processes stopped")
         return done
 
 

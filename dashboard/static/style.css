@@ -600,6 +600,15 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .opt-list { display: grid; gap: 10px; }
 .opt { display: grid; gap: 3px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
 .opt-name code, .opt-now code { overflow-wrap: anywhere; }
+/* A copy's checks: Run checks beside the heading; each check's command, result and output */
+.checks-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.recipe.checks > *, .checks .opt-list, .check > *, .check-cases > li { min-width: 0; }
+.checks code, .checks pre { overflow-wrap: anywhere; }
+.recipe.checks pre.toml { white-space: pre-wrap; }
+.check-result .dot { margin-right: 6px; }
+.recipe pre.check-tail { max-height: 18em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.check-cases { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.check-cases code { overflow-wrap: anywhere; }
 .opt-level { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .opt-lv { color: var(--muted); min-width: 8.5em; }
 .opt-val { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }

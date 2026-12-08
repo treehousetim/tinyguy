@@ -48,8 +48,9 @@ matches what the rule found, as a starting point.
 The dashboard shows the file's settings under the repository card's gear. It refuses a
 file with mistakes (unknown keys, wrong types, missing required keys) and shows the error.
 
-At the top level, a file has `spec`, `[serve]`, `[links]`, `[env]` and `[options]`, each
-optional, and names that start with `x-`. Any other top-level key or table is an error.
+At the top level, a file has `spec`, `[serve]`, `[links]`, `[env]`, `[options]` and
+`[checks]`, each optional, and names that start with `x-`. Any other top-level key or table
+is an error.
 
 ## What a copy gets
 
@@ -294,6 +295,98 @@ if [ "${START_WORKER:-false}" = true ]; then
 fi
 exec ./bin/server --port "$PORT"
 ```
+
+## `[checks]`: tests and other checks
+
+Commands that say whether a copy's code works: its tests, a linter, a type check. A host
+runs them when asked (a person's button, an agent finishing a piece of work) and shows which
+passed.
+
+```toml
+[checks.test]
+run = "docker compose exec -T app vendor/bin/pest --log-junit build/junit.xml"
+needs = "site"
+report = "build/junit.xml"
+required = true
+timeout = 900
+
+[checks.lint]
+run = "npm run lint"
+```
+
+`test` is the conventional name for the repository's main test run.
+
+| Key | |
+|---|---|
+| `run` | Required. The command: one line, run in `dir` (from `[serve]`, default `.`). Exit 0 passes; any other exit fails. |
+| `needs` | `"site"` or `"none"` (default). `"site"`: before running, the host starts the copy if it isn't running and waits until `health` answers. `"none"`: the check runs whether the copy is running or not, and doesn't depend on it. |
+| `report` | A JUnit XML file the check writes, as a path inside the repository, relative to `dir`. The host shows the tests in it, each passed or failed. |
+| `required` | `true` or `false` (default). Whether the check must pass for the copy's work to count as ready. |
+| `timeout` | How long the check may run, in whole seconds, 1 or higher. Without it, the host's default applies (Tiny Guy: 1800). A host may set a lower ceiling of its own. |
+
+Unknown keys are an error, except names that start with `x-`.
+
+**Names.** A check's name is lowercase letters, digits, `-` and `_`, starting with a letter:
+`test`, `lint`, `e2e`, `type-check`. A name that starts with `x-` is a check for one host and
+is skipped by the others.
+
+**What a check gets.** The same environment as every command: the copy's ports, `SITE_HOST`
+and `SITE_URL`, `[env]`, options and secrets. A `"site"` check reaches the site at `SITE_URL`
+or `127.0.0.1:$PORT`, or runs inside its containers with `docker compose exec -T`.
+
+**Running.** The host runs a copy's checks one at a time, in the order the file lists them,
+or only the ones a person asks for. One check failing doesn't stop the others.
+
+**Results.** Each check ends as one of:
+
+- **passed**: it exited 0.
+- **failed**: it exited with anything else.
+- **timed out**: it ran for `timeout` seconds. The host stops it and everything it started,
+  and counts it as failed.
+- **not run**: `needs = "site"` and the site didn't answer `health` within the host's own
+  limit on the wait. Counts as failed.
+
+The exit code alone decides passed or failed. `report` adds detail and never changes the
+result. Before running, the host removes any existing file at that path, so results from an
+earlier run are never shown. After the check ends, whatever the result, the host reads the
+file if it's there. A report that is missing, or isn't JUnit XML, is noted beside the result.
+
+**Required checks.** A host that decides whether a copy's work is ready (for example, before
+marking a pull request ready for review) requires every check with `required = true` to
+pass. The other checks are shown and don't decide. A file with no required checks lets
+nothing block on checks.
+
+### Checks on a Tiny Guy
+
+- **Running them.** A copy's **Checks** button (the checklist icon) opens its checks: **Run
+  checks** runs every check in order, and each check has its own **Run**. The run is a
+  background job that carries on if the page is closed; **Stop** ends it. In a terminal, and
+  for the copy's Claude, `dev check <copy>` runs them all and `dev check <copy> <name>` one;
+  both record the result the dashboard shows. One run at a time per copy.
+- **How.** Each check runs as the person, as `bash -lc <run>` in `dir`, with the environment
+  the copy's `migrate` gets (for Docker setups also `COMPOSE_FILE` and `COMPOSE_PROJECT_NAME`),
+  in a process group of its own. At `timeout` the whole group gets SIGTERM, then SIGKILL 10
+  seconds later; anything the check leaves running in its group when it ends is stopped too.
+  The default timeout is 1800 seconds and the ceiling 3600: a longer `timeout` is lowered to
+  3600, and the repository card's gear says so. A `"site"` check starts the copy's site if it
+  isn't running and waits up to 10 minutes for `health`. `dev check` can start only a site
+  that was started once before (it has its ports); **Run checks** also starts one that never
+  was, as **Start** does.
+- **Results.** Each check's last result (passed, failed with its exit code, timed out, or not
+  run), how long it took, the last 80 lines of its output, and the failed tests from its
+  `report` are kept per copy in `~/.config/tinyguy/serve/<copy>/checks.json`, with its whole
+  output in `checks/<name>.log` beside it. A stopped run leaves the checks it didn't finish
+  with the result they had before.
+- **On the copy.** Nothing while every required check passes, or hasn't run. When a required
+  check failed on its last result: "Required check failed: test", with a link to the result.
+  While checks run: which one is running.
+- **The copy's Claude** gets the list of checks, which are required, and the `dev check`
+  commands in its system prompt (`--append-system-prompt`), and every coding agent gets
+  `TINYGUY_CHECKS`, e.g. `test (required): ./test; lint: npm run lint`.
+- **The gear** lists the checks with their settings.
+
+Tiny Guy releases before v0.18.21 refuse a file with a `[checks]` table (an unknown top-level
+table).
 
 ## Examples
 

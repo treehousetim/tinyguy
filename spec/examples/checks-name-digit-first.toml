@@ -1,0 +1,2 @@
+[checks.2e2]
+run = "make e2e"

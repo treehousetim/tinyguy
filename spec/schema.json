@@ -21,6 +21,9 @@
     },
     "options": {
       "$ref": "#/$defs/options"
+    },
+    "checks": {
+      "$ref": "#/$defs/checks"
     }
   },
   "patternProperties": {
@@ -462,6 +465,68 @@
           }
         }
       ]
+    },
+    "checks": {
+      "description": "[checks.NAME]: commands that say whether a copy's code works (tests, a linter), run one at a time in the file's order.",
+      "type": "object",
+      "propertyNames": {
+        "anyOf": [
+          {
+            "pattern": "^[a-z][a-z0-9_-]*$"
+          },
+          {
+            "pattern": "^x-"
+          }
+        ]
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's check: skipped, whatever its value."
+        },
+        "^(?!x-)[a-z][a-z0-9_-]*$": {
+          "$ref": "#/$defs/check"
+        }
+      },
+      "additionalProperties": false
+    },
+    "check": {
+      "description": "One check. Not covered here, checked by the parser: run is one line, and report is a path inside the repository (no leading /, no .. part).",
+      "type": "object",
+      "required": [
+        "run"
+      ],
+      "properties": {
+        "run": {
+          "type": "string",
+          "description": "The command, run in [serve] dir. Exit 0 passes; any other exit fails."
+        },
+        "needs": {
+          "enum": [
+            "site",
+            "none"
+          ],
+          "description": "site: the host starts the copy and waits for health first. Default: none."
+        },
+        "report": {
+          "type": "string",
+          "description": "A JUnit XML file the check writes, inside the repository, relative to dir. Removed before each run."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Must pass for the copy's work to count as ready. Default: false."
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Whole seconds. Default: the host's (Tiny Guy: 1800); a host may set a lower ceiling."
+        }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

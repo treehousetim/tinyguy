@@ -1,0 +1,9 @@
+[serve]
+up = "./up.sh"
+health = "/api/health"
+
+[checks.test]
+run = "./test.sh"
+needs = "site"
+report = "build/junit.xml"
+required = true

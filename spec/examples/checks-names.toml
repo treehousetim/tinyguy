@@ -1,0 +1,10 @@
+[checks.e2e]
+run = "npm run e2e"
+
+[checks.type-check]
+run = "npx tsc --noEmit"
+
+[checks.unit_tests]
+run = "make unit"
+needs = "none"
+required = false

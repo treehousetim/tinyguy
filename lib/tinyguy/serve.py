@@ -23,14 +23,18 @@ gives out the ports and writes the edge web server's routes.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import threading
+import time
 import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -70,6 +74,7 @@ class Recipe:
     static: str = ""                # serve this folder (inside dir) as plain files, after prepare
     env: dict[str, str] = field(default_factory=dict)         # [env]: fixed settings, ${NAME} expanded
     links: list[list[str]] = field(default_factory=list)      # [[path, description], ...] from [links]
+    checks: list[dict] = field(default_factory=list)          # [checks.NAME], in the file's order (parse_checks)
     implied: list[str] = field(default_factory=list)          # keys worked out, not written (left out of to_toml)
     ignored: list[str] = field(default_factory=list)          # x- names in the file (other hosts' settings), dotted
     error: str = ""                 # why the file is refused ("" when it isn't)
@@ -92,15 +97,21 @@ class Recipe:
             out += ["", "[links]"] + [f"{json.dumps(p)} = {json.dumps(d)}" for p, d in self.links]
         else:
             out += ["", "[links]", '"/" = "Home"']
+        for c in self.checks:
+            out += ["", f"[checks.{c['name']}]", f"run = {json.dumps(c['run'])}"]
+            out += ['needs = "site"'] if c["needs"] == "site" else []
+            out += [f"report = {json.dumps(c['report'])}"] if c["report"] else []
+            out += ["required = true"] if c["required"] else []
+            out += [f"timeout = {c['timeout']}"] if c["timeout"] else []
         return "\n".join(out) + "\n"
 
 
 # ------------------------------------------------------------------ the repository's file
 
 # The keys the file may have (docs/REPO-CONFIG.md); tests/test_spec.py checks spec/schema.json has the same.
-TOP_KEYS = ("spec", "serve", "links", "env", "options")
+TOP_KEYS = ("spec", "serve", "links", "env", "options", "checks")
 SERVE_KEYS = tuple(f for f in Recipe.__dataclass_fields__
-                   if f not in ("source", "links", "implied", "env", "ignored", "error"))
+                   if f not in ("source", "links", "checks", "implied", "env", "ignored", "error"))
 OPTION_KEYS = ("label", "type", "choices", "default", "restart", "help")
 
 
@@ -123,8 +134,8 @@ def drop_other_hosts(table: dict, at: str = "") -> tuple[dict, list[str]]:
 def load_file(text: str) -> tuple[dict, list[str]]:
     """A .tinyguy.toml's text -> (its tables, without x- names; the x- names it had), or
     ValueError: it doesn't parse, it's written for a newer spec, or it has an unknown
-    top-level key. The tables themselves are checked by parse, parse_links, parse_env and
-    declared_options."""
+    top-level key. The tables themselves are checked by parse, parse_links, parse_env,
+    parse_checks and declared_options."""
     try:
         doc = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
@@ -138,7 +149,7 @@ def load_file(text: str) -> tuple[dict, list[str]]:
     unknown = sorted(set(doc) - set(TOP_KEYS))
     if unknown:
         raise ValueError(f"unknown key(s) at the top level: {', '.join(unknown)}")
-    for k in ("serve", "links", "env", "options"):
+    for k in ("serve", "links", "env", "options", "checks"):
         if k in doc and not isinstance(doc[k], dict):
             raise ValueError(f"{k} must be a table ([{k}])")
     return doc, ignored
@@ -400,6 +411,7 @@ def detect(copy: Path) -> Recipe:
             doc, ignored = load_file(_read(f))
             links = parse_links(doc.get("links"))
             env = parse_env(doc.get("env"))
+            checks = parse_checks(doc.get("checks"))
         except ValueError as e:
             return refused(e)
         serve = doc.get("serve")
@@ -418,7 +430,7 @@ def detect(copy: Path) -> Recipe:
                     return refused(e)
                 if r.kind != "none":
                     r.health, r.notes = extra.health, extra.notes
-        r.links, r.env, r.ignored = links, env, ignored
+        r.links, r.env, r.checks, r.ignored = links, env, checks, ignored
         return r
     return _by_rules(copy)
 
@@ -455,6 +467,54 @@ def parse_env(raw) -> dict[str, str]:
         if not isinstance(v, (str, int, float)) or "\n" in str(v):
             raise ValueError(f"env: {k} must be a one-line value")
         out[k] = str(v)
+    return out
+
+
+# [checks.NAME]: commands that say whether a copy's code works (docs/REPO-CONFIG.md).
+CHECK_NAME_RE = re.compile(r"[a-z][a-z0-9_-]*")
+CHECK_KEYS = ("run", "needs", "report", "required", "timeout")
+CHECK_NEEDS = ("site", "none")
+
+
+def parse_checks(raw) -> list[dict]:
+    """[checks]: {name, run, needs, report, required, timeout (0: the host's default)} for
+    each check, in the file's order, or ValueError. x- names are already gone (load_file)."""
+    if raw is None:
+        return []
+    out = []
+    for name, c in raw.items():
+        if not CHECK_NAME_RE.fullmatch(name):
+            raise ValueError(f"checks: {json.dumps(name, ensure_ascii=False)} isn't a valid check name "
+                             "(lowercase letters, digits, - and _, starting with a letter)")
+        at = f"checks.{name}"
+        if not isinstance(c, dict):
+            raise ValueError(f"{at} must be a table ([{at}])")
+        unknown = sorted(set(c) - set(CHECK_KEYS))
+        if unknown:
+            raise ValueError(f"{at}: unknown key(s): {', '.join(unknown)}")
+        if "run" not in c:
+            raise ValueError(f"{at}: run is required")
+        run = c["run"]
+        if not isinstance(run, str):
+            raise ValueError(f"{at}: run must be a string")
+        if _BAD_VALUE_CHARS.search(run.replace("\t", " ")):
+            raise ValueError(f"{at}: run must be one line")
+        if not run.strip():
+            raise ValueError(f"{at}: run is required")
+        needs = c.get("needs", "none")
+        if needs not in CHECK_NEEDS:
+            raise ValueError(f"{at}: needs must be site or none")
+        report = c.get("report", "")
+        if "report" in c and not (isinstance(report, str) and _rel_ok(report) and not _BAD_VALUE_CHARS.search(report)):
+            raise ValueError(f"{at}: report must be a path inside the repository")
+        required = c.get("required", False)
+        if not isinstance(required, bool):
+            raise ValueError(f"{at}: required must be true or false")
+        timeout = c.get("timeout", 0)
+        if "timeout" in c and (isinstance(timeout, bool) or not isinstance(timeout, int) or timeout < 1):
+            raise ValueError(f"{at}: timeout must be a whole number of seconds, 1 or higher")
+        out.append({"name": name, "run": run, "needs": needs, "report": report, "required": required,
+                    "timeout": timeout})
     return out
 
 
@@ -1036,9 +1096,10 @@ def _images_missing(copy: Path, r: Recipe, env: dict) -> bool:
     return False
 
 
-def compose_env(home: Path, copy_name: str, copy: Path, r: Recipe) -> dict:
-    """The environment the copy's Docker commands run with (its override, project, Doppler)."""
-    env = _env_for(home, copy_name)
+def compose_env(home: Path, copy_name: str, copy: Path, r: Recipe, need_ports: bool = True) -> dict:
+    """The environment the copy's Docker commands run with (its override, project, Doppler).
+    need_ports=False (checks): also for a copy whose site was never started (no PORT)."""
+    env = _env_for(home, copy_name) if need_ports else {**os.environ, **copy_env(home, copy_name)}
     tok = doppler_token(home, repo_of(copy))
     if tok:
         env["DOPPLER_TOKEN"] = tok
@@ -1057,6 +1118,381 @@ def migrate(copy_name: str) -> int:
         raise SystemExit("This repository has no migrate script (migrate / migrate.sh beside up, or migrate in .tinyguy.toml).")
     _say(f"migrating: {r.migrate}")
     return subprocess.run(["bash", "-lc", r.migrate], cwd=copy / r.dir, env=compose_env(home, copy_name, copy, r)).returncode
+
+
+# ------------------------------------------------------------------ checks (as the person)
+# `python3 -m tinyguy.serve check <copy> [name ...]`: the dashboard's Run checks (a
+# background job the account helper starts as the person: provision.op_checks), and
+# `dev check` in a terminal or from the copy's Claude. Each check runs in the copy's `dir`
+# with the environment migrate gets, as `bash -lc <run>`, in a process group of its own;
+# at its timeout the whole group is stopped. The last result of each check is kept in
+# the copy's state folder (CHECKS_FILE), its whole output beside it (checks/<name>.log).
+
+CHECK_TIMEOUT = 1800         # seconds, when the file gives none
+CHECK_TIMEOUT_MAX = 3600     # Tiny Guy's ceiling: a longer timeout is lowered to this
+SITE_WAIT = 600              # how long a needs = "site" check waits for health
+CHECKS_FILE = "checks.json"
+CHECKS_LOCK = "checks.lock"
+FAILED = ("failed", "timed out", "not run")          # the results that count as failed
+TAIL_LINES, TAIL_CHARS = 80, 12_000
+REPORT_MAX = 20_000_000      # bytes of JUnit XML read
+CASES_MAX = 100              # test cases kept per result
+
+
+def check_timeout(c: dict) -> int:
+    return min(c.get("timeout") or CHECK_TIMEOUT, CHECK_TIMEOUT_MAX)
+
+
+def checks_summary(checks: list[dict]) -> str:
+    """One line: "test (required): ./test; lint: npm run lint" (TINYGUY_CHECKS)."""
+    parts = []
+    for c in checks:
+        tags = [t for t in ("required" if c["required"] else "", "needs the site" if c["needs"] == "site" else "") if t]
+        parts.append(f"{c['name']}{' (' + ', '.join(tags) + ')' if tags else ''}: {c['run']}")
+    return "; ".join(parts)
+
+
+def checks_prompt(copy_name: str, r: Recipe) -> str:
+    """What the copy's Claude is told about its checks (bin/claude-shell: --append-system-prompt)."""
+    if not r.checks:
+        return ""
+    lines = [f"Tiny Guy: this copy ({copy_name}) has checks, from the [checks] tables of its .tinyguy.toml. "
+             f"Each runs in {'the top-level folder' if r.dir == '.' else r.dir + '/'} with the copy's environment; "
+             "exit 0 passes."]
+    for c in r.checks:
+        extra = []
+        if c["required"]:
+            extra.append("required")
+        if c["needs"] == "site":
+            extra.append("needs the copy's site: it is started first")
+        if c["report"]:
+            extra.append(f"JUnit report: {c['report']}")
+        lines.append(f"- {c['name']}{' (' + '; '.join(extra) + ')' if extra else ''}: {c['run']}")
+    required = [c["name"] for c in r.checks if c["required"]]
+    lines.append(f"Run them with `dev check {copy_name}` (every check, in order) or `dev check {copy_name} <name>`: "
+                 "the result is recorded and shown on the Tiny Guy dashboard. "
+                 + (f"Work in this copy counts as done only when every required check passes ({', '.join(required)})."
+                    if required else "No check is required."))
+    return "\n".join(lines)
+
+
+def check_env(home: Path, copy_name: str, copy: Path, r: Recipe) -> dict:
+    """The environment migrate gets (compose_env), without needing the site's ports."""
+    if r.kind in ("compose", "scripts"):
+        return compose_env(home, copy_name, copy, r, need_ports=False)
+    env = {**os.environ, **copy_env(home, copy_name)}
+    tok = doppler_token(home, repo_of(copy))
+    if tok:
+        env["DOPPLER_TOKEN"] = tok
+    return env
+
+
+def read_checks(sd: Path) -> dict:
+    """The copy's last results: {"run": {...}, "results": {name: {...}}}."""
+    try:
+        d = json.loads(_read(sd / CHECKS_FILE, 2_000_000) or "{}")
+    except ValueError:
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    if not isinstance(d.get("results"), dict):
+        d["results"] = {}
+    if not isinstance(d.get("run"), dict):
+        d["run"] = {}
+    return d
+
+
+def _write_checks(sd: Path, d: dict) -> None:
+    tmp = sd / (CHECKS_FILE + ".tmp")
+    tmp.write_text(json.dumps(d))
+    os.replace(tmp, sd / CHECKS_FILE)
+
+
+def checks_running(sd: Path) -> bool:
+    """Is a run holding the copy's checks lock (the dashboard's job or `dev check`)?"""
+    try:
+        fd = os.open(sd / CHECKS_LOCK, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)
+
+
+def checks_state(home: Path, copy_name: str, r: Recipe | None = None, brief: bool = False) -> dict:
+    """The copy's checks with their last results, for the dashboard. brief (the copy list):
+    names, which are required, which required ones failed, and what's running."""
+    copy = home / "projects" / copy_name
+    r = r or detect(copy)
+    sd = state_dir(home, copy_name)
+    d = read_checks(sd)
+    running = checks_running(sd)
+    out_checks, failed_required = [], []
+    for c in r.checks:
+        res = d["results"].get(c["name"])
+        if isinstance(res, dict) and res.get("status") in ("running", "waiting") and not running:
+            res = {**res, "status": "stopped"}      # its run ended without finishing it
+        if c["required"] and isinstance(res, dict) and res.get("status") in FAILED:
+            failed_required.append(c["name"])
+        x = {**c, "timeout": check_timeout(c), "timeout_lowered": bool(c["timeout"] and c["timeout"] > CHECK_TIMEOUT_MAX)}
+        if brief:
+            x = {"name": c["name"], "required": c["required"], "needs": c["needs"]}
+            res = {k: res.get(k) for k in ("status", "finished")} if isinstance(res, dict) else None
+        out_checks.append({**x, "result": res})
+    run = d["run"] if running else {**d["run"], "current": ""}
+    return {"checks": out_checks, "running": running, "current": run.get("current", "") if running else "",
+            "run": run, "failed_required": failed_required, "error": r.error}
+
+
+def site_answers(port: int, path: str, timeout: float = 3) -> bool:
+    """Does the site answer: 200-399 on its health path; without one, anything below 500."""
+    import http.client
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+        conn.request("GET", path or "/", headers={"Host": f"127.0.0.1:{port}", "User-Agent": "tinyguy-check"})
+        status = conn.getresponse().status
+        conn.close()
+    except (OSError, http.client.HTTPException):
+        return False
+    return status < 400 if path else status < 500
+
+
+def _unit_state(unit: str, env: dict) -> str:
+    try:
+        return subprocess.run(["systemctl", "--user", "is-active", unit], capture_output=True, text=True,
+                              timeout=20, env=env).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def wait_for_site(copy_name: str, r: Recipe, env: dict, wait: int = SITE_WAIT) -> str:
+    """Start the copy's site if it isn't running, and wait for its health path: "" once it
+    answers, else why not."""
+    if r.kind == "none":
+        return "it needs the site, and this repository isn't served"
+    port = env.get("PORT", "")
+    if not port.isdigit():
+        return "it needs the site, and the site has never been started: Start it once on the dashboard"
+    unit = f"tinyguy-serve@{copy_name}.service"
+    if _unit_state(unit, env) not in ("active", "activating", "reloading"):
+        _say(f"starting the site ({unit})")
+        subprocess.run(["systemctl", "--user", "reset-failed", unit], capture_output=True, env=env, timeout=20)
+        subprocess.run(["systemctl", "--user", "start", "--no-block", unit], capture_output=True, env=env, timeout=20)
+    _say(f"waiting for the site to answer {r.health or '/'}")
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if site_answers(int(port), r.health):
+            return ""
+        if _unit_state(unit, env) == "failed":
+            return "the site failed to start (see its log)"
+        time.sleep(2)
+    return f"the site didn't answer {r.health or '/'} within {wait // 60} minutes"
+
+
+def junit_cases(path: Path) -> dict:
+    """A JUnit XML file -> {"total", "failed", "cases": [the failed ones, at most CASES_MAX]},
+    or {"note": why it couldn't be read}. Every <testcase> counts; one with a <failure> or
+    <error> failed."""
+    import xml.etree.ElementTree as ET
+    try:
+        if path.stat().st_size > REPORT_MAX:
+            return {"note": f"the report is larger than {REPORT_MAX // 1_000_000} MB"}
+        root = ET.parse(path).getroot()
+    except FileNotFoundError:
+        return {"note": "the check didn't write its report"}
+    except (OSError, ET.ParseError) as e:
+        return {"note": f"the report isn't JUnit XML ({str(e)[:200]})"}
+    tag = lambda el: el.tag.rsplit("}", 1)[-1]
+    if tag(root) not in ("testsuites", "testsuite", "testcase"):
+        return {"note": f"the report isn't JUnit XML (its top element is <{tag(root)}>)"}
+    total, cases = 0, []
+    failed = 0
+    for tc in root.iter():
+        if tag(tc) != "testcase":
+            continue
+        total += 1
+        bad = next((x for x in tc if tag(x) in ("failure", "error")), None)
+        if bad is None:
+            continue
+        failed += 1
+        if len(cases) < CASES_MAX:
+            cases.append({"name": (tc.get("name") or "")[:300], "classname": (tc.get("classname") or "")[:300],
+                          "kind": tag(bad), "message": (bad.get("message") or "").strip()[:500],
+                          "text": (bad.text or "").strip()[:2000]})
+    return {"total": total, "failed": failed, "cases": cases}
+
+
+def _tail(log: Path) -> str:
+    try:
+        with open(log, "rb") as f:
+            f.seek(max(0, os.fstat(f.fileno()).st_size - TAIL_CHARS))
+            text = f.read().decode(errors="replace")
+    except OSError:
+        return ""
+    return "\n".join(text.replace("\r\n", "\n").split("\n")[-TAIL_LINES:])
+
+
+def _end_group(proc: subprocess.Popen, grace: float = 10) -> None:
+    """Stop the check's process group: SIGTERM, then SIGKILL for what's left after `grace`."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        pass
+    try:
+        proc.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    proc.wait()
+
+
+class _Stopped(Exception):
+    """The run was stopped (SIGTERM: the dashboard's Stop; Ctrl-C in a terminal)."""
+
+
+def _follow(log: Path, done: threading.Event) -> None:
+    """Copy the log to stdout as it grows (dev check in a terminal)."""
+    with open(log, "rb") as f:
+        while True:
+            chunk = f.read(65536)
+            if chunk:
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.flush()
+            elif done.is_set():
+                return
+            else:
+                time.sleep(0.2)
+
+
+def run_check(c: dict, copy_name: str, copy: Path, r: Recipe, env: dict, sd: Path, echo: bool,
+              save) -> dict:
+    """Run one check -> its result: {status, exit, duration, started, finished, tail, ...}."""
+    started = time.time()
+    res = {"status": "running", "run": c["run"], "needs": c["needs"], "started": started}
+    if c["needs"] == "site":
+        save({**res, "status": "waiting", "note": "waiting for the site"})
+        why = wait_for_site(copy_name, r, env)
+        if why:
+            _say(f"{c['name']}: not run: {why}")
+            return {**res, "status": "not run", "note": why, "finished": time.time(), "duration": 0}
+        started = res["started"] = time.time()
+    save(res)
+    work = copy / r.dir
+    report = work / c["report"] if c["report"] else None
+    if report is not None and (report.is_file() or report.is_symlink()):
+        report.unlink()                   # an earlier run's report is never shown
+    timeout = check_timeout(c)
+    logs = sd / "checks"
+    logs.mkdir(exist_ok=True)
+    log = logs / f"{c['name'][:100]}.log"
+    _say(f"{c['name']}: {c['run']}   (in {r.dir}, at most {timeout} s)")
+    timed_out = False
+    with open(log, "wb") as out:
+        proc = subprocess.Popen(["bash", "-lc", c["run"]], cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        done = threading.Event()
+        follower = threading.Thread(target=_follow, args=(log, done), daemon=True) if echo else None
+        if follower:
+            follower.start()
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        finally:
+            # the timeout, a stop, or what the check left running in its group
+            _end_group(proc, grace=10 if proc.returncode is None else 0)
+            done.set()
+            if follower:
+                follower.join(timeout=5)
+    finished = time.time()
+    status = "timed out" if timed_out else "passed" if proc.returncode == 0 else "failed"
+    out = {**res, "status": status, "exit": None if timed_out else proc.returncode, "finished": finished,
+           "duration": round(finished - started, 1), "timeout": timeout, "tail": _tail(log)}
+    if timed_out:
+        out["note"] = f"timed out after {timeout} s: Tiny Guy stopped it and everything it started"
+    if report is not None:
+        out["report"] = {"path": c["report"], **junit_cases(report)}
+    _say(f"{c['name']}: {status}" + (f" (exit {proc.returncode})" if status == "failed" else "")
+         + f", {out['duration']} s")
+    return out
+
+
+def check(copy_name: str, only: list[str] | None = None, echo: bool = True) -> int:
+    """Run the copy's checks (or only those named), one at a time, in the file's order.
+    Exit 0 when all of them passed."""
+    home = Path.home()
+    copy = home / "projects" / copy_name
+    if not (copy / ".git").is_dir():
+        raise SystemExit(f"No copy at {copy}.")
+    r = detect(copy)
+    if r.error:
+        raise SystemExit(f"{RECIPE_FILE}: {r.error}")
+    if not r.checks:
+        raise SystemExit(f"This repository has no checks ([checks] in {RECIPE_FILE}).")
+    names = [c["name"] for c in r.checks]
+    unknown = [n for n in only or [] if n not in names]
+    if unknown:
+        raise SystemExit(f"No check called {', '.join(unknown)} (its checks: {', '.join(names)}).")
+    sel = [c for c in r.checks if not only or c["name"] in only]
+    sd = state_dir(home, copy_name)
+    sd.mkdir(parents=True, exist_ok=True)
+    lock = os.open(sd / CHECKS_LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit("Checks are already running for this copy.") from None
+    env = check_env(home, copy_name, copy, r)
+    state = read_checks(sd)
+    before = {c["name"]: state["results"].get(c["name"]) for c in sel}
+    state["run"] = {"started": time.time(), "names": [c["name"] for c in sel], "current": "", "finished": None,
+                    "stopped": False}
+    for c in sel:
+        state["results"][c["name"]] = {"status": "waiting", "run": c["run"]}
+    _write_checks(sd, state)
+
+    def on_term(signum, frame):
+        raise _Stopped()
+    signal.signal(signal.SIGTERM, on_term)
+    failed, current = [], ""
+    try:
+        for c in sel:
+            current = state["run"]["current"] = c["name"]
+
+            def save(res, name=c["name"]):
+                state["results"][name] = res
+                _write_checks(sd, state)
+            res = run_check(c, copy_name, copy, r, env, sd, echo, save)
+            save(res)
+            if res["status"] != "passed":
+                failed.append(c["name"])
+        current = ""
+    except (_Stopped, KeyboardInterrupt):
+        # A stopped run leaves the checks it didn't finish as they were before it.
+        _say(f"stopped at {current}" if current else "stopped")
+        for name, prev in before.items():
+            if state["results"].get(name, {}).get("status") in ("waiting", "running"):
+                if prev is None:
+                    state["results"].pop(name, None)
+                else:
+                    state["results"][name] = prev
+        state["run"]["stopped"] = True
+        state["run"]["stopped_at"] = current
+    finally:
+        state["run"]["current"] = ""
+        state["run"]["finished"] = time.time()
+        _write_checks(sd, state)
+        os.close(lock)
+    if state["run"]["stopped"]:
+        return 130
+    _say("all passed" if not failed else f"failed: {', '.join(failed)}")
+    return 1 if failed else 0
 
 
 def stop(copy_name: str) -> int:
@@ -1090,7 +1526,9 @@ def describe(copy: Path) -> dict:
     r = detect(copy)
     out = {"recipe": asdict(r), "toml": r.to_toml() if r.kind != "none" else "",
            "configured": r.kind != "none", "from_file": r.source == RECIPE_FILE, "rules": list(RULES),
-           "ignored": r.ignored, "project_name_unused": r.source == RECIPE_FILE and bool(r.project_name)}
+           "ignored": r.ignored, "project_name_unused": r.source == RECIPE_FILE and bool(r.project_name),
+           "checks": [{**c, "timeout": check_timeout(c), "timeout_written": c["timeout"]} for c in r.checks],
+           "check_timeout": {"default": CHECK_TIMEOUT, "max": CHECK_TIMEOUT_MAX}}
     if r.kind in ("compose", "scripts"):
         info = compose_services(copy, r)
         services = info.get("services", {})
@@ -1107,17 +1545,35 @@ def describe(copy: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tinyguy-serve")
-    ap.add_argument("what", choices=["start", "stop", "migrate", "describe", "env"])
+    ap.add_argument("what", choices=["start", "stop", "migrate", "describe", "env", "check", "prompt"])
     ap.add_argument("copy")
+    ap.add_argument("names", nargs="*", help="check: only these checks")
+    ap.add_argument("--quiet", action="store_true", help="check: don't print the checks' output")
     a = ap.parse_args(argv)
+    if a.names and a.what != "check":
+        ap.error("only check takes check names")
     if a.what == "start":
         return start(a.copy)
     if a.what == "stop":
         return stop(a.copy)
     if a.what == "migrate":
         return migrate(a.copy)
+    if a.what == "check":
+        return check(a.copy, a.names, echo=not a.quiet)
+    if a.what == "prompt":  # for claude-shell: what the copy's Claude is told about its checks
+        copy = Path.home() / "projects" / a.copy
+        text = checks_prompt(a.copy, detect(copy)) if (copy / RECIPE_FILE).is_file() else ""
+        if text:
+            print(text)
+        return 0
     if a.what == "env":     # for claude-shell and `dev env`: NAME=value lines
-        for k, v in sorted(copy_env(Path.home(), a.copy).items()):
+        env = copy_env(Path.home(), a.copy)
+        copy = Path.home() / "projects" / a.copy
+        if (copy / RECIPE_FILE).is_file():     # the agents' list of the copy's checks
+            checks = detect(copy).checks
+            if checks:
+                env["TINYGUY_CHECKS"] = checks_summary(checks)
+        for k, v in sorted(env.items()):
             print(f"{k}={v}")
         return 0
     print(json.dumps(describe(Path(a.copy) if "/" in a.copy else Path.home() / "projects" / a.copy)))

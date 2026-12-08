@@ -869,6 +869,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/projects/options":
             name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0]
             return self._helper({"op": "options_get", "login": self._login(), "name": name})
+        if path == "/api/projects/checks":
+            name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0]
+            return self._helper({"op": "checks", "login": self._login(), "name": name})
         if path == "/api/projects/recipe":
             repo = (parse_qs(urlsplit(self.path).query).get("repo") or [""])[0]
             return self._helper({"op": "recipe", "login": self._login(), "repo": repo})
@@ -1036,6 +1039,8 @@ class Handler(BaseHTTPRequestHandler):
         "/api/projects/serve": lambda self, b: {"op": "serve", "login": self._login(), "name": b.get("name", ""),
                                                 "on": b.get("on", "")},
         "/api/projects/migrate": lambda self, b: {"op": "migrate", "login": self._login(), "name": b.get("name", "")},
+        "/api/projects/checks": lambda self, b: {"op": "checks_run", "login": self._login(), "name": b.get("name", ""),
+                                                 "action": b.get("action", ""), "check": b.get("check", "")},
         "/api/admin/upgrade": lambda self, b: {"op": "upgrade_start", **self._actor(), "to": b.get("to", "")},
         "/api/admin/upgrade/check": lambda self, b: {"op": "upgrade_check", **self._actor()},
         "/api/admin/upgrade/settings": lambda self, b: {"op": "upgrade_settings", **self._actor(),

@@ -34,6 +34,7 @@ if [ "$USER" != "$admin_account" ]; then
     restart|reload|rebuild) n=$(copy_arg "${1:-}"); served "$n"; systemctl --user restart "tinyguy-serve@$n.service" && echo "restarting $n: dev sitelog $n" ;;
     sitelog|logs) n=$(copy_arg "${1:-}"); exec journalctl --user -f -n 200 -u "tinyguy-serve@$n.service" ;;
     env) n=$(copy_arg "${1:-}"); PYTHONPATH="$HERE/lib" python3 -m tinyguy.serve env "$n" ;;
+    check|checks) n=$(copy_arg "${1:-}"); shift; PYTHONPATH="$HERE/lib" exec python3 -m tinyguy.serve check "$n" "$@" ;;
     printers) case "${1:-queues}" in
         queues|jobs|discover|scanners|scan) printers_read "$@" ;;
         *) echo "Changing printers is for admins (the dashboard's Printers panel)." >&2; exit 1 ;;
@@ -44,7 +45,9 @@ dev status                    your copies: branch, changes, site state and addre
 dev up|down|restart <copy>    start / stop / restart a copy's site (turn it on once on the dashboard)
 dev sitelog <copy>            follow a copy's site log
 dev env <copy>                what the copy's site and its Claude get (ports, addresses, settings)
-dev version                   this Tiny Guy's version
+dev check <copy> [<check>…]   run the copy's checks ([checks] in its .tinyguy.toml), or only those named;
+                              the results show on the dashboard
+dev version                  this Tiny Guy's version
 Everything else (getting copies, Remote Control, options) is on the dashboard.
 EOT
        [ "$cmd" = help ] || [ "$cmd" = -h ] || [ "$cmd" = --help ] || exit 1 ;;

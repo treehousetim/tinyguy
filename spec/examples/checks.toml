@@ -1,0 +1,9 @@
+[checks.test]
+run = "docker compose exec -T app vendor/bin/pest --log-junit build/junit.xml"
+needs = "site"
+report = "build/junit.xml"
+required = true
+timeout = 900
+
+[checks.lint]
+run = "npm run lint"

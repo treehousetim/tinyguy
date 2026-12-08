@@ -107,9 +107,18 @@ class SchemaTests(unittest.TestCase):
         for table in ("env", "options"):
             self.assertEqual(self.defs[table]["patternProperties"].keys() - {"^x-"}, {srv.OPTION_NAME_RE.pattern})
 
+    def test_checks(self):
+        check = self.defs["check"]
+        self.assertEqual(self.keys(check), set(srv.CHECK_KEYS))
+        self.assertEqual(check["required"], ["run"])
+        self.assertEqual(set(check["properties"]["needs"]["enum"]), set(srv.CHECK_NEEDS))
+        names = self.defs["checks"]["propertyNames"]["anyOf"][0]["pattern"]
+        self.assertEqual(names, f"^{srv.CHECK_NAME_RE.pattern}$")
+        self.assertIn(f"^(?!x-){srv.CHECK_NAME_RE.pattern}$", self.defs["checks"]["patternProperties"])
+
     def test_x_names_at_every_level(self):
         tables = [SCHEMA] + [n for n in self.defs.values() if n.get("type") == "object"]
-        self.assertEqual(len(tables), 6)      # the top level, serve, links, env, options, an option
+        self.assertEqual(len(tables), 8)      # the top level, serve, links, env, options, an option, checks, a check
         for t in tables:
             with self.subTest(t.get("description", "")[:30]):
                 self.assertIn("^x-", t["patternProperties"])
@@ -163,7 +172,8 @@ class OtherHostsTests(unittest.TestCase):
     def test_other_unknown_names_are_errors(self):
         for text, where in (('[serve]\ncommand = "x"\nX-toby = 1\n', "X-toby"),      # x- is lowercase
                             ('[serve]\ncommand = "x"\ntoby-timeout = 1\n', "toby-timeout"),
-                            ('[checks.test]\nx-toby-timeout = 900\n', "checks"),     # not a spec 1 table
+                            ('[tasks.test]\nrun = "make"\n', "tasks"),               # not a spec 1 table
+                            ('[checks.test]\nx-toby-timeout = 900\n', "checks.test: run is required"),
                             ('serve = "x"\n', "serve must be a table")):
             with self.subTest(text):
                 r = self.detect(text)

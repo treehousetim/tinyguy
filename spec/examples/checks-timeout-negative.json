@@ -1,0 +1,1 @@
+{"valid": false, "error_contains": "checks.test: timeout must be a whole number of seconds, 1 or higher"}

@@ -71,13 +71,21 @@ rc_args() {
 while true; do
   rc=()
   [ "$agent" = claude ] && mapfile -d '' rc < <(rc_args)
+  # The copy's checks ([checks] in its .tinyguy.toml): which exist, which are required, and
+  # `dev check` to run them, added to Claude's system prompt. Read at each start, so a
+  # restart after a pull sees a changed file. (Every agent gets TINYGUY_CHECKS, above.)
+  sp=()
+  if [ "$agent" = claude ]; then
+    prompt=$(PYTHONPATH="$here/lib" python3 -m tinyguy.serve prompt "$name" 2>/dev/null) || prompt=''
+    [ -n "$prompt" ] && sp=(--append-system-prompt "$prompt")
+  fi
   started=$(date +%s)
   # Always pick up this folder's last conversation, also on the first start
   # (after a reboot or a closed session). With none to continue, --continue
   # gives up at once: start a new one.
   if [ "$agent" = claude ]; then
-    claude --continue "${rc[@]}"
-    [ $(( $(date +%s) - started )) -lt 3 ] && { started=$(date +%s); claude "${rc[@]}"; }
+    claude --continue "${rc[@]}" "${sp[@]}"
+    [ $(( $(date +%s) - started )) -lt 3 ] && { started=$(date +%s); claude "${rc[@]}" "${sp[@]}"; }
   else
     "${cmd[@]}"
   fi

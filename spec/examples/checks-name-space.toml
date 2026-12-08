@@ -1,0 +1,2 @@
+[checks."Unit Tests"]
+run = "make test"
