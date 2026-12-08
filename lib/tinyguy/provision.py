@@ -126,6 +126,13 @@ Projects (any active person; each uses their *own* GitHub login, from the wizard
                                                   each one's last result, read as them
   checks_run    {login, name, action, check?}  -> run (every check, or `check`, as a background job, as
                                                   them; the site started first for needs = "site"), stop
+  reset         {login, name}                  -> Reset data: their copy's reset command (the copy is started
+                                                  first when it isn't running), then its seed marker
+  seed_list     {actor, role}                  -> each repository's seed files: declared in its .tinyguy.toml
+                                                  (from everyone's copies) and present on the machine (admins)
+  seed_put      {actor, role, repo, name, size} + the file -> one seed file, streamed after the helper's
+                                                  {"ready": true} line (admins; see serve() and request_stream)
+  seed_remove   {actor, role, repo, name}      -> delete one seed file (admins)
   printers      {actor, role, action, ...}     -> add / remove / default / test a print queue (admins);
                                                   cancel a job (admins, or the job's own person) (its site's environment)
   recipe        {login, repo}                  -> how that repository runs (detected, or its .tinyguy.toml),
@@ -187,6 +194,10 @@ SECRETS_DIR = Path(os.environ.get("TINYGUY_SECRETS_DIR", "/etc/tinyguy/secrets")
 GITHUB_DIR = Path(os.environ.get("TINYGUY_GITHUB_DIR", "/etc/tinyguy/github"))
 DEV_GROUP = "dev"            # everyone with an account; shared project history later
 MAX_REQUEST = 64 * 1024
+# Seed files (lib/tinyguy/serve.py, seed data): the largest upload, and the free space an
+# upload must leave on the disk.
+SEED_MAX = 5 * 1024 ** 3
+SEED_FREE = 1024 ** 3
 EMAIL_RE = re.compile(r"^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$")
 NAME_RE = re.compile(r"^[^\x00-\x1f<>]{1,80}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
@@ -425,8 +436,9 @@ def u_copies(home: str, names: list[str]) -> dict:
         x: dict = {}
         if (copy / ".git").is_dir():
             r = srv.detect(copy)
-            x["recipe"] = {"kind": r.kind, "migrate": r.migrate, "links": r.links, "health": r.health,
-                           "secrets": list(r.secrets), "doppler_secrets": srv.doppler_names(Path(home), n)}
+            x["recipe"] = {"kind": r.kind, "migrate": r.migrate, "reset": r.reset, "links": r.links,
+                           "health": r.health, "secrets": list(r.secrets),
+                           "doppler_secrets": srv.doppler_names(Path(home), n)}
             if r.checks:
                 x["checks"] = srv.checks_state(Path(home), n, r, brief=True)
         log_file = Path(home) / "projects" / f".cloning-{n}.log"
@@ -441,6 +453,20 @@ def u_copies(home: str, names: list[str]) -> dict:
 def u_checks(home: str, name: str) -> dict:
     """A copy's checks and their last results (serve.checks_state), for op_checks."""
     return srv.checks_state(Path(home), name)
+
+
+def u_seed_declared(home: str, names: list[str]) -> list[list]:
+    """[repository, [[file name, description], ...]] for each of these copies whose
+    .tinyguy.toml declares [seed_files]."""
+    out = []
+    for n in names:
+        copy = Path(home) / "projects" / n
+        if (copy / ".git").is_dir() and (copy / srv.RECIPE_FILE).is_file():
+            r = srv.detect(copy)
+            repo = srv.repo_of(copy)
+            if r.seed_files and repo:
+                out.append([repo, r.seed_files])
+    return out
 
 
 def u_recipe(copy: str) -> dict:
@@ -599,7 +625,11 @@ class Helper:
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
                      "plugin_call"}
+    # Operations that change only what is their own (a copy's data, the seed folders), for
+    # minutes at a time: they don't hold the change lock (op_reset takes it to start a copy).
+    UNLOCKED_OPS = {"reset", "seed_list", "seed_remove"}
     _change_lock = threading.Lock()
+    _seed_lock = threading.Lock()          # one seed file upload at a time
 
     def handle(self, req: dict) -> dict:
         op = req.get("op", "")
@@ -607,7 +637,7 @@ class Helper:
         if not callable(fn):
             raise Refused(f"unknown operation {op!r}")
         try:
-            if op in self.READ_ONLY_OPS:
+            if op in self.READ_ONLY_OPS or op in self.UNLOCKED_OPS:
                 return fn(req)
             with self._change_lock:
                 return fn(req)
@@ -2824,7 +2854,7 @@ done
                     if missing:
                         cp["missing_secrets"] = missing
                 if cp.get("exists") and rcp:
-                    cp["serve_kind"], cp["migrate"] = rcp["kind"], rcp["migrate"]
+                    cp["serve_kind"], cp["migrate"], cp["reset"] = rcp["kind"], rcp["migrate"], rcp.get("reset", "")
                     cp["links"], cp["health_path"] = rcp["links"], rcp["health"]
                     if (facts.get(n) or {}).get("checks"):
                         cp["checks"] = facts[n]["checks"]
@@ -2993,6 +3023,8 @@ fi
 cd "$HOME"
 [ ! -e "$final" ] || fail "$final appeared meanwhile"
 mv "$work" "$final" || fail "couldn't move it into place"
+# A new copy has no seed marker (lib/tinyguy/serve.py): its first start seeds it.
+rm -f "$HOME/.config/tinyguy/serve/$name/seeded"
 # In a group: the copy joins the group's folder, and the group's Claude is its Claude.
 grp=$(PYTHONPATH="${TINYGUY_REPO:-}/lib" python3 -c 'import sys
 from tinyguy import lists
@@ -3358,6 +3390,177 @@ esac
             raise Refused("couldn't start the checks: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
         audit("checks", f"name={name} run={only or 'all'} account={u.unix}", u.login)
         return {"ok": True, "started": True}
+
+    def op_reset(self, req: dict) -> dict:
+        """Reset data: the copy's `reset` (lib/tinyguy/serve.py reset), as the person. A copy
+        that isn't running is started first, and the reset waits for its start."""
+        u = self._active(req)
+        name = str(req.get("name", ""))
+        if not any(p.name == name for p in self._list(u).copies):
+            raise Refused(f"no project called {name}")
+        if self.dry_run:
+            return {"ok": True, "output": ""}
+        if not self._copies_present(u, [name]):
+            raise Refused(f"you have no copy of {name} yet")
+        state = as_user(u.unix, ["bash", "-c", 'systemctl --user is-active "tinyguy-serve@$1.service"', "st", name],
+                        timeout=30).stdout.strip()
+        wait = state not in ("active", "activating", "reloading")
+        if wait:
+            sd = srv.state_dir(self._home(u), name)
+            run_as(u.unix, u_unlink, str(sd / srv.START_STATE), timeout=30)
+            with self._change_lock:
+                self.op_serve({"login": u.login, "name": name, "on": "on"})
+        r = as_user(u.unix, ["python3", "-m", "tinyguy.serve", "reset", name, *(["--wait"] if wait else [])],
+                    timeout=2 * 3600, extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+        out = (r.stdout + r.stderr).strip()
+        audit("reset", f"name={name} started={wait} exit={r.returncode}", u.login)
+        if r.returncode:
+            raise Refused(f"reset failed (exit {r.returncode}): " + (out.splitlines() or ["?"])[-1][:300])
+        return {"ok": True, "started": wait, "output": "\n".join(out.splitlines()[-40:])}
+
+    # ----------------------------------------------------------- seed files (admins)
+    # One folder per repository, srv.seed_dir(repo): srv.SEED_ROOT is root:dev 750 (the dev
+    # group can reach it, other accounts can't), each repository's folder 755 and its files
+    # 644, so a database image's own user reads them through a bind mount. Only this helper
+    # writes them.
+    def _seed_root(self) -> Path:
+        root = srv.SEED_ROOT
+        root.mkdir(mode=0o750, parents=True, exist_ok=True)
+        try:
+            gid = grp.getgrnam(DEV_GROUP).gr_gid
+        except KeyError:            # no dev group (a test machine): root's only
+            gid = 0
+        if os.geteuid() == 0:
+            os.chown(root, 0, gid)
+        os.chmod(root, 0o750)
+        return root
+
+    def _seed_declared(self, c: cfg.Config) -> dict:
+        """{owner__repo (lower case): {"repo", "files": {name: description}}} for the repositories
+        in the catalog whose .tinyguy.toml declares [seed_files], from everyone's copies (as each
+        person, the copies on their list). Two copies on different branches may declare different
+        files: both count."""
+        repos = {r.lower(): r for r in lists.catalog_repos(c)}
+        out: dict = {}
+        if self.dry_run or not repos:
+            return out
+        for u in [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]:
+            names = [p.name for p in self._list(u, c).copies]
+            if not names:
+                continue
+            try:
+                found = run_as(u.unix, u_seed_declared, str(self._home(u)), names, timeout=60)
+            except (AsUserError, Refused) as e:
+                log.warning("seed files: couldn't read %s's copies: %s", u.unix, e)
+                continue
+            for repo, files in found:
+                if repo.lower() not in repos:
+                    continue
+                key = srv.seed_dir(repo).name
+                x = out.setdefault(key, {"repo": repos[repo.lower()], "files": {}})
+                for n, desc in files:
+                    if srv.seed_name_ok(n):
+                        x["files"].setdefault(n, desc)
+        return out
+
+    def op_seed_list(self, req: dict) -> dict:
+        self._admin(req)
+        c = self.config()
+        declared = self._seed_declared(c)
+        repos = {srv.seed_dir(r).name: r for r in lists.catalog_repos(c)}
+        out = []
+        for key in sorted(set(declared) | {d.name for d in (srv.SEED_ROOT.iterdir() if srv.SEED_ROOT.is_dir() else [])
+                                           if d.is_dir() and not d.is_symlink()}):
+            decl = declared.get(key, {}).get("files", {})
+            folder = srv.SEED_ROOT / key
+            files = []
+            for n, desc in decl.items():
+                files.append({"name": n, "description": desc, "declared": True})
+            for f in sorted(folder.iterdir()) if folder.is_dir() else []:
+                if f.name.startswith(".") or f.name in decl:
+                    continue
+                files.append({"name": f.name, "description": "", "declared": False})
+            for x in files:
+                f = folder / x["name"]
+                st = f.lstat() if f.exists() or f.is_symlink() else None
+                x["present"] = bool(st) and f.is_file() and not f.is_symlink()
+                if x["present"]:
+                    x["size"], x["mtime"] = st.st_size, int(st.st_mtime)
+            if files:
+                out.append({"repo": declared.get(key, {}).get("repo") or repos.get(key) or key.replace("__", "/"),
+                            "dir": str(folder), "on_list": key in repos, "files": files})
+        free = shutil.disk_usage(srv.SEED_ROOT if srv.SEED_ROOT.is_dir() else srv.SEED_ROOT.parent
+                                 if srv.SEED_ROOT.parent.is_dir() else "/").free
+        return {"ok": True, "repos": out, "max": SEED_MAX, "free": max(0, free - SEED_FREE)}
+
+    def _seed_target(self, req: dict) -> tuple[str, Path, str]:
+        """(the repository, its seed folder, the file name) of a seed_put / seed_remove, or Refused."""
+        actor = self._admin(req)
+        repo, name = str(req.get("repo", "")), str(req.get("name", ""))
+        c = self.config()
+        match = next((r for r in lists.catalog_repos(c) if r.lower() == repo.lower()), None)
+        if not match:
+            raise Refused(f"{repo} isn't on this server's list")
+        if not srv.seed_name_ok(name):
+            raise Refused(f"{name!r} isn't a valid seed file name")
+        return actor, srv.seed_dir(match), name
+
+    def seed_put(self, req: dict, stream, ready) -> dict:
+        """One seed file, `size` bytes read from stream (the dashboard passes the upload through
+        as it arrives) into a temporary file in the repository's folder, then renamed over the
+        old one. ready() tells the dashboard to start sending; nothing is read before it."""
+        actor, folder, name = self._seed_target(req)
+        size = req.get("size")
+        if isinstance(size, bool) or not isinstance(size, int) or not 0 < size <= SEED_MAX:
+            raise Refused(f"a seed file is 1 byte to {SEED_MAX // 1024 ** 3} GB")
+        declared = self._seed_declared(self.config())
+        if name not in declared.get(folder.name, {}).get("files", {}):
+            raise Refused(f"{name} isn't in the repository's [seed_files]")
+        if not self._seed_lock.acquire(blocking=False):
+            raise Refused("another seed file is uploading; try again when it has finished")
+        tmp = None
+        try:
+            self._seed_root()
+            folder.mkdir(mode=0o755, exist_ok=True)
+            if folder.is_symlink() or not folder.is_dir():
+                raise Refused(f"{folder} isn't a folder")
+            os.chmod(folder, 0o755)
+            free = shutil.disk_usage(folder).free
+            if free - size < SEED_FREE:
+                raise Refused(f"not enough free disk space: {free // 1024 ** 2} MB free, and an upload must leave "
+                              f"{SEED_FREE // 1024 ** 3} GB")
+            tmp = folder / f".upload-{secrets.token_hex(6)}"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            ready()
+            got = 0
+            with os.fdopen(fd, "wb") as out:
+                while got < size:
+                    chunk = stream.read(min(1024 * 1024, size - got))
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    got += len(chunk)
+                out.flush()
+                os.fsync(out.fileno())
+            if got < size:
+                raise Refused(f"the upload stopped after {got} of {size} bytes; the file wasn't saved")
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, folder / name)
+            tmp = None
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+            self._seed_lock.release()
+        audit("seed-put", f"repo={req.get('repo')} name={name} size={size}", actor)
+        return {"ok": True, "name": name, "size": size}
+
+    def op_seed_remove(self, req: dict) -> dict:
+        actor, folder, name = self._seed_target(req)
+        f = folder / name
+        if f.is_symlink() or f.is_file():
+            f.unlink()
+        audit("seed-remove", f"repo={req.get('repo')} name={name}", actor)
+        return {"ok": True}
 
     # ----------------------------------------------------------- live help (admins)
     def _watched(self, req: dict) -> usr.User:
@@ -4276,7 +4479,16 @@ def serve(helper: Helper, allowed_uid: int, path: Path = SOCKET) -> None:
                 req = json.loads(raw)
                 if not isinstance(req, dict):
                     raise ValueError("not an object")
-                resp = helper.handle(req)
+                if req.get("op") == "seed_put":     # a file follows the request line, after {"ready": true}
+                    self.request.settimeout(600)     # a stalled upload ends
+                    try:
+                        resp = helper.seed_put(req, self.rfile,
+                                               lambda: self.wfile.write(b'{"ok": true, "ready": true}\n'))
+                    except (TimeoutError, ConnectionError) as e:
+                        log.warning("a seed file upload stopped: %s", e)
+                        return
+                else:
+                    resp = helper.handle(req)
             except (Refused, usr.UsersError) as e:
                 resp = {"ok": False, "error": str(e)}
             except (ValueError, json.JSONDecodeError) as e:
@@ -4313,6 +4525,30 @@ def request(payload: dict, path: Path = SOCKET, timeout: float = 900) -> dict:
                 break
             buf += chunk
     return json.loads(buf or b'{"ok": false, "error": "no answer from the helper"}')
+
+
+def request_stream(payload: dict, src, size: int, path: Path = SOCKET, timeout: float = 600) -> dict:
+    """Client side of seed_put: the request, then (after the helper's {"ready": true}) size
+    bytes read from src in 1 MB pieces, then the answer. Nothing is held in memory but one
+    piece. A src that ends early: the helper gets what came, sees the end, and says so."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(timeout)
+        s.connect(str(path))
+        s.sendall((json.dumps(payload) + "\n").encode())
+        answers = s.makefile("rb")
+        first = json.loads(answers.readline() or b'{"ok": false, "error": "no answer from the helper"}')
+        if not first.get("ready"):
+            return first
+        left = size
+        while left:
+            chunk = src.read(min(1024 * 1024, left))
+            if not chunk:
+                break
+            s.sendall(chunk)
+            left -= len(chunk)
+        if left:
+            s.shutdown(socket.SHUT_WR)
+        return json.loads(answers.readline() or b'{"ok": false, "error": "no answer from the helper"}')
 
 
 def main() -> int:

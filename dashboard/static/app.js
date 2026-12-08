@@ -782,11 +782,39 @@ function renderServe(box, m, copy) {
       if (!b.classList.contains("more-btn")) { b.textContent = "Migrated"; setTimeout(() => { b.textContent = "Migrate"; }, 3000); }
     } });
   }
+  if (copy.reset) {
+    const now = resetting.has(m.name);
+    items.push({ text: now ? "Resetting data…" : "Reset data…", disabled: now,
+      title: `Replace this copy's data: run ${copy.reset}`, run: (b) => resetData(b, m, copy, running) });
+  }
   if (!running) items.push({ text: "Start", title: "Start this copy's dev site (its own ports and address)", primary: true, run: serve("on", "Start…") });
   items.push({ text: "Logs", title: "Follow this copy's site log", run: () => openTerminal(`~log:${m.name}`, `${m.name} · site log`) });
   box.append(actionRow(`Site: ${m.name}`, items));
   if (copy.site && running && links.length) box.append(siteLinks(copy.site, links));
   if (copy.serve_note && st !== "active") box.append(el("div", { class: "rc-note", text: copy.serve_note }));
+}
+
+// Reset data: the repository's reset command, after an in-page confirmation (lib/tinyguy/serve.py
+// reset; a copy that isn't running starts first). The list is redrawn while it runs, so the
+// copies being reset are kept here.
+const resetting = new Set();
+async function resetData(b, m, copy, running) {
+  const yes = await confirmTyped({
+    title: `Reset ${m.name}'s data?`,
+    body: `This copy's data is replaced with the data it had just after seeding (${copy.reset}). `
+      + `Changes you made to it since are lost. The code and your other copies aren't changed.`
+      + (running ? "" : " The copy's site starts first."),
+    word: m.name, action: "Reset data",
+  });
+  if (!yes) return;
+  resetting.add(m.name);
+  working(b, true, "Resetting data…");
+  const r = await api("/api/projects/reset", { name: m.name });
+  resetting.delete(m.name);
+  working(b, false);
+  if (!r.ok) { showError(`${m.name}: ${r.error}`); loadCopies(); return; }
+  showError("");
+  loadCopies();
 }
 
 // Doppler for this repository: what its scripts read, and which token your copies use
@@ -1095,6 +1123,9 @@ async function toggleRecipe(card, repo, reload = false) {
   row("Start", rc.static ? "" : (rc.up || rc.command));
   row("Stop", rc.down);
   row("Migrate", rc.migrate ? `${rc.migrate}   (after Start, and the Migrate button)` : "");
+  row("Seed", rc.seed ? `${rc.seed}   (a copy's first start, after ${rc.migrate ? "migrate" : "start"})` : "");
+  row("Reset", rc.reset ? `${rc.reset}   (Reset data)` : "");
+  row("Seed files", (rc.seed_files || []).map(([n]) => n).join(", "));
   const cp = d.compose_project;
   if (cp) row("Compose project", cp.shared ? `${cp.name}   (every copy's: set in ${cp.shared})` : `${cp.name}   (each copy has its own)`);
   row("Settings", Object.entries(rc.env || {}).map(([k, v]) => `${k}=${v}`).join("   "));

@@ -21,6 +21,7 @@
   <script src="/admin-plugins.js" defer></script>
   <script src="/reboot.js" defer></script>
   <script src="/admin-reboot.js" defer></script>
+  <script src="/seed-files.js" defer></script>
   <!-- /admin -->
 </head>
 <body class="page">
@@ -169,6 +170,14 @@
 
       <h3>Recent restarts</h3>
       <div id="reboot-history"><span class="muted">Loading…</span></div>
+
+      <h3 id="seed">Seed files</h3>
+      <p class="muted">Files a repository's <code>.tinyguy.toml</code> lists under <code>[seed_files]</code>, such as a
+        database dump that isn't committed. Every copy of the repository reads the same files, on its first start and
+        when someone resets its data. Each file can be up to <span id="seed-max">5 GB</span>; everyone with an account
+        here can read them (<a href="/docs/repo-config#seed-data-seed-reset-and-seed-files">Seed data</a>).</p>
+      <div id="seed-files"><span class="muted">Loading…</span></div>
+      <div class="msg" id="m-seed" hidden></div>
     </section>
 
     <section class="card" id="dns-card" role="tabpanel" aria-labelledby="tab-dns" tabindex="0" hidden>

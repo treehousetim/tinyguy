@@ -1,0 +1,5 @@
+[serve]
+reset = 'docker compose rm -s -f db && docker volume rm "${COMPOSE_PROJECT_NAME}_db-data" && docker compose up -d db'
+
+[seed_files]
+"accounts.sql.gz" = "Anonymized accounts and orders (about 40 MB), from the nightly export"

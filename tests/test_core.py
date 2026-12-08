@@ -1951,6 +1951,378 @@ class CopyComposeProjectTests(unittest.TestCase):
         self.assertEqual(d["container_names"], {"php": "web-php"})
 
 
+class Exec(Exception):
+    """os.execvpe in the tests: the process would become another program here."""
+
+
+class SeedTests(unittest.TestCase):
+    """seed, reset and [seed_files] (docs/REPO-CONFIG.md, Seed data): the runner's side."""
+
+    FILE = ('[serve]\nup = "./up"\nmigrate = "./migrate"\nseed = "./seed"\nreset = "./reset"\n\n'
+            '[seed_files]\n"accounts.sql.gz" = "Anonymized accounts"\n')
+
+    def setUp(self):
+        from unittest import mock
+        self.d = tempfile.TemporaryDirectory()
+        self.home = Path(self.d.name) / "home"
+        self.seed_root = Path(self.d.name) / "seed"
+        p = mock.patch.object(srv, "SEED_ROOT", self.seed_root)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def copy(self, name: str, toml: str, files: dict | None = None) -> Path:
+        c = self.home / "projects" / name
+        for rel, text in {"compose.yaml": "services: {}\n", ".tinyguy.toml": toml,
+                          ".git/config": '[remote "origin"]\n\turl = https://github.com/Acme/Shop.git\n', **(files or {})}.items():
+            f = c / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text)
+        sd = srv.state_dir(self.home, name)
+        sd.mkdir(parents=True, exist_ok=True)
+        (sd / "ports.env").write_text("PORT=20000\n")
+        return c
+
+    def upload(self, name: str = "accounts.sql.gz") -> None:
+        d = self.seed_root / "acme__shop"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text("data")
+
+    def run_it(self, fn, *args, fail: str = "") -> tuple[str, list, dict, object]:
+        """fn(*args) with Docker and the commands left out: (what it said, the commands it ran
+        (bash -lc ...), the environment of the logs or the command, the SystemExit's code or None)."""
+        import contextlib, io
+        from unittest import mock
+        calls, final = [], {}
+
+        def run(cmd, **kw):
+            if cmd[:2] == ["bash", "-lc"]:
+                calls.append(cmd[2])
+                final.update(kw.get("env") or {})
+            return subprocess.CompletedProcess(cmd, 1 if cmd[-1] == fail else 0, "", "")
+
+        def execvpe(prog, argv, env):
+            final.clear()
+            final.update(env)
+            raise Exec()
+
+        out, code = io.StringIO(), None
+        services = {"services": {"web": {"container": "", "targets": [80]}}, "external_networks": []}
+        with mock.patch.object(srv.subprocess, "run", side_effect=run), \
+                mock.patch.object(srv.Path, "home", return_value=self.home), \
+                mock.patch.object(srv, "_check_needs"), mock.patch.object(srv, "grant_containers", return_value=False), \
+                mock.patch.object(srv, "compose_services", return_value=services), \
+                mock.patch.object(srv, "started_here", return_value=set()), \
+                mock.patch.object(srv.os, "chdir"), mock.patch.object(srv.os, "execvpe", side_effect=execvpe), \
+                mock.patch.dict(os.environ, {"USER": "pat"}), contextlib.redirect_stdout(out):
+            try:
+                fn(*args)
+            except SystemExit as e:
+                code = e.code
+            except Exec:                       # the process became the logs or the command
+                pass
+        return out.getvalue(), calls, final, code
+
+    def state(self, name: str) -> str:
+        return (srv.state_dir(self.home, name) / srv.START_STATE).read_text().strip()
+
+    def test_a_missing_seed_file_fails_the_start_before_anything_runs(self):
+        self.copy("shop", self.FILE)
+        said, calls, _, code = self.run_it(srv.start, "shop")
+        self.assertEqual(code, "seed files missing: accounts.sql.gz (Anonymized accounts). An admin uploads them on "
+                               "the Settings page (Machine, Seed files).")
+        self.assertEqual(calls, [])
+        self.assertFalse(srv.seeded(self.home, "shop"))
+        self.assertTrue(self.state("shop").startswith("failed seed files missing: accounts.sql.gz"))
+
+    def test_seed_runs_after_migrate_once(self):
+        self.copy("shop", self.FILE)
+        self.upload()
+        said, calls, env, code = self.run_it(srv.start, "shop")
+        self.assertEqual(calls, ["./up", "./migrate", "./seed"])
+        self.assertEqual(env["SEED_DIR"], str(self.seed_root / "acme__shop"))
+        self.assertTrue(srv.seeded(self.home, "shop"))
+        self.assertEqual(self.state("shop"), "ready")
+        (self.seed_root / "acme__shop" / "accounts.sql.gz").unlink()     # a seeded copy doesn't need the files
+        said, calls, env, code = self.run_it(srv.start, "shop")
+        self.assertEqual(calls, ["./up", "./migrate"])
+        self.assertEqual(self.state("shop"), "ready")
+
+    def test_seed_runs_after_up_without_migrate(self):
+        self.copy("shop", '[serve]\nup = "./up"\nseed = "./seed"\n')
+        _, calls, env, _ = self.run_it(srv.start, "shop")
+        self.assertEqual(calls, ["./up", "./seed"])
+        self.assertNotIn("SEED_DIR", env)                  # only with [seed_files]
+
+    def test_a_failing_seed_fails_the_start_without_a_marker(self):
+        self.copy("shop", self.FILE)
+        self.upload()
+        _, calls, _, code = self.run_it(srv.start, "shop", fail="./seed")
+        self.assertIn("`./seed` failed (exit 1)", code)
+        self.assertFalse(srv.seeded(self.home, "shop"))
+        _, calls, _, _ = self.run_it(srv.start, "shop")
+        self.assertEqual(calls, ["./up", "./migrate", "./seed"])             # the next start runs it again
+        self.assertTrue(srv.seeded(self.home, "shop"))
+
+    def test_without_a_seed_command_the_first_start_sets_the_marker(self):
+        self.copy("shop", '[seed_files]\n"accounts.sql.gz" = "Anonymized accounts"\n')     # a database image loads them
+        self.upload()
+        _, calls, env, _ = self.run_it(srv.start, "shop")
+        self.assertEqual(calls, ["docker compose up -d"])
+        self.assertTrue(srv.seeded(self.home, "shop"))
+        self.assertTrue((srv.state_dir(self.home, "shop") / srv.SEED_MARKER).read_text().startswith("start "))
+
+    def test_a_dev_server_seeds_before_its_command(self):
+        self.copy("site", '[serve]\ncommand = "npm run dev"\nseed = "npm run seed"\n')
+        _, calls, env, _ = self.run_it(srv.start, "site")
+        self.assertEqual(calls, ["npm run seed"])
+        self.assertTrue(srv.seeded(self.home, "site"))
+
+    def test_seed_and_reset_keep_the_rules(self):
+        c = self.copy("shop", '[serve]\nseed = "./seed"\nreset = "./reset"\nhealth = "/"\n')
+        r = srv.detect(c)
+        self.assertEqual((r.kind, r.source, r.seed, r.reset), ("compose", "rule 3: compose.yaml", "./seed", "./reset"))
+
+    def test_reset(self):
+        self.copy("shop", self.FILE)
+        self.upload()
+        said, calls, env, code = self.run_it(srv.reset, "shop")
+        self.assertIsNone(code)
+        self.assertEqual(calls, ["./reset"])
+        self.assertEqual(env["SEED_DIR"], str(self.seed_root / "acme__shop"))
+        self.assertEqual(env["COMPOSE_PROJECT_NAME"], "shop")
+        self.assertTrue((srv.state_dir(self.home, "shop") / srv.SEED_MARKER).read_text().startswith("reset "))
+        _, calls, _, code = self.run_it(srv.reset, "shop", fail="./reset")
+        self.assertIn("`./reset` failed (exit 1)", code)
+
+    def test_reset_refusals(self):
+        self.copy("shop", self.FILE)
+        _, calls, _, code = self.run_it(srv.reset, "shop")
+        self.assertTrue(code.startswith("seed files missing: accounts.sql.gz"))
+        self.assertEqual(calls, [])
+        self.copy("only", '[serve]\nseed = "./seed"\n')                  # seed without reset: no reset
+        _, calls, _, code = self.run_it(srv.reset, "only")
+        self.assertEqual(code, "This repository's .tinyguy.toml has no reset command.")
+
+    def test_reset_waits_for_the_start(self):
+        self.copy("shop", '[serve]\nreset = "./reset"\n')
+        (srv.state_dir(self.home, "shop") / srv.START_STATE).write_text("failed `./up` failed (exit 2)\n")
+        _, calls, _, code = self.run_it(srv.reset, "shop", True)
+        self.assertEqual(code, "The copy didn't start: `./up` failed (exit 2)")
+        self.assertEqual(calls, [])
+        (srv.state_dir(self.home, "shop") / srv.START_STATE).write_text("ready\n")
+        _, calls, _, code = self.run_it(srv.reset, "shop", True)
+        self.assertEqual((calls, code), (["./reset"], None))
+
+    def test_seed_dir_isnt_an_option_or_env_name(self):
+        self.assertFalse(srv.option_allowed("SEED_DIR"))
+        self.assertIn("SEED_DIR", srv.RESERVED_OPTIONS)
+
+    def test_describe_and_to_toml(self):
+        c = self.copy("shop", self.FILE)
+        from unittest import mock
+        with mock.patch.object(srv, "compose_services", return_value={}), mock.patch.object(srv.Path, "home", return_value=self.home):
+            d = srv.describe(c)
+        self.assertEqual(d["seed"], {"dir": str(self.seed_root / "acme__shop"), "seeded": False})
+        self.assertEqual(d["recipe"]["seed_files"], [["accounts.sql.gz", "Anonymized accounts"]])
+        self.assertIn('seed = "./seed"\nreset = "./reset"', d["toml"])
+        self.assertIn('[seed_files]\n"accounts.sql.gz" = "Anonymized accounts"', d["toml"])
+
+
+class SeedFileHelperTests(unittest.TestCase):
+    """The helper's seed files (seed_list, seed_put, seed_remove) and Reset data."""
+
+    def setUp(self):
+        import io
+        from unittest import mock
+        from tinyguy import provision
+        self.p, self.io = provision, io
+        self.d = tempfile.TemporaryDirectory()
+        root = Path(self.d.name)
+        (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
+        pd = root / "projects.d"
+        pd.mkdir()
+        (pd / "shop.toml").write_text('name = "shop"\nrepo = "Acme/Shop"\nhost = "shop"\n')
+        reg = root / "users.json"
+        usr.Registry([usr.User("alice@example.com", "alice", "admin", "active"),
+                      usr.User("pat@example.com", "pat", "member", "active")], reg).save()
+        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml", projects_d=pd), registry_path=reg,
+                                  projects_d=pd)
+        self.seed_root = root / "seed"
+        self.declared = {"acme__shop": {"repo": "Acme/Shop", "files": {"accounts.sql.gz": "Anonymized accounts"}}}
+        for x in (mock.patch.object(srv, "SEED_ROOT", self.seed_root), mock.patch.object(provision, "audit"),
+                  mock.patch.object(provision.Helper, "_seed_declared", lambda h, c: self.declared)):
+            x.start()
+            self.addCleanup(x.stop)
+        self.admin = {"actor": "alice@example.com", "role": "admin"}
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def put(self, data: bytes, size: int | None = None, **req):
+        ready = []
+        r = self.h.seed_put({**self.admin, "repo": "acme/shop", "name": "accounts.sql.gz",
+                             "size": len(data) if size is None else size, **req},
+                            self.io.BytesIO(data), lambda: ready.append(1))
+        return r, ready
+
+    def test_upload_replace_remove(self):
+        data = os.urandom(3 * 1024 * 1024 + 5)              # more than one 1 MB piece
+        r, ready = self.put(data)
+        self.assertEqual((r["ok"], ready), (True, [1]))
+        f = self.seed_root / "acme__shop" / "accounts.sql.gz"
+        self.assertEqual(f.read_bytes(), data)
+        self.assertEqual(oct(f.stat().st_mode & 0o777), "0o644")
+        self.assertEqual(oct((self.seed_root / "acme__shop").stat().st_mode & 0o777), "0o755")
+        self.assertEqual(oct(self.seed_root.stat().st_mode & 0o777), "0o750")
+        with self.assertRaises(self.p.Refused) as e:        # the upload stops early: the old file stays
+            self.put(b"short", size=100)
+        self.assertIn("the upload stopped after 5 of 100 bytes", str(e.exception))
+        self.assertEqual(f.read_bytes(), data)
+        self.assertEqual(sorted(x.name for x in f.parent.iterdir()), ["accounts.sql.gz"])   # no partial file left
+        self.put(b"new")
+        self.assertEqual(f.read_bytes(), b"new")
+        (f.parent / "old.sql").write_text("x")              # no longer in [seed_files]
+        lst = self.h.handle({"op": "seed_list", **self.admin})
+        self.assertEqual(lst["max"], 5 * 1024 ** 3)
+        [repo] = lst["repos"]
+        self.assertEqual((repo["repo"], repo["dir"], repo["on_list"]), ("Acme/Shop", str(f.parent), True))
+        self.assertEqual([(x["name"], x["declared"], x["present"], x.get("size")) for x in repo["files"]],
+                         [("accounts.sql.gz", True, True, 3), ("old.sql", False, True, 1)])
+        self.h.handle({"op": "seed_remove", **self.admin, "repo": "Acme/Shop", "name": "accounts.sql.gz"})
+        self.assertFalse(f.exists())
+        [repo] = self.h.handle({"op": "seed_list", **self.admin})["repos"]
+        self.assertEqual([(x["name"], x["present"]) for x in repo["files"]], [("accounts.sql.gz", False), ("old.sql", True)])
+
+    def test_refusals_before_anything_is_read(self):
+        cases = [({"role": "member"}, "admins only"), ({"repo": "acme/other"}, "isn't on this server's list"),
+                 ({"name": ".env"}, "isn't a valid seed file name"), ({"name": "a/b.sql"}, "isn't a valid seed file name"),
+                 ({"name": "../x"}, "isn't a valid seed file name"), ({"name": "other.sql"}, "isn't in the repository's [seed_files]"),
+                 ({"size": 0}, "1 byte to 5 GB"), ({"size": 5 * 1024 ** 3 + 1}, "1 byte to 5 GB"), ({"size": "3"}, "1 byte to 5 GB")]
+        for req, text in cases:
+            with self.subTest(req):
+                with self.assertRaises(self.p.Refused) as e:
+                    self.put(b"abc", **req)
+                self.assertIn(text, str(e.exception))
+        for req in ({"role": "member"}, {"name": "../x"}):
+            with self.assertRaises(self.p.Refused):
+                self.h.handle({"op": "seed_remove", **self.admin, "repo": "Acme/Shop", "name": "accounts.sql.gz", **req})
+
+    def test_one_upload_at_a_time_and_disk_space(self):
+        from unittest import mock
+        with self.h._seed_lock:
+            with self.assertRaises(self.p.Refused) as e:
+                self.put(b"abc")
+            self.assertIn("another seed file is uploading", str(e.exception))
+        usage = shutil.disk_usage("/")._replace(free=1024 ** 3 + 2)
+        with mock.patch.object(self.p.shutil, "disk_usage", return_value=usage):
+            with self.assertRaises(self.p.Refused) as e:
+                self.put(b"abc")
+        self.assertIn("not enough free disk space", str(e.exception))
+
+    def test_declared_files_are_read_from_copies(self):
+        home = Path(self.d.name) / "home"
+        c = home / "projects" / "shop"
+        (c / ".git").mkdir(parents=True)
+        (c / ".git" / "config").write_text('[remote "origin"]\n\turl = git@github.com:Acme/Shop.git\n')
+        (c / srv.RECIPE_FILE).write_text('[seed_files]\n"accounts.sql.gz" = "Anonymized accounts"\n')
+        (home / "projects" / "none").mkdir()
+        self.assertEqual(self.p.u_seed_declared(str(home), ["shop", "none", "missing"]),
+                         [["Acme/Shop", [["accounts.sql.gz", "Anonymized accounts"]]]])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "the helper's socket checks the peer with SO_PEERCRED (Linux)")
+    def test_streamed_through_the_socket(self):
+        from unittest import mock
+        import time
+        import types
+        sock = Path(tempfile.mkdtemp(dir="/tmp")) / "p.sock"
+        for x in (mock.patch.object(self.p.os, "chown"),     # the socket's group: the dashboard account's
+                  mock.patch.object(self.p.pwd, "getpwuid", return_value=types.SimpleNamespace(pw_gid=os.getgid()))):
+            x.start()
+            self.addCleanup(x.stop)
+        threading.Thread(target=self.p.serve, args=(self.h, os.getuid(), sock), daemon=True).start()
+        for _ in range(100):
+            if sock.exists() and sock.stat().st_mode & 0o777 == 0o660:     # listening, set up
+                break
+            time.sleep(0.05)
+        data = os.urandom(2 * 1024 * 1024 + 7)
+        r = self.p.request_stream({"op": "seed_put", **self.admin, "repo": "Acme/Shop", "name": "accounts.sql.gz",
+                                   "size": len(data)}, self.io.BytesIO(data), len(data), path=sock)
+        self.assertEqual(r, {"ok": True, "name": "accounts.sql.gz", "size": len(data)})
+        self.assertEqual((self.seed_root / "acme__shop" / "accounts.sql.gz").read_bytes(), data)
+        r = self.p.request_stream({"op": "seed_put", **self.admin, "repo": "Acme/Shop", "name": "accounts.sql.gz",
+                                   "size": 10}, self.io.BytesIO(b"abc"), 10, path=sock)
+        self.assertIn("the upload stopped after 3 of 10 bytes", r["error"])
+        r = self.p.request_stream({"op": "seed_put", "actor": "pat@example.com", "role": "member", "repo": "Acme/Shop",
+                                   "name": "accounts.sql.gz", "size": 3}, self.io.BytesIO(b"abc"), 3, path=sock)
+        self.assertEqual(r, {"ok": False, "error": "admins only"})        # refused before the file is sent
+        self.assertEqual((self.seed_root / "acme__shop" / "accounts.sql.gz").read_bytes(), data)
+
+    def test_reset_in_dry_run_and_copies_say_reset(self):
+        self.h.dry_run = True
+        r = self.h.handle({"op": "reset", "login": "pat@example.com", "name": "shop"})
+        self.assertTrue(r["ok"])
+        with self.assertRaises(self.p.Refused):
+            self.h.handle({"op": "reset", "login": "pat@example.com", "name": "nope"})
+        home = Path(self.d.name) / "home2"
+        c = home / "projects" / "shop"
+        (c / ".git").mkdir(parents=True)
+        (c / "compose.yaml").write_text("services: {}\n")
+        (c / srv.RECIPE_FILE).write_text('[serve]\nreset = "./reset"\n')
+        self.assertEqual(self.p.u_copies(str(home), ["shop"])["shop"]["recipe"]["reset"], "./reset")
+
+
+class SeedUploadHttpTests(unittest.TestCase):
+    """POST /api/admin/seed/upload: the body goes to the helper as it arrives (request_stream)."""
+
+    @classmethod
+    def setUpClass(cls):
+        reg = usr.Registry([usr.User("alice@example.com", "alice", "admin", "active")])
+        handler = type("H", (server.Handler,), {})
+        handler.identity = FakeIdentity(MultiUserHttpTests.table)
+        handler.access = server.Access(handler.identity, load_config=lambda: cfg.parse(MULTI),
+                                       load_registry=lambda: reg, current_user="tinyguy")
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.port = cls.srv.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def post(self, body: bytes, role="admin", ctype="application/octet-stream", query="repo=Acme/Shop&name=a.sql"):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("POST", f"/api/admin/seed/upload?{query}", body=body,
+                     headers={"Content-Type": ctype, "X-Tailnet-User": "alice@example.com", "X-Tinyguy-Role": role})
+        r = conn.getresponse()
+        out = json.loads(r.read() or b"{}")
+        conn.close()
+        return r.status, out
+
+    def test_upload_streams_to_the_helper(self):
+        from unittest import mock
+        from tinyguy import provision
+        seen = {}
+
+        def stream(payload, src, size):
+            seen.update(payload=payload, size=size, data=src.read(size))
+            return {"ok": True, "name": payload["name"], "size": size}
+
+        with mock.patch.object(provision, "request_stream", side_effect=stream):
+            status, out = self.post(b"x" * 5000)
+            self.assertEqual((status, out["ok"]), (200, True))
+            self.assertEqual(seen["payload"], {"op": "seed_put", "actor": "alice@example.com", "role": "admin",
+                                               "repo": "Acme/Shop", "name": "a.sql", "size": 5000})
+            self.assertEqual(seen["data"], b"x" * 5000)
+            self.assertEqual(self.post(b"abc", role="member")[0], 403)
+            self.assertEqual(self.post(b"abc", ctype="application/json")[0], 415)
+        with mock.patch.object(provision, "request_stream", return_value={"ok": False, "error": "admins only"}):
+            status, out = self.post(b"abc")
+        self.assertEqual((status, out), (400, {"ok": False, "error": "admins only"}))
+
+
 class ServeHelperTests(unittest.TestCase):
     def test_copies_report_the_site(self):
         """A served copy's address shows up in copies (it was a KeyError once)."""

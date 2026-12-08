@@ -76,6 +76,17 @@ protections assume that, and are these:
   them (the audit log names the provider), and the output the page shows while a change is
   applied has every credential value replaced by `[hidden]`. The previous file is kept as
   `/etc/edge/dns.env.bak` (root, 600).
+- **Seed files: admins upload, every account reads.** The files a repository's
+  `.tinyguy.toml` lists under `[seed_files]` (a database dump) are uploaded by admins on
+  the Settings page (Machine → Seed files) and written only by the root helper (its
+  `seed_put` and `seed_remove` operations, refused for anyone who isn't an admin, checked
+  against the repositories on the list and the names their files declare, and recorded in
+  its audit log). They are in `/var/lib/tinyguy/seed/<owner>__<repo>/`, under
+  `/var/lib/tinyguy/seed` (root:dev, 750): every account on the machine and its containers
+  can read them, other system accounts can't reach them. An upload is at most 5 GB and must
+  leave 1 GB of the disk free; the dashboard passes it to the helper as it arrives (nothing
+  is kept in the dashboard), and the helper writes it to a new file in that folder and
+  renames it over the old one only when all of it has arrived. One upload runs at a time.
 - **Caddy's admin interface** is a Unix socket only root can open.
 - **Restarts: admins only.** Reboot now, canceling a restart and the `[reboot]` schedule are
   the root helper's `reboot_*` operations, refused for anyone who isn't an admin, run one at

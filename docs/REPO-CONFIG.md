@@ -48,9 +48,9 @@ matches what the rule found, as a starting point.
 The dashboard shows the file's settings under the repository card's gear. It refuses a
 file with mistakes (unknown keys, wrong types, missing required keys) and shows the error.
 
-At the top level, a file has `spec`, `[serve]`, `[links]`, `[env]`, `[options]` and
-`[checks]` and `[secrets]`, each optional, and names that start with `x-`. Any other top-level
-key or table is an error.
+At the top level, a file has `spec`, `[serve]`, `[links]`, `[env]`, `[options]`,
+`[checks]`, `[secrets]` and `[seed_files]`, each optional, and names that start with `x-`. Any
+other top-level key or table is an error.
 
 ## What a copy gets
 
@@ -58,7 +58,7 @@ key or table is an error.
 |---|---|
 | Ports | A block of 10: `$PORT`, `$PORT_1` … `$PORT_9`, the copy's own. The site is on `$PORT`. |
 | Address | `https://<copy>-<person>.<domain>`, e.g. `https://web-alice.example.com`. Tailnet only. |
-| Environment | `PORT`, `PORT_1`…`PORT_9`, `SITE_HOST` (`web-alice.example.com`), `SITE_URL` (`https://…`), `DOPPLER_TOKEN` when the person has added one for this repository, and the values of its [`[secrets]`](#secrets-values-the-repository-needs-and-doesnt-hold). |
+| Environment | `PORT`, `PORT_1`…`PORT_9`, `SITE_HOST` (`web-alice.example.com`), `SITE_URL` (`https://…`), `SEED_DIR` when the file has `[seed_files]`, `DOPPLER_TOKEN` when the person has added one for this repository, and the values of its [`[secrets]`](#secrets-values-the-repository-needs-and-doesnt-hold). |
 | Docker | The person's own rootless Docker. For `compose` and `scripts`, an override file the Tiny Guy writes maps every port the compose files publish to the copy's ports on `127.0.0.1`, and, when the copy's project name is its own, resets `container_name` (`!reset`) for every service that sets one, so Docker names those containers by the copy's project. The repository's compose files are not changed. |
 | Compose project | The copy's own: `COMPOSE_PROJECT_NAME` is the copy's name in compose's form (`web-PROJ-116` → `web-proj-116`), for every command (`prepare`, `up`, `migrate`, `down`) and for the logs. When a script sets the name itself, every copy uses that name (see [One Docker, two copies](#one-docker-two-copies)). |
 | Runs as | The person, as a service (`tinyguy-serve@<copy>`), with logs in the dashboard. |
@@ -83,7 +83,7 @@ health = "/api/health"
 ```
 
 A repository the built-in rules already serve can leave the rest out: a `[serve]` with only
-`health` (and `notes`) keeps the rules for how it runs.
+`health`, `notes`, `seed` and `reset` keeps the rules for how it runs.
 
 Every file should have a **`health`** path and **`[links]`**: they're how the dashboard knows
 the site works and where to send people.
@@ -105,6 +105,8 @@ What kind of setup it is comes from the keys:
 | `health` | A path on the site that answers **200–399** when it's working, e.g. `"/api/health"`. The dashboard shows *running* only while it does, else *not responding*. Without it, any answer below 500 counts. |
 | `prepare` | Runs before starting: a build, dependencies. **When:** Docker setups, on every start (the build cache makes an unchanged rebuild quick, and the build includes code changes); a Node dev server, when `node_modules` is missing; otherwise every start. |
 | `migrate` | Runs after `up` on every start (a failure fails the start), and from the copy's **Migrate** button. |
+| `seed` | Fills a copy's data the first time it starts: after `migrate` (after `up` when there is no `migrate`), on a start when the copy has no seed marker. See Seed data, below. |
+| `reset` | Puts the copy's data back to how it was just after `seed`, only when someone asks (the copy's **Reset data**). |
 | `doppler` | `["project/config", …]` its scripts read; each person adds a token for them under **Doppler tokens**. |
 | `dir` | The folder the commands run in, inside the repository (default `.`). |
 | `notes` | `["…"]`: shown on the repository card. |
@@ -129,6 +131,7 @@ All paths are inside the repository (no `/…`, no `..`).
 Every command gets, as environment variables, and so do the copy's terminal and its Claude:
 
 - `PORT` and `PORT_1`, `PORT_2`, … (the copy's own ports), `SITE_HOST` and `SITE_URL` (its address);
+- `SEED_DIR`, the folder with the repository's seed files, when the file has `[seed_files]`;
 - `COPY_<COPY>_URL` and `COPY_<COPY>_PORT` for each of **the same person's** served copies
   (`shop-site` → `COPY_SHOP_SITE_URL`), so repositories that talk to each other
   can find each other. Each person's copies get only that person's copies;
@@ -220,7 +223,7 @@ them, e.g. in a compose file:
 ```
 
 Names are `UPPER_CASE` (letters, digits, `_`). Tiny Guy's own variables can't be options
-(`PORT`, `PORT_*`, `SITE_HOST`, `SITE_URL`, `DOPPLER_TOKEN`, `COMPOSE_*`, `TINYGUY_*`, `PATH`, …).
+(`PORT`, `PORT_*`, `SITE_HOST`, `SITE_URL`, `SEED_DIR`, `DOPPLER_TOKEN`, `COMPOSE_*`, `TINYGUY_*`, `PATH`, …).
 The one `COMPOSE_` name that can be an option is `COMPOSE_PROFILES` ([Optional services](#optional-services)).
 Variables that start programs or change how they load code can't be options either, at any
 level: `NODE_OPTIONS` and other `NODE_*` (except `NODE_ENV`), `GIT_*`, `PYTHON*`, `PERL*`,
@@ -471,6 +474,103 @@ nothing block on checks.
 
 Tiny Guy releases before v0.18.21 refuse a file with a `[checks]` table (an unknown top-level
 table).
+
+## Seed data: `seed`, `reset` and `[seed_files]`
+
+A copy's database starts empty. `seed` fills it the first time; `reset` puts it back.
+
+```toml
+[serve]
+up = "./up.sh"
+migrate = "docker compose exec -T app ./migrate"
+seed = "docker compose exec -T app ./seed"
+reset = "docker compose exec -T app ./reset"
+
+[seed_files]
+"accounts.sql.gz" = "Anonymized accounts and orders (about 40 MB), from the nightly export"
+```
+
+| Key (in `[serve]`) | |
+|---|---|
+| `seed` | Fills a copy's data the first time it starts. It runs after `migrate` (after `up` when there is no `migrate`), on a start when the copy has no seed marker. A failure fails the start, and the next start runs it again, so it must be safe to run twice. |
+| `reset` | Puts the copy's data back to how it was just after `seed`. It runs only when a person or a host action asks for it, never on a start. The host starts the copy first if it isn't running. Without `reset`, the host offers no reset. `reset` without `seed` is allowed (a database image that seeds itself, below). |
+
+**The seed marker.** The host records, per copy, that seeding finished. The marker is never in
+the repository. The host sets it after the first start that runs `seed` successfully or, with no
+`seed` command, after the first start that succeeds. The host clears it when it removes the
+copy's data (its volumes) or the copy, so the next start seeds again. `reset` leaves it set.
+
+A full start runs `prepare`, `install`, `up` and `migrate`, then `seed` when the copy has no
+marker.
+
+### `[seed_files]`: files that aren't in the repository
+
+Data too large, or too private, to commit: a database dump, uploaded files. The file names them,
+each with a description. The host keeps the files and provides them, the same set for every copy
+of the repository.
+
+| | |
+|---|---|
+| Name | A file name: letters, digits, `.`, `-` and `_`, not starting with `.`. No folders. |
+| Value | A description: one line, not empty, saying what the file is and where it comes from. People read it when they supply the file. |
+
+The host puts the files in one folder outside the repository and gives its path as `SEED_DIR` to
+every command (as it does `PORT`), so a compose file can use `${SEED_DIR}` when the copy starts.
+The folder and its files are read-only to the copy.
+
+Before a start that would seed (the copy has no marker), the host checks that every file in
+`[seed_files]` is in `SEED_DIR`. When one isn't, the start fails without running anything and
+names it: `seed files missing: accounts.sql.gz (Anonymized accounts and orders …)`. A copy that
+is already seeded starts without them.
+
+**Without a `seed` command.** A database image that runs the files in
+`/docker-entrypoint-initdb.d` when its data folder is empty (MariaDB, MySQL, PostgreSQL) can take
+them directly:
+
+```yaml
+services:
+  db:
+    image: mariadb:12
+    volumes:
+      - ${SEED_DIR}:/docker-entrypoint-initdb.d:ro
+      - db-data:/var/lib/mysql
+```
+
+The image loads them on the copy's first start, and skips them once its volume has data, which
+matches the seed marker's rule. A `reset` for this setup removes the volume and starts the copy
+again. Here only the database's container and volume, so the rest of the copy keeps running:
+
+```toml
+[serve]
+reset = 'docker compose rm -s -f db && docker volume rm "${COMPOSE_PROJECT_NAME}_db-data" && docker compose up -d db'
+
+[seed_files]
+"accounts.sql.gz" = "Anonymized accounts and orders (about 40 MB), from the nightly export"
+```
+
+`SEED_DIR` is the host's own variable: it can't be an `[env]` name, an option or a secret.
+
+### On a Tiny Guy
+
+- **The marker** is the file `seeded` in the copy's state folder,
+  `~/.config/tinyguy/serve/<copy>/seeded`, in the person's own account. A copy cloned again
+  starts without it. A dev server (`command`) seeds before its command starts.
+- **The files** are machine-wide, one folder per repository:
+  `/var/lib/tinyguy/seed/<owner>__<repo>/` (in lower case), readable by everyone with an
+  account (the `dev` group) and by their containers, and written only by Tiny Guy's account
+  helper.
+- **Admins upload them** on the Settings page, **Machine** tab, under **Seed files**: each
+  repository whose `.tinyguy.toml` (in anyone's copy) has `[seed_files]`, each file with its
+  description and whether it is on the machine (its size and date), with **Upload**,
+  **Replace** and **Remove**. A file can be up to 5 GB, and an upload must leave 1 GB of disk
+  free. It goes to the disk as it arrives, and replaces the old file only once all of it is
+  there.
+- **Reset data** is on the copy's Site line (or its ⋯ menu) when the file has `reset`. It asks
+  for the copy's name in the page, saying that the copy's data is replaced; then it starts the
+  copy if it isn't running, runs `reset`, and sets the marker.
+
+Tiny Guy releases before v0.18.23 refuse a file with a `[seed_files]` table (an unknown
+top-level table) or a `seed` or `reset` key in `[serve]` (an unknown key).
 
 ## Examples
 

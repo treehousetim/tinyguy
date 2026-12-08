@@ -117,9 +117,24 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(names, f"^{srv.CHECK_NAME_RE.pattern}$")
         self.assertIn(f"^(?!x-){srv.CHECK_NAME_RE.pattern}$", self.defs["checks"]["patternProperties"])
 
+    def test_seed_files(self):
+        """The schema's file name rule is the parser's, apart from .. (the parser's alone)."""
+        import re
+        node = self.defs["seed_files"]
+        names = node["propertyNames"]["anyOf"][0]
+        for name in ("accounts.sql.gz", "a", "_x", "-x", "dump-2026_12.tar", "a" * 255, "x-toby-bucket"):
+            with self.subTest(name):
+                self.assertTrue(srv.seed_name_ok(name))
+                self.assertRegex(name, names["pattern"])
+        for name in (".env", "..", "dumps/a.sql", "a b", "a+b", "", "a" * 256, "/etc/passwd"):
+            with self.subTest(name):
+                self.assertFalse(srv.seed_name_ok(name))
+                self.assertFalse(re.fullmatch(names["pattern"][1:-1], name) and len(name) <= names["maxLength"])
+        self.assertFalse(srv.seed_name_ok("a..b"))
+
     def test_x_names_at_every_level(self):
         tables = [SCHEMA] + [n for n in self.defs.values() if n.get("type") == "object"]
-        self.assertEqual(len(tables), 9)      # the top level, serve, links, env, options, an option, checks, a check, secrets
+        self.assertEqual(len(tables), 10)     # the top level, serve, links, seed_files, env, options, an option, checks, a check, secrets
         for t in tables:
             with self.subTest(t.get("description", "")[:30]):
                 self.assertIn("^x-", t["patternProperties"])

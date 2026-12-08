@@ -1,0 +1,2 @@
+[seed_files]
+"accounts.sql.gz" = "Anonymized accounts and orders (about 40 MB), from the nightly export"

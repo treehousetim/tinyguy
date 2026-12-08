@@ -27,6 +27,9 @@
     },
     "secrets": {
       "$ref": "#/$defs/secrets"
+    },
+    "seed_files": {
+      "$ref": "#/$defs/seed_files"
     }
   },
   "patternProperties": {
@@ -91,6 +94,7 @@
             "PORT",
             "PWD",
             "PYTHONPATH",
+            "SEED_DIR",
             "SHELL",
             "SITE_HOST",
             "SITE_URL",
@@ -104,7 +108,7 @@
       ]
     },
     "serve": {
-      "description": "How a copy starts. Without command, static, up or down: Docker Compose. A [serve] with only health and notes keeps the built-in rules for how it runs.",
+      "description": "How a copy starts. Without command, static, up or down: Docker Compose. A [serve] with only health, notes, seed and reset keeps the built-in rules for how it runs.",
       "type": "object",
       "properties": {
         "kind": {
@@ -143,6 +147,14 @@
         "migrate": {
           "$ref": "#/$defs/line",
           "description": "Runs after up on every start, and from the Migrate button."
+        },
+        "seed": {
+          "$ref": "#/$defs/line",
+          "description": "Fills a copy's data the first time: after migrate (after up when there is no migrate), on a start when the copy has no seed marker. Must be safe to run twice."
+        },
+        "reset": {
+          "$ref": "#/$defs/line",
+          "description": "Puts the copy's data back to just after seed. Runs only on request, never on a start. Valid without seed."
         },
         "compose_files": {
           "type": "array",
@@ -320,6 +332,31 @@
           "description": "Another host's setting: skipped, whatever its value."
         },
         "^/\\S{0,200}$": {
+          "type": "string",
+          "pattern": "^[^\\n]*\\S[^\\n]*$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "seed_files": {
+      "description": "\"file name\" = \"description\": files the host supplies in $SEED_DIR, the same set for every copy of the repository. A name has no folders and doesn't start with .; the parser also refuses a name with .. in it. A description is one line, not empty.",
+      "type": "object",
+      "propertyNames": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*$",
+            "maxLength": 255
+          },
+          {
+            "pattern": "^x-"
+          }
+        ]
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        },
+        "^(?!x-)[A-Za-z0-9_-][A-Za-z0-9._-]*$": {
           "type": "string",
           "pattern": "^[^\\n]*\\S[^\\n]*$"
         }

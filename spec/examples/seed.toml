@@ -1,0 +1,8 @@
+[serve]
+up = "./up.sh"
+migrate = "docker compose exec -T app ./migrate"
+seed = "docker compose exec -T app ./seed"
+reset = "docker compose exec -T app ./reset"
+
+[seed_files]
+"accounts.sql.gz" = "Anonymized accounts and orders (about 40 MB), from the nightly export"

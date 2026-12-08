@@ -1192,3 +1192,9 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .section-head .head-actions .add-project { margin-left: 0; }
 .group-pick .ng-repo { display: block; font-size: 12px; }
 @media (max-width: 760px) { .section-head .head-actions { margin-left: auto; } }
+/* Settings → Machine → Seed files */
+.seed-table .seed-actions { text-align: right; white-space: nowrap; }
+.seed-table .seed-actions button + button { margin-left: 6px; }
+.seed-table progress { width: 120px; vertical-align: middle; }
+@media (max-width: 600px) { .seed-table .seed-actions { text-align: left; padding-top: 6px; } }
+.seed-table td:first-child .muted { font-weight: 400; }

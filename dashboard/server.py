@@ -753,6 +753,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(self.sampler.snapshot())
         if path == "/api/welcome/status":
             return self._helper({"op": "status", "login": self._login()})
+        if path == "/api/admin/seed":         # Settings → Machine → Seed files (the helper's seed_list)
+            if self.headers.get("X-Tinyguy-Role", "") != "admin":
+                return self._json({"ok": False, "error": "admins only"}, 403)
+            return self._helper({"op": "seed_list", **self._actor()})
         if path == "/api/admin/users":
             return self._helper({"op": "list", **self._actor()})
         if path == "/api/admin/dns":
@@ -981,12 +985,16 @@ class Handler(BaseHTTPRequestHandler):
     def _actor(self) -> dict:
         return {"actor": self._login(), "role": self.headers.get("X-Tinyguy-Role", "")}
 
+    # Operations that may take longer than the helper's usual 15 minutes (a reset loading a
+    # large database dump).
+    HELPER_TIMEOUTS = {"reset": 2 * 3600 + 60}
+
     def _helper(self, payload: dict):
         actor = self.headers.get("X-Tinyguy-Actor", "")
         if actor:               # an admin acting as this person: on the record
             self._audit(f"as={self._login()} op={payload.get('op')} name={payload.get('name', '')} by={actor}")
         try:
-            resp = provision.request(payload)
+            resp = provision.request(payload, timeout=self.HELPER_TIMEOUTS.get(payload.get("op"), 900))
         except FileNotFoundError:
             return self._json({"ok": False, "error": "user management isn't running here (tinyguy-provision)"}, 503)
         except (OSError, ValueError) as e:
@@ -1053,6 +1061,9 @@ class Handler(BaseHTTPRequestHandler):
         "/api/projects/migrate": lambda self, b: {"op": "migrate", "login": self._login(), "name": b.get("name", "")},
         "/api/projects/checks": lambda self, b: {"op": "checks_run", "login": self._login(), "name": b.get("name", ""),
                                                  "action": b.get("action", ""), "check": b.get("check", "")},
+        "/api/projects/reset": lambda self, b: {"op": "reset", "login": self._login(), "name": b.get("name", "")},
+        "/api/admin/seed/remove": lambda self, b: {"op": "seed_remove", **self._actor(), "repo": b.get("repo", ""),
+                                                   "name": b.get("name", "")},
         "/api/admin/upgrade": lambda self, b: {"op": "upgrade_start", **self._actor(), "to": b.get("to", "")},
         "/api/admin/upgrade/check": lambda self, b: {"op": "upgrade_check", **self._actor()},
         "/api/admin/upgrade/settings": lambda self, b: {"op": "upgrade_settings", **self._actor(),
@@ -1229,10 +1240,55 @@ class Handler(BaseHTTPRequestHandler):
     LOCAL_POSTS = ("/api/scan", "/api/watch/page", "/api/impersonate/start", "/api/impersonate/stop", "/api/admin/watch/start", "/api/admin/watch/beat",
                    "/api/admin/watch/draw", "/api/admin/watch/keys", "/api/admin/watch/stop", "/api/watch/activity")
 
+    def _seed_upload(self):
+        """POST /api/admin/seed/upload?repo=owner/name&name=file, the file as the body
+        (application/octet-stream, with a Content-Length up to provision.SEED_MAX). The body
+        goes to the account helper as it arrives, 1 MB at a time (provision.request_stream):
+        nothing is kept here, in memory or on disk. Only the helper writes the file."""
+        if self.headers.get("X-Tinyguy-Role", "") != "admin":
+            self.close_connection = True
+            return self._json({"ok": False, "error": "admins only"}, 403)
+        if self.headers.get("Content-Type", "") != "application/octet-stream":
+            self.close_connection = True
+            return self._json({"ok": False, "error": "send the file as application/octet-stream"}, 415)
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            return self._json({"ok": False, "error": "send a Content-Length"}, 411)
+        n = content_length(self.headers)
+        if not 0 < n <= provision.SEED_MAX:
+            self.close_connection = True
+            return self._json({"ok": False, "error": f"a seed file is 1 byte to {provision.SEED_MAX // 1024 ** 3} GB"}, 413)
+        q = parse_qs(urlsplit(self.path).query)
+        payload = {"op": "seed_put", **self._actor(), "repo": (q.get("repo") or [""])[0],
+                   "name": (q.get("name") or [""])[0], "size": n}
+
+        class Counted:                      # how much of the body was read
+            def __init__(self, f):
+                self.f, self.read_bytes = f, 0
+
+            def read(self, k):
+                b = self.f.read(k)
+                self.read_bytes += len(b)
+                return b
+
+        body = Counted(self.rfile)
+        self.connection.settimeout(600)     # a browser that stops sending ends the upload
+        try:
+            resp = provision.request_stream(payload, body, n)
+        except FileNotFoundError:
+            resp = {"ok": False, "error": "user management isn't running here (tinyguy-provision)"}
+        except (OSError, ValueError) as e:
+            resp = {"ok": False, "error": f"the upload stopped: {e}"}
+        if body.read_bytes < n:             # refused before the end: the rest isn't read
+            self.close_connection = True
+        return self._json(resp, 200 if resp.get("ok") else 400)
+
     def do_POST(self):
         path = urlsplit(self.path).path
         if self.hub is not None:
             self.hub.saw(self._login())
+        if path == "/api/admin/seed/upload":
+            return self._seed_upload()
         if path in self.LOCAL_POSTS:
             if not self.headers.get("Content-Type", "").startswith("application/json"):
                 return self._json({"ok": False, "error": "send JSON"}, 415)

@@ -63,6 +63,8 @@ class Recipe:
     prepare_when: str = ""          # always | images | never | missing:<path>
     command: str = ""               # command: the dev server, in the foreground, on $PORT
     migrate: str = ""               # compose/scripts: run after up (and from the Migrate button)
+    seed: str = ""                  # once per copy (no seed marker yet): after migrate, or before command
+    reset: str = ""                 # on request only (Reset data): the data back to just after seed
     compose_files: list[str] = field(default_factory=list)   # relative to the copy
     project_name: str = ""          # rule 2: the name its up script hard-codes; in the file: accepted, not used
     site_service: str = ""          # compose/scripts: the service serving the site
@@ -76,6 +78,7 @@ class Recipe:
     secrets: dict[str, str] = field(default_factory=dict)     # [secrets]: NAME -> description (values: on the host)
     links: list[list[str]] = field(default_factory=list)      # [[path, description], ...] from [links]
     checks: list[dict] = field(default_factory=list)          # [checks.NAME], in the file's order (parse_checks)
+    seed_files: list[list[str]] = field(default_factory=list)  # [[file name, description], ...] from [seed_files]
     implied: list[str] = field(default_factory=list)          # keys worked out, not written (left out of to_toml)
     ignored: list[str] = field(default_factory=list)          # x- names in the file (other hosts' settings), dotted
     error: str = ""                 # why the file is refused ("" when it isn't)
@@ -84,8 +87,8 @@ class Recipe:
         """The .tinyguy.toml that pins this down: only what can't be worked out, plus a
         health path (standard: say which page answers when the site works)."""
         out = ["[serve]"]
-        for k in ("dir", "static", "command", "up", "down", "prepare", "prepare_when", "migrate", "compose_files",
-                  "site_service", "proxy_host", "doppler"):
+        for k in ("dir", "static", "command", "up", "down", "prepare", "prepare_when", "migrate", "seed", "reset",
+                  "compose_files", "site_service", "proxy_host", "doppler"):
             v = getattr(self, k)
             if v in ("", [], False) or k in self.implied or (k == "dir" and v == "."):
                 continue
@@ -106,15 +109,18 @@ class Recipe:
             out += [f"report = {json.dumps(c['report'])}"] if c["report"] else []
             out += ["required = true"] if c["required"] else []
             out += [f"timeout = {c['timeout']}"] if c["timeout"] else []
+        if self.seed_files:
+            out += ["", "[seed_files]"] + [f"{json.dumps(n)} = {json.dumps(d)}" for n, d in self.seed_files]
         return "\n".join(out) + "\n"
 
 
 # ------------------------------------------------------------------ the repository's file
 
 # The keys the file may have (docs/REPO-CONFIG.md); tests/test_spec.py checks spec/schema.json has the same.
-TOP_KEYS = ("spec", "serve", "links", "env", "options", "checks", "secrets")
+TOP_KEYS = ("spec", "serve", "links", "env", "options", "checks", "secrets", "seed_files")
 SERVE_KEYS = tuple(f for f in Recipe.__dataclass_fields__
-                   if f not in ("source", "links", "checks", "implied", "env", "secrets", "ignored", "error"))
+                   if f not in ("source", "links", "checks", "seed_files", "implied", "env", "secrets", "ignored",
+                                "error"))
 OPTION_KEYS = ("label", "type", "choices", "default", "restart", "help")
 
 
@@ -152,6 +158,8 @@ def load_file(text: str) -> tuple[dict, list[str]]:
     unknown = sorted(set(doc) - set(TOP_KEYS))
     if unknown:
         raise ValueError(f"unknown key(s) at the top level: {', '.join(unknown)}")
+    if "seed_files" in doc and not isinstance(doc["seed_files"], dict):
+        raise ValueError('[seed_files] must be a table of "name" = "description"')
     for k in ("serve", "links", "env", "options", "checks"):
         if k in doc and not isinstance(doc[k], dict):
             raise ValueError(f"{k} must be a table ([{k}])")
@@ -186,8 +194,8 @@ def parse(raw: dict, copy: Path | None = None) -> Recipe:
         implied.append("kind")
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
-    strs = ("dir", "up", "down", "prepare", "prepare_when", "command", "migrate", "project_name", "site_service",
-            "health", "static")
+    strs = ("dir", "up", "down", "prepare", "prepare_when", "command", "migrate", "seed", "reset", "project_name",
+            "site_service", "health", "static")
     lists = ("compose_files", "needs", "doppler", "notes")
     for k in strs:
         if k in raw and not isinstance(raw[k], str):
@@ -416,16 +424,17 @@ def detect(copy: Path) -> Recipe:
             env = parse_env(doc.get("env"))
             checks = parse_checks(doc.get("checks"))
             secrets = parse_secrets(doc.get("secrets"), env, doc.get("options"))
+            seed_files = parse_seed_files(doc.get("seed_files"))
         except ValueError as e:
             return refused(e)
         serve = doc.get("serve")
-        extras = {"health", "notes"}
+        extras = {"health", "notes", "seed", "reset"}
         if serve is not None and not set(serve) <= extras:
             try:
                 r = parse(serve, copy)
             except ValueError as e:
                 return refused(e)
-        else:   # no [serve], or one that only adds health / notes: the rules decide how it runs
+        else:   # no [serve], or one that only adds health, notes, seed, reset: the rules decide how it runs
             r = _by_rules(copy)
             if serve:
                 try:
@@ -433,8 +442,8 @@ def detect(copy: Path) -> Recipe:
                 except ValueError as e:
                     return refused(e)
                 if r.kind != "none":
-                    r.health, r.notes = extra.health, extra.notes
-        r.links, r.env, r.checks, r.secrets, r.ignored = links, env, checks, secrets, ignored
+                    r.health, r.notes, r.seed, r.reset = extra.health, extra.notes, extra.seed, extra.reset
+        r.links, r.env, r.checks, r.secrets, r.seed_files, r.ignored = links, env, checks, secrets, seed_files, ignored
         return r
     return _by_rules(copy)
 
@@ -540,6 +549,29 @@ def parse_secrets(raw, env: dict | None = None, options=None) -> dict[str, str]:
         if isinstance(options, dict) and k in options:
             raise ValueError(f"secrets: {k} is also in [options]")
         out[k] = v.strip()[:300]
+    return out
+
+
+SEED_NAME_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,254}")     # spec/schema.json: seed_files
+
+
+def seed_name_ok(name: str) -> bool:
+    """A seed file's name: letters, digits, . - and _, not starting with . (no folders), no .."""
+    return bool(SEED_NAME_RE.fullmatch(name)) and ".." not in name
+
+
+def parse_seed_files(raw) -> list[list[str]]:
+    """[seed_files]: "file name" = "description", in order. Files the host supplies in
+    $SEED_DIR, for data that isn't committed (a large or private database dump)."""
+    if raw is None:
+        return []
+    out = []
+    for name, desc in raw.items():
+        if not seed_name_ok(name):
+            raise ValueError(f"seed_files: {json.dumps(name)} isn't a valid file name")
+        if not isinstance(desc, str) or not desc.strip() or "\n" in desc:
+            raise ValueError(f"seed_files: {json.dumps(name)} must have a one-line description")
+        out.append([name, desc.strip()[:200]])
     return out
 
 
@@ -776,6 +808,46 @@ def doppler_token(home: Path, repo: str) -> str:
         return ""
 
 
+# ------------------------------------------------------------------ seed data
+# A repository's seed files ([seed_files]) are machine-wide, one folder per repository:
+# SEED_ROOT/<owner>__<repo> (lower case), $SEED_DIR for its copies. The account helper
+# writes them (an admin's upload, Settings → Machine → Seed files); the dev group reads
+# them (SEED_ROOT is root:dev 750, the folders and files inside readable by all, so a
+# database image's own user can read them through a bind mount).
+# Whether a copy is seeded is the copy's own state, never in the repository: the marker
+# file SEED_MARKER in its state_dir. `seed` runs when it's missing and writes it; Reset
+# data runs `reset` and writes it.
+SEED_ROOT = Path(os.environ.get("TINYGUY_SEED_DIR", "/var/lib/tinyguy/seed"))
+SEED_MARKER = "seeded"
+
+
+def seed_dir(repo: str) -> Path:
+    """owner/name -> SEED_ROOT/owner__name (lower case)."""
+    return SEED_ROOT / repo.lower().replace("/", "__")
+
+
+def seeded(home: Path, copy_name: str) -> bool:
+    return (state_dir(home, copy_name) / SEED_MARKER).is_file()
+
+
+def mark_seeded(home: Path, copy_name: str, how: str) -> None:
+    sd = state_dir(home, copy_name)
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / SEED_MARKER).write_text(f"{how} {time.strftime('%Y-%m-%dT%H:%M:%S%z')}\n")
+
+
+def missing_seed_files(r: Recipe, env: dict) -> list[str]:
+    """The declared seed files that aren't in $SEED_DIR (all of them when there's no $SEED_DIR)."""
+    d = env.get("SEED_DIR", "")
+    return [n for n, _ in r.seed_files if not d or not (Path(d) / n).is_file()]
+
+
+def missing_seed_message(r: Recipe, missing: list[str]) -> str:
+    desc = dict(r.seed_files)
+    return ("seed files missing: " + ", ".join(f"{n} ({desc[n]})" for n in missing)
+            + ". An admin uploads them on the Settings page (Machine, Seed files).")
+
+
 # ------------------------------------------------------------------ containers writing into the copy
 # The users container images commonly run their services as (Debian and Alpine
 # www-data, nginx, the usual database user, node). Under rootless Docker each maps to one
@@ -824,7 +896,7 @@ def grant_containers(copy: Path, user: str, uid: int) -> bool:
 OPTION_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 # What Tiny Guy itself sets, or what would change how commands run: not options.
 RESERVED_OPTIONS = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "PWD", "PORT", "SITE_HOST", "SITE_URL",
-                    "DOPPLER_TOKEN", "DOCKER_HOST", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "LD_PRELOAD",
+                    "SEED_DIR", "DOPPLER_TOKEN", "DOCKER_HOST", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "LD_PRELOAD",
                     "LD_LIBRARY_PATH", "PYTHONPATH", "BASH_ENV", "ENV"}
 RESERVED_PREFIXES = ("PORT_", "COMPOSE_", "TINYGUY_")
 # The one COMPOSE_ name a copy may set: which of the compose files' profiles start (up,
@@ -1041,7 +1113,8 @@ def copy_env(home: Path, copy_name: str) -> dict:
     """What a copy's commands, its terminal and its Claude get, on top of the person's own
     environment: its ports and address (ports.env), every served copy's address and port
     (COPY_<COPY>_URL / _PORT, so linked repositories find each other: yours, not
-    someone else's), the repository's [env] (with ${...} expanded), then the person's
+    someone else's), its repository's seed files' folder (SEED_DIR, when the file has
+    [seed_files]), the repository's [env] (with ${...} expanded), then the person's
     options for it, which win, then the values of its [secrets] (a secret without a value
     stays unset)."""
     env: dict[str, str] = {}
@@ -1055,6 +1128,9 @@ def copy_env(home: Path, copy_name: str) -> dict:
     env.update(_kv(_read(state_dir(home, copy_name) / "ports.env")))
     copy = home / "projects" / copy_name
     r = detect(copy) if (copy / RECIPE_FILE).is_file() else None
+    repo = repo_of(copy)
+    if r and r.seed_files and repo:
+        env["SEED_DIR"] = str(seed_dir(repo))
     for k, v in (r.env if r else {}).items():
         env[k] = expand(v, {**env, "HOME": str(home)})
     for k, v in _kv(_read(state_dir(home, copy_name) / "options.env")).items():
@@ -1090,8 +1166,49 @@ def _check_needs(r: Recipe, env: dict) -> None:
                              "(its card's ⚙ → Doppler).")
 
 
+# Where the copy's current start is (state_dir/START_STATE): "starting", "ready" (up, migrated,
+# seeded; following its logs or running its command) or "failed <why>". Reset data waits for
+# "ready" when it has to start the copy first.
+START_STATE = "start.state"
+
+
+def _start_state(home: Path, copy_name: str, state: str) -> None:
+    try:
+        sd = state_dir(home, copy_name)
+        sd.mkdir(parents=True, exist_ok=True)
+        (sd / START_STATE).write_text(state[:500] + "\n")
+    except OSError:
+        pass
+
+
 def start(copy_name: str) -> int:
     home = Path.home()
+    _start_state(home, copy_name, "starting")
+    try:
+        return _start(home, copy_name)
+    except SystemExit as e:
+        _start_state(home, copy_name, f"failed {e.code}")
+        raise
+    except subprocess.CalledProcessError as e:
+        _start_state(home, copy_name, f"failed `{e.cmd[-1]}` (exit {e.returncode})")
+        raise
+
+
+def _seed(r: Recipe, home: Path, copy_name: str, work: Path, env: dict, copy: Path, me: str) -> None:
+    """A copy's first start (no seed marker): `seed`, then the marker. Without `seed`, the
+    marker alone: the start got this far, so the copy is seeded (e.g. a database image
+    that loaded $SEED_DIR itself)."""
+    if r.seed:
+        _say(f"seeding: {r.seed}")
+        rc = subprocess.run(["bash", "-lc", r.seed], cwd=work, env=env).returncode
+        grant_containers(copy, me, os.getuid())
+        if rc:
+            raise SystemExit(f"`{r.seed}` failed (exit {rc}); see the lines above. The next start runs it again.")
+    mark_seeded(home, copy_name, "seed" if r.seed else "start")
+    _say("seeded (the copy's seed marker is set)")
+
+
+def _start(home: Path, copy_name: str) -> int:
     copy = home / "projects" / copy_name
     if not copy.is_dir():
         raise SystemExit(f"No copy at {copy}.")
@@ -1109,6 +1226,11 @@ def start(copy_name: str) -> int:
     _say(f"{copy_name}: {r.kind} ({r.source}); site port {port}")
     if r.kind == "none":
         raise SystemExit("Nothing to serve: " + r.source)
+    first = not seeded(home, copy_name)        # this start seeds (seed, then the marker)
+    if first and r.seed_files:
+        missing = missing_seed_files(r, env)
+        if missing:                            # before anything runs
+            raise SystemExit(missing_seed_message(r, missing))
     _check_needs(r, env)
     work = copy / r.dir
     sd = state_dir(home, copy_name)
@@ -1161,6 +1283,9 @@ def start(copy_name: str) -> int:
             grant_containers(copy, me, os.getuid())
             if rc:
                 raise SystemExit(f"`{r.migrate}` failed (exit {rc}); see the lines above.")
+        if first:
+            _seed(r, home, copy_name, work, env, copy, me)
+        _start_state(home, copy_name, "ready")
         _say("up; following its logs")
         os.chdir(work)
         os.execvpe("docker", ["docker", "compose", "logs", "-f", "--no-color", "--tail", "20"], env)
@@ -1173,6 +1298,9 @@ def start(copy_name: str) -> int:
             _say(f"preparing: {r.prepare}")
             subprocess.run(["bash", "-lc", r.prepare], cwd=work, env=env, check=True)
             grant_containers(copy, me, os.getuid())
+        if first:                              # a dev server: before its command starts
+            _seed(r, home, copy_name, work, env, copy, me)
+        _start_state(home, copy_name, "ready")
         _say(f"running: {r.command}")
         os.chdir(work)
         os.execvpe("bash", ["bash", "-lc", r.command], env)
@@ -1588,9 +1716,50 @@ def check(copy_name: str, only: list[str] | None = None, echo: bool = True) -> i
     return 1 if failed else 0
 
 
+def reset(copy_name: str, wait: bool = False) -> int:
+    """Reset data: the copy's `reset`, then its seed marker. wait: the copy was just started
+    (it wasn't running), so its start finishes first."""
+    home = Path.home()
+    copy = home / "projects" / copy_name
+    r = detect(copy)
+    if not r.reset:
+        raise SystemExit("This repository's .tinyguy.toml has no reset command.")
+    if wait:
+        _say("starting the copy first")
+        f = state_dir(home, copy_name) / START_STATE
+        deadline = time.monotonic() + 3600
+        while True:
+            state = _read(f).strip()
+            if state == "ready":
+                break
+            if state.startswith("failed"):
+                raise SystemExit(f"The copy didn't start: {state[7:]}")
+            if time.monotonic() > deadline:
+                raise SystemExit("The copy didn't start within an hour; see its site log.")
+            time.sleep(2)
+    if r.kind in ("compose", "scripts"):
+        env = compose_env(home, copy_name, copy, r)
+    else:
+        env = _env_for(home, copy_name)
+        tok = doppler_token(home, repo_of(copy))
+        if tok:
+            env["DOPPLER_TOKEN"] = tok
+    missing = missing_seed_files(r, env)
+    if missing:
+        raise SystemExit(missing_seed_message(r, missing))
+    _say(f"resetting: {r.reset}")
+    rc = subprocess.run(["bash", "-lc", r.reset], cwd=copy / r.dir, env=env).returncode
+    if rc:
+        raise SystemExit(f"`{r.reset}` failed (exit {rc}); see the lines above.")
+    mark_seeded(home, copy_name, "reset")
+    _say("reset; the copy's data is as it was just after seed")
+    return 0
+
+
 def stop(copy_name: str) -> int:
     home = Path.home()
     copy = home / "projects" / copy_name
+    (state_dir(home, copy_name) / START_STATE).unlink(missing_ok=True)
     r = detect(copy)
     if r.kind not in ("compose", "scripts"):
         return 0
@@ -1622,6 +1791,10 @@ def describe(copy: Path) -> dict:
            "ignored": r.ignored, "project_name_unused": r.source == RECIPE_FILE and bool(r.project_name),
            "checks": [{**c, "timeout": check_timeout(c), "timeout_written": c["timeout"]} for c in r.checks],
            "check_timeout": {"default": CHECK_TIMEOUT, "max": CHECK_TIMEOUT_MAX}}
+    if r.seed or r.reset or r.seed_files:
+        repo = repo_of(copy)
+        out["seed"] = {"dir": str(seed_dir(repo)) if repo and r.seed_files else "",
+                       "seeded": seeded(Path.home(), copy.name)}
     if r.kind in ("compose", "scripts"):
         info = compose_services(copy, r)
         services = info.get("services", {})
@@ -1638,13 +1811,16 @@ def describe(copy: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tinyguy-serve")
-    ap.add_argument("what", choices=["start", "stop", "migrate", "describe", "env", "check", "prompt"])
+    ap.add_argument("what", choices=["start", "stop", "migrate", "reset", "describe", "env", "check", "prompt"])
     ap.add_argument("copy")
     ap.add_argument("names", nargs="*", help="check: only these checks")
     ap.add_argument("--quiet", action="store_true", help="check: don't print the checks' output")
+    ap.add_argument("--wait", action="store_true", help="reset: the copy was just started; wait for its start")
     a = ap.parse_args(argv)
     if a.names and a.what != "check":
         ap.error("only check takes check names")
+    if a.what == "reset":
+        return reset(a.copy, a.wait)
     if a.what == "start":
         return start(a.copy)
     if a.what == "stop":
