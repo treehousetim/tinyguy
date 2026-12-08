@@ -799,7 +799,8 @@ class Handler(BaseHTTPRequestHandler):
             unix = (parse_qs(urlsplit(self.path).query).get("unix") or [""])[0]
             return self._helper({"op": "watch_sessions", **self._actor(), "unix": unix})
         if path == "/api/github/list":
-            return self._helper({"op": "github_list", "login": self._login()})
+            return self._helper({"op": "github_list", "login": self._login(),
+                                 "role": self.headers.get("X-Tinyguy-Role", "")})
         if path == "/api/doppler/list":
             return self._helper({"op": "doppler_list", "login": self._login(),
                                  "role": self.headers.get("X-Tinyguy-Role", "")})
@@ -955,10 +956,16 @@ class Handler(BaseHTTPRequestHandler):
         "/api/welcome/git": lambda self, b: {"op": "git", "login": self._login(),
                                              "name": b.get("name", ""), "email": b.get("email", "")},
         "/api/welcome/github": lambda self, b: {"op": "github", "login": self._login(), "token": b.get("token", "")},
-        "/api/github/add": lambda self, b: {"op": "github_add", "login": self._login(), "token": b.get("token", ""),
-                                            "name": b.get("name", "")},
-        "/api/github/remove": lambda self, b: {"op": "github_remove", "login": self._login(), "id": b.get("id", "")},
-        "/api/github/recheck": lambda self, b: {"op": "github_recheck", "login": self._login(), "id": b.get("id", "")},
+        # GitHub tokens: a person's own; shared ones (shared: true) are added, rechecked, removed by admins
+        "/api/github/add": lambda self, b: {"op": "github_add", **self._actor(), "login": self._login(),
+                                            "token": b.get("token", ""), "name": b.get("name", ""),
+                                            "shared": bool(b.get("shared"))},
+        "/api/github/remove": lambda self, b: {"op": "github_remove", **self._actor(), "login": self._login(),
+                                               "id": b.get("id", ""), "shared": bool(b.get("shared"))},
+        "/api/github/recheck": lambda self, b: {"op": "github_recheck", **self._actor(), "login": self._login(),
+                                                "id": b.get("id", ""), "shared": bool(b.get("shared"))},
+        "/api/github/share": lambda self, b: {"op": "github_share", **self._actor(), "login": self._login(),
+                                              "id": b.get("id", ""), "shared": bool(b.get("shared"))},
         "/api/groups/create": lambda self, b: {"op": "group_create", "login": self._login(), "label": b.get("label", ""),
                                                "projects": b.get("projects", [])},
         "/api/groups/update": lambda self, b: {"op": "group_update", **self._actor(), "login": self._login(),

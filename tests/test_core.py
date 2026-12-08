@@ -4,6 +4,7 @@ Run: python3 -m unittest discover -s tests   (or: make test)
 """
 
 import copy
+import hashlib
 import http.client
 import json
 import os
@@ -2273,6 +2274,197 @@ class GitHubTokenTests(unittest.TestCase):
             self.assertEqual(run("protocol=https\nhost=github.com\npath=me/x.git\n\n"), "username=x-access-token\npassword=tok123\n")
             self.assertEqual(run("protocol=https\nhost=github.com\npath=me/other.git\n\n"), "")   # falls through to gh
             self.assertEqual(run("protocol=https\nhost=gitlab.com\npath=me/x.git\n\n"), "")
+
+
+class SharedGitHubTokenTests(unittest.TestCase):
+    """Shared GitHub tokens: added by admins, kept in /etc/tinyguy/github (root:dev 640), used
+    for a repository by anyone without a token of their own covering it."""
+    TID, MINE = "aaaaaaaaaaaa", "bbbbbbbbbbbb"
+    TOKEN = "github_pat_" + "S1_x" * 20
+
+    def setUp(self):
+        from unittest import mock
+        from tinyguy import provision
+        self.p, self.mock = provision, mock
+        self.d = tempfile.TemporaryDirectory()
+        root = self.root = Path(self.d.name)
+        (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n'
+                                     '[[project]]\nname = "web"\nrepo = "O/web"\nhost = "web"\n'
+                                     '[[project]]\nname = "api"\nrepo = "O/api"\nhost = "api"\n')
+        self.reg = root / "users.json"
+        usr.Registry([usr.User("pat@example.com", "pat", "member", "active"),
+                      usr.User("alice@example.com", "alice", "admin", "active")], self.reg).save()
+        self.gdir = root / "github"
+        self.homes = root / "homes"
+        self.relinked = []
+        self.audit = mock.Mock()
+        self.patches = [mock.patch.object(provision, "GITHUB_DIR", self.gdir),
+                        mock.patch.object(provision, "audit", self.audit),
+                        mock.patch.object(provision, "account_exists", return_value=True),
+                        mock.patch.object(provision, "run_as", side_effect=inline_run_as),
+                        mock.patch.object(provision.Helper, "_gh_dir", lambda h, u: self.homes / u.unix / "github"),
+                        mock.patch.object(provision.grp, "getgrnam", return_value=mock.Mock(gr_gid=os.getgid())),
+                        mock.patch.object(provision, "as_user", return_value=subprocess.CompletedProcess([], 0, "", "")),
+                        mock.patch("os.chown")]
+        for x in self.patches:
+            x.start()
+        inline_run_as.calls.clear()
+        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=self.reg)
+
+    def tearDown(self):
+        for x in self.patches:
+            x.stop()
+        self.d.cleanup()
+
+    def user(self, login):
+        return usr.Registry.load(self.reg).by_login(login)
+
+    def mine(self, unix, meta, values=None):
+        d = self.homes / unix / "github"
+        (d / "tokens").mkdir(parents=True, exist_ok=True)
+        (d / "tokens.json").write_text(json.dumps(meta))
+        for tid, v in (values or {}).items():
+            (d / "tokens" / tid).write_text(v)
+
+    def test_only_admins_add_share_recheck_or_remove_a_shared_token(self):
+        h = self.p.Helper(load_config=lambda: cfg.load(self.root / "m.toml"), registry_path=self.reg, dry_run=True)
+        for req in ({"op": "github_add", "token": self.TOKEN, "name": "machine", "shared": True},
+                    {"op": "github_remove", "id": self.TID, "shared": True},
+                    {"op": "github_recheck", "id": self.TID, "shared": True},
+                    {"op": "github_share", "id": self.TID, "shared": True}):
+            for login, role in (("pat@example.com", "member"),     # a member
+                                ("pat@example.com", "admin"),      # a member, whatever the request says
+                                ("alice@example.com", "member")):  # an admin viewing as a member
+                with self.subTest(op=req["op"], login=login, role=role), self.assertRaises(self.p.Refused):
+                    h.handle({**req, "login": login, "role": role})
+            self.assertTrue(h.handle({**req, "login": "alice@example.com", "role": "admin"})["ok"])
+        # A token of one's own: anyone
+        self.assertTrue(h.handle({"op": "github_add", "login": "pat@example.com", "role": "member",
+                                  "token": self.TOKEN, "name": "mine"})["ok"])
+
+    def test_own_token_first_then_shared_then_none(self):
+        meta = {"m1": {"added": 5, "repos": ["O/web"]}}
+        shared = {"s1": {"added": 1, "repos": ["O/web", "O/api"]}, "s2": {"added": 2, "repos": ["O/api"]}}
+        pick = self.p.Helper.gh_pick(meta, shared)
+        self.assertEqual(pick, {"O/web": ("m1", False),       # your own, when one covers it
+                                "O/api": ("s2", True)})       # else the newest shared one; else none
+        self.assertEqual(self.p.Helper.gh_pick({}, {}), {})
+
+    def test_links_point_at_the_shared_value_and_are_made_as_the_person(self):
+        u = self.user("pat@example.com")
+        sdir = str(self.gdir / "tokens")
+        with self.mock.patch.object(self.p, "as_user", return_value=subprocess.CompletedProcess([], 0, "", "")) as au:
+            self.h._gh_relink(u, {self.MINE: {"added": 3, "repos": ["O/web"]}},
+                              {self.TID: {"added": 1, "repos": ["O/web", "O/api", "../../etc"]}})
+            self.assertFalse(au.called, "someone with a token of their own: git's helper is already set up")
+            link = self.homes / "pat" / "github" / "repo"
+            self.assertEqual(os.readlink(link / "O__web.token"), f"../tokens/{self.MINE}")
+            self.assertEqual(os.readlink(link / "O__api.token"), f"{sdir}/{self.TID}")
+            self.assertEqual(sorted(x.name for x in link.iterdir()), ["O__api.token", "O__web.token"])
+            # The shared token removed, pat's own removed: no links left
+            self.h._gh_relink(u, {}, {})
+            self.assertEqual(list(link.iterdir()), [])
+            # Only a shared token: git's credential helper is set up for them
+            self.h._gh_relink(u, {}, {self.TID: {"added": 1, "repos": ["O/web"]}})
+            self.assertIn(self.p.Helper.GIT_SETUP_SCRIPT, au.call_args.args[1])
+            self.assertEqual(au.call_args.args[0], "pat")
+        self.assertEqual({c[0] for c in inline_run_as.calls if c[1] == "u_relink"}, {"pat"})
+
+    def test_add_list_and_remove_a_shared_token(self):
+        alice = self.user("alice@example.com")
+        self.mine("pat", {self.MINE: {"name": "pat's", "added": 9, "repos": ["O/web"]}})
+        covers = {"O/api": "read and write", "O/web": "read and write"}
+        with self.mock.patch.object(self.p.Helper, "_gh_identify", return_value=("tg-machine", "2027-03-01 00:00:00 UTC")), \
+                self.mock.patch.object(self.p.Helper, "_gh_cover", return_value=covers), \
+                self.mock.patch.object(self.p, "as_user", return_value=subprocess.CompletedProcess([], 0, "", "")):
+            r = self.h.handle({"op": "github_add", "login": alice.login, "role": "admin", "token": self.TOKEN,
+                               "name": "machine", "shared": True})
+            self.assertTrue(r["ok"])
+            tid = hashlib.sha256(self.TOKEN.encode()).hexdigest()[:12]
+            value = self.gdir / "tokens" / tid
+            self.assertEqual(value.read_text(), self.TOKEN)
+            self.assertEqual(oct(value.stat().st_mode & 0o777), "0o640")
+            self.assertEqual(oct((self.gdir / "shared.json").stat().st_mode & 0o777), "0o600")
+            self.assertEqual(oct((self.gdir / "tokens").stat().st_mode & 0o777), "0o750")
+            os.chown.assert_any_call(value.with_name(f".{tid}.tmp"), 0, os.getgid())     # root:dev
+            saved = json.loads((self.gdir / "shared.json").read_text())[tid]
+            self.assertEqual((saved["owner"], saved["login"], saved["repos"]), ("alice@example.com", "tg-machine", ["O/api", "O/web"]))
+            self.assertFalse((self.homes / "alice" / "github" / "tokens" / tid).exists(), "kept outside every home")
+            # Everyone's links: pat's own token for web, the shared one for api; alice's, the shared one for both
+            pat_links = self.homes / "pat" / "github" / "repo"
+            self.assertEqual(os.readlink(pat_links / "O__web.token"), f"../tokens/{self.MINE}")
+            self.assertEqual(os.readlink(pat_links / "O__api.token"), f"{self.gdir}/tokens/{tid}")
+            self.assertEqual(os.readlink(self.homes / "alice" / "github" / "repo" / "O__web.token"), f"{self.gdir}/tokens/{tid}")
+            self.assertIn("add shared", self.audit.call_args.args[1])
+
+            ls = self.h.handle({"op": "github_list", "login": "pat@example.com", "role": "member"})
+            self.assertFalse(ls["admin"])
+            self.assertEqual([(t["id"], t["name"], t["login"], t["expires"], t["repos"], t["can_manage"]) for t in ls["shared"]],
+                             [(tid, "machine", "tg-machine", "2027-03-01 00:00:00 UTC", ["O/api", "O/web"], False)])
+            self.assertEqual([t["id"] for t in ls["tokens"]], [self.MINE])
+            self.assertEqual(ls["repos"], [{"repo": "O/api", "using": tid, "shared": True, "name": "machine"},
+                                           {"repo": "O/web", "using": self.MINE, "shared": False, "name": "pat's"}])
+            self.assertNotIn(self.TOKEN, json.dumps(ls), "never the value")
+            ls = self.h.handle({"op": "github_list", "login": "alice@example.com", "role": "admin"})
+            self.assertTrue(ls["admin"])
+            self.assertEqual([(t["can_manage"], t["can_unshare"], t["mine"]) for t in ls["shared"]], [(True, True, True)])
+
+            # The project list: pat reaches both repositories; a clone of api needs no gh login of theirs
+            self.assertEqual(self.h.gh_access(self.user("pat@example.com")), ["O/api", "O/web"])
+            self.assertEqual(self.h._gh_ready(self.user("pat@example.com"), "O/api"), {"GH_TOKEN": self.TOKEN})
+            self.assertEqual(self.h._gh_ready(self.user("pat@example.com"), "O/web"), {}, "their own token: gh's login")
+
+            self.assertTrue(self.h.handle({"op": "github_remove", "login": alice.login, "role": "admin",
+                                           "id": tid, "shared": True})["ok"])
+            self.assertFalse(value.exists())
+            self.assertEqual(json.loads((self.gdir / "shared.json").read_text()), {})
+            self.assertEqual(os.readlink(pat_links / "O__web.token"), f"../tokens/{self.MINE}", "back to their own")
+            self.assertFalse(os.path.lexists(pat_links / "O__api.token"), "or to none")
+            self.assertFalse(os.path.lexists(self.homes / "alice" / "github" / "repo" / "O__web.token"))
+            self.assertIn("remove shared", self.audit.call_args.args[1])
+            with self.assertRaises(self.p.Refused):
+                self.h.handle({"op": "github_remove", "login": alice.login, "role": "admin", "id": tid, "shared": True})
+
+    def test_no_shared_token_no_gh_login_is_refused(self):
+        with self.mock.patch.object(self.p, "as_user", return_value=subprocess.CompletedProcess([], 1, "", "not logged in")):
+            with self.assertRaisesRegex(self.p.Refused, "isn't set up yet"):
+                self.h._gh_ready(self.user("pat@example.com"), "O/web")
+
+    def test_share_and_make_private_move_the_value(self):
+        alice = self.user("alice@example.com")
+        self.mine("alice", {self.TID: {"name": "machine", "login": "tg", "added": 1, "repos": ["O/web"]}}, {self.TID: self.TOKEN})
+        with self.mock.patch.object(self.p, "as_user", return_value=subprocess.CompletedProcess([], 0, "", "")):
+            with self.assertRaises(self.p.Refused):         # not hers
+                self.h.handle({"op": "github_share", "login": alice.login, "role": "admin", "id": self.MINE, "shared": True})
+            self.h.handle({"op": "github_share", "login": alice.login, "role": "admin", "id": self.TID, "shared": True})
+            home = self.homes / "alice" / "github"
+            self.assertFalse((home / "tokens" / self.TID).exists())
+            self.assertEqual(json.loads((home / "tokens.json").read_text()), {})
+            self.assertEqual((self.gdir / "tokens" / self.TID).read_text(), self.TOKEN)
+            self.assertEqual(json.loads((self.gdir / "shared.json").read_text())[self.TID]["owner"], alice.login)
+            self.assertEqual(os.readlink(self.homes / "pat" / "github" / "repo" / "O__web.token"), f"{self.gdir}/tokens/{self.TID}")
+            self.assertIn(f"share {self.TID}", self.audit.call_args.args[1])
+            self.h.handle({"op": "github_share", "login": alice.login, "role": "admin", "id": self.TID, "shared": False})
+            self.assertEqual((home / "tokens" / self.TID).read_text(), self.TOKEN)
+            self.assertEqual(json.loads((home / "tokens.json").read_text())[self.TID]["repos"], ["O/web"])
+            self.assertFalse((self.gdir / "tokens" / self.TID).exists())
+            self.assertFalse(os.path.lexists(self.homes / "pat" / "github" / "repo" / "O__web.token"))
+            self.assertIn(f"unshare {self.TID}", self.audit.call_args.args[1])
+
+    def test_daily_recheck_covers_shared_tokens(self):
+        self.gdir.mkdir()
+        (self.gdir / "tokens").mkdir()
+        (self.gdir / "tokens" / self.TID).write_text(self.TOKEN)
+        (self.gdir / "shared.json").write_text(json.dumps({self.TID: {"name": "machine", "owner": "alice@example.com",
+                                                                     "owner_unix": "alice", "added": 1, "repos": ["O/web"]}}))
+        seen = []
+        with self.mock.patch.object(self.p.Helper, "_gh_cover",
+                                    side_effect=lambda u, repos, token="", tid="": seen.append((u, token)) or
+                                    {"O/web": "no access", "O/api": "read and write"}):
+            self.assertEqual(self.h.recheck_everyone(), 1)
+        self.assertEqual(seen, [("alice", self.TOKEN)], "checked in its owner's account, the value on stdin")
+        self.assertEqual(json.loads((self.gdir / "shared.json").read_text())[self.TID]["repos"], ["O/api"])
+        self.assertEqual(os.readlink(self.homes / "pat" / "github" / "repo" / "O__api.token"), f"{self.gdir}/tokens/{self.TID}")
 
 
 class UpgradeTests(unittest.TestCase):

@@ -68,6 +68,7 @@ PATHS = {
     "TINYGUY_DNS_APPLY_STATE": TMP / "dns-apply.json",
     "TINYGUY_CERT_DIR": TMP / "certificates",
     "TINYGUY_DOPPLER_DIR": TMP / "doppler",
+    "TINYGUY_GITHUB_DIR": TMP / "github",          # not created: no shared GitHub tokens
     "TINYGUY_NPM_PREFIX": TMP / "npm",
     "TINYGUY_PROVISION_SOCKET": TMP / "provision.sock",
     "TINYGUY_PLUGINS_DIR": TMP / "plugins",

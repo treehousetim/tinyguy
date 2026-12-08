@@ -22,10 +22,15 @@ Operations
   group_update  {login, role, name, label?, add?, remove?} -> rename it, or add / take out a member
   group_remove  {login, name}                  -> ungroup: everyone's copies move back out
                 (group_create, group_update and group_remove: admins only)
-  github_list   {login}                        -> their GitHub tokens and what each covers
-  github_add    {login, token, name}           -> check a token, apply it to the repositories it can push to
-  github_remove {login, id}                    -> forget one of their tokens
-  github_recheck {login, id?}                  -> test their token(s) against the server's repositories again
+  github_list   {login, role}                  -> their GitHub tokens, the shared ones, what each covers, and
+                                                  which one each repository's copies use
+  github_add    {login, role, token, name, shared?} -> check a token, apply it to the repositories it can
+                                                  push to (shared: admins only; kept in /etc/tinyguy/github)
+  github_remove {login, role, id, shared?}     -> forget one of their tokens (shared: admins)
+  github_recheck {login, role, id?, shared?}   -> test their token(s), or a shared one (admins), against the
+                                                  server's repositories again
+  github_share  {login, role, id, shared}      -> an admin's own token becomes shared, or a shared one they
+                                                  own becomes theirs only
   upgrade_check {actor, role}                  -> compare this machine with the repository's releases now (admins)
   upgrade_start {actor, role, to?}             -> install the newest release (or `to`) in the background (admins)
   upgrade_settings {actor, role, channel, auto} -> [upgrade] in the config: "release" or "main", and
@@ -158,6 +163,9 @@ SOCKET = Path(os.environ.get("TINYGUY_PROVISION_SOCKET", "/run/tinyguy/provision
 SERVE_DB = Path(os.environ.get("TINYGUY_SERVE_DB", "/var/lib/tinyguy/serve.json"))
 # Option values (settings, not secrets): per repository, per repository branch, per copy.
 OPTIONS_DB = Path(os.environ.get("TINYGUY_OPTIONS_DB", "/var/lib/tinyguy/options.json"))
+# Shared GitHub tokens (an admin's, for everyone): tokens/<id> (root:dev 640) and shared.json
+# (root, 600): name, owner, GitHub login, repositories it can push to, expiry.
+GITHUB_DIR = Path(os.environ.get("TINYGUY_GITHUB_DIR", "/etc/tinyguy/github"))
 DEV_GROUP = "dev"            # everyone with an account; shared project history later
 MAX_REQUEST = 64 * 1024
 EMAIL_RE = re.compile(r"^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$")
@@ -356,13 +364,15 @@ def u_unlink(path: str) -> None:
     Path(path).unlink(missing_ok=True)
 
 
-def u_relink(d: str, want: dict, prefix: str) -> None:
+def u_relink(d: str, want: dict, prefix: str | list) -> None:
     """Make folder d hold exactly the links in want ({name: target}) among its links whose
-    target starts with prefix: others with that prefix are removed, real files are left."""
+    target starts with prefix (or one of the prefixes): others with it are removed, real
+    files are left."""
+    prefixes = tuple(prefix) if isinstance(prefix, list) else (prefix,)
     folder = Path(d)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for f in folder.iterdir():
-        if f.is_symlink() and os.readlink(f).startswith(prefix) and want.get(f.name) != os.readlink(f):
+        if f.is_symlink() and os.readlink(f).startswith(prefixes) and want.get(f.name) != os.readlink(f):
             f.unlink()
     for name, target in want.items():
         if "/" in name or name in ("", ".", ".."):
@@ -667,6 +677,11 @@ class Helper:
                              "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.bashrc"])
             subprocess.run(["systemctl", "enable", "--now", f"tinyguy-term@{u.unix}.service"], check=True)
             steps.append("started their web terminal")
+            if self._gh_shared():
+                try:                    # the shared GitHub tokens' links, for the repositories they cover
+                    self._gh_relink(u, {})
+                except (AsUserError, OSError, subprocess.SubprocessError) as e:
+                    log.warning("GitHub links for %s: %s", u.unix, e)
         reg.activate(login)
         if not self.dry_run:
             reg.save()
@@ -1966,13 +1981,17 @@ rm -rf "$HOME/.local/share/claude"
     # A fine-grained token covers one owner's repositories (an organization's, or a
     # person's own), so a person may need several. Each lives in their own account:
     # ~/.config/tinyguy/github/tokens/<id> (600) and tokens.json (name, GitHub login,
-    # repositories it can push to, expiry); repo/<owner>__<repo>.token links to the
-    # newest token covering that repository. git asks bin/git-credential-tinyguy first
-    # (it answers from that link), then gh; copies' terminals and Claude get GH_TOKEN
-    # from it; the first token is also gh's own login (the fallback, and the repo list).
+    # repositories it can push to, expiry). An admin can also add a shared token, kept for
+    # the whole machine: /etc/tinyguy/github/tokens/<id> (root:dev 640, so every account
+    # reads it) and /etc/tinyguy/github/shared.json (root, 600), written by this helper only.
+    # repo/<owner>__<repo>.token links to the token a person's copies of that repository use:
+    # their own newest token covering it (../tokens/<id>), else the newest shared one covering
+    # it (/etc/tinyguy/github/tokens/<id>). git asks bin/git-credential-tinyguy first (it
+    # answers from that link), then gh; copies' terminals and Claude get GH_TOKEN from it; a
+    # person's first token is also gh's own login (the fallback, and the repo list).
     # $1: a token id, whose file (the person's own) this script reads as them; empty: the
-    # token comes on stdin (github_add: the one being added). Then the repositories; one
-    # line out per repository: <repo> <http code>. Exit 3: no such token file.
+    # token comes on stdin (github_add: the one being added; a shared one). Then the
+    # repositories; one line out per repository: <repo> <http code>. Exit 3: no such token file.
     GH_CHECK_SCRIPT = r"""
 if [ -n "${1:-}" ]; then tok=$(cat -- "$HOME/.config/tinyguy/github/tokens/$1") || exit 3
 else read -r tok; fi
@@ -1998,6 +2017,67 @@ done
         """A file in their ~/.config/tinyguy/github, written as them."""
         run_as(u.unix, u_write, str(self._gh_dir(u) / rel), data, mode, timeout=30)
 
+    # Shared tokens: root's files, outside every home.
+    @staticmethod
+    def _gs_tokens() -> Path:
+        return GITHUB_DIR / "tokens"
+
+    def _gh_shared(self) -> dict:
+        """shared.json: id -> {name, login, owner, owner_unix, repos, added, expires, checked}."""
+        try:
+            d = json.loads((GITHUB_DIR / "shared.json").read_text())
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(d, dict):
+            return {}
+        return {k: v for k, v in d.items() if GH_TID_RE.fullmatch(k) and isinstance(v, dict)}
+
+    def _gh_save_shared(self, d: dict) -> None:
+        self._gh_prepare_dirs()
+        f = GITHUB_DIR / "shared.json"
+        tmp = f.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(json.dumps(d, indent=1, sort_keys=True))
+        os.replace(tmp, f)
+
+    def _gh_prepare_dirs(self) -> int:
+        """/etc/tinyguy/github and its tokens/: root:dev 750 (every account can open them)."""
+        gid = grp.getgrnam(DEV_GROUP).gr_gid
+        for d in (GITHUB_DIR, self._gs_tokens()):
+            d.mkdir(mode=0o750, parents=True, exist_ok=True)
+            os.chown(d, 0, gid)
+            os.chmod(d, 0o750)
+        return gid
+
+    def _gh_write_shared(self, tid: str, token: str) -> None:
+        """A shared token's value: root:dev 640, in place at once (a file beside it, renamed)."""
+        gid = self._gh_prepare_dirs()
+        f = self._gs_tokens() / tid
+        tmp = f.with_name(f".{tid}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(token)
+        os.chown(tmp, 0, gid)
+        os.chmod(tmp, 0o640)
+        os.replace(tmp, f)
+
+    def _gh_shared_value(self, tid: str) -> str:
+        if not GH_TID_RE.fullmatch(tid):
+            return ""
+        try:
+            value = (self._gs_tokens() / tid).read_text().strip()
+        except OSError:
+            return ""
+        return value if TOKEN_RE.fullmatch(value) else ""
+
+    def _gh_checker(self, t: dict) -> str:
+        """The account a shared token's push check runs in: its owner's, else another admin's
+        (both can read it: they are in the dev group). "" when there is none."""
+        people = sorted([x for x in self.registry().users if x.status == "active" and account_exists(x.unix)],
+                        key=lambda x: (x.unix != t.get("owner_unix"), x.role != "admin"))
+        return people[0].unix if people else ""
+
     @staticmethod
     def gh_choose(meta: dict) -> dict[str, str]:
         """repository -> the token id its copies use: the newest token covering it."""
@@ -2007,78 +2087,143 @@ done
                 out[repo] = tid
         return out
 
-    def _gh_relink(self, u: usr.User, meta: dict) -> None:
-        """repo/<owner>__<repo>.token -> ../tokens/<id>, made as them."""
-        want = {f"{r.replace('/', '__')}.token": f"../tokens/{tid}" for r, tid in self.gh_choose(meta).items()
+    @classmethod
+    def gh_pick(cls, meta: dict, shared: dict) -> dict[str, tuple[str, bool]]:
+        """repository -> (token id, shared?): the person's own newest token covering it, else
+        the newest shared token covering it."""
+        out = {r: (tid, True) for r, tid in cls.gh_choose(shared).items()}
+        out.update({r: (tid, False) for r, tid in cls.gh_choose(meta).items()})
+        return out
+
+    def _gh_relink(self, u: usr.User, meta: dict, shared: dict | None = None) -> None:
+        """repo/<owner>__<repo>.token -> ../tokens/<id> (their own) or /etc/tinyguy/github/
+        tokens/<id> (shared), made as them."""
+        shared = self._gh_shared() if shared is None else shared
+        sdir = str(self._gs_tokens())
+        want = {f"{r.replace('/', '__')}.token": f"{sdir}/{tid}" if sh else f"../tokens/{tid}"
+                for r, (tid, sh) in self.gh_pick(meta, shared).items()
                 if REPO_RE.fullmatch(r) and GH_TID_RE.fullmatch(tid)}
-        run_as(u.unix, u_relink, str(self._gh_dir(u) / "repo"), want, "../tokens/", timeout=30)
+        run_as(u.unix, u_relink, str(self._gh_dir(u) / "repo"), want, ["../tokens/", sdir + "/"], timeout=30)
+        if not meta and any(t.startswith(sdir + "/") for t in want.values()):
+            self._gh_git_setup(u)          # nobody ran github_add for them: git's helper, for the shared links
+
+    def _gh_relink_everyone(self, shared: dict | None = None) -> None:
+        """After a shared token changed: every active person's links again."""
+        if self.dry_run:
+            return
+        shared = self._gh_shared() if shared is None else shared
+        for u in [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]:
+            try:
+                self._gh_relink(u, self._gh_meta(u), shared)
+            except (AsUserError, OSError, subprocess.SubprocessError) as e:
+                log.warning("GitHub links for %s: %s", u.unix, e)        # the others still get theirs
+
+    GIT_SETUP_SCRIPT = r"""
+key=credential.https://github.com
+want=$(printf '\n%s\n%s' "$1" '!/usr/bin/gh auth git-credential')
+[ "$(git config --global --get-all "$key.helper")" = "$want" ] && [ "$(git config --global "$key.useHttpPath")" = true ] && exit 0
+git config --global --unset-all "$key.helper" 2>/dev/null
+git config --global --add "$key.helper" ""
+git config --global --add "$key.helper" "$1"
+git config --global --add "$key.helper" '!/usr/bin/gh auth git-credential'
+git config --global "$key.useHttpPath" true
+"""
 
     def _gh_git_setup(self, u: usr.User) -> None:
-        """git: Tiny Guy's helper first (the repository's own token), then gh's."""
+        """git: Tiny Guy's helper first (the repository's own token), then gh's. Left as it
+        is when it is already so."""
         helper = f"!{cfg.REPO_ROOT / 'bin' / 'git-credential-tinyguy'}"
-        key = "credential.https://github.com"
-        as_user(u.unix, ["bash", "-c", f'git config --global --unset-all "{key}.helper" 2>/dev/null; '
-                         f'git config --global --add "{key}.helper" ""; '
-                         f'git config --global --add "{key}.helper" "$1"; '
-                         f'git config --global --add "{key}.helper" "!/usr/bin/gh auth git-credential"; '
-                         f'git config --global "{key}.useHttpPath" true', "x", helper], timeout=20)
+        as_user(u.unix, ["bash", "-c", self.GIT_SETUP_SCRIPT, "x", helper], timeout=20)
 
-    def github_add(self, u: usr.User, token: str, name: str) -> dict:
+    def _gh_is_admin(self, req: dict, u: usr.User) -> bool:
+        return req.get("role") == "admin" and u.role == "admin"
+
+    def _gh_admin(self, req: dict, u: usr.User) -> None:
+        if not self._gh_is_admin(req, u):
+            raise Refused("only an admin can add, share, recheck or remove a shared GitHub token")
+
+    def _gh_identify(self, unix: str, token: str) -> tuple[str, str]:
+        """(GitHub login, expiry) of a token, asked of GitHub as that account."""
+        r = as_user(unix, ["gh", "api", "-i", "user"], timeout=30, extra_env={"GH_TOKEN": token})
+        if r.returncode:
+            raise Refused("GitHub didn't accept that token: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        user = expires = ""
+        for line in r.stdout.splitlines():
+            if line.lower().startswith("github-authentication-token-expiration:"):
+                expires = line.split(":", 1)[1].strip()
+            if line.strip().startswith("{"):
+                try:
+                    user = json.loads(r.stdout[r.stdout.index("{"):]).get("login", "")
+                except ValueError:
+                    pass
+                break
+        return user, expires
+
+    def github_add(self, u: usr.User, token: str, name: str, shared: bool = False) -> dict:
         c = self.config()
         if not TOKEN_RE.fullmatch(token):
             raise Refused("that isn't a GitHub token (they start with github_pat_)")
         name = (name or "GitHub").strip()[:60]
-        report = {"ok": False, "user": "", "repos": {}, "expires": ""}
+        report = {"ok": False, "user": "", "repos": {}, "expires": "", "shared": shared}
         if self.dry_run:
             return {**report, "ok": True}
-        r = as_user(u.unix, ["gh", "api", "-i", "user"], timeout=30, extra_env={"GH_TOKEN": token})
-        if r.returncode:
-            raise Refused("GitHub didn't accept that token: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
-        for line in r.stdout.splitlines():
-            if line.lower().startswith("github-authentication-token-expiration:"):
-                report["expires"] = line.split(":", 1)[1].strip()
-            if line.strip().startswith("{"):
-                try:
-                    report["user"] = json.loads(r.stdout[r.stdout.index("{"):]).get("login", "")
-                except ValueError:
-                    pass
-                break
+        report["user"], report["expires"] = self._gh_identify(u.unix, token)
         report["repos"] = self._gh_cover(u, sorted({p.repo for p in c.projects}), token=token)
         covered = [r for r, v in report["repos"].items() if v == "read and write"]
         # A token that covers none of this server's repositories yet is fine: its owner may be
         # about to add their own (Add repository), and it starts covering it then.
-        meta = self._gh_meta(u)
         tid = hashlib.sha256(token.encode()).hexdigest()[:12]
-        first = not meta
-        meta[tid] = {"name": name, "login": report["user"], "repos": covered, "added": int(time.time()),
-                     "expires": report["expires"]}
-        self._gh_write(u, f"tokens/{tid}", token)
-        self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
-        self._gh_relink(u, meta)
-        if first or as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20).returncode:
-            as_user(u.unix, ["gh", "auth", "login", "--with-token", "--hostname", "github.com"], stdin=token, timeout=60)
-        self._gh_git_setup(u)
+        entry = {"name": name, "login": report["user"], "repos": covered, "added": int(time.time()),
+                 "expires": report["expires"]}
+        if shared:
+            gs = self._gh_shared()
+            gs[tid] = {**entry, "owner": u.login, "owner_unix": u.unix}
+            self._gh_write_shared(tid, token)
+            self._gh_save_shared(gs)
+            self._gh_relink_everyone(gs)
+            meta = self._gh_meta(u)
+            audit("github", f"login={u.login} add shared {tid} name={name} github={report['user']} repos={len(covered)}",
+                  u.login)
+        else:
+            meta = self._gh_meta(u)
+            first = not meta
+            meta[tid] = entry
+            self._gh_write(u, f"tokens/{tid}", token)
+            self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
+            self._gh_relink(u, meta)
+            if first or as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20).returncode:
+                as_user(u.unix, ["gh", "auth", "login", "--with-token", "--hostname", "github.com"], stdin=token, timeout=60)
+            self._gh_git_setup(u)
+            audit("github", f"login={u.login} account={u.unix} add {tid} github={report['user']} repos={len(covered)}", u.login)
         report["ok"] = True
         report["uncovered"] = [r for r, v in report["repos"].items() if v != "read and write"
-                               and r not in self.gh_choose(meta)]
-        audit("github", f"login={u.login} account={u.unix} add {tid} github={report['user']} repos={len(covered)}", u.login)
+                               and r not in self.gh_pick(meta, self._gh_shared())]
         return report
 
-    def _gh_cover(self, u: usr.User, repos: list[str], token: str = "", tid: str = "") -> dict[str, str]:
+    def _gh_cover(self, u: usr.User | str, repos: list[str], token: str = "", tid: str = "") -> dict[str, str]:
         """repository -> "read and write" or "no access", for a token (a push check: what
         GitHub would let it do, not what the account could). The token is given (being
-        added), or named by id and read from their token file as them."""
+        added, or a shared one), or named by id and read from their token file as them."""
         if tid and not GH_TID_RE.fullmatch(tid):
             raise Refused("no such token")
         repos = [r for r in repos if REPO_RE.fullmatch(r)]
         if not repos:
             return {}
-        chk = as_user(u.unix, ["bash", "-c", self.GH_CHECK_SCRIPT, "chk", tid, *repos],
+        unix = u if isinstance(u, str) else u.unix
+        chk = as_user(unix, ["bash", "-c", self.GH_CHECK_SCRIPT, "chk", tid, *repos],
                       stdin=None if tid else token + "\n", timeout=30 + 20 * len(repos))
         if chk.returncode == 3:
             raise Refused("no such token")          # its file is gone or unreadable
         codes = dict(line.split(" ", 1) for line in chk.stdout.splitlines() if " " in line)
         return {r: "read and write" if codes.get(r, "").strip() == "200" else "no access" for r in repos}
+
+    def _gh_cover_shared(self, t: dict, tid: str, repos: list[str]) -> dict[str, str] | None:
+        """_gh_cover for a shared token (root reads it, the check runs in an admin's account
+        with it on stdin). None: its file is gone, or no account to run the check in."""
+        value, unix = self._gh_shared_value(tid), self._gh_checker(t)
+        if not value or not unix:
+            return None
+        return self._gh_cover(unix, repos, token=value)
 
     def github_recheck(self, u: usr.User, only: str = "") -> dict:
         """Test their tokens (or one) against every repository on the list again: GitHub
@@ -2106,37 +2251,94 @@ done
             audit("github", f"recheck {u.login}: " + "; ".join(f"{c['name']} +{c['added']} -{c['removed']}" for c in changes), u.login)
         return {"ok": True, "changes": changes}
 
+    def github_recheck_shared(self, only: str = "", actor: str = "tinyguy", relink: bool = True) -> dict:
+        """The same for the shared tokens (or one); everyone's links again when one changed."""
+        gs = self._gh_shared()
+        if only and only not in gs:
+            raise Refused("no such token")
+        repos = sorted({p.repo for p in self.config().projects})
+        changes = []
+        for tid, t in gs.items():
+            if only and tid != only:
+                continue
+            res = self._gh_cover_shared(t, tid, repos)
+            if res is None:
+                continue
+            got = [r for r, v in res.items() if v == "read and write"]
+            before = set(t.get("repos", []))
+            if set(got) != before:
+                changes.append({"id": tid, "name": t.get("name", ""), "added": sorted(set(got) - before),
+                                "removed": sorted(before - set(got)), "shared": True})
+            t["repos"], t["checked"] = got, int(time.time())
+        if gs:
+            self._gh_save_shared(gs)
+        if changes:
+            if relink:
+                self._gh_relink_everyone(gs)
+            audit("github", "recheck shared: " + "; ".join(f"{c['name']} +{c['added']} -{c['removed']}" for c in changes),
+                  actor)
+        return {"ok": True, "changes": changes}
+
     def op_github_recheck(self, req: dict) -> dict:
         u = self._active(req)
+        if req.get("shared"):
+            self._gh_admin(req, u)
         if self.dry_run:
             return {"ok": True, "changes": []}
+        if req.get("shared"):
+            return self.github_recheck_shared(str(req.get("id", "")), actor=u.login)
         return self.github_recheck(u, str(req.get("id", "")))
 
     def recheck_everyone(self) -> int:
-        """The daily recheck (tinyguy-github-recheck.timer): everyone's tokens."""
+        """The daily recheck (tinyguy-github-recheck.timer): the shared tokens, then everyone's."""
         n = 0
+        try:
+            n += len(self.github_recheck_shared(relink=False)["changes"])
+        except Exception as e:                          # people's own tokens are still checked
+            log.warning("recheck shared: %s", e)
+        shared = self._gh_shared()
         for u in [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]:
-            if self._gh_meta(u):
-                try:
-                    r = self.github_recheck(u)
+            try:
+                if self._gh_meta(u):
+                    r = self.github_recheck(u)          # relinks them, shared tokens included
                     n += len(r["changes"])
-                except Exception as e:                  # one person's trouble doesn't stop the rest
-                    log.warning("recheck %s: %s", u.unix, e)
+                elif shared:
+                    self._gh_relink(u, {}, shared)
+            except Exception as e:                  # one person's trouble doesn't stop the rest
+                log.warning("recheck %s: %s", u.unix, e)
         log.info("GitHub tokens rechecked: %d changed", n)
         return n
 
     def gh_cover_new_repo(self, repo: str) -> None:
-        """A repository just joined the list: every person's tokens that can push to it
-        start covering it (their copies then use the right one)."""
+        """A repository just joined the list: the shared tokens and every person's tokens that
+        can push to it start covering it (their copies then use the right one)."""
         if self.dry_run:
             return
+        shared_changed = False
+        try:
+            shared_changed = self._gh_cover_new_repo_shared(repo)
+        except (AsUserError, OSError, subprocess.SubprocessError, TypeError, AttributeError) as e:
+            log.warning("covering %s with the shared tokens: %s", repo, e)
         for u in [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]:
             try:
-                self._gh_cover_new_repo_for(u, repo)
+                self._gh_cover_new_repo_for(u, repo, relink=shared_changed)
             except (AsUserError, OSError, subprocess.SubprocessError, TypeError, AttributeError) as e:
                 log.warning("covering %s for %s: %s", repo, u.unix, e)     # the others still get it
 
-    def _gh_cover_new_repo_for(self, u: usr.User, repo: str) -> None:
+    def _gh_cover_new_repo_shared(self, repo: str) -> bool:
+        gs = self._gh_shared()
+        changed = False
+        for tid, t in gs.items():
+            if repo in t.get("repos", []):
+                continue
+            if (self._gh_cover_shared(t, tid, [repo]) or {}).get(repo) == "read and write":
+                t.setdefault("repos", []).append(repo)
+                changed = True
+        if changed:
+            self._gh_save_shared(gs)
+        return changed
+
+    def _gh_cover_new_repo_for(self, u: usr.User, repo: str, relink: bool = False) -> None:
         meta = self._gh_meta(u)
         changed = False
         for tid, t in meta.items():
@@ -2151,13 +2353,18 @@ done
                 changed = True
         if changed:
             self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
+        if changed or relink:
             self._gh_relink(u, meta)
 
     def op_github(self, req: dict) -> dict:     # the welcome wizard's step
         return self.github_add(self._active(req), str(req.get("token", "")).strip(), "GitHub")
 
     def op_github_add(self, req: dict) -> dict:
-        return self.github_add(self._active(req), str(req.get("token", "")).strip(), str(req.get("name", "")))
+        u = self._active(req)
+        shared = bool(req.get("shared"))
+        if shared:
+            self._gh_admin(req, u)
+        return self.github_add(u, str(req.get("token", "")).strip(), str(req.get("name", "")), shared=shared)
 
     def op_github_list(self, req: dict) -> dict:
         u = self._active(req)
@@ -2170,16 +2377,40 @@ done
                 except Refused:
                     pass
                 meta = self._gh_meta(u)
-        using = self.gh_choose(meta)
+        shared = self._gh_shared()
+        admin = self._gh_is_admin(req, u)
+        using = self.gh_pick(meta, shared)
         repos = sorted({p.repo for p in self.config().projects})
-        return {"ok": True, "tokens": [{"id": tid, **t} for tid, t in sorted(meta.items(), key=lambda kv: kv[1].get("added", 0))],
-                "repos": [{"repo": r, "using": using.get(r, "")} for r in repos]}
+        names = {**{tid: t.get("name", "") for tid, t in shared.items()}, **{tid: t.get("name", "") for tid, t in meta.items()}}
+        keys = ("name", "login", "repos", "added", "expires", "checked")
+        return {"ok": True, "admin": admin,
+                "tokens": [{"id": tid, **t} for tid, t in sorted(meta.items(), key=lambda kv: kv[1].get("added", 0))],
+                "shared": [{"id": tid, **{k: t[k] for k in keys if k in t}, "owner": t.get("owner", ""),
+                            "mine": str(t.get("owner", "")).lower() == u.login.lower(),
+                            "can_manage": admin, "can_unshare": admin and str(t.get("owner", "")).lower() == u.login.lower()}
+                           for tid, t in sorted(shared.items(), key=lambda kv: kv[1].get("added", 0))],
+                "repos": [{"repo": r, "using": using.get(r, ("", False))[0], "shared": using.get(r, ("", False))[1],
+                           "name": names.get(using.get(r, ("", False))[0], "")} for r in repos]}
 
     def op_github_remove(self, req: dict) -> dict:
         u = self._active(req)
         tid = str(req.get("id", ""))
         if not GH_TID_RE.fullmatch(tid):
             raise Refused("no such token")
+        if req.get("shared"):
+            self._gh_admin(req, u)
+            if self.dry_run:
+                return {"ok": True}
+            gs = self._gh_shared()
+            if tid not in gs:
+                raise Refused("no such token")
+            t = gs.pop(tid)
+            self._gh_save_shared(gs)
+            (self._gs_tokens() / tid).unlink(missing_ok=True)
+            self._gh_relink_everyone(gs)          # people fall back to their own token, or to none
+            audit("github", f"login={u.login} remove shared {tid} name={t.get('name', '')} owner={t.get('owner', '')}",
+                  u.login)
+            return {"ok": True}
         meta = self._gh_meta(u) if not self.dry_run else {tid: {}}
         if tid not in meta:
             raise Refused("no such token")
@@ -2191,13 +2422,72 @@ done
         audit("github", f"login={u.login} remove {tid}", u.login)
         return {"ok": True}
 
-    # ----------------------------------------------------------- projects
-    def _gh_ready(self, u: usr.User) -> None:
+    def op_github_share(self, req: dict) -> dict:
+        """An admin's own token becomes shared (shared: true), or a shared token they own
+        becomes theirs only again (shared: false). The value moves; its id, name and
+        repositories stay."""
+        u = self._active(req)
+        self._gh_admin(req, u)
+        tid = str(req.get("id", ""))
+        if not GH_TID_RE.fullmatch(tid):
+            raise Refused("no such token")
+        share = bool(req.get("shared"))
         if self.dry_run:
-            return
+            return {"ok": True, "shared": share}
+        gs = self._gh_shared()
+        meta = self._gh_meta(u)
+        if share:
+            if tid not in meta:
+                raise Refused("no such token of yours")
+            value = (run_as(u.unix, u_read_text, str(self._gh_dir(u) / "tokens" / tid), timeout=30) or "").strip()
+            if not TOKEN_RE.fullmatch(value):
+                raise Refused("that token's file is missing: remove it and add it again")
+            gs[tid] = {**meta.pop(tid), "owner": u.login, "owner_unix": u.unix}
+            self._gh_write_shared(tid, value)
+            self._gh_save_shared(gs)
+            self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
+            run_as(u.unix, u_unlink, str(self._gh_dir(u) / "tokens" / tid), timeout=30)
+        else:
+            t = gs.get(tid)
+            if t is None or str(t.get("owner", "")).lower() != u.login.lower():
+                raise Refused("only the admin who owns a shared token can make it theirs only")
+            value = self._gh_shared_value(tid)
+            if not value:
+                raise Refused("that token's file is missing: remove it and add it again")
+            gs.pop(tid)
+            first = not meta
+            meta[tid] = {k: v for k, v in t.items() if k not in ("owner", "owner_unix")}
+            self._gh_write(u, f"tokens/{tid}", value)
+            self._gh_write(u, "tokens.json", json.dumps(meta, indent=1))
+            self._gh_save_shared(gs)
+            (self._gs_tokens() / tid).unlink(missing_ok=True)
+            if first or as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20).returncode:
+                as_user(u.unix, ["gh", "auth", "login", "--with-token", "--hostname", "github.com"], stdin=value, timeout=60)
+            self._gh_git_setup(u)
+        self._gh_relink_everyone(gs)
+        audit("github", f"login={u.login} {'share' if share else 'unshare'} {tid} name={(gs.get(tid) or meta.get(tid) or {}).get('name', '')}",
+              u.login)
+        return {"ok": True, "shared": share}
+
+    # ----------------------------------------------------------- projects
+    def _gh_ready(self, u: usr.User, repo: str = "") -> dict:
+        """Can this person reach GitHub (for repo, when one is named)? {}: with gh's own login;
+        {"GH_TOKEN": ...}: with the shared token their copies of repo use (they have none of
+        their own covering it). Refused: neither."""
+        if self.dry_run:
+            return {}
+        if repo:
+            shared = {r.lower(): tid for r, tid in self.gh_choose(self._gh_shared()).items()}
+            listed = {p.repo.lower() for p in self.config().projects}
+            tid = shared.get(repo.lower()) if repo.lower() in listed else None
+            if tid and repo.lower() not in {r.lower() for r in self.gh_choose(self._gh_meta(u))}:
+                value = self._gh_shared_value(tid)
+                if value:
+                    return {"GH_TOKEN": value}
         r = as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20)
         if r.returncode:
-            raise Refused("your GitHub token isn't set up yet: My setup → GitHub token")
+            raise Refused("your GitHub token isn't set up yet: My setup → GitHub tokens")
+        return {}
 
     # Which repositories the person's token was *given*. GitHub has no API for a
     # fine-grained token's own repository list, and user/repos also returns every
@@ -2281,7 +2571,7 @@ query($owner: String!, $name: String!, $endCursor: String) {
         repo = str(req.get("repo", ""))
         if not REPO_RE.fullmatch(repo):
             raise Refused("not a repository name")
-        self._gh_ready(u)
+        env = self._gh_ready(u, repo)
         owner, name = repo.split("/")
         if self.dry_run:
             data = {"defaultBranchRef": {"name": "main"}, "refs": {"nodes": [
@@ -2289,7 +2579,8 @@ query($owner: String!, $name: String!, $endCursor: String) {
         else:
             r = as_user(u.unix, ["gh", "api", "graphql", "--paginate", "-f", f"query={self.BRANCHES_QUERY}",
                                  "-f", f"owner={owner}", "-f", f"name={name}",
-                                 "--jq", ".data.repository | {defaultBranchRef, nodes: .refs.nodes}"], timeout=60)
+                                 "--jq", ".data.repository | {defaultBranchRef, nodes: .refs.nodes}"], timeout=60,
+                        extra_env=env)
             if r.returncode:
                 raise Refused("GitHub didn't list the branches: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
             data = {"refs": {"nodes": []}}
@@ -2337,12 +2628,15 @@ query($owner: String!, $name: String!, $endCursor: String) {
             raise Refused("the label is one line, up to 80 characters")
         # The same repository (and branch) may be added again: another copy, e.g. web-2.
         # The branch is only where new copies start; people switch branches in their copy.
-        self._gh_ready(u)
-        known = {r["repo"].lower(): r for r in self._repo_list(u)}
-        r = known.get(repo.lower())
-        if r is None or not (r["private"] or self.push_granted(u, r["repo"])):
-            raise Refused(f"{repo} isn't one of the repositories your GitHub token was given")
-        repo = r["repo"]
+        if self._gh_ready(u, repo):
+            # Already on the list, and a shared token covers it: another copy of it, as theirs do.
+            repo = next(p.repo for p in c.projects if p.repo.lower() == repo.lower())
+        else:
+            known = {r["repo"].lower(): r for r in self._repo_list(u)}
+            r = known.get(repo.lower())
+            if r is None or not (r["private"] or self.push_granted(u, r["repo"])):
+                raise Refused(f"{repo} isn't one of the repositories your GitHub token was given")
+            repo = r["repo"]
         body = (f"# Added from the dashboard by {u.login} ({time.strftime('%Y-%m-%d')}).\n"
                 f"# Each person gets their own copy; how it's served comes from the repository (.tinyguy.toml).\n"
                 f"name = {toml_str(name)}\nrepo = {toml_str(repo)}\nlabel = {toml_str(label)}\n"
@@ -2466,14 +2760,13 @@ done
         meta = self._gh_meta(u)
         if not meta:                         # from before several tokens: their gh login becomes the first
             r = as_user(u.unix, ["gh", "auth", "token", "--hostname", "github.com"], timeout=20)
-            if r.returncode != 0 or not TOKEN_RE.fullmatch(r.stdout.strip()):
-                return []
-            try:
-                self.github_add(u, r.stdout.strip(), "GitHub")
-            except Refused:
-                return []
-            meta = self._gh_meta(u)
-        return sorted(self.gh_choose(meta))
+            if r.returncode == 0 and TOKEN_RE.fullmatch(r.stdout.strip()):
+                try:
+                    self.github_add(u, r.stdout.strip(), "GitHub")
+                except Refused:
+                    pass
+                meta = self._gh_meta(u)
+        return sorted(self.gh_pick(meta, self._gh_shared()))
 
     def rc_note(self, u: usr.User, name: str) -> str:
         if self.dry_run:
@@ -2581,7 +2874,7 @@ set -uo pipefail
 repo=$1 name=$2 branch=$3 ref=$4
 mkdir -p "$HOME/projects"
 exec >>"$HOME/projects/.cloning-$name.log" 2>&1 || exit 1
-# The token for this repository, if one of theirs covers it (else gh's own login).
+# The token for this repository: theirs that covers it, else a shared one (else gh's own login).
 tf="$HOME/.config/tinyguy/github/repo/${repo/\//__}.token"
 if [ -r "$tf" ]; then GH_TOKEN=$(cat "$tf"); export GH_TOKEN; fi
 work="$HOME/projects/.cloning-$name" final="$HOME/projects/$name"
@@ -2680,7 +2973,8 @@ echo "TINYGUY-DONE"
         p = next((x for x in c.projects if x.name == name), None)
         if p is None:
             raise Refused(f"no project called {name}")
-        self._gh_ready(u)
+        if self._gh_ready(u, p.repo):           # a shared token: their link to it (and git's helper), now
+            self._gh_relink(u, self._gh_meta(u))
         if self.dry_run:
             return {"ok": True, "started": True}
         pw = pwd.getpwnam(u.unix)

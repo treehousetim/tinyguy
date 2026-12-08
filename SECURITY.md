@@ -28,6 +28,18 @@ protections assume that, and are these:
   login, terminal and copies belong to their own account (home folders 700 or 711, tokens
   600). A person can't open another person's terminal unless they are invited to watch or
   help, and the person being watched sees it.
+- **Shared GitHub tokens: admins only, readable by every account.** An admin can add a
+  GitHub token as shared (My setup → GitHub tokens), or share one of their own tokens. The
+  root helper keeps it outside every home folder: its value in
+  `/etc/tinyguy/github/tokens/<id>` (root:dev, 640, in folders root:dev 750), so every
+  account on the machine (each is in the `dev` group) can read it and only the root helper
+  writes it; its name, owner, GitHub account, expiry and repositories in
+  `/etc/tinyguy/github/shared.json` (root, 600). For each repository, a person's copies use
+  their own token covering it, else the newest shared token covering it, through a link in
+  their home folder that the helper makes as them. Adding, sharing, making private,
+  rechecking and removing a shared token are refused for anyone who isn't an admin (on the
+  user list, not only in the request), and recorded in the audit log. The GitHub tokens page
+  shows a shared token's name, GitHub account, expiry and repositories, never its value.
 - **Admins and users.** Users add repositories their GitHub token can reach, and manage
   their own copies, tokens and options. Inviting people, groups, printers, upgrades, and
   option values that reach everyone's copies of a repository are for admins.
@@ -182,6 +194,10 @@ What it doesn't protect against:
 - **What people on the machine can see of each other.** Everyone with an account has a
   shell: process names, print jobs, and the list of invited logins
   (`/etc/tinyguy/users.json`) are visible to all of them, as on any shared Linux machine.
+  So is the value of every shared GitHub or Doppler token.
+- **Who pushed with a shared GitHub token.** GitHub records every push and pull request made
+  with a shared token as that token's GitHub account, whoever made it. Use an account made
+  for the machine, with access to only the repositories everyone may push to.
 - **Copy sites on the machine itself.** A copy's site listens on a loopback port. Other
   accounts on the machine (and containers) can connect to it directly, and while a site is
   stopped another account can start a program on its port, which its address then shows

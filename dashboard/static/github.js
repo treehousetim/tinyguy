@@ -1,46 +1,83 @@
 "use strict";
 // My setup → GitHub tokens (needs accounts.js: $, el, api, busy, say). A person's tokens,
-// each covering the repositories it can push to; the newest covering one is used.
+// each covering the repositories it can push to, and the shared ones an admin added. For
+// each repository, your copies use your newest token covering it, else the newest shared one.
+
+function expiryOf(t) {
+  const exp = t.expires ? new Date(t.expires.replace(" UTC", "Z").replace(/ ([+-]\d{4})$/, "$1")) : null;
+  if (!exp || isNaN(exp)) return null;
+  const warn = exp.getTime() < Date.now() + 7 * 864e5;
+  return el("span", { class: `badge${warn ? " warn" : ""}`, text: `${warn ? "expires soon: " : "expires "}${exp.toLocaleDateString()}` });
+}
+
+// A token's row: name, GitHub account, expiry, what it covers, when it was last checked;
+// shared: true for the shared section (its buttons ask for the shared token).
+function ghTokenRow(t, shared, admin) {
+  const msg = $("#gh-msg");
+  const row = el("div", { class: "dop-token" },
+    el("div", { class: "dop-head" }, el("b", { text: t.name }), el("span", { class: "muted", text: `GitHub: ${t.login || "?"}` }),
+      expiryOf(t)),
+    el("div", { class: "muted dop-repos", text: t.repos.length ? `Covers ${t.repos.join(", ")}` : "Covers none of this server's repositories" }));
+  if (shared && t.owner) row.append(el("div", { class: "muted", text: `Added by ${t.mine ? "you" : t.owner}` }));
+  if (t.checked) row.append(el("div", { class: "muted", text: `Checked ${new Date(t.checked * 1000).toLocaleString()}` }));
+  if (shared && !t.can_manage) return row;
+  const actions = el("div", { class: "dop-actions" });
+  const re = el("button", { type: "button", text: "Recheck",
+    title: "Test this token against the server's repositories again (permissions on GitHub can change). This check also runs daily." });
+  re.addEventListener("click", async () => {
+    busy(re, true, "Checking with GitHub…");
+    const x = await api("/api/github/recheck", { id: t.id, shared });
+    busy(re, false);
+    if (!x.ok) { say(msg, x.error, "bad"); return; }
+    const c = (x.changes || [])[0];
+    say(msg, !c ? `${t.name}: no change.` : [c.added.length ? `gained access to ${c.added.join(", ")}` : "",
+      c.removed.length ? `lost access to ${c.removed.join(", ")}` : ""].filter(Boolean).join("; ").replace(/^/, `${t.name}: `), "ok");
+    githubSection();
+  });
+  actions.append(re);
+  if (shared ? t.can_unshare : admin) {
+    const sh = el("button", { type: "button", text: shared ? "Make private" : "Share",
+      title: shared ? "Only your copies use it" : "Everyone's copies use it for the repositories it covers when they have no token of their own for them, and anyone with an account here can read it" });
+    sh.addEventListener("click", async () => {
+      busy(sh, true);
+      const x = await api("/api/github/share", { id: t.id, shared: !shared });
+      busy(sh, false);
+      if (!x.ok) say(msg, x.error, "bad"); else githubSection();
+    });
+    actions.append(sh);
+  }
+  const del = el("button", { type: "button", text: "Remove" });
+  let armed = false;
+  del.addEventListener("click", async () => {
+    if (!armed) { armed = true; del.textContent = "Really remove?"; del.classList.add("danger"); setTimeout(() => { armed = false; del.textContent = "Remove"; del.classList.remove("danger"); }, 4000); return; }
+    const x = await api("/api/github/remove", { id: t.id, shared });
+    if (!x.ok) say(msg, x.error, "bad"); else githubSection();
+  });
+  actions.append(del);
+  row.append(actions);
+  return row;
+}
 async function githubSection() {
   const list = $("#gh-list"), msg = $("#gh-msg");
   if (!list) return;
   const r = await api("/api/github/list");
   list.replaceChildren();
   if (r.ok === false) { say(msg, r.error, "bad"); return; }
-  if (!r.tokens.length) list.append(el("p", { class: "muted", text: "No tokens yet." }));
-  const soon = Date.now() + 7 * 864e5;
-  for (const t of r.tokens) {
-    const exp = t.expires ? new Date(t.expires.replace(" UTC", "Z").replace(/ ([+-]\d{4})$/, "$1")) : null;
-    const warn = exp && !isNaN(exp) && exp.getTime() < soon;
-    const row = el("div", { class: "dop-token" },
-      el("div", { class: "dop-head" }, el("b", { text: t.name }), el("span", { class: "muted", text: `GitHub: ${t.login || "?"}` }),
-        exp && !isNaN(exp) ? el("span", { class: `badge${warn ? " warn" : ""}`, text: `${warn ? "expires soon: " : "expires "}${exp.toLocaleDateString()}` }) : null),
-      el("div", { class: "muted dop-repos", text: `Covers ${t.repos.join(", ")}` }));
-    const re = el("button", { type: "button", text: "Recheck",
-      title: "Test this token against the server's repositories again (permissions on GitHub can change). This check also runs daily." });
-    re.addEventListener("click", async () => {
-      busy(re, true, "Checking with GitHub…");
-      const x = await api("/api/github/recheck", { id: t.id });
-      busy(re, false);
-      if (!x.ok) { say(msg, x.error, "bad"); return; }
-      const c = (x.changes || [])[0];
-      say(msg, !c ? `${t.name}: no change.` : [c.added.length ? `gained access to ${c.added.join(", ")}` : "",
-        c.removed.length ? `lost access to ${c.removed.join(", ")}` : ""].filter(Boolean).join("; ").replace(/^/, `${t.name}: `), "ok");
-      githubSection();
-    });
-    const del = el("button", { type: "button", text: "Remove" });
-    let armed = false;
-    del.addEventListener("click", async () => {
-      if (!armed) { armed = true; del.textContent = "Really remove?"; del.classList.add("danger"); setTimeout(() => { armed = false; del.textContent = "Remove"; del.classList.remove("danger"); }, 4000); return; }
-      const x = await api("/api/github/remove", { id: t.id });
-      if (!x.ok) say(msg, x.error, "bad"); else githubSection();
-    });
-    if (t.checked) row.append(el("div", { class: "muted", text: `Checked ${new Date(t.checked * 1000).toLocaleString()}` }));
-    row.append(el("div", { class: "dop-actions" }, re, del));
-    list.append(row);
+  if (!r.tokens.length) list.append(el("p", { class: "muted", text: "No tokens of your own yet." }));
+  for (const t of r.tokens) list.append(ghTokenRow(t, false, r.admin));
+  const sh = $("#gh-shared"), slist = $("#gh-shared-list");
+  slist.replaceChildren();
+  sh.hidden = !(r.shared || []).length;
+  for (const t of r.shared || []) slist.append(ghTokenRow(t, true, r.admin));
+  const using = $("#gh-using");
+  using.replaceChildren();
+  for (const x of r.repos) {
+    using.append(el("li", {}, el("span", { text: `${x.repo}: ` }),
+      x.using ? el("span", { text: `${x.name || "a token"} (${x.shared ? "shared" : "yours"})` })
+        : el("span", { class: "muted", text: "no token covers it" })));
   }
-  const none = r.repos.filter((x) => !x.using).map((x) => x.repo);
-  $("#gh-uncovered").textContent = none.length ? `Not covered by any of your tokens: ${none.join(", ")}.` : "";
+  $("#gh-using-box").hidden = !r.repos.length;
+  for (const n of document.querySelectorAll(".gh-admin")) n.hidden = !r.admin;
 }
 
 (() => {
@@ -50,13 +87,15 @@ async function githubSection() {
     e.preventDefault();
     const btn = f.querySelector("button.primary");
     busy(btn, true, "Checking with GitHub…");
-    const r = await api("/api/github/add", { name: f.elements.name.value, token: f.elements.token.value });
+    const shared = !!(f.elements.shared && f.elements.shared.checked);
+    const r = await api("/api/github/add", { name: f.elements.name.value, token: f.elements.token.value, shared });
     busy(btn, false);
     f.elements.token.value = "";
     if (!r.ok) { say($("#gh-msg"), r.error, "bad"); return; }
     f.reset();
     const covers = Object.entries(r.repos).filter(([, v]) => v === "read and write").map(([k]) => k);
-    say($("#gh-msg"), `Saved: it covers ${covers.join(", ")}.`, "ok");
+    say($("#gh-msg"), covers.length ? `Saved${shared ? " as a shared token" : ""}: it covers ${covers.join(", ")}.`
+      : `Saved${shared ? " as a shared token" : ""}: it covers none of this server's repositories yet.`, "ok");
     githubSection();
   });
   githubSection();

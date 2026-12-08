@@ -96,11 +96,36 @@ and the wizard walks them through:
    Commit statuses read. The wizard shows the exact settings and which of the server's
    repositories the token reaches. A token that reaches none of them is accepted; they can add
    their own repositories with **Add repository**. More tokens, one per owner: My setup → GitHub tokens.
+   A person with no token of their own for a repository uses a shared token (below) that covers it.
 3. **Git name and e-mail**: filled in from GitHub (their name and private
    `<id>+<username>@users.noreply.github.com` address), to save or change.
 4. **Claude**: `claude`, `/login` in their own terminal, on their own subscription.
 
 Every step is checked on the server, so they can stop and come back.
+
+### Shared GitHub tokens
+
+An admin can add a GitHub token for everyone: My setup → GitHub tokens → Add a token, with
+**Share with everyone on this server** checked (the box is shown to admins only). An admin
+can also share a token of their own (**Share**), and make a shared token they added theirs
+only again (**Make private**). A shared token gets the same checks as a person's own: the
+repositories on the list it can push to, and its expiry; the daily recheck covers it.
+
+- **Which token a copy uses.** For each repository, a person's copies use their own newest
+  token covering it; when none of theirs covers it, the newest shared token covering it;
+  otherwise none. That token is used for cloning, `git push` and `git pull` over https, and
+  `gh` in the copy's terminal and Claude. Their **Your copies use** list on the page names
+  the token for each repository and says whether it is shared.
+- **Who sees what.** Everyone sees the shared tokens in their own section of the page: name,
+  GitHub account, expiry and the repositories each covers, never the value. Admins get
+  **Recheck** and **Remove** on them. Every account on the machine can read a shared token's
+  value (`/etc/tinyguy/github/tokens/<id>`, root:dev 640).
+- **Removing one.** Everyone's copies go back to their own token for those repositories, or
+  to none; the links are made again for everyone at once.
+- **Its GitHub account.** Pushes and pull requests made with a shared token show on GitHub
+  as the token's account. Make the token on a GitHub account made for the machine.
+- Adding, sharing, making private and removing a shared token are recorded in the account
+  helper's audit log (`journalctl -t tinyguy-users`).
 
 ## Other commands
 
@@ -141,7 +166,8 @@ Every change is logged with who made it: `journalctl -t tinyguy-users`.
   account helper runs code from the admin account's checkout, which that account can
   edit; it grants nothing the admin account didn't already have.
 - **Tokens** go from the browser to `gh` on stdin inside the person's account and are
-  never logged or stored by the dashboard.
+  never logged or stored by the dashboard. A shared GitHub token is stored by the account
+  helper in `/etc/tinyguy/github/tokens/<id>` (root:dev, 640).
 
 ### Known limits
 

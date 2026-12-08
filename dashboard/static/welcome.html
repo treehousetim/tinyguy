@@ -93,12 +93,24 @@
       <p class="muted">A fine-grained token covers one owner's repositories (an organization's, or a person's own), so
         you may need one per owner. Each token is used for the repositories it can push to: cloning, pushing, and
         <code>gh</code> in your copies' terminals and Claude. Settings for a new token are in the setup step above.</p>
+      <div id="gh-using-box" hidden>
+        <h3>Your copies use</h3>
+        <ul class="gh-using" id="gh-using"></ul>
+      </div>
+      <h3>Your tokens</h3>
       <div id="gh-list"></div>
-      <p class="muted" id="gh-uncovered"></p>
+      <div id="gh-shared" class="gh-shared" hidden>
+        <h3>Shared tokens</h3>
+        <p class="muted">Anyone without their own token for these repositories pushes with this one.</p>
+        <div id="gh-shared-list"></div>
+      </div>
       <form class="form" id="f-gh-add" autocomplete="off">
         <h3>Add a token</h3>
         <label>Name <input name="name" required maxlength="60" placeholder="personal repos" autocomplete="off"></label>
         <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></label>
+        <label class="check gh-admin" hidden><input type="checkbox" name="shared"> Share with everyone on this server
+          (anyone with an account here can read it)</label>
+        <p class="muted gh-admin" hidden>A shared token should come from a GitHub account made for this machine: pushes made with it show on GitHub as that account.</p>
         <button class="primary" type="submit">Check and save</button>
       </form>
       <div class="msg" id="gh-msg" hidden></div>

@@ -583,6 +583,9 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .dop-repo-list { display: grid; gap: 4px; font-size: 13.5px; }
 .badge.shared { color: var(--live, #e8590c); }
 .dop-edit { display: grid; gap: 6px; }
+.gh-shared, #gh-list, #gh-shared-list { display: grid; gap: 10px; }
+.gh-shared p, #f-gh-add p { margin: 0; }
+.gh-using { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13.5px; overflow-wrap: anywhere; }
 
 
 /* a copy's options: stacked blocks that fit a narrow card */
