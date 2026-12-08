@@ -10,7 +10,10 @@ generated override file (~/.config/tinyguy/serve/<copy>/compose.override.yml)
 republishes every port the repository's compose files publish on 127.0.0.1:<one of
 the copy's ports>, the file's `site_service` first ($PORT); COMPOSE_FILE points docker
 compose (also when the repository's own scripts run it) at the repository's compose
-files plus that override, so the repository is never changed.
+files plus that override, so the repository is never changed. The override also resets
+the compose files' container_name, and COMPOSE_PROJECT_NAME is the copy's own (see
+"compose project names" below), so two copies of one repository run side by side on the
+person's one Docker.
 
 Runs as the person (systemd/user/tinyguy-serve@.service -> `python3 -m
 tinyguy.serve start <copy>`), with their own rootless Docker. The account helper
@@ -24,6 +27,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -55,7 +59,7 @@ class Recipe:
     command: str = ""               # command: the dev server, in the foreground, on $PORT
     migrate: str = ""               # compose/scripts: run after up (and from the Migrate button)
     compose_files: list[str] = field(default_factory=list)   # relative to the copy
-    project_name: str = ""          # the compose project name its scripts use
+    project_name: str = ""          # a compose project name its scripts hard-code (every copy shares it)
     site_service: str = ""          # compose/scripts: the service serving the site
     proxy_host: bool = False        # send Host: 127.0.0.1:<port> (dev servers that check Host)
     needs: list[str] = field(default_factory=list)            # docker, doppler, node
@@ -218,6 +222,75 @@ def doppler_refs(text: str) -> list[str]:
     return refs
 
 
+# Global `docker compose` options that take a value (the rest are switches): they're
+# skipped when looking for --project-name / -p, which only count before the subcommand
+# (`docker compose run -p 8080:80` publishes a port).
+COMPOSE_VALUE_FLAGS = {"-f", "--file", "--env-file", "--profile", "--project-directory", "--ansi", "--progress",
+                       "--parallel", "-p", "--project-name"}
+PROJECT_LITERAL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+
+
+def script_project(text: str) -> str:
+    """The compose project name a script sets with a literal: `docker compose --project-name X`
+    (or -p X, --project-name=X, -pX), `docker-compose -p X`, or COMPOSE_PROJECT_NAME=X. A
+    value that uses a variable (${COMPOSE_PROJECT_NAME:-x}) isn't a fixed name. "" when none."""
+    for line in re.sub(r"\\\n\s*", " ", text).splitlines():
+        m = re.search(r"(?:^|[\s;&|(])(?:export\s+)?COMPOSE_PROJECT_NAME=([\"']?)([^\s\"';&|)]*)\1", line)
+        if m and PROJECT_LITERAL.fullmatch(m.group(2)):
+            return m.group(2)
+        if "compose" not in line:
+            continue
+        try:
+            t = shlex.split(line, comments=True)
+        except ValueError:
+            t = line.split()
+        for i, tok in enumerate(t):
+            if tok == "compose" and i and t[i - 1].rsplit("/", 1)[-1] == "docker":
+                j = i + 1
+            elif tok.rsplit("/", 1)[-1] == "docker-compose":
+                j = i + 1
+            else:
+                continue
+            while j < len(t) and t[j].startswith("-"):
+                f, name = t[j], ""
+                if f in ("-p", "--project-name"):
+                    name = t[j + 1] if j + 1 < len(t) else ""
+                elif f.startswith("--project-name="):
+                    name = f.split("=", 1)[1]
+                elif f.startswith("-p") and not f.startswith("--"):
+                    name = f[2:].removeprefix("=")
+                if name:
+                    return name if PROJECT_LITERAL.fullmatch(name) else ""
+                j += 2 if f in COMPOSE_VALUE_FLAGS else 1
+    return ""
+
+
+def fixed_project(copy: Path, r: Recipe) -> tuple[str, str]:
+    """(name, where it's set) when every copy of the repository gets the same compose
+    project name: a literal name in its up or down command (or the script that command
+    runs), else the file's project_name. ("", "") when each copy can have its own."""
+    base = copy / r.dir
+    for key, cmd in (("up", r.up), ("down", r.down)):
+        name = script_project(cmd)
+        if name:
+            return name, f"the {key} command, {cmd}"
+        try:
+            words = shlex.split(cmd)
+        except ValueError:
+            words = cmd.split()
+        for w in words:
+            if not _rel_ok(w) or w.startswith("-"):
+                continue
+            f = base / w
+            if f.is_file() and not f.is_symlink() and f.stat().st_size < 200_000:
+                name = script_project(_read(f))
+                if name:
+                    return name, (Path(r.dir) / w).as_posix().removeprefix("./")
+    if r.project_name:
+        return r.project_name, f"project_name in {RECIPE_FILE}" if r.source == RECIPE_FILE else r.source
+    return "", ""
+
+
 def _folder_scripts(d: Path, limit: int = 200) -> str:
     """The text of the scripts in a folder and one level below (what its up script may
     call). Symbolic links are skipped (a link to / isn't walked), and at most `limit`
@@ -350,10 +423,9 @@ def _by_rules(copy: Path) -> Recipe:
             down = _script(d, ("down", "down.sh"))
             text = _folder_scripts(d) if folder != "." else "\n".join(_read(d / n) for n in (up, down) if n)
             refs = doppler_refs(text)
-            m = re.search(r"--project-name[ =]+([A-Za-z0-9_.-]+)", _read(d / up))
             return Recipe("scripts", f"rule 2: {folder}/{up} and {rel}".replace("./", ""), dir=folder,
                           up=f"./{up}", down=f"./{down}" if down else "docker compose down", compose_files=[rel],
-                          project_name=m.group(1) if m else "", needs=["docker"] + (["doppler"] if refs else []),
+                          project_name=script_project(_read(d / up)), needs=["docker"] + (["doppler"] if refs else []),
                           doppler=refs, migrate=f"./{mig}" if mig else "", **prep)
         return Recipe("compose", f"rule 3: {rel}", dir=folder, up="docker compose up -d", down="docker compose down",
                       compose_files=[rel], needs=["docker"], migrate=f"./{mig}" if mig else "", **prep)
@@ -434,15 +506,100 @@ def port_plan(services: dict, site: str, base: int) -> list[tuple[str, int, int]
     return plan
 
 
-def override_yaml(plan: list[tuple[str, int, int]]) -> str:
+def override_yaml(plan: list[tuple[str, int, int]], services: dict | None = None, reset_names: bool = True) -> str:
+    """The copy's override: every published port on its own ports, and (reset_names)
+    `container_name: !reset null` for every service that sets one, so Docker names those
+    containers by the copy's project. Services that publish no port are listed for that too."""
     by: dict[str, list[str]] = {}
     for svc, target, host in plan:
         by.setdefault(svc, []).append(f'"127.0.0.1:{host}:{target}"')
+    named = sorted(n for n, x in (services or {}).items() if x.get("container")) if reset_names else []
     lines = ["# Written by tinyguy (lib/tinyguy/serve.py) for this copy: every published port on",
-             "# 127.0.0.1, on the copy's own ports, so copies and people don't collide.", "services:"]
-    for svc, ports in by.items():
-        lines += [f"  {svc}:", "    ports: !override", *[f"      - {p}" for p in ports]]
+             "# 127.0.0.1, on the copy's own ports, and no fixed container names, so copies don't collide.",
+             "services:"]
+    for svc in list(by) + [n for n in named if n not in by]:
+        lines.append(f"  {svc}:")
+        if svc in named:
+            lines.append("    container_name: !reset null")
+        if svc in by:
+            lines += ["    ports: !override", *[f"      - {p}" for p in by[svc]]]
     return "\n".join(lines) + "\n"
+
+
+# ------------------------------------------------------------------ compose project names
+# Each copy's compose project is its own: COMPOSE_PROJECT_NAME is the copy's name (as
+# compose writes a project name), for every command Tiny Guy runs for it, so two copies of
+# one repository don't share containers, networks or volumes. A script that sets a literal
+# name (fixed_project) wins over the variable: Tiny Guy uses that name to find the
+# containers, and says that every copy shares it.
+# A copy started by an earlier release has its containers under the name compose chose
+# then (the file's project_name, a compose file's `name:`, or its folder's name). The
+# first time this release starts or stops it, it keeps that name (PROJECT_FILE), found
+# from the containers that the copy's own override file started, so Stop and Restart stop
+# them and its volumes stay.
+
+PROJECT_FILE = "compose.project"
+
+
+def copy_project(copy_name: str) -> str:
+    """The copy's own compose project name, as compose normalizes one: web-PROJ-116 -> web-proj-116."""
+    return re.sub(r"[^a-z0-9_-]+", "", copy_name.lower()).lstrip("_-") or "copy"
+
+
+def started_here(home: Path, copy_name: str, env: dict) -> set[str]:
+    """Compose projects that have containers (running or not) started with this copy's
+    override file: those are the copy's, whatever their project name."""
+    ov = state_dir(home, copy_name) / "compose.override.yml"
+    mine = {str(ov), str(ov.resolve())}
+    try:
+        out = subprocess.run(["docker", "ps", "-a", "--filter", "label=com.docker.compose.project", "--format",
+                              '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.config_files"}}'],
+                             capture_output=True, text=True, timeout=30, env=env).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    found = set()
+    for line in out.splitlines():
+        proj, _, files = line.partition("\t")
+        if proj and mine & set(files.split(",")):
+            found.add(proj)
+    return found
+
+
+def project_name(home: Path, copy_name: str, copy: Path, r: Recipe, env: dict | None = None) -> tuple[str, str]:
+    """(the copy's compose project name, where a shared name is set: "" when it's the
+    copy's own). With env, an earlier release's running stack is looked for and kept."""
+    name, where = fixed_project(copy, r)
+    if name:
+        return name, where
+    rec = state_dir(home, copy_name) / PROJECT_FILE
+    kept = _read(rec).strip()
+    if re.fullmatch(r"[a-z0-9][a-z0-9_-]*", kept):
+        return kept, ""
+    mine = copy_project(copy_name)
+    if env is not None:
+        found = started_here(home, copy_name, env)
+        if found and mine not in found:
+            kept = sorted(found)[0]
+            try:
+                rec.write_text(kept + "\n")
+            except OSError:
+                pass
+            return kept, ""
+    return mine, ""
+
+
+def shared_project_warning(name: str, where: str) -> str:
+    return (f"Every copy of this repository uses the compose project name {name} (set in {where}), so starting "
+            f"one copy replaces the containers of any other copy of it running on your Docker. Without a name "
+            f"set there, Tiny Guy gives each copy its own (COMPOSE_PROJECT_NAME).")
+
+
+def _down_others(home: Path, copy_name: str, keep: str, env: dict, cwd: Path) -> None:
+    """Remove the copy's containers under any other project name (an earlier release's), so
+    none hold its ports."""
+    for p in sorted(started_here(home, copy_name, env) - {keep}):
+        _say(f"removing this copy's containers under the compose project name {p}")
+        subprocess.run(["docker", "compose", "--project-name", p, "down"], cwd=cwd, env=env)
 
 
 # ------------------------------------------------------------------ names
@@ -752,12 +909,23 @@ def start(copy_name: str) -> int:
                              f" (services: {', '.join(sorted(services)) or 'none found'}). Set site_service in {RECIPE_FILE}.")
         plan = port_plan(services, site, port)
         ov = sd / "compose.override.yml"
-        ov.write_text(override_yaml(plan))
+        # Before the override is rewritten: an earlier release's stack is found by it.
+        project, shared = project_name(home, copy_name, copy, r, env)
+        # A shared project name: the copies collide anyway, and its scripts may use the names.
+        ov.write_text(override_yaml(plan, services, reset_names=not shared))
         env["COMPOSE_FILE"] = ":".join([str(copy / f) for f in r.compose_files] + [str(ov)])
-        if r.project_name:
-            env["COMPOSE_PROJECT_NAME"] = r.project_name
+        env["COMPOSE_PROJECT_NAME"] = project
+        if shared:
+            _say("warning: " + shared_project_warning(project, shared))
+        else:
+            _say(f"compose project {project} (this copy's own)")
         for svc, target, host in plan:
             _say(f"  {svc}:{target} -> 127.0.0.1:{host}" + ("   (the site)" if svc == site else ""))
+        named = sorted(n for n, x in services.items() if x.get("container"))
+        if named and not shared:
+            _say("container_name reset (Docker names them by the project): "
+                 + ", ".join(f"{n} ({services[n]['container']})" for n in named))
+        _down_others(home, copy_name, project, env, work)
         for net in info.get("external_networks", []):
             subprocess.run(["docker", "network", "create", net], capture_output=True, env=env)
         me = os.environ.get("USER") or os.getlogin()
@@ -815,8 +983,7 @@ def compose_env(home: Path, copy_name: str, copy: Path, r: Recipe) -> dict:
         env["DOPPLER_TOKEN"] = tok
     ov = state_dir(home, copy_name) / "compose.override.yml"
     env["COMPOSE_FILE"] = ":".join([str(copy / f) for f in r.compose_files] + ([str(ov)] if ov.exists() else []))
-    if r.project_name:
-        env["COMPOSE_PROJECT_NAME"] = r.project_name
+    env["COMPOSE_PROJECT_NAME"] = project_name(home, copy_name, copy, r, env)[0]
     return env
 
 
@@ -846,10 +1013,12 @@ def stop(copy_name: str) -> int:
         env["DOPPLER_TOKEN"] = tok
     ov = state_dir(home, copy_name) / "compose.override.yml"
     env["COMPOSE_FILE"] = ":".join([str(copy / f) for f in r.compose_files] + ([str(ov)] if ov.exists() else []))
-    if r.project_name:
-        env["COMPOSE_PROJECT_NAME"] = r.project_name
-    _say(f"stopping: {r.down}")
-    return subprocess.run(["bash", "-lc", r.down], cwd=copy / r.dir, env=env).returncode
+    # A copy an earlier release started: its stack's name is found and kept (project_name).
+    project = env["COMPOSE_PROJECT_NAME"] = project_name(home, copy_name, copy, r, env)[0]
+    _say(f"stopping: {r.down} (compose project {project})")
+    rc = subprocess.run(["bash", "-lc", r.down], cwd=copy / r.dir, env=env).returncode
+    _down_others(home, copy_name, project, env, copy / r.dir)
+    return rc
 
 
 def describe(copy: Path) -> dict:
@@ -861,8 +1030,13 @@ def describe(copy: Path) -> dict:
         info = compose_services(copy, r)
         services = info.get("services", {})
         site = site_service(services, r.site_service)
+        name, shared = project_name(Path.home(), copy.name, copy, r)
         out.update(services=services, site_service=site, external_networks=info.get("external_networks", []),
-                   ports=[{"service": s, "target": t, "offset": h} for s, t, h in port_plan(services, site, 0)])
+                   ports=[{"service": s, "target": t, "offset": h} for s, t, h in port_plan(services, site, 0)],
+                   compose_project={"name": name, "shared": shared,
+                                    "warning": shared_project_warning(name, shared) if shared else ""},
+                   container_names={} if shared else
+                   {n: x["container"] for n, x in sorted(services.items()) if x.get("container")})
     return out
 
 

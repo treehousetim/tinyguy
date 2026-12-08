@@ -14,10 +14,10 @@ The first that matches:
 1. **`.tinyguy.toml`**: as written (the rest of this page).
 2. **A compose file and an `up` / `up.sh` script in the same folder** (the top level, or
    `docker/`): `kind = "scripts"` with those scripts; `down` / `down.sh` if there is one,
-   else `docker compose down`. The compose project name is read from `--project-name` in
-   the `up` script, and Doppler `project/config` pairs from `doppler … --project X --config Y`
-   lines in that folder's scripts (and one level below). An `install` / `install.sh` script
-   in that folder runs before `up` on every start (dependencies, e.g. `composer install`), and a
+   else `docker compose down`. A compose project name the `up` script sets is read from it
+   (see [One Docker, two copies](#one-docker-two-copies)), and Doppler `project/config` pairs
+   from `doppler … --project X --config Y` lines in that folder's scripts (and one level
+   below). An `install` / `install.sh` script in that folder runs before `up` on every start (dependencies, e.g. `composer install`), and a
    `migrate` / `migrate.sh` script after `up`, and from the copy's **Migrate** button. Without an
    `install` script, a **Composer project** (`composer.json` at the top level or in `src/`) gets
    `composer install` before `up` when its `vendor/` is missing: through a `composer` script in
@@ -48,7 +48,8 @@ file with mistakes (unknown keys, wrong types, missing required keys) and shows 
 | Ports | A block of 10: `$PORT`, `$PORT_1` … `$PORT_9`, the copy's own. The site is on `$PORT`. |
 | Address | `https://<copy>-<person>.<domain>`, e.g. `https://web-alice.example.com`. Tailnet only. |
 | Environment | `PORT`, `PORT_1`…`PORT_9`, `SITE_HOST` (`web-alice.example.com`), `SITE_URL` (`https://…`), and `DOPPLER_TOKEN` when the person has added one for this repository. |
-| Docker | The person's own rootless Docker. For `compose` and `scripts`, every port the compose files publish is mapped to the copy's ports on `127.0.0.1` by an override file the Tiny Guy writes; the repository's compose files are not changed. |
+| Docker | The person's own rootless Docker. For `compose` and `scripts`, an override file the Tiny Guy writes maps every port the compose files publish to the copy's ports on `127.0.0.1`, and, when the copy's project name is its own, resets `container_name` (`!reset`) for every service that sets one, so Docker names those containers by the copy's project. The repository's compose files are not changed. |
+| Compose project | The copy's own: `COMPOSE_PROJECT_NAME` is the copy's name in compose's form (`web-PROJ-116` → `web-proj-116`), for every command (`prepare`, `up`, `migrate`, `down`) and for the logs. When a script sets the name itself, every copy uses that name (see [One Docker, two copies](#one-docker-two-copies)). |
 | Runs as | The person, as a service (`tinyguy-serve@<copy>`), with logs in the dashboard. |
 
 ## A standard file
@@ -103,7 +104,7 @@ Rarely needed; each is worked out when not set:
 |---|---|
 | `compose_files` | The compose files, from the repository's top level. Default: `compose.yaml` / `docker-compose.yml` (or `.yml`/`.yaml`) in `dir`. |
 | `site_service` | The compose service that serves the site (its first published port goes on `$PORT`). Default: the one publishing 80 or 443, else the first that publishes a port. |
-| `project_name` | The compose project name (`COMPOSE_PROJECT_NAME`). |
+| `project_name` | A compose project name the repository's scripts set, when the Tiny Guy can't read it from `up` / `down`. Every copy then uses it, and the gear warns. Without it, each copy's project name is its own. |
 | `proxy_host` | `true` sends `Host: 127.0.0.1:<port>` upstream: dev servers that refuse unknown host names (Vite, Astro). |
 | `prepare_when` | `always`, `never`, `images` (only when an image the compose files use isn't built yet), or `missing:<path>`. |
 | `kind` | `command`, `scripts` or `compose`, to set the kind explicitly. |
@@ -119,6 +120,29 @@ Every command gets, as environment variables, and so does the copy's Claude:
   can find each other. Each person's copies get only that person's copies;
 - `DOPPLER_TOKEN`, when the person has a token for it;
 - the repository's **`[env]`** (below), then the person's **options**, which take precedence.
+
+## One Docker, two copies
+
+A person can have two copies of one repository (two branches, say), and both run on that
+person's one Docker. A file must be able to run twice on one Docker daemon: no fixed
+`container_name` it depends on, no fixed host ports, no project name hard-coded in scripts.
+Hosts warn when a script hard-codes a project name.
+
+- **Ports**: the override file maps every published port to the copy's own ports.
+- **Container names**: the override file resets `container_name`, so a copy's containers are
+  named `<project>-<service>-1`. Scripts reach a container with `docker compose exec <service>`
+  (or `docker compose ps -q <service>`), not by a fixed name.
+- **Project name**: Tiny Guy sets `COMPOSE_PROJECT_NAME` to the copy's name. A script that passes
+  `--project-name X` or `-p X` to `docker compose`, or sets `COMPOSE_PROJECT_NAME=X`, overrides it:
+  every copy then shares project `X`, and starting one copy replaces the containers of the other.
+  Tiny Guy uses `X` for the copy's logs and Stop, leaves `container_name` as the compose files set
+  it, and warns on the repository card's gear and in the copy's start log. It reads the name from
+  the `up` and `down` commands and the scripts they run, and from `project_name`. A name from a
+  variable (`-p "${COMPOSE_PROJECT_NAME:-web}"`) isn't a hard-coded one.
+
+A copy that an earlier Tiny Guy started has its containers under the project name compose chose
+then. Its next Start, Stop or Migrate finds them (by the copy's override file) and keeps using
+that name for the copy, so Stop and Restart stop them and its volumes stay.
 
 ## `[env]`: fixed settings
 

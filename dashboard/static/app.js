@@ -920,11 +920,13 @@ async function toggleRecipe(card, repo, reload = false) {
   row("Start", rc.static ? "" : (rc.up || rc.command));
   row("Stop", rc.down);
   row("Migrate", rc.migrate ? `${rc.migrate}   (after Start, and the Migrate button)` : "");
-  row("Compose project", rc.project_name);
+  const cp = d.compose_project;
+  if (cp) row("Compose project", cp.shared ? `${cp.name}   (every copy's: set in ${cp.shared})` : `${cp.name}   (each copy has its own)`);
   row("Settings", Object.entries(rc.env || {}).map(([k, v]) => `${k}=${v}`).join("   "));
   row("Health", rc.health ? `${rc.health}   (must answer 200–399)` : "(none: any answer counts; add health = \"/…\")");
   row("Needs", (rc.needs || []).join(", "));
   panel.append(dl);
+  if (cp && cp.warning) panel.append(el("p", { class: "rc-note", text: cp.warning }));
   if (d.ports && d.ports.length) {
     const t = el("table", { class: "users ports" }, el("thead", {}, el("tr", {}, el("th", { text: "Service" }), el("th", { text: "Container port" }), el("th", { text: "Copy's port" }))));
     const tb = el("tbody");
@@ -936,6 +938,8 @@ async function toggleRecipe(card, repo, reload = false) {
     t.append(tb);
     panel.append(el("p", { class: "muted", text: "Each published port is mapped to the copy's own port on 127.0.0.1 by an override file; the repository is not changed:" }), t);
   }
+  const names = Object.entries(d.container_names || {});
+  if (names.length) panel.append(el("p", { class: "muted", text: `The override file also resets container_name (${names.map(([s, n]) => `${s}: ${n}`).join(", ")}), so Docker names each copy's containers by its compose project; scripts reach one with docker compose exec <service>.` }));
   if (d.external_networks && d.external_networks.length) panel.append(el("p", { class: "muted", text: `Docker networks it expects (made if missing): ${d.external_networks.join(", ")}` }));
   if (rc.links && rc.links.length) {
     const ul = el("ul", { class: "recipe-links" });

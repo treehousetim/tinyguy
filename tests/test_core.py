@@ -8,6 +8,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -1596,6 +1597,9 @@ class ServeFileTests(unittest.TestCase):
         y = srv.override_yaml(plan)
         self.assertIn('ports: !override\n      - "127.0.0.1:20000:80"', y)
         self.assertNotIn("php", y)
+        y = srv.override_yaml(plan, services)                        # container names reset, php too
+        self.assertIn('  php:\n    container_name: !reset null\n', y)
+        self.assertIn('  web:\n    container_name: !reset null\n    ports: !override\n      - "127.0.0.1:20000:80"', y)
 
     def test_site_names_fit_dns(self):
         self.assertEqual(srv.host_label("web", "alice"), "web-alice")
@@ -1603,6 +1607,232 @@ class ServeFileTests(unittest.TestCase):
         self.assertLessEqual(len(long), 63)
         self.assertTrue(long.endswith("-alice") and long.startswith("web-proj-116"))
         self.assertNotEqual(long, srv.host_label("web-PROJ-116-remove-old-card-payment-form-registration-code-path-2", "alice"))
+
+
+class CopyComposeProjectTests(unittest.TestCase):
+    """Two copies of one repository on one Docker: their own container names and project names."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.home = Path(self.d.name)
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def copy(self, name: str, files: dict) -> Path:
+        c = self.home / "projects" / name
+        for rel, text in files.items():
+            f = c / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text)
+            if f.name in ("up", "up.sh", "down", "down.sh"):
+                f.chmod(0o755)
+        srv.state_dir(self.home, name).mkdir(parents=True, exist_ok=True)
+        return c
+
+    def test_override_resets_every_container_name(self):
+        services = {"web": {"container": "web-nginx", "targets": [80]}, "php": {"container": "web-php", "targets": []},
+                    "db": {"container": "", "targets": [3306]}, "cron": {"container": "", "targets": []}}
+        plan = srv.port_plan(services, "web", 20000)
+        y = srv.override_yaml(plan, services)
+        self.assertIn('  web:\n    container_name: !reset null\n    ports: !override\n      - "127.0.0.1:20000:80"\n', y)
+        self.assertIn('  php:\n    container_name: !reset null\n', y)       # publishes no port: listed for the name
+        self.assertIn('  db:\n    ports: !override\n      - "127.0.0.1:20001:3306"\n', y)
+        self.assertNotIn("cron", y)                                           # no name, no port: not listed
+        self.assertEqual(y.count("container_name"), 2)
+        shared = srv.override_yaml(plan, services, reset_names=False)         # a project name every copy shares
+        self.assertNotIn("container_name", shared)
+        self.assertNotIn("php", shared)
+
+    @unittest.skipUnless(shutil.which("docker") and subprocess.run(["docker", "compose", "version"], capture_output=True).returncode == 0,
+                         "needs docker compose")
+    def test_compose_reads_the_override(self):
+        c = self.copy("web", {"docker/compose.yml": "services:\n  web:\n    image: nginx\n    container_name: web-nginx\n"
+                                                   "    ports: [\"8080:80\"]\n  php:\n    image: php\n    container_name: web-php\n"})
+        services = {"web": {"container": "web-nginx", "targets": [80]}, "php": {"container": "web-php", "targets": []}}
+        ov = self.home / "ov.yml"
+        ov.write_text(srv.override_yaml(srv.port_plan(services, "web", 20000), services))
+        out = subprocess.run(["docker", "compose", "-f", str(c / "docker/compose.yml"), "-f", str(ov), "config", "--format", "json"],
+                             capture_output=True, text=True, env={**os.environ, "COMPOSE_PROJECT_NAME": "web-proj-1"})
+        self.assertEqual(out.returncode, 0, out.stderr)
+        data = json.loads(out.stdout)
+        self.assertEqual(data["name"], "web-proj-1")
+        self.assertNotIn("container_name", data["services"]["web"])
+        self.assertNotIn("container_name", data["services"]["php"])
+        self.assertEqual([(p["host_ip"], str(p["published"]), p["target"]) for p in data["services"]["web"]["ports"]],
+                         [("127.0.0.1", "20000", 80)])
+
+    def test_each_copy_its_own_project_name(self):
+        files = {"docker/docker-compose.yml": "services: {}\n"}
+        a, b = self.copy("web", files), self.copy("web-PROJ-116", files)
+        ra, rb = srv.detect(a), srv.detect(b)
+        self.assertEqual(srv.project_name(self.home, "web", a, ra), ("web", ""))
+        self.assertEqual(srv.project_name(self.home, "web-PROJ-116", b, rb), ("web-proj-116", ""))
+        self.assertEqual(srv.copy_project("_My.Copy-2"), "mycopy-2")          # compose's form
+        self.assertEqual(srv.copy_project("..."), "copy")
+
+    def test_compose_env_carries_the_copys_project(self):
+        c = self.copy("web-b", {"compose.yaml": "services: {}\n"})
+        (srv.state_dir(self.home, "web-b") / "ports.env").write_text("PORT=20010\n")
+        from unittest import mock
+        with mock.patch.object(srv, "started_here", return_value=set()):
+            env = srv.compose_env(self.home, "web-b", c, srv.detect(c))
+        self.assertEqual(env["COMPOSE_PROJECT_NAME"], "web-b")
+
+    def test_an_earlier_releases_stack_keeps_its_name(self):
+        """A copy started before each copy had its own project: Stop finds its containers by the
+        copy's override file, stops them under that name, and the copy keeps the name."""
+        from unittest import mock
+        c = self.copy("web", {"docker/docker-compose.yml": "services: {}\n"})
+        ov = srv.state_dir(self.home, "web") / "compose.override.yml"
+        ov.write_text("services: {}\n")
+        other = srv.state_dir(self.home, "web-b") / "compose.override.yml"
+        ps = (f"docker\t{c}/docker/docker-compose.yml,{ov}\n"                     # this copy's
+              f"docker\t{c}/docker/docker-compose.yml,{ov}\n"
+              f"webb\t/x/compose.yml,{other}\n"                                    # another copy's
+              f"tg-test\t/elsewhere/compose.yml\n")
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append((cmd, kw.get("env", {}).get("COMPOSE_PROJECT_NAME")))
+            return subprocess.CompletedProcess(cmd, 0, ps if cmd[:2] == ["docker", "ps"] else "", "")
+
+        import contextlib, io
+        with mock.patch.object(srv.subprocess, "run", side_effect=run), mock.patch.object(srv.Path, "home", return_value=self.home), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(srv.started_here(self.home, "web", {}), {"docker"})
+            self.assertEqual(srv.stop("web"), 0)
+        down = [x for x in calls if x[0][:2] == ["bash", "-lc"]]
+        self.assertEqual(down, [(["bash", "-lc", "docker compose down"], "docker")])
+        self.assertEqual((srv.state_dir(self.home, "web") / srv.PROJECT_FILE).read_text(), "docker\n")
+        self.assertEqual(srv.project_name(self.home, "web", c, srv.detect(c)), ("docker", ""))   # kept, no Docker needed
+        self.assertFalse([x for x in calls if "--project-name" in x[0]])     # nothing else of this copy's to remove
+
+    def test_other_stacks_of_the_copy_are_removed(self):
+        from unittest import mock
+        c = self.copy("web", {"compose.yaml": "services: {}\n"})
+        ov = srv.state_dir(self.home, "web") / "compose.override.yml"
+        ps = f"web\t{c}/compose.yaml,{ov}\nold\t{c}/compose.yaml,{ov}\n"
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, ps if cmd[:2] == ["docker", "ps"] else "", "")
+
+        import contextlib, io
+        with mock.patch.object(srv.subprocess, "run", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(srv.project_name(self.home, "web", c, srv.detect(c), {}), ("web", ""))   # its own is there
+            srv._down_others(self.home, "web", "web", {}, c)
+        self.assertIn(["docker", "compose", "--project-name", "old", "down"], calls)
+        self.assertNotIn(["docker", "compose", "--project-name", "web", "down"], calls)
+
+    def start(self, name: str, services: dict) -> tuple[str, list, dict]:
+        """srv.start with Docker left out: (what it said, the commands it ran, the logs' env)."""
+        import contextlib, io
+        from unittest import mock
+        (srv.state_dir(self.home, name) / "ports.env").write_text("PORT=20000\nPORT_1=20001\n")
+        calls, logs = [], {}
+
+        def run(cmd, **kw):
+            calls.append((cmd, (kw.get("env") or {}).get("COMPOSE_PROJECT_NAME")))
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        def execvpe(prog, argv, env):
+            logs.update(env)
+            raise SystemExit(0)
+
+        out = io.StringIO()
+        with mock.patch.object(srv.subprocess, "run", side_effect=run), \
+                mock.patch.object(srv.Path, "home", return_value=self.home), \
+                mock.patch.object(srv, "_check_needs"), mock.patch.object(srv, "grant_containers", return_value=False), \
+                mock.patch.object(srv, "compose_services", return_value={"services": services, "external_networks": []}), \
+                mock.patch.object(srv.os, "chdir"), mock.patch.object(srv.os, "execvpe", side_effect=execvpe), \
+                mock.patch.dict(os.environ, {"USER": "pat"}), contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit):
+                srv.start(name)
+        return out.getvalue(), calls, logs
+
+    def test_start_uses_the_copys_project(self):
+        services = {"web": {"container": "web-nginx", "targets": [80]}, "php": {"container": "web-php", "targets": []}}
+        self.copy("web-b", {"docker/docker-compose.yml": "services: {}\n", "docker/up": "#!/bin/bash\ndocker compose up -d\n"})
+        said, calls, logs = self.start("web-b", services)
+        self.assertIn("compose project web-b (this copy's own)", said)
+        self.assertIn("container_name reset", said)
+        self.assertIn((["bash", "-lc", "./up"], "web-b"), calls)
+        self.assertEqual(logs["COMPOSE_PROJECT_NAME"], "web-b")                # the logs follow the same project
+        ov = (srv.state_dir(self.home, "web-b") / "compose.override.yml").read_text()
+        self.assertEqual(ov.count("container_name: !reset null"), 2)
+
+    def test_start_says_when_a_script_sets_the_name(self):
+        services = {"web": {"container": "web-nginx", "targets": [80]}}
+        self.copy("web-c", {"docker/docker-compose.yml": "services: {}\n",
+                            "docker/up": "#!/bin/bash\ndocker compose --project-name webdev up -d\n"})
+        said, calls, logs = self.start("web-c", services)
+        self.assertIn("tinyguy: warning: Every copy of this repository uses the compose project name webdev (set in docker/up)", said)
+        self.assertEqual(logs["COMPOSE_PROJECT_NAME"], "webdev")               # so the logs find its containers
+        self.assertNotIn("container_name", (srv.state_dir(self.home, "web-c") / "compose.override.yml").read_text())
+
+    def test_hard_coded_project_names_are_found(self):
+        found = {
+            "docker compose --project-name webdev up -d": "webdev",
+            "docker compose --project-name=webdev up -d": "webdev",
+            "docker compose -f docker-compose.yml -p webdev up -d": "webdev",
+            "docker compose -pwebdev up -d": "webdev",
+            "/usr/bin/docker-compose -p webdev up -d": "webdev",
+            "exec doppler run --project a --config dev -- \\\n  docker compose --project-name web_dev up -d": "web_dev",
+            "COMPOSE_PROJECT_NAME=webdev docker compose up -d": "webdev",
+            "export COMPOSE_PROJECT_NAME='webdev'": "webdev",
+            "docker compose --profile x --env-file .env -p 'webdev' up": "webdev",
+        }
+        for text, name in found.items():
+            with self.subTest(text):
+                self.assertEqual(srv.script_project(text), name)
+        not_fixed = (
+            "docker compose up -d",
+            "docker compose run -p 8080:80 web",                      # publishes a port
+            "docker run -p 8080:80 nginx",
+            "doppler secrets download -p web -c dev",
+            'docker compose -p "${COMPOSE_PROJECT_NAME:-webdev}" up -d',  # a variable: each copy's
+            "docker compose -p $PROJECT up -d",
+            "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-webdev}",
+            "# docker compose -p webdev up -d",
+            "ssh -p 22 host 'docker compose up'",
+        )
+        for text in not_fixed:
+            with self.subTest(text):
+                self.assertEqual(srv.script_project(text), "")
+
+    def test_a_shared_name_is_used_and_warned_about(self):
+        from unittest import mock
+        compose = {"docker/docker-compose.yml": "services: {}\n"}
+        c = self.copy("web", {**compose, "docker/up": "#!/bin/bash\ndocker compose -p webdev up -d\n"})
+        r = srv.detect(c)
+        self.assertEqual(r.project_name, "webdev")                           # rule 2 reads -p too
+        self.assertEqual(srv.project_name(self.home, "web", c, r), ("webdev", "docker/up"))
+        c = self.copy("web2", {**compose, "docker/up": "#!/bin/bash\ndocker compose up -d\n",
+                               "docker/down": "#!/bin/bash\ndocker compose --project-name webdev down\n"})
+        self.assertEqual(srv.fixed_project(c, srv.detect(c)), ("webdev", "docker/down"))
+        c = self.copy("api", {"compose.yaml": "services: {}\n",
+                              ".tinyguy.toml": '[serve]\nup = "docker compose -p api up -d"\n'})
+        self.assertEqual(srv.fixed_project(c, srv.detect(c)), ("api", "the up command, docker compose -p api up -d"))
+        c = self.copy("shop", {"compose.yaml": "services: {}\n", ".tinyguy.toml": '[serve]\nproject_name = "shop"\n'})
+        self.assertEqual(srv.fixed_project(c, srv.detect(c)), ("shop", "project_name in .tinyguy.toml"))
+        c = self.copy("site", {"compose.yaml": "services: {}\n", "up.sh": 'docker compose -p "${COMPOSE_PROJECT_NAME:-x}" up -d\n'})
+        self.assertEqual(srv.fixed_project(c, srv.detect(c)), ("", ""))
+        # the gear: the name, where it's set, and the warning; container names stay as they are
+        c = self.copy("web3", {**compose, "docker/up": "#!/bin/bash\ndocker compose -p webdev up -d\n"})
+        svc = {"services": {"php": {"container": "web-php", "targets": [80]}}, "external_networks": []}
+        with mock.patch.object(srv, "compose_services", return_value=svc), mock.patch.object(srv.Path, "home", return_value=self.home):
+            d = srv.describe(c)
+        self.assertEqual((d["compose_project"]["name"], d["compose_project"]["shared"]), ("webdev", "docker/up"))
+        self.assertIn("Every copy of this repository uses the compose project name webdev (set in docker/up)",
+                      d["compose_project"]["warning"])
+        self.assertEqual(d["container_names"], {})
+        c = self.copy("web4", compose)
+        with mock.patch.object(srv, "compose_services", return_value=svc), mock.patch.object(srv.Path, "home", return_value=self.home):
+            d = srv.describe(c)
+        self.assertEqual(d["compose_project"], {"name": "web4", "shared": "", "warning": ""})
+        self.assertEqual(d["container_names"], {"php": "web-php"})
 
 
 class ServeHelperTests(unittest.TestCase):
