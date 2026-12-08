@@ -1,0 +1,6 @@
+[options.PHP_DEPRECATIONS]
+label = "Show PHP deprecation notices"
+choices = ["on", "off"]   # a dropdown; default = true/false makes an on/off; else text
+default = "on"
+restart = "php"           # shown after a change: the compose service to restart (default: the site)
+help = "Off hides E_DEPRECATED until the libraries are upgraded."

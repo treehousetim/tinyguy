@@ -1,0 +1,7 @@
+[serve]
+migrate = "docker compose exec -T app ./migrate"
+health = "/healthz"
+
+[links]
+"/" = "App"
+"/admin/" = "Admin"

@@ -1,0 +1,9 @@
+[serve]
+dir = "src"
+prepare = "npm ci"
+command = "npm run dev -- --host 127.0.0.1 --port $PORT"
+proxy_host = true
+health = "/"
+
+[links]
+"/" = "Home"

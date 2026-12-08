@@ -1,0 +1,7 @@
+[options.PHP_DEPRECATIONS]
+choices = ["on", "off"]
+default = "on"
+x-toby-hidden = true
+
+[options.x-toby-region]
+label = "Region"

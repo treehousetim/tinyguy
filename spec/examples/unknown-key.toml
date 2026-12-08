@@ -1,0 +1,3 @@
+[serve]
+command = "make dev"
+comand = "make dev"

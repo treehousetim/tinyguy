@@ -1,0 +1,450 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/treehousetim/tinyguy/main/spec/schema.json",
+  "title": ".tinyguy.toml, spec 1",
+  "description": "How a repository's copies are served (docs/REPO-CONFIG.md). Applies to the file read from TOML: tables as objects, arrays as arrays. Names that start with x- are another host's settings, at every level, with any value. Not covered: what depends on the repository's other files (a compose file in dir) or on the host (names an option can't have: DENIED_OPTIONS in lib/tinyguy/serve.py).",
+  "type": "object",
+  "properties": {
+    "spec": {
+      "description": "The spec version the file was written for. Missing means 1. A host refuses a newer one. A TOML integer: a float (spec = 1.0) is refused too, which JSON Schema can't tell from 1.",
+      "type": "integer",
+      "const": 1
+    },
+    "serve": {
+      "$ref": "#/$defs/serve"
+    },
+    "links": {
+      "$ref": "#/$defs/links"
+    },
+    "env": {
+      "$ref": "#/$defs/env"
+    },
+    "options": {
+      "$ref": "#/$defs/options"
+    }
+  },
+  "patternProperties": {
+    "^x-": {
+      "description": "Another host's setting: skipped, whatever its value."
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "line": {
+      "type": "string",
+      "pattern": "^[^\\n]*$",
+      "description": "One line of text."
+    },
+    "inside": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\n]*$",
+      "not": {
+        "anyOf": [
+          {
+            "pattern": "^/"
+          },
+          {
+            "pattern": "(^|/)\\.\\.(/|$)"
+          }
+        ]
+      },
+      "description": "A path inside the repository: not starting with /, no .. part."
+    },
+    "sitePath": {
+      "type": "string",
+      "pattern": "^/\\S{0,200}$",
+      "description": "A path on the copy's site, starting with /."
+    },
+    "value": {
+      "type": [
+        "string",
+        "integer",
+        "number",
+        "boolean"
+      ],
+      "pattern": "^[^\\n]*$",
+      "description": "One line: text, a number or true/false."
+    },
+    "reservedName": {
+      "description": "Names Tiny Guy sets itself: not allowed in [env] or [options].",
+      "anyOf": [
+        {
+          "enum": [
+            "BASH_ENV",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "DOCKER_HOST",
+            "DOPPLER_TOKEN",
+            "ENV",
+            "HOME",
+            "LANG",
+            "LD_LIBRARY_PATH",
+            "LD_PRELOAD",
+            "LOGNAME",
+            "PATH",
+            "PORT",
+            "PWD",
+            "PYTHONPATH",
+            "SHELL",
+            "SITE_HOST",
+            "SITE_URL",
+            "USER",
+            "XDG_RUNTIME_DIR"
+          ]
+        },
+        {
+          "pattern": "^(PORT_|COMPOSE_|TINYGUY_)"
+        }
+      ]
+    },
+    "serve": {
+      "description": "How a copy starts. Without command, static, up or down: Docker Compose. A [serve] with only health and notes keeps the built-in rules for how it runs.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "command",
+            "compose",
+            "scripts"
+          ],
+          "description": "Worked out when missing: command or static -> command; up or down -> scripts; else compose."
+        },
+        "dir": {
+          "$ref": "#/$defs/inside",
+          "description": "The folder the commands run in. Default: ."
+        },
+        "up": {
+          "$ref": "#/$defs/line",
+          "description": "scripts: start, returning once the stack is up. compose: default docker compose up -d."
+        },
+        "down": {
+          "$ref": "#/$defs/line",
+          "description": "Stop. Default: docker compose down."
+        },
+        "prepare": {
+          "$ref": "#/$defs/line",
+          "description": "Runs before starting (a build, dependencies), when prepare_when says."
+        },
+        "prepare_when": {
+          "type": "string",
+          "pattern": "^(always|images|never|missing:(?!/)(?!(?:[^\\n]*/)?\\.\\.(?:/|$))[^\\n]+)$",
+          "description": "always, images, never or missing:<path inside the repository>. Worked out when missing."
+        },
+        "command": {
+          "$ref": "#/$defs/line",
+          "description": "A dev server in the foreground, listening on 127.0.0.1:$PORT."
+        },
+        "migrate": {
+          "$ref": "#/$defs/line",
+          "description": "Runs after up on every start, and from the Migrate button."
+        },
+        "compose_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/inside"
+          },
+          "description": "From the repository's top level. Default: the compose file in dir."
+        },
+        "project_name": {
+          "$ref": "#/$defs/line",
+          "description": "A compose project name the repository's scripts set: every copy uses it."
+        },
+        "site_service": {
+          "$ref": "#/$defs/line",
+          "description": "The compose service serving the site."
+        },
+        "proxy_host": {
+          "type": "boolean",
+          "description": "Send Host: 127.0.0.1:<port> upstream."
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "docker",
+              "doppler",
+              "node"
+            ]
+          }
+        },
+        "doppler": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+          },
+          "description": "project/config pairs its scripts read."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Shown on the repository card."
+        },
+        "health": {
+          "$ref": "#/$defs/sitePath",
+          "description": "A path that answers 200-399 when the site works."
+        },
+        "static": {
+          "$ref": "#/$defs/inside",
+          "description": "Serve this folder (inside dir) as plain files, after prepare."
+        }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "A dev server needs command (or static).",
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "command"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "static"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "description": "The repository's own scripts need up.",
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "scripts"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "up"
+            ]
+          }
+        },
+        {
+          "description": "down without kind, command or static means scripts, which need up.",
+          "if": {
+            "required": [
+              "down"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "kind"
+                  ]
+                },
+                {
+                  "required": [
+                    "command"
+                  ]
+                },
+                {
+                  "required": [
+                    "static"
+                  ]
+                }
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "up"
+            ]
+          }
+        }
+      ],
+      "dependentSchemas": {
+        "static": {
+          "description": "static is a dev server of its own: not with command, up or down, and kind command if written.",
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "up"
+                ]
+              },
+              {
+                "required": [
+                  "down"
+                ]
+              }
+            ]
+          },
+          "properties": {
+            "kind": {
+              "const": "command"
+            }
+          }
+        }
+      }
+    },
+    "links": {
+      "description": "\"/path\" = \"description\": the pages people open, in order.",
+      "type": "object",
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        },
+        "^/\\S{0,200}$": {
+          "type": "string",
+          "pattern": "^[^\\n]*\\S[^\\n]*$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "env": {
+      "description": "NAME = value: fixed settings every copy gets. A value may use ${NAME}.",
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "$ref": "#/$defs/reservedName"
+        }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        },
+        "^[A-Z][A-Z0-9_]{0,63}$": {
+          "$ref": "#/$defs/value"
+        }
+      },
+      "additionalProperties": false
+    },
+    "options": {
+      "description": "[options.NAME]: settings a copy's site starts with, set per copy, branch or repository on the host.",
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "$ref": "#/$defs/reservedName"
+        }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        },
+        "^[A-Z][A-Z0-9_]{0,63}$": {
+          "$ref": "#/$defs/option"
+        }
+      },
+      "additionalProperties": false
+    },
+    "option": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "bool",
+            "choice",
+            "text"
+          ],
+          "description": "Worked out when missing: choices -> choice; a default of true or false -> bool; else text."
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "default": {
+          "type": [
+            "string",
+            "integer",
+            "number",
+            "boolean"
+          ],
+          "description": "For bool and choice: one of the choices (true or false for bool)."
+        },
+        "restart": {
+          "type": "string",
+          "pattern": "^([A-Za-z0-9_.-]{1,64})?$",
+          "description": "The compose service to restart after a change."
+        },
+        "help": {
+          "type": "string"
+        }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "A choice needs choices.",
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "choice"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "choices"
+            ],
+            "properties": {
+              "choices": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "description": "choices, when written for a choice, aren't empty.",
+          "if": {
+            "required": [
+              "choices"
+            ],
+            "not": {
+              "required": [
+                "type"
+              ]
+            }
+          },
+          "then": {
+            "properties": {
+              "choices": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

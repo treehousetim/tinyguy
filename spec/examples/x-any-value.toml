@@ -1,0 +1,19 @@
+x-a-string = "text"
+x-an-integer = 1
+x-a-float = 1.5
+x-a-bool = false
+x-a-date = 2026-12-08
+x-a-datetime = 2026-12-08T10:00:00Z
+x-a-time = 10:00:00
+x-an-array = [1, "two", [3]]
+x-an-inline-table = { a = 1, b = { c = [] } }
+
+[[x-an-array-of-tables]]
+name = "one"
+
+[[x-an-array-of-tables]]
+name = "two"
+
+[serve]
+command = "make dev"
+x-toby-anything = { unknown = "keys", inside = ["are", "fine"] }

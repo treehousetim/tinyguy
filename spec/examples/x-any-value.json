@@ -1,0 +1,1 @@
+{"valid": true, "ignored": ["x-a-string", "x-an-integer", "x-a-float", "x-a-bool", "x-a-date", "x-a-datetime", "x-a-time", "x-an-array", "x-an-inline-table", "x-an-array-of-tables", "serve.x-toby-anything"]}

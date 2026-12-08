@@ -1,0 +1,10 @@
+[serve]
+command = "make dev"
+
+[links]
+"/" = "Home"
+x-toby-pin = "/"
+
+[env]
+LOG_LEVEL = "info"
+x-toby-secret-ref = "vault://dev"

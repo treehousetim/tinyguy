@@ -901,10 +901,12 @@ async function toggleRecipe(card, repo, reload = false) {
   if (!r.describe) { panel.append(el("p", { class: "muted", text: r.note || "Nothing to show." })); return; }
   const d = r.describe, rc = d.recipe;
   const specLink = () => el("a", { href: "/docs/repo-config", target: "_blank", rel: "noopener", text: "how to write a .tinyguy.toml" });
+  // x- names in the file: another host's settings, which this Tiny Guy skips (information, not a warning)
+  const otherHosts = () => (d.ignored || []).length ? [el("p", { class: "muted", text: `For other hosts (not used here): ${d.ignored.join(", ")}` })] : [];
   if (!d.configured) {
     panel.append(el("h3", { text: "Serve settings · not served" }),
       el("p", {}, `${rc.source}. Copies of it work as code (clone, Claude, terminal) without a site. To serve it, the repository commits a `,
-        el("code", { text: ".tinyguy.toml" }), " (", specLink(), ")."));
+        el("code", { text: ".tinyguy.toml" }), " (", specLink(), ")."), ...otherHosts());
     return;
   }
   const kinds = { scripts: "its own scripts (Docker)", compose: "Docker Compose", command: "a dev server" };
@@ -947,6 +949,7 @@ async function toggleRecipe(card, repo, reload = false) {
     panel.append(el("p", { class: "muted", text: "Links (shown on each copy):" }), ul);
   }
   for (const n of rc.notes || []) panel.append(el("p", { class: "rc-note", text: n }));
+  panel.append(...otherHosts());
   if (r.doppler && r.doppler.refs && r.doppler.refs.length) panel.append(renderDoppler(repo, r.doppler));
   const pre = el("pre", { class: "toml", text: d.toml });
   const details = el("details", {}, el("summary", { text: d.from_file ? "What the Tiny Guy read (.tinyguy.toml)" : "The .tinyguy.toml for this, to commit and change" }));

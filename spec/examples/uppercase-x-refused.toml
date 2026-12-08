@@ -1,0 +1,3 @@
+[serve]
+command = "make dev"
+X-toby-timeout = 900

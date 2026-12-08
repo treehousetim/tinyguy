@@ -1,5 +1,12 @@
 # `.tinyguy.toml`: how a repository is served
 
+This page is the specification for `.tinyguy.toml`, spec 1. Tiny Guy is its reference
+implementation. Other hosts that serve repositories from this file follow this page, and
+propose changes to it in this repository,
+[treehousetim/tinyguy](https://github.com/treehousetim/tinyguy). Settings for one host
+only go in names that start with `x-<host>` ([Spec version and other hosts' settings](#spec-version-and-other-hosts-settings)).
+The same rules, as files a program can check, are in [`spec/`](#machine-readable-files).
+
 A Tiny Guy serves a repository's copies (a dev site per copy, per person) as the
 repository's own `.tinyguy.toml` says. Without one, a short list of plain rules (below)
 covers the common setups; any other repository is code only: people can clone it, work on
@@ -40,6 +47,9 @@ matches what the rule found, as a starting point.
 
 The dashboard shows the file's settings under the repository card's gear. It refuses a
 file with mistakes (unknown keys, wrong types, missing required keys) and shows the error.
+
+At the top level, a file has `spec`, `[serve]`, `[links]`, `[env]` and `[options]`, each
+optional, and names that start with `x-`. Any other top-level key or table is an error.
 
 ## What a copy gets
 
@@ -110,7 +120,8 @@ Rarely needed; each is worked out when not set:
 | `kind` | `command`, `scripts` or `compose`, to set the kind explicitly. |
 | `needs` | `docker`, `node`, `doppler`: worked out from the setup; checked before starting. |
 
-Unknown keys are an error. All paths are inside the repository (no `/…`, no `..`).
+Unknown keys are an error, except names that start with `x-` ([other hosts' settings](#spec-version-and-other-hosts-settings)).
+All paths are inside the repository (no `/…`, no `..`).
 
 Every command gets, as environment variables, and so does the copy's Claude:
 
@@ -270,6 +281,76 @@ choices = ["on", "off"]
 default = "on"
 restart = "php"
 ```
+
+## Spec version and other hosts' settings
+
+```toml
+spec = 1
+```
+
+`spec` is the version of this specification the file was written for: a whole number, at the
+top level. Without it, the file is read as spec 1. A host refuses a file written for a newer
+spec than it reads, and says which. Tiny Guy reads up to spec 1, and refuses `spec = 2` with:
+
+```
+.tinyguy.toml: written for spec 2; this Tiny Guy reads up to spec 1 (upgrade Tiny Guy)
+```
+
+A `spec` that isn't a whole number of 1 or higher (`spec = "1"`, `spec = 0`, `spec = 1.0`)
+is an error: `spec must be a whole number, 1 or higher`.
+
+**`x-` names** hold settings for one host that other hosts don't read. A key or table whose
+name starts with `x-` (lowercase), at any level, is skipped, whatever its value: no error and
+no warning. That covers top-level tables, keys inside `[serve]`, `[links]`, `[env]` and
+`[options.NAME]`, and option names in `[options]`. Every other unknown key or table is an
+error that refuses the file. A host's own names start with the host's name, for example Toby's:
+
+```toml
+[x-toby]
+preview = true
+
+[x-toby.env]
+PREVIEW_MODE = "1"
+
+[serve]
+up = "./up.sh"
+x-toby-timeout = 900
+
+[options.PHP_DEPRECATIONS]
+choices = ["on", "off"]
+default = "on"
+x-toby-hidden = true
+```
+
+`[env]` and `[options]` never read an `x-` name as a variable: names there are `UPPER_CASE`.
+Names are case-sensitive: `X-toby` is an unknown key. The repository card's gear
+lists the names it skipped, dotted from the top level: "For other hosts (not used here):
+x-toby, serve.x-toby-timeout, options.PHP_DEPRECATIONS.x-toby-hidden".
+
+Tiny Guy releases before v0.18.18 refuse a file with an `x-` key in `[serve]`, `[links]` or
+`[env]` as an unknown key, leave out an option with one, and skip a top-level `spec` or `x-`
+table without reading it.
+
+## Machine-readable files
+
+The [`spec/`](https://github.com/treehousetim/tinyguy/tree/main/spec) folder of this
+repository has spec 1 as files a program can check:
+
+- [`spec/schema.json`](https://github.com/treehousetim/tinyguy/blob/main/spec/schema.json):
+  JSON Schema (draft 2020-12) for the file read from TOML (tables as objects): every table,
+  key, type and allowed value, which keys are required, and `x-` names at every level. What
+  depends on the repository's other files (a compose file in `dir`) or on the host (names an
+  option can't have, `DENIED_OPTIONS` in `lib/tinyguy/serve.py`) isn't in it, and neither is
+  the difference between a TOML integer and a float (`spec = 1.0` is refused).
+- [`spec/examples/`](https://github.com/treehousetim/tinyguy/tree/main/spec/examples): files,
+  each `NAME.toml` with its expected result in `NAME.json`. A file that is read:
+  `{"valid": true, "ignored": ["x-toby", "serve.x-toby-timeout"]}`, where `ignored` lists its
+  `x-` names, dotted from the top level, in any order. A file that is refused:
+  `{"valid": false, "error_contains": "unknown key"}`, where the error message includes that
+  text (Tiny Guy's wording). Each example is checked with a compose file in its `dir`.
+
+Tiny Guy's tests read every example with Tiny Guy's own parser and check its result, and
+check that the schema and the parser have the same keys.
 
 ## Writing one for a repository
 

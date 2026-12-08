@@ -168,7 +168,8 @@ fails; invitations from the Users page. `dev mail status`, `dev mail test`. See
 | `setup/usb/` | The automated-install stick: `preseed.cfg`, `late.sh`, `build-usb.sh`. |
 | `docs/NEW-SERVER.md` | **The checklist for a new server**, firmware settings included. |
 | `docs/USERS.md` | **People on the machine**: roles, invitations, the welcome wizard, groups, the security model. |
-| `docs/REPO-CONFIG.md` | How a repository says how its copies are served (`.tinyguy.toml`). |
+| `docs/REPO-CONFIG.md` | How a repository says how its copies are served (`.tinyguy.toml`): the specification, which Tiny Guy implements. |
+| `spec/` | The same specification as files a program can check: `schema.json` (JSON Schema) and `examples/` with their expected results. |
 | `docs/PRINTERS.md` | Printers and scanners on the machine's network. |
 
 ### Machine config

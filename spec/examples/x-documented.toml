@@ -1,0 +1,14 @@
+[x-toby]
+preview = true
+
+[x-toby.env]
+PREVIEW_MODE = "1"
+
+[serve]
+up = "./up.sh"
+x-toby-timeout = 900
+
+[options.PHP_DEPRECATIONS]
+choices = ["on", "off"]
+default = "on"
+x-toby-hidden = true

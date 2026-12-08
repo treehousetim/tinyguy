@@ -1,0 +1,16 @@
+[serve]
+dir = "docker"
+up = "./up"
+down = "./down"
+migrate = "./migrate"
+doppler = ["web/dev"]
+health = "/login/"
+
+[links]
+"/login/" = "Sign in"
+
+[options.PHP_DEPRECATIONS]
+label = "Show PHP deprecation notices"
+choices = ["on", "off"]
+default = "on"
+restart = "php"

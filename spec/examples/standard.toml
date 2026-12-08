@@ -1,0 +1,11 @@
+[serve]
+up = "./up.sh"
+down = "./down.sh"
+prepare = "./build-images"
+doppler = ["api/dev_local"]
+health = "/api/health"
+
+[links]
+"/api/swagger/" = "API docs (Swagger)"
+"/riverui/" = "Job queue (River UI)"
+"/api/health" = "API health"

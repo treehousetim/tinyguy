@@ -36,6 +36,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 RECIPE_FILE = ".tinyguy.toml"
+SPEC = 1                     # the newest spec version of the file this Tiny Guy reads (spec/schema.json)
 PORTS_PER_COPY = 10
 BASE_PORT = 20000            # the copies' port blocks start here
 SLOTS_PER_ACCOUNT = 20       # copies served at once per person
@@ -70,6 +71,8 @@ class Recipe:
     env: dict[str, str] = field(default_factory=dict)         # [env]: fixed settings, ${NAME} expanded
     links: list[list[str]] = field(default_factory=list)      # [[path, description], ...] from [links]
     implied: list[str] = field(default_factory=list)          # keys worked out, not written (left out of to_toml)
+    ignored: list[str] = field(default_factory=list)          # x- names in the file (other hosts' settings), dotted
+    error: str = ""                 # why the file is refused ("" when it isn't)
 
     def to_toml(self) -> str:
         """The .tinyguy.toml that pins this down: only what can't be worked out, plus a
@@ -94,6 +97,53 @@ class Recipe:
 
 # ------------------------------------------------------------------ the repository's file
 
+# The keys the file may have (docs/REPO-CONFIG.md); tests/test_spec.py checks spec/schema.json has the same.
+TOP_KEYS = ("spec", "serve", "links", "env", "options")
+SERVE_KEYS = tuple(f for f in Recipe.__dataclass_fields__
+                   if f not in ("source", "links", "implied", "env", "ignored", "error"))
+OPTION_KEYS = ("label", "type", "choices", "default", "restart", "help")
+
+
+def drop_other_hosts(table: dict, at: str = "") -> tuple[dict, list[str]]:
+    """The table without the names that start with x-, at every level (another host's
+    settings: ignored, whatever their value), and those names, dotted (serve.x-toby-timeout)."""
+    out, dropped = {}, []
+    for k, v in table.items():
+        name = f"{at}.{k}" if at else k
+        if k.startswith("x-"):
+            dropped.append(name)
+        elif isinstance(v, dict):
+            out[k], more = drop_other_hosts(v, name)
+            dropped += more
+        else:
+            out[k] = v
+    return out, dropped
+
+
+def load_file(text: str) -> tuple[dict, list[str]]:
+    """A .tinyguy.toml's text -> (its tables, without x- names; the x- names it had), or
+    ValueError: it doesn't parse, it's written for a newer spec, or it has an unknown
+    top-level key. The tables themselves are checked by parse, parse_links, parse_env and
+    declared_options."""
+    try:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        raise ValueError(f"doesn't parse: {e}") from None
+    doc, ignored = drop_other_hosts(doc)
+    spec = doc.get("spec", 1)
+    if isinstance(spec, bool) or not isinstance(spec, int) or spec < 1:
+        raise ValueError("spec must be a whole number, 1 or higher")
+    if spec > SPEC:
+        raise ValueError(f"written for spec {spec}; this Tiny Guy reads up to spec {SPEC} (upgrade Tiny Guy)")
+    unknown = sorted(set(doc) - set(TOP_KEYS))
+    if unknown:
+        raise ValueError(f"unknown key(s) at the top level: {', '.join(unknown)}")
+    for k in ("serve", "links", "env", "options"):
+        if k in doc and not isinstance(doc[k], dict):
+            raise ValueError(f"{k} must be a table ([{k}])")
+    return doc, ignored
+
+
 def _read(p: Path, limit: int = 200_000) -> str:
     try:
         return p.read_text(errors="replace")[:limit]
@@ -111,8 +161,7 @@ def parse(raw: dict, copy: Path | None = None) -> Recipe:
     What isn't written is worked out: kind from the keys (command -> a dev server,
     up/down -> the repository's scripts, else Docker Compose), the compose file from
     the folder, needs from the kind, and when prepare runs."""
-    known = {f for f in Recipe.__dataclass_fields__ if f not in ("source", "links", "implied", "env")}
-    unknown = sorted(set(raw) - known)
+    unknown = sorted(set(raw) - set(SERVE_KEYS))
     if unknown:
         raise ValueError(f"unknown key(s): {', '.join(unknown)}")
     implied = []
@@ -341,32 +390,34 @@ def detect(copy: Path) -> Recipe:
     """How this copy is served: its .tinyguy.toml, else the first rule that matches (RULES)."""
     f = copy / RECIPE_FILE
     if f.is_file():
+        ignored: list[str] = []
+
+        def refused(e: ValueError) -> Recipe:
+            return Recipe("none", f"{RECIPE_FILE}: {e}", ignored=ignored, error=str(e))
+
         try:
-            doc = tomllib.loads(_read(f))
-        except tomllib.TOMLDecodeError as e:
-            return Recipe("none", f"{RECIPE_FILE} doesn't parse: {e}")
-        try:
+            doc, ignored = load_file(_read(f))
             links = parse_links(doc.get("links"))
             env = parse_env(doc.get("env"))
         except ValueError as e:
-            return Recipe("none", f"{RECIPE_FILE}: {e}")
+            return refused(e)
         serve = doc.get("serve")
         extras = {"health", "notes"}
-        if serve is not None and not (isinstance(serve, dict) and set(serve) <= extras):
+        if serve is not None and not set(serve) <= extras:
             try:
                 r = parse(serve, copy)
             except ValueError as e:
-                return Recipe("none", f"{RECIPE_FILE}: {e}")
+                return refused(e)
         else:   # no [serve], or one that only adds health / notes: the rules decide how it runs
             r = _by_rules(copy)
             if serve:
                 try:
                     extra = parse({"kind": "command", "command": "x", **serve})
                 except ValueError as e:
-                    return Recipe("none", f"{RECIPE_FILE}: {e}")
+                    return refused(e)
                 if r.kind != "none":
                     r.health, r.notes = extra.health, extra.notes
-        r.links, r.env = links, env
+        r.links, r.env, r.ignored = links, env, ignored
         return r
     return _by_rules(copy)
 
@@ -745,11 +796,9 @@ def declared_options(copy: Path) -> tuple[dict, str]:
     if not f.is_file():
         return {}, ""
     try:
-        raw = tomllib.loads(_read(f)).get("options") or {}
-    except tomllib.TOMLDecodeError as e:
-        return {}, f"{RECIPE_FILE} doesn't parse: {e}"
-    if not isinstance(raw, dict):
-        return {}, f"{RECIPE_FILE}: [options] must be a table"
+        raw = load_file(_read(f))[0].get("options") or {}
+    except ValueError as e:
+        return {}, f"{RECIPE_FILE}: {e}"
     out, errs = {}, []
     for name, o in raw.items():
         if not option_name_ok(name) or not isinstance(o, dict):
@@ -759,7 +808,7 @@ def declared_options(copy: Path) -> tuple[dict, str]:
             errs.append(f"options.{name}: changes how programs start (a loader, hook or tool setting): "
                         "not an option (set it in [env])")
             continue
-        unknown = set(o) - {"label", "type", "choices", "default", "restart", "help"}
+        unknown = set(o) - set(OPTION_KEYS)
         # type: as written, else worked out (choices -> a dropdown, true/false -> on/off, else text)
         typ = o.get("type") or ("choice" if "choices" in o else "bool" if isinstance(o.get("default"), bool) else "text")
         choices = o.get("choices", ["true", "false"] if typ == "bool" else [])
@@ -771,6 +820,13 @@ def declared_options(copy: Path) -> tuple[dict, str]:
             continue
         if typ not in ("bool", "choice", "text"):
             errs.append(f"options.{name}: type must be bool, choice or text")
+            continue
+        wrong = [k for k in ("label", "help", "restart") if k in o and not isinstance(o[k], str)]
+        if wrong:
+            errs.append(f"options.{name}: {', '.join(wrong)} must be text")
+            continue
+        if "choices" in o and not (isinstance(choices, list) and all(isinstance(c, str) for c in choices)):
+            errs.append(f"options.{name}: choices must be a list of text")
             continue
         if typ == "choice" and not (isinstance(choices, list) and choices and all(isinstance(c, str) for c in choices)):
             errs.append(f"options.{name}: a choice needs choices")
@@ -1025,7 +1081,8 @@ def describe(copy: Path) -> dict:
     """What the dashboard shows: the recipe, and for Docker setups the services and the port plan."""
     r = detect(copy)
     out = {"recipe": asdict(r), "toml": r.to_toml() if r.kind != "none" else "",
-           "configured": r.kind != "none", "from_file": r.source == RECIPE_FILE, "rules": list(RULES)}
+           "configured": r.kind != "none", "from_file": r.source == RECIPE_FILE, "rules": list(RULES),
+           "ignored": r.ignored}
     if r.kind in ("compose", "scripts"):
         info = compose_services(copy, r)
         services = info.get("services", {})

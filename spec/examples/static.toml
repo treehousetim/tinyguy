@@ -1,0 +1,4 @@
+[serve]
+prepare = "npm run build"
+static = "dist"
+health = "/"

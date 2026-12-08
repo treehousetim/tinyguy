@@ -1,0 +1,2 @@
+[serve]
+command = "npm run dev -- --port $PORT --host 127.0.0.1"

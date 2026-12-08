@@ -1,0 +1,8 @@
+[x-toby]
+preview = true
+
+[x-toby.env]
+PREVIEW_MODE = "1"
+
+[serve]
+command = "make dev"

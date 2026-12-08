@@ -1,0 +1,179 @@
+"""The .tinyguy.toml spec's machine-readable files (spec/): Tiny Guy's parser gives every
+example's expected result, and spec/schema.json has the keys the parser accepts."""
+import json
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "lib")]
+import hermetic  # noqa: E402,F401
+from tinyguy import serve as srv  # noqa: E402
+
+SPEC = ROOT / "spec"
+SCHEMA = json.loads((SPEC / "schema.json").read_text())
+
+
+def read_example(toml: Path) -> tuple[str, list[str]]:
+    """(the error, "" when it's read; its x- names) from Tiny Guy's parser, for a copy with
+    this file and a compose file in its top level and in its dir."""
+    with tempfile.TemporaryDirectory() as d:
+        copy = Path(d)
+        text = toml.read_text()
+        (copy / srv.RECIPE_FILE).write_text(text)
+        (copy / "compose.yaml").write_text("services: {}\n")
+        try:
+            folder = (tomllib.loads(text).get("serve") or {}).get("dir")
+        except (tomllib.TOMLDecodeError, AttributeError):
+            folder = None
+        if isinstance(folder, str) and srv._rel_ok(folder):
+            (copy / folder).mkdir(parents=True, exist_ok=True)
+            (copy / folder / "compose.yaml").write_text("services: {}\n")
+        r = srv.detect(copy)
+        _, opt_err = srv.declared_options(copy)
+        return "; ".join(e for e in (r.error, opt_err) if e), r.ignored
+
+
+class ExampleTests(unittest.TestCase):
+    def test_every_example_has_its_expected_result(self):
+        examples = sorted(SPEC.glob("examples/*.toml"))
+        self.assertGreater(len(examples), 10)
+        for toml in examples:
+            with self.subTest(toml.name):
+                want = json.loads(toml.with_suffix(".json").read_text())
+                self.assertLessEqual(set(want), {"valid", "ignored", "error_contains"}, "result keys")
+                err, ignored = read_example(toml)
+                if want["valid"]:
+                    self.assertEqual(err, "")
+                    self.assertEqual(sorted(ignored), sorted(want.get("ignored", [])))
+                else:
+                    self.assertNotEqual(err, "", "refused")
+                    self.assertIn(want["error_contains"], err)
+
+    def test_every_example_has_a_result_file(self):
+        tomls = {p.stem for p in SPEC.glob("examples/*.toml")}
+        results = {p.stem for p in SPEC.glob("examples/*.json")}
+        self.assertEqual(tomls, results)
+
+    def test_documented_files_are_examples(self):
+        """Every complete file in docs/REPO-CONFIG.md (a TOML block with [serve]) is one of the examples."""
+        import re
+        doc = (ROOT / "docs" / "REPO-CONFIG.md").read_text()
+        blocks = [b for b in re.findall(r"```toml\n(.*?)```", doc, re.S) if "[serve]" in b]
+        examples = [tomllib.loads(p.read_text()) for p in SPEC.glob("examples/*.toml")]
+        for b in blocks:
+            with self.subTest(b.splitlines()[0]):
+                self.assertIn(tomllib.loads(b), examples)
+
+
+class SchemaTests(unittest.TestCase):
+    """spec/schema.json and the parser accept the same keys (the standard library can't
+    validate JSON Schema, so the key sets and allowed values are compared)."""
+
+    defs = SCHEMA["$defs"]
+
+    def keys(self, node: dict) -> set:
+        return set(node.get("properties", {}))
+
+    def test_draft_and_spec_version(self):
+        self.assertEqual(SCHEMA["$schema"], "https://json-schema.org/draft/2020-12/schema")
+        self.assertEqual(SCHEMA["properties"]["spec"]["const"], srv.SPEC)
+
+    def test_top_level(self):
+        self.assertEqual(self.keys(SCHEMA), set(srv.TOP_KEYS))
+
+    def test_serve(self):
+        self.assertEqual(self.keys(self.defs["serve"]), set(srv.SERVE_KEYS))
+        props = self.defs["serve"]["properties"]
+        self.assertEqual(set(props["kind"]["enum"]), set(srv.KINDS))
+        self.assertEqual(set(props["needs"]["items"]["enum"]), set(srv.NEEDS))
+        for w in srv.PREPARE_WHEN:
+            self.assertRegex(w, props["prepare_when"]["pattern"])
+
+    def test_options(self):
+        self.assertEqual(self.keys(self.defs["option"]), set(srv.OPTION_KEYS))
+        self.assertEqual(set(self.defs["option"]["properties"]["type"]["enum"]), {"bool", "choice", "text"})
+        reserved = self.defs["reservedName"]["anyOf"]
+        self.assertEqual(set(reserved[0]["enum"]), srv.RESERVED_OPTIONS)
+        self.assertEqual(reserved[1]["pattern"], "^(" + "|".join(srv.RESERVED_PREFIXES) + ")")
+        for table in ("env", "options"):
+            self.assertEqual(self.defs[table]["patternProperties"].keys() - {"^x-"}, {srv.OPTION_NAME_RE.pattern})
+
+    def test_x_names_at_every_level(self):
+        tables = [SCHEMA] + [n for n in self.defs.values() if n.get("type") == "object"]
+        self.assertEqual(len(tables), 6)      # the top level, serve, links, env, options, an option
+        for t in tables:
+            with self.subTest(t.get("description", "")[:30]):
+                self.assertIn("^x-", t["patternProperties"])
+                self.assertIs(t["additionalProperties"], False)
+
+
+class OtherHostsTests(unittest.TestCase):
+    """spec and x- names (docs/REPO-CONFIG.md, Spec version and other hosts' settings)."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.copy = Path(self.d.name)
+        (self.copy / "compose.yaml").write_text("services: {}\n")
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def detect(self, text: str):
+        (self.copy / srv.RECIPE_FILE).write_text(text)
+        return srv.detect(self.copy)
+
+    def test_spec(self):
+        for text in ("", "spec = 1\n"):
+            self.assertEqual(self.detect(text + '[serve]\ncommand = "x"\n').error, "")
+        r = self.detect('spec = 3\n[serve]\ncommand = "x"\nfuture = 1\n')     # the spec, not the key, is the error
+        self.assertEqual((r.kind, r.error), ("none", "written for spec 3; this Tiny Guy reads up to spec 1 (upgrade Tiny Guy)"))
+        self.assertEqual(r.source, ".tinyguy.toml: " + r.error)
+        for bad in ('"1"', "0", "-1", "1.0", "true", "[1]"):
+            with self.subTest(bad):
+                self.assertEqual(self.detect(f"spec = {bad}\n").error, "spec must be a whole number, 1 or higher")
+
+    def test_x_names_are_skipped_at_every_level(self):
+        r = self.detect('[x-toby]\na = 1\n[x-toby.env]\nB = "2"\n'
+                        '[serve]\ncommand = "x"\nx-toby-timeout = 900\n'
+                        '[links]\n"/" = "Home"\nx-toby-pin = "/"\n'
+                        '[env]\nA = "b"\nx-toby-ref = { vault = "x" }\n')
+        self.assertEqual(r.error, "")
+        self.assertEqual((r.kind, r.links, r.env), ("command", [["/", "Home"]], {"A": "b"}))
+        self.assertEqual(r.ignored, ["x-toby", "serve.x-toby-timeout", "links.x-toby-pin", "env.x-toby-ref"])
+        d = srv.describe(self.copy)
+        self.assertEqual(d["ignored"], r.ignored)
+        self.assertNotIn("x-", d["toml"])
+
+    def test_x_names_in_options(self):
+        (self.copy / srv.RECIPE_FILE).write_text('[options.A]\nchoices = ["1", "2"]\ndefault = "1"\nx-toby-hidden = true\n'
+                                                 '[options.x-toby-region]\nlabel = "Region"\n')
+        opts, err = srv.declared_options(self.copy)
+        self.assertEqual((sorted(opts), err), (["A"], ""))
+        self.assertEqual(srv.detect(self.copy).ignored, ["options.A.x-toby-hidden", "options.x-toby-region"])
+
+    def test_other_unknown_names_are_errors(self):
+        for text, where in (('[serve]\ncommand = "x"\nX-toby = 1\n', "X-toby"),      # x- is lowercase
+                            ('[serve]\ncommand = "x"\ntoby-timeout = 1\n', "toby-timeout"),
+                            ('[checks.test]\nx-toby-timeout = 900\n', "checks"),     # not a spec 1 table
+                            ('serve = "x"\n', "serve must be a table")):
+            with self.subTest(text):
+                r = self.detect(text)
+                self.assertEqual(r.kind, "none")
+                self.assertIn(where, r.error)
+        (self.copy / srv.RECIPE_FILE).write_text('[options.A]\nlabel = 3\n[options.B]\nchoices = [1, 2]\n[options.C]\n')
+        opts, err = srv.declared_options(self.copy)
+        self.assertEqual(sorted(opts), ["C"])
+        self.assertIn("options.A: label must be text", err)
+        self.assertIn("options.B: choices must be a list of text", err)
+
+    def test_a_refused_file_refuses_its_options_too(self):
+        (self.copy / srv.RECIPE_FILE).write_text('spec = 2\n[options.A]\ndefault = "1"\n')
+        self.assertEqual(srv.declared_options(self.copy), ({}, ".tinyguy.toml: written for spec 2; this Tiny Guy "
+                                                               "reads up to spec 1 (upgrade Tiny Guy)"))
+
+
+if __name__ == "__main__":
+    unittest.main()

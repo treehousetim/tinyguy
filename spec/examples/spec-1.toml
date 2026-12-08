@@ -1,0 +1,5 @@
+spec = 1
+
+[serve]
+command = "make dev"
+health = "/"
