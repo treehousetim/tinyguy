@@ -1367,6 +1367,134 @@ class ProjectOpsTests(unittest.TestCase):
         h.handle({"op": "catalog_add", **admin, "repo": "other/app"})     # added again: back in the catalog
         self.assertEqual(h.config().catalog_entry("other/app").label, "The app")
 
+    ADMIN = {"actor": "alice@example.com", "role": "admin"}
+
+    def test_catalog_groups_are_for_admins(self):
+        h, admin = self.h, self.ADMIN
+        h.handle({"op": "catalog_add", **admin, "repo": "other/app"})
+        r = h.handle({"op": "catalog_group_create", **admin, "label": "The Shop", "repos": ["example-org/WEB", "other/app"]})
+        self.assertEqual((r["group"]["name"], [x["repo"] for x in r["group"]["repos"]]),
+                         ("the-shop", ["example-org/web", "Other/App"]), "the catalog's spelling")
+        self.assertFalse(r["group"]["read_only"])
+        f = self.cd.parent / "catalog-groups.d" / "the-shop.toml"
+        self.assertTrue(f.is_file())
+        g = h.config().catalog_group("the-shop")
+        self.assertEqual((g.label, g.repos, g.added_by), ("The Shop", ("example-org/web", "Other/App"), "alice@example.com"))
+        self.assertEqual(h.handle({"op": "catalog_group_create", **admin, "label": "The Shop",
+                                   "repos": ["example-org/web", "other/app"]})["group"]["name"], "the-shop-2")
+        for bad in ({"label": "x", "repos": ["example-org/web"]},                      # two or more
+                    {"label": "x", "repos": ["example-org/web", "nobody/else"]},        # not in the catalog
+                    {"label": "", "repos": ["example-org/web", "other/app"]},
+                    {"label": "x", "repos": "example-org/web"}):
+            with self.subTest(bad), self.assertRaises(self.p.Refused):
+                h.handle({"op": "catalog_group_create", **admin, **bad})
+        for who in ({"actor": "pat@example.com", "role": "member"}, {"actor": "pat@example.com", "role": "admin"},
+                    {"actor": "alice@example.com", "role": "member"}):
+            for req in ({"op": "catalog_group_create", "label": "x", "repos": ["example-org/web", "other/app"]},
+                        {"op": "catalog_group_update", "name": "the-shop", "label": "y"},
+                        {"op": "catalog_group_remove", "name": "the-shop"},
+                        {"op": "give", "repo": "example-org/web", "people": ["pat@example.com"]},
+                        {"op": "give_people", "repo": "example-org/web"}):
+                with self.subTest(who=who, op=req["op"]), self.assertRaisesRegex(self.p.Refused, "admins only"):
+                    h.handle({**req, **who})
+        h.handle({"op": "catalog_group_update", **admin, "name": "the-shop", "label": "Shop", "repos": ["other/app"]})
+        g = h.config().catalog_group("the-shop")
+        self.assertEqual((g.name, g.label, g.repos), ("the-shop", "Shop", ("Other/App",)), "its name stays")
+        with self.assertRaisesRegex(self.p.Refused, "at least one"):
+            h.handle({"op": "catalog_group_update", **admin, "name": "the-shop", "repos": []})
+        # a removed entry: shown as removed, and can't be put in a group
+        h.handle({"op": "catalog_remove", **admin, "repo": "other/app"})
+        listed = {x["name"]: x for x in h.handle({"op": "catalog_admin", **admin})["groups"]}
+        self.assertEqual(listed["the-shop"]["repos"], [{"repo": "Other/App", "label": "App", "removed": True}])
+        with self.assertRaisesRegex(self.p.Refused, "isn't in the catalog"):
+            h.handle({"op": "catalog_group_update", **admin, "name": "the-shop", "repos": ["other/app"]})
+        h.handle({"op": "catalog_group_remove", **admin, "name": "the-shop"})
+        self.assertFalse(f.exists())
+        self.assertIsNone(h.config().catalog_group("the-shop"))
+        with self.assertRaisesRegex(self.p.Refused, "no catalog group"):
+            h.handle({"op": "catalog_group_remove", **admin, "name": "the-shop"})
+
+    def _give(self, **req):
+        clones = []
+        def start_clone(h, u, p, need_gh=True):
+            clones.append((u.unix, p.name, need_gh))
+            return {"ok": True, "started": True}
+        with self.mock.patch.object(self.p, "account_exists", return_value=True), \
+                self.mock.patch.object(self.p.Helper, "start_clone", start_clone):
+            r = self.h.handle({"op": "give", **self.ADMIN, **req})
+        return r, clones
+
+    def test_give_a_repository(self):
+        self.add()                                                    # pat has web already
+        r, clones = self._give(repo="Example-Org/Web", people=["pat@example.com", "BOB@example.com", "nobody@x.com"])
+        got = {x["login"]: x for x in r["results"]}
+        self.assertEqual((got["pat@example.com"]["added"], got["pat@example.com"]["skipped"]), ([], ["example-org/web"]))
+        self.assertEqual((got["bob@example.com"]["added"], got["bob@example.com"]["skipped"]), (["web"], []))
+        self.assertFalse(got["nobody@x.com"]["ok"])
+        p = lists.load("bob", self.ld).copy("web")
+        self.assertEqual((p.repo, p.label, p.origin), ("example-org/web", "Web app", "given:alice@example.com"))
+        self.assertEqual(clones, [("bob", "web", False)], "cloned for them, with no GitHub check first")
+        self.assertEqual(self.names("pat"), ["web"], "nothing added for someone who has it")
+        gives = [c.args[1] for c in self.p.audit.call_args_list if c.args[0] == "give"]
+        self.assertEqual(len(gives), 2)
+        self.assertTrue(all(c.args[2] == "alice@example.com" for c in self.p.audit.call_args_list if c.args[0] == "give"))
+        # the dialog: who has it
+        with self.mock.patch.object(self.p, "account_exists", return_value=True):
+            ppl = self.h.handle({"op": "give_people", **self.ADMIN, "repo": "example-org/web"})["people"]
+        self.assertEqual({x["unix"]: x["has_all"] for x in ppl}, {"alice": False, "pat": True, "bob": True})
+        with self.assertRaisesRegex(self.p.Refused, "pick one or more"):
+            self._give(repo="example-org/web", people=[])
+        self.h.handle({"op": "catalog_remove", **self.ADMIN, "repo": "example-org/web"})
+        with self.assertRaisesRegex(self.p.Refused, "isn't in the catalog"):
+            self._give(repo="example-org/web", people=["bob@example.com"])
+
+    def test_give_a_group(self):
+        self.h.handle({"op": "catalog_add", **self.ADMIN, "repo": "other/app"})
+        self.h.handle({"op": "catalog_add", **self.ADMIN, "repo": "alice/blog"})
+        self.h.handle({"op": "catalog_group_create", **self.ADMIN, "label": "Shop",
+                       "repos": ["example-org/web", "other/app", "alice/blog"]})
+        self.add()                                                    # pat has web already
+        (Path(self.d.name) / "home-pat" / "projects" / "App").mkdir(parents=True)     # a folder of theirs
+        self.h.handle({"op": "catalog_remove", **self.ADMIN, "repo": "alice/blog"})  # left out of a give
+        r, clones = self._give(group="shop", people=["pat@example.com", "bob@example.com"])
+        got = {x["login"]: x for x in r["results"]}
+        self.assertEqual((got["pat@example.com"]["added"], got["pat@example.com"]["skipped"], got["pat@example.com"]["group"]),
+                         (["App-2"], ["example-org/web"], "shop"))
+        self.assertEqual((got["bob@example.com"]["added"], got["bob@example.com"]["group"]), (["web", "App"], "shop"))
+        bob = lists.load("bob", self.ld)
+        w = bob.group("shop")
+        self.assertEqual(([m.name for m in w.members], w.label, w.catalog), (["web", "App"], "Shop", "shop"))
+        self.assertTrue(all(p.origin == "given:alice@example.com" for p in bob.copies))
+        self.assertEqual([m.name for m in lists.load("pat", self.ld).group("shop").members], ["App-2"],
+                         "a group of the copies they were given")
+        self.assertEqual(sorted(clones), [("bob", "App", False), ("bob", "web", False), ("pat", "App-2", False)])
+        # their group is theirs: changing or removing the catalog group changes nobody's
+        self.h.handle({"op": "catalog_group_update", **self.ADMIN, "name": "shop", "label": "Store", "repos": ["other/app"]})
+        self.h.handle({"op": "catalog_group_remove", **self.ADMIN, "name": "shop"})
+        self.assertEqual(lists.load("bob", self.ld), bob)
+        # given again (another group with the same repositories): everything skipped, no group
+        self.h.handle({"op": "catalog_group_create", **self.ADMIN, "label": "Shop", "repos": ["example-org/web", "other/app"]})
+        r, clones = self._give(group="shop", people=["bob@example.com"])
+        self.assertEqual((r["results"][0]["added"], r["results"][0]["group"], clones), ([], "", []))
+        self.assertEqual(lists.load("bob", self.ld), bob)
+
+    def test_give_without_github_access(self):
+        # Someone with no GitHub access for it: the copy stays on their list, the clone job runs
+        # (its card shows the failure); a clone that can't start is reported, the copy stays.
+        h = self.p.Helper(load_config=self.h._load_config, registry_path=self.reg_path, catalog_d=self.cd,
+                          lists_dir=self.ld, dry_run=True)
+        no_access = self.p.Refused("your GitHub token isn't set up yet: Settings → GitHub tokens")
+        with self.mock.patch.object(self.p, "account_exists", return_value=True), \
+                self.mock.patch.object(self.p.Helper, "_gh_ready", side_effect=no_access):
+            r = h.handle({"op": "give", **self.ADMIN, "repo": "example-org/web", "people": ["bob@example.com"]})
+            self.assertEqual((r["results"][0]["added"], r["results"][0]["notes"]), (["web"], []))
+            with self.assertRaisesRegex(self.p.Refused, "isn't set up yet"):       # Get my copy still checks
+                h.handle({"op": "clone", "login": "bob@example.com", "name": "web"})
+            with self.mock.patch.object(self.p.Helper, "start_clone", side_effect=self.p.Refused("couldn't start the clone: x")):
+                r = h.handle({"op": "give", **self.ADMIN, "repo": "example-org/web", "people": ["pat@example.com"]})
+        self.assertEqual((r["results"][0]["ok"], r["results"][0]["notes"]), (True, ["web: couldn't start the clone: x"]))
+        self.assertEqual((self.names("bob"), self.names("pat")), (["web"], ["web"]))
+
     def test_each_person_their_own(self):
         self.assertEqual(self.add()["name"], "web")
         self.assertEqual(self.add("bob@example.com")["name"], "web", "alice and bob both have web")
@@ -3144,7 +3272,11 @@ class SharedGitHubTokenTests(unittest.TestCase):
             # The project list: pat reaches both repositories; a clone of api needs no gh login of theirs
             self.assertEqual(self.h.gh_access(self.user("pat@example.com")), ["O/api", "O/web"])
             self.assertEqual(self.h._gh_ready(self.user("pat@example.com"), "O/api"), {"GH_TOKEN": self.TOKEN})
-            self.assertEqual(self.h._gh_ready(self.user("pat@example.com"), "O/web"), {}, "their own token: gh's login")
+            self.assertEqual(self.h._gh_ready(self.user("pat@example.com"), "O/web"), {},
+                             "their own token's file is gone: gh's login")
+            self.mine("pat", {self.MINE: {"name": "pat's", "added": 9, "repos": ["O/web"]}}, {self.MINE: self.TOKEN[:-2] + "pp"})
+            self.assertEqual(self.h._gh_ready(self.user("pat@example.com"), "o/WEB"), {"GH_TOKEN": self.TOKEN[:-2] + "pp"},
+                             "the token their link for it points at: their own")
 
             self.assertTrue(self.h.handle({"op": "github_remove", "login": alice.login, "role": "admin",
                                            "id": tid, "shared": True})["ok"])

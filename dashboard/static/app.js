@@ -654,6 +654,13 @@ function renderRepoGroups(state, list) {
   forgetMergedTabs(state);
 }
 
+// A copy an admin gave you (origin given:<login>), until it is cloned: who gave it, the
+// person to ask when its clone fails for want of GitHub access.
+function givenBy(m) {
+  const origin = String(m.origin || "");
+  return origin.startsWith("given:") ? el("span", { class: "muted given-by", text: `Given by ${origin.slice(6)}` }) : null;
+}
+
 function renderCopyRow(c, m = c.members[0]) {
   const copy = (copies || {})[m.name] || {};
   const g = copyAsGit(copy);
@@ -670,11 +677,13 @@ function renderCopyRow(c, m = c.members[0]) {
     b.disabled = true; b.title = "Cloning continues if you close this page";
     actions.append(b);
     line.append(el("code", { text: `cloning into ~/projects/${m.name}…` }));
+    if (givenBy(m)) line.append(givenBy(m));
   } else if (!g.exists) {
     const b = el("button", { type: "button", class: "primary", text: "Get my copy", title: "Clone into your ~/projects with your own GitHub login" });
     b.addEventListener("click", () => getCopies([m]));
     actions.append(b);
     line.append(el("span", { class: "muted", text: copy.clone && copy.clone.failed ? `the last clone failed: ${copy.clone.failed}` : "you have no copy yet" }));
+    if (givenBy(m)) line.append(givenBy(m));
   } else {
     const ic = (cls, label, svg, fn) => {
       const b = el("button", { type: "button", class: `icon-btn ${cls}`, title: label, "aria-label": label });

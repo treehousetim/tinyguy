@@ -139,7 +139,8 @@
     <section class="card" id="catalog-card" role="tabpanel" aria-labelledby="tab-catalog" tabindex="0" hidden>
       <h2>Catalog</h2>
       <p class="muted">The repositories anyone with an account here can add to their own list (Add repository on the
-        dashboard). Each person's copy is cloned with their own GitHub access, or a shared token that covers it.</p>
+        dashboard). Each person's copy is cloned with their own GitHub access, or a shared token that covers it.
+        <b>Give to…</b> puts a copy on the lists of the people you pick and clones it for them.</p>
       <div id="cat-list"><span class="muted">Loading…</span></div>
       <form class="form" id="f-cat-add" autocomplete="off">
         <h3>Add a repository</h3>
@@ -151,6 +152,11 @@
         <p class="muted">Your own GitHub access (Personal → GitHub tokens) must be able to read it.</p>
         <button class="primary" type="submit">Add</button>
       </form>
+      <h3>Groups</h3>
+      <p class="muted">Repositories worked on together. <b>Give to…</b> on a group puts a copy of each of its repositories
+        on a person's list, in a group of their own; after that the group is theirs, and changing this one doesn't change it.</p>
+      <div id="cat-groups"><span class="muted">Loading…</span></div>
+      <p><button type="button" id="cat-group-new">New group</button></p>
       <div class="msg" id="m-cat" hidden></div>
     </section>
 

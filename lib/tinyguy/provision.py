@@ -110,6 +110,14 @@ Their list and the catalog (any active person; each uses their *own* GitHub logi
   catalog_update {actor, role, repo, label?, branch?} -> its label, or the branch copies start on (admins)
   catalog_remove {actor, role, repo}           -> nobody can add it from the catalog; its file stays
                                                   as a tombstone, copies people have keep working (admins)
+  catalog_group_create {actor, role, label, repos} -> a catalog group (catalog-groups.d) of two or more
+                                                  catalog entries (admins)
+  catalog_group_update {actor, role, name, label?, repos?} -> its label, or its repositories (admins)
+  catalog_group_remove {actor, role, name}     -> its file deleted; nobody's own group changes (admins)
+  give_people   {actor, role, repo | group}    -> the active people, each with what of it their list has (admins)
+  give          {actor, role, repo | group, people} -> a copy of the entry (or of each of the group's entries,
+                                                  and a group of them) on each person's list, cloned for them;
+                                                  people who have it already are skipped (admins)
   repos         {login}                        -> private repos their token was given, + public ones to check
   repo_check    {login, repo}                  -> was this public repo given to their token? (push check)
   branches      {login, repo}                  -> its branches, newest commit first, and which they have copies on
@@ -603,7 +611,8 @@ class Helper:
         self.registry_path = registry_path
         # The catalog's files (tests: temporary ones; load_config must read them) and the lists.
         self.catalog_d = cfg.CATALOG_D if catalog_d is None else catalog_d
-        self.catalog_groups_d = cfg.CATALOG_GROUPS_D if catalog_groups_d is None else catalog_groups_d
+        self.catalog_groups_d = (catalog_groups_d if catalog_groups_d is not None
+                                 else cfg.CATALOG_GROUPS_D if catalog_d is None else self.catalog_d.parent / "catalog-groups.d")
         self.lists_dir = lists.LISTS_DIR if lists_dir is None else lists_dir
         self.dry_run = dry_run      # tests: decide everything, run nothing
         # The DNS section's files (tests: temporary ones, which dns_set writes even in dry_run).
@@ -633,7 +642,7 @@ class Helper:
     # changes users.json, serve.json, options.json, tokens or groups, and runs one at a time
     # (the helper answers several connections at once), so two changes can't overwrite each
     # other's file (a revoke undone by an invite saved at the same moment).
-    READ_ONLY_OPS = {"status", "my_list", "catalog", "catalog_admin", "agents_signin_link", "repos", "repo_check", "branches",
+    READ_ONLY_OPS = {"status", "my_list", "catalog", "catalog_admin", "give_people", "agents_signin_link", "repos", "repo_check", "branches",
                      "copies", "options_get", "github_list", "secrets_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
                      "agents_get", "agents_status", "agents_session", "plugins_list", "reboot_get", "checks",
@@ -2608,18 +2617,19 @@ git config --global "$key.useHttpPath" true
 
     # ----------------------------------------------------------- projects
     def _gh_ready(self, u: usr.User, repo: str = "") -> dict:
-        """Can this person reach GitHub (for repo, when one is named)? {}: with gh's own login;
-        {"GH_TOKEN": ...}: with the shared token their copies of repo use (they have none of
-        their own covering it). Refused: neither."""
+        """Can this person reach GitHub (for repo, when one is named)? {"GH_TOKEN": ...}: with
+        the token their link for repo points at (repo/<owner>__<name>.token, _gh_relink: their
+        own newest token covering it, else the newest shared one), so someone with no gh login
+        of their own can clone a copy given to them; {}: with gh's own login. Refused: neither."""
         if self.dry_run:
             return {}
         if repo:
-            shared = {r.lower(): tid for r, tid in self.gh_choose(self._gh_shared()).items()}
-            listed = {r.lower() for r in self._known_repos(u)}
-            tid = shared.get(repo.lower()) if repo.lower() in listed else None
-            if tid and repo.lower() not in {r.lower() for r in self.gh_choose(self._gh_meta(u))}:
-                value = self._gh_shared_value(tid)
-                if value:
+            pick = {r.lower(): v for r, v in self.gh_pick(self._gh_meta(u), self._gh_shared()).items()}
+            tid, shared = pick.get(repo.lower(), ("", False))
+            if tid:
+                value = self._gh_shared_value(tid) if shared else \
+                    (run_as(u.unix, u_read_text, str(self._gh_dir(u) / "tokens" / tid), timeout=30) or "").strip()
+                if TOKEN_RE.fullmatch(value):
                     return {"GH_TOKEN": value}
         r = as_user(u.unix, ["gh", "auth", "status", "--hostname", "github.com"], timeout=20)
         if r.returncode:
@@ -2803,12 +2813,12 @@ exit 1
                 "groups": [{"name": g.name, "label": g.label, "repos": list(g.repos)} for g in c.catalog_groups]}
 
     def op_catalog_admin(self, req: dict) -> dict:
-        """Settings → Catalog: every entry, removed ones too."""
+        """Settings → Catalog: every entry, removed ones too, and the catalog groups (each
+        repository with its label, and whether it was removed from the catalog)."""
         self._admin(req)
         c = self.config()
         return {"ok": True, "entries": [self._catalog_public(e) for e in sorted(c.catalog, key=lambda e: e.repo.lower())],
-                "groups": [{"name": g.name, "label": g.label, "repos": list(g.repos), "read_only": not g.source.startswith("catalog-groups.d/")}
-                           for g in c.catalog_groups]}
+                "groups": [self._catalog_group_public(g, c) for g in sorted(c.catalog_groups, key=lambda g: g.label.lower())]}
 
     def _catalog_admin(self, req: dict) -> usr.User:
         """The admin asking (on the user list, as an admin, with an account)."""
@@ -2885,6 +2895,181 @@ exit 1
         self._write_catalog(e)
         audit("catalog-remove", f"repo={e.repo}", u.login)
         return {"ok": True, "entry": self._catalog_public(e)}
+
+    # ----------------------------------------------------------- catalog groups (admins keep them)
+    # catalog-groups.d/<name>.toml: several catalog entries worked on together. Give… on one
+    # puts a copy of each entry on a person's list, with a group of their own holding those
+    # copies ("catalog": <name>); from then on that group is theirs, and changing or removing
+    # the catalog group changes nobody's.
+    @staticmethod
+    def _catalog_group_public(g: cfg.CatalogGroup, c: cfg.Config) -> dict:
+        return {"name": g.name, "label": g.label, "added_by": g.added_by,
+                "read_only": not g.source.startswith("catalog-groups.d/"),
+                "repos": [{"repo": r, "label": e.label if e else r.split("/")[1], "removed": e is None}
+                          for r in g.repos for e in [c.catalog_entry(r)]]}
+
+    def _catalog_group(self, c: cfg.Config, name: str) -> cfg.CatalogGroup:
+        g = c.catalog_group(str(name or ""))
+        if g is None:
+            raise Refused(f"no catalog group called {name}")
+        if not g.source.startswith("catalog-groups.d/"):
+            raise Refused(f"{g.label} is in {g.source}; change it there")
+        return g
+
+    @staticmethod
+    def _group_repos(c: cfg.Config, repos, least: int) -> tuple[str, ...]:
+        """The catalog's spelling of each repository asked for (each once); Refused unless
+        each is a catalog entry not removed, and there are <least> or more."""
+        if not isinstance(repos, list):
+            raise Refused("repos must be a list of catalog repositories")
+        out: dict[str, str] = {}
+        for r in repos:
+            e = c.catalog_entry(str(r))
+            if e is None:
+                raise Refused(f"{r} isn't in the catalog")
+            out.setdefault(e.repo.lower(), e.repo)
+        if len(out) < least:
+            raise Refused("a group needs two or more repositories from the catalog" if least > 1
+                          else "a group keeps at least one repository: use Remove instead")
+        return tuple(out.values())
+
+    def _write_catalog_group(self, g: cfg.CatalogGroup) -> None:
+        cfg.write_file(cfg.catalog_group_file(g.name, self.catalog_groups_d), cfg.catalog_group_toml(g))
+
+    def op_catalog_group_create(self, req: dict) -> dict:
+        u = self._catalog_admin(req)
+        c = self.config()
+        label = clean_label(req.get("label", ""))
+        if not label or not NAME_RE.fullmatch(label):
+            raise Refused("give the group a label: one line, up to 80 characters")
+        repos = self._group_repos(c, req.get("repos"), 2)
+        base = self.group_slug(label)
+        taken = {g.name for g in c.catalog_groups}
+        name = next(n for n in [base] + [f"{base}-{i}" for i in range(2, 1000)]
+                    if n not in taken and not cfg.catalog_group_file(n, self.catalog_groups_d).exists())
+        g = cfg.CatalogGroup(name, label, repos, u.login, f"catalog-groups.d/{name}.toml")
+        self._write_catalog_group(g)
+        audit("catalog-group", f"create {name} label={label!r} repos={list(repos)}", u.login)
+        return {"ok": True, "group": self._catalog_group_public(g, c)}
+
+    def op_catalog_group_update(self, req: dict) -> dict:
+        """Its label, or its repositories. The groups people were given from it stay as they are."""
+        u = self._catalog_admin(req)
+        c = self.config()
+        g = self._catalog_group(c, req.get("name", ""))
+        label = clean_label(req["label"]) if "label" in req else g.label
+        if not label or not NAME_RE.fullmatch(label):
+            raise Refused("the label is one line, up to 80 characters")
+        repos = self._group_repos(c, req["repos"], 1) if "repos" in req else g.repos
+        g = dataclasses.replace(g, label=label, repos=repos)
+        self._write_catalog_group(g)
+        audit("catalog-group", f"update {g.name} label={label!r} repos={list(repos)}", u.login)
+        return {"ok": True, "group": self._catalog_group_public(g, c)}
+
+    def op_catalog_group_remove(self, req: dict) -> dict:
+        """Its file deleted. The groups people were given from it stay as they are."""
+        u = self._catalog_admin(req)
+        g = self._catalog_group(self.config(), req.get("name", ""))
+        cfg.catalog_group_file(g.name, self.catalog_groups_d).unlink(missing_ok=True)
+        audit("catalog-group", f"remove {g.name}", u.login)
+        return {"ok": True}
+
+    # ----------------------------------------------------------- Give… (admins)
+    def _give_what(self, c: cfg.Config, req: dict) -> tuple[list[cfg.CatalogEntry], cfg.CatalogGroup | None]:
+        """The catalog entries a give is about (one, or a group's that aren't removed) and the
+        group, if it is one."""
+        if req.get("group"):
+            g = c.catalog_group(str(req["group"]))
+            if g is None:
+                raise Refused(f"no catalog group called {req['group']}")
+            entries = [e for e in (c.catalog_entry(r) for r in g.repos) if e is not None]
+            if not entries:
+                raise Refused(f"every repository of {g.label} was removed from the catalog")
+            return entries, g
+        e = c.catalog_entry(str(req.get("repo", "") or ""))
+        if e is None:
+            raise Refused(f"{req.get('repo', '')} isn't in the catalog")
+        return [e], None
+
+    def _people(self) -> list[usr.User]:
+        """The active people with an account, in user-list order."""
+        return [x for x in self.registry().users if x.status == "active" and account_exists(x.unix)]
+
+    def op_give_people(self, req: dict) -> dict:
+        """Give…'s dialog: the active people, each with the repositories of it their list has
+        a copy of already."""
+        self._catalog_admin(req)
+        entries, _ = self._give_what(self.config(), req)
+        out = []
+        for x in self._people():
+            try:
+                lst = self._list(x)
+            except Refused:
+                lst = lists.PersonalList(x.unix)
+            have = [e.repo for e in entries if lst.copies_of(e.repo)]
+            out.append({"login": x.login, "name": x.name, "unix": x.unix, "has": have, "has_all": len(have) == len(entries)})
+        return {"ok": True, "repos": [e.repo for e in entries], "people": out}
+
+    def op_give(self, req: dict) -> dict:
+        """A copy of a catalog entry (or of each entry of a catalog group not removed) on each
+        person's list, with origin given:<admin>, a name of its own on their list, and for a
+        group, a group of their own holding the copies (its "catalog": the group's name); then
+        each copy is cloned for them. A repository the person's list has a copy of already is
+        skipped for them. Without GitHub access for it the copy stays on their list and its
+        card shows the clone's failure. One result per person."""
+        admin = self._catalog_admin(req)
+        c = self.config()
+        entries, g = self._give_what(c, req)
+        asked = req.get("people")
+        if not isinstance(asked, list) or not asked:
+            raise Refused("pick one or more people")
+        reg = self.registry()
+        results = []
+        for login in dict.fromkeys(str(x).lower() for x in asked):
+            u = reg.by_login(login)
+            if u is None or u.status != "active" or not account_exists(u.unix):
+                results.append({"login": login, "ok": False, "error": "not an active person here"})
+                continue
+            try:
+                results.append(self._give_one(admin, u, entries, g))
+            except (Refused, lists.ListError) as e:      # their list doesn't load: the others still get it
+                results.append({"login": u.login, "ok": False, "error": str(e)})
+        return {"ok": True, "results": results}
+
+    def _give_one(self, admin: usr.User, u: usr.User, entries: list[cfg.CatalogEntry],
+                  g: cfg.CatalogGroup | None) -> dict:
+        now = int(time.time())
+        added: list[cfg.Project] = []
+        skipped: list[str] = []
+        group = ""
+        with self._changing_list(u) as box:
+            lst = box[0]
+            for e in entries:
+                if lst.copies_of(e.repo):
+                    skipped.append(e.repo)
+                    continue
+                base = self.default_name(e.repo, "")
+                p = cfg.Project(lists.free_name(lst, base, self._on_disk(u, base)), e.repo, e.label,
+                                branch=e.branch, origin=f"given:{admin.login}", added=now)
+                lst = lst.with_copy(p)
+                added.append(p)
+            if g is not None and added:
+                slug = self.group_slug(g.name)
+                group = lists.free_name(lst, slug, self._on_disk(u, slug))
+                lst = lst.with_group(cfg.Workspace(group, g.label, added, catalog=g.name))
+            box[0] = lst
+        what = f"group={g.name}" if g is not None else f"repo={entries[0].repo}"
+        audit("give", f"{what} to={u.login} account={u.unix} copies={[p.name for p in added]} "
+                      f"group={group or '-'} skipped={skipped}", admin.login)
+        out = {"login": u.login, "ok": True, "added": [p.name for p in added], "skipped": skipped, "group": group,
+               "notes": []}
+        for p in added:
+            self.gh_cover_new_repo_for(u, p.repo)
+            try:
+                self.start_clone(u, p, need_gh=False)
+            except Refused as e:                 # the copy stays on their list: Get my copy tries again
+                out["notes"].append(f"{p.name}: {e}")
+        return out
 
     # ----------------------------------------------------------- a person's list
     def op_project_add(self, req: dict) -> dict:

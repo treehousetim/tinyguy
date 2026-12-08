@@ -75,7 +75,12 @@ protections assume that, and are these:
   group of the person's own copies. The dashboard gets a person's list from the helper
   (`my_list`). A repository added from GitHub must be one the person's own GitHub access can
   read (their gh login or one of their own tokens, asked as them); a copy added from the
-  catalog must be of an entry that isn't removed.
+  catalog must be of an entry that isn't removed. **Give to…** (`give`) writes other people's
+  lists: it is refused for anyone who isn't an admin (on the user list), gives only catalog
+  entries that aren't removed, never changes or removes a copy or group a person has, and is
+  recorded in the audit log, one line per person. The given copy is cloned as its person, with
+  the token their link for that repository points at (their own, else a shared one) or their
+  gh login; with none of them the clone fails on its card, and nothing else is tried.
 - **Repository and branch option values reach only clones of the repository.** An admin's
   option value for a repository, or for one of its branches, is written into a copy's
   `options.env` only when the copy's own repository file declares the option and the copy's

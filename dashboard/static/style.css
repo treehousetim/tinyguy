@@ -861,6 +861,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .trunc.whole { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; max-width: none !important;
   overflow-wrap: anywhere; }
 .copy-line:has(.trunc.whole) { flex-wrap: wrap; }
+.copy-line:has(.given-by) { flex-wrap: wrap; }
 .icon-btn.loading svg { display: none; }
 .icon-btn.loading::before { margin: 0; }
 .more-menu { min-width: 14em; }
@@ -1203,7 +1204,8 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .group-dialog { width: min(460px, calc(100vw - 32px)); }
 .group-dialog input[type=text] { width: 100%; margin: 4px 0 10px; }
 .group-pick { display: grid; gap: 6px; max-height: 45vh; overflow: auto; margin-bottom: 10px; }
-.group-pick .check { display: flex; gap: 8px; align-items: baseline; }
+.group-pick .check { display: flex; gap: 8px; align-items: flex-start; }
+.group-pick .check input { min-height: 0; margin: 3px 0 0; flex: none; }
 .section-head .head-actions { display: flex; gap: 8px; align-items: center; }
 .section-head .head-actions .add-project { margin-left: 0; }
 .group-pick .ng-repo { display: block; font-size: 12px; }
@@ -1215,6 +1217,8 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .catalog-table .cat-actions input { width: auto; }
 .catalog-table td input { display: block; margin-top: 4px; max-width: 100%; }
 @media (max-width: 600px) { .catalog-table .cat-actions { text-align: left; padding-top: 6px; } }
+.give-results li.bad { color: var(--bad); }
+.give-results li + li { margin-top: 4px; }
 .seed-table .seed-actions button + button { margin-left: 6px; }
 .seed-table progress { width: 120px; vertical-align: middle; }
 @media (max-width: 600px) { .seed-table .seed-actions { text-align: left; padding-top: 6px; } }

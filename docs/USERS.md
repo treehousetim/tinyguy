@@ -64,6 +64,23 @@ your list" and **Add repository**.
   the branch copies start on; **Edit** them; **Remove** it: nobody can add it from the catalog,
   and the copies people have keep running, with their options, secrets and tokens.
   A removed entry is listed under Removed, with **Add again**.
+- **Catalog groups** are on the same tab, under Groups: catalog entries worked on together.
+  **New group** takes a label and two or more catalog entries; **Edit** changes the label and
+  the repositories (an entry removed from the catalog is shown as removed, and left out when
+  you save); **Remove** deletes the group (`/etc/tinyguy/catalog-groups.d/<name>.toml`).
+- **Give to…** is on each catalog entry and each catalog group (admins). It lists the people
+  with an active account, each with a checkbox; someone whose list has a copy of that
+  repository already shows "already has it" and can't be picked. **Give** puts a copy on
+  each picked person's list (named like Add repository names it, with "Given by" and the
+  admin's login on its card until it is cloned) and starts its clone, with their own GitHub
+  token or a shared one that covers it, or their `gh` login. A group gives a copy of each of
+  its repositories they don't have yet, in a group of their own with the catalog group's
+  label. The dialog then shows one line per person: what was added, what they already had,
+  and a clone that couldn't start. Someone with no GitHub access for it keeps the copy on
+  their list; its card shows the failed clone, and **Get my copy** tries again once they have
+  access. What was given is theirs: editing or removing the catalog group later changes
+  nobody's group. Each give is recorded in the account helper's audit log
+  (`journalctl -t tinyguy-users`).
 - **Earlier releases** had one list for everyone (`[[project]]` and `[[workspace]]` in
   `/etc/tinyguy/config.toml`, `/etc/tinyguy/projects.d/`, `/etc/tinyguy/groups.d/`). The upgrade
   to this release copies its repositories into the catalog and gives each person the copies
@@ -241,6 +258,6 @@ ungrouping one moves only your own copies.
   Claude and Remote Control stop (its conversation stays saved).
 - **Order**: drag groups and repository cards by their titles (saved in your browser).
 
-A group made from a catalog group (the upgrade from the shared list makes them from earlier
-groups) links the hand-written files in `/etc/tinyguy/workspaces/<catalog group>/` (its
+A group made from a catalog group (Give to… on one; the upgrade from the shared list makes them
+from earlier groups) links the hand-written files in `/etc/tinyguy/workspaces/<catalog group>/` (its
 `CLAUDE.md`) into its folder.

@@ -305,7 +305,7 @@ After changing `[dns]` by hand: `dev upgrade` (or `./install.sh`), then `dev dns
 | | |
 |---|---|
 | Dashboard | **`https://<dashboard_host>`** (trusted wildcard certificate; best for phones and Safari). Also `https://<machine>.<tailnet>.ts.net`, `http://tinyguy` and `http://tinyguy:8800`. Tailnet only. |
-| A copy | **Add repository** puts one on your list (from the catalog, or From GitHub) and clones it; **New copy** on a repository's card adds another (a branch, say); **Get my copy** clones one that isn't cloned yet. |
+| A copy | **Add repository** puts one on your list (from the catalog, or From GitHub) and clones it; **New copy** on a repository's card adds another (a branch, say); **Get my copy** clones one that isn't cloned yet. An admin can put one on people's lists with **Give to…** (Settings → Catalog), on a repository or a catalog group. |
 | Agents in a copy | the agent buttons under the copy's name (**C**, **G**, **Cx**, **Gk**), or `ssh` in as yourself and `tmux attach -t claude-<copy>` |
 | Its dev site | **Start** on the card (once); then `dev up\|down\|restart <copy>`, `dev sitelog <copy>` as yourself |
 | Everything at a glance | `dev status` (your copies; as the machine account: everyone's served copies) |

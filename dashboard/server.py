@@ -816,6 +816,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._helper({"op": "catalog", "login": self._login()})
         if path == "/api/admin/catalog":         # Settings → Catalog: every entry, removed ones too
             return self._helper({"op": "catalog_admin", **self._actor()})
+        if path == "/api/admin/catalog/give":    # Give…'s dialog: the people, and what of it each has
+            q = parse_qs(urlsplit(self.path).query)
+            return self._helper({"op": "give_people", **self._actor(), "repo": (q.get("repo") or [""])[0],
+                                 "group": (q.get("group") or [""])[0]})
         if path == "/api/projects/copies":
             return self._helper({"op": "copies", "login": self._login()})
         if path == "/api/watch/poll":
@@ -1013,6 +1017,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": f"the account helper didn't answer: {e}"}, 502)
         if payload.get("op") in self.LIST_OPS and resp.get("ok") and getattr(self, "state", None) is not None:
             self.state.forget(self._login())          # the page's next /api/state shows the change
+        if payload.get("op") == "give" and resp.get("ok") and getattr(self, "state", None) is not None:
+            for x in resp.get("results") or []:       # each person given something: their next /api/state
+                self.state.forget(str(x.get("login", "")))
         return self._json(resp, 200 if resp.get("ok", True) else 400)
 
     # Operations that change the person's own list.
@@ -1046,6 +1053,15 @@ class Handler(BaseHTTPRequestHandler):
         "/api/admin/catalog/update": lambda self, b: {"op": "catalog_update", **self._actor(), "repo": b.get("repo", ""),
                                                       **{k: b[k] for k in ("label", "branch") if k in b}},
         "/api/admin/catalog/remove": lambda self, b: {"op": "catalog_remove", **self._actor(), "repo": b.get("repo", "")},
+        "/api/admin/catalog/groups/create": lambda self, b: {"op": "catalog_group_create", **self._actor(),
+                                                             "label": b.get("label", ""), "repos": b.get("repos", [])},
+        "/api/admin/catalog/groups/update": lambda self, b: {"op": "catalog_group_update", **self._actor(),
+                                                             "name": b.get("name", ""),
+                                                             **{k: b[k] for k in ("label", "repos") if k in b}},
+        "/api/admin/catalog/groups/remove": lambda self, b: {"op": "catalog_group_remove", **self._actor(),
+                                                             "name": b.get("name", "")},
+        "/api/admin/catalog/give": lambda self, b: {"op": "give", **self._actor(), "repo": b.get("repo", ""),
+                                                    "group": b.get("group", ""), "people": b.get("people", [])},
         # Doppler tokens: their own things (named, owned, private or shared, applied to repositories)
         "/api/doppler/add": lambda self, b: {"op": "doppler_add", "login": self._login(), "name": b.get("name", ""),
                                              "token": b.get("token", ""), "shared": bool(b.get("shared")),
