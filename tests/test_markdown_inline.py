@@ -20,6 +20,16 @@ class InlineTests(unittest.TestCase):
         self.assertEqual(md._inline("[bad](javascript:x)"), "[bad](javascript:x)")
         self.assertEqual(md._inline("a\x00 0\x00 b"), "a 0 b")        # a stray placeholder byte isn't a code span
 
+    def test_heading_ids_match_the_links(self):
+        """Every #anchor link in docs/REPO-CONFIG.md names a heading the docs page has."""
+        import re
+        text = (ROOT / "docs" / "REPO-CONFIG.md").read_text()
+        ids = set(re.findall(r'<h\d id="([^"]+)"', md.render(text)))
+        self.assertEqual(md.slug(md._inline("`[secrets]`: values the repository needs and doesn't hold")),
+                         "secrets-values-the-repository-needs-and-doesnt-hold")
+        for anchor in re.findall(r"\]\(#([^)]+)\)", text):
+            self.assertIn(anchor, ids)
+
     def test_repo_config_has_no_stray_bold_marks(self):
         import re
         html = md.render((ROOT / "docs" / "REPO-CONFIG.md").read_text())

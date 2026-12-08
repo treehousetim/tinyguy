@@ -11,7 +11,10 @@ import re
 
 
 def slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]+>", "", text).lower()).strip("-")
+    """A heading's id, as GitHub makes it for these pages: apostrophes dropped (doesn't ->
+    doesnt), every other run of characters that aren't letters or digits a hyphen."""
+    plain = re.sub(r"['\u2019]", "", re.sub(r"<[^>]+>", "", text))
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")
 
 
 def _inline(text: str) -> str:

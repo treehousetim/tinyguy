@@ -721,7 +721,12 @@ function renderCopyRow(c, m = c.members[0]) {
   renderServe(sv, m, copy);
   const ck = el("div", { class: "rc checks-line" });
   renderChecksLine(ck, row, m, copy);
-  row.append(el("div", { class: "copy-head" }, title, actions), ...(agents ? [agents] : []), line, rc, sv, ck);
+  // Declared secrets with no value (yours, a shared one, or your Doppler token's): set in Settings → Secrets.
+  const missing = copy.exists && (copy.missing_secrets || []).length
+    ? el("div", { class: "rc-note sec-missing" }, el("a", { href: "/settings#secrets",
+      text: `Missing secrets: ${copy.missing_secrets.join(", ")}`, title: "Set them in Settings → Secrets" }))
+    : null;
+  row.append(el("div", { class: "copy-head" }, title, actions), ...(agents ? [agents] : []), line, ...(missing ? [missing] : []), rc, sv, ck);
   if (optionPanels.has(m.name)) row.append(optionPanels.get(m.name));   // the same panel, not rebuilt
   if (checkPanels.has(m.name)) row.append(checkPanels.get(m.name));
   return row;
@@ -1118,6 +1123,13 @@ async function toggleRecipe(card, repo, reload = false) {
     const ul = el("ul", { class: "recipe-links" });
     for (const [path, desc] of rc.links) ul.append(el("li", {}, el("code", { text: path }), ` ${desc}`));
     panel.append(el("p", { class: "muted", text: "Links (shown on each copy):" }), ul);
+  }
+  const secrets = Object.entries(rc.secrets || {});
+  if (secrets.length) {
+    const ul = el("ul", { class: "recipe-links" });
+    for (const [name, desc] of secrets) ul.append(el("li", {}, el("code", { text: name }), ` ${desc}`));
+    panel.append(el("p", { class: "muted" }, "Secrets (each copy gets them as environment variables; values are set in ",
+      el("a", { href: "/settings#secrets", text: "Settings → Secrets" }), "):"), ul);
   }
   for (const n of rc.notes || []) panel.append(el("p", { class: "rc-note", text: n }));
   panel.append(...checksList(), ...otherHosts());

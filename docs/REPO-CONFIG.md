@@ -49,8 +49,8 @@ The dashboard shows the file's settings under the repository card's gear. It ref
 file with mistakes (unknown keys, wrong types, missing required keys) and shows the error.
 
 At the top level, a file has `spec`, `[serve]`, `[links]`, `[env]`, `[options]` and
-`[checks]`, each optional, and names that start with `x-`. Any other top-level key or table
-is an error.
+`[checks]` and `[secrets]`, each optional, and names that start with `x-`. Any other top-level
+key or table is an error.
 
 ## What a copy gets
 
@@ -58,7 +58,7 @@ is an error.
 |---|---|
 | Ports | A block of 10: `$PORT`, `$PORT_1` … `$PORT_9`, the copy's own. The site is on `$PORT`. |
 | Address | `https://<copy>-<person>.<domain>`, e.g. `https://web-alice.example.com`. Tailnet only. |
-| Environment | `PORT`, `PORT_1`…`PORT_9`, `SITE_HOST` (`web-alice.example.com`), `SITE_URL` (`https://…`), and `DOPPLER_TOKEN` when the person has added one for this repository. |
+| Environment | `PORT`, `PORT_1`…`PORT_9`, `SITE_HOST` (`web-alice.example.com`), `SITE_URL` (`https://…`), `DOPPLER_TOKEN` when the person has added one for this repository, and the values of its [`[secrets]`](#secrets-values-the-repository-needs-and-doesnt-hold). |
 | Docker | The person's own rootless Docker. For `compose` and `scripts`, an override file the Tiny Guy writes maps every port the compose files publish to the copy's ports on `127.0.0.1`, and, when the copy's project name is its own, resets `container_name` (`!reset`) for every service that sets one, so Docker names those containers by the copy's project. The repository's compose files are not changed. |
 | Compose project | The copy's own: `COMPOSE_PROJECT_NAME` is the copy's name in compose's form (`web-PROJ-116` → `web-proj-116`), for every command (`prepare`, `up`, `migrate`, `down`) and for the logs. When a script sets the name itself, every copy uses that name (see [One Docker, two copies](#one-docker-two-copies)). |
 | Runs as | The person, as a service (`tinyguy-serve@<copy>`), with logs in the dashboard. |
@@ -126,14 +126,16 @@ repository's scripts set, and hosts read that name from the scripts
 ([One Docker, two copies](#one-docker-two-copies)). The gear says it isn't used.
 All paths are inside the repository (no `/…`, no `..`).
 
-Every command gets, as environment variables, and so does the copy's Claude:
+Every command gets, as environment variables, and so do the copy's terminal and its Claude:
 
 - `PORT` and `PORT_1`, `PORT_2`, … (the copy's own ports), `SITE_HOST` and `SITE_URL` (its address);
 - `COPY_<COPY>_URL` and `COPY_<COPY>_PORT` for each of **the same person's** served copies
   (`shop-site` → `COPY_SHOP_SITE_URL`), so repositories that talk to each other
   can find each other. Each person's copies get only that person's copies;
 - `DOPPLER_TOKEN`, when the person has a token for it;
-- the repository's **`[env]`** (below), then the person's **options**, which take precedence.
+- the repository's **`[env]`** (below), then the person's **options**, which take precedence;
+- the repository's [**`[secrets]`**](#secrets-values-the-repository-needs-and-doesnt-hold), with the values the host has. A name appears in only one
+  of `[env]`, options and `[secrets]`, so their order only sets the reading order.
 
 ## One Docker, two copies
 
@@ -171,7 +173,7 @@ LOG_LEVEL = "info"
 ```
 
 Names are `UPPER_CASE`, and can't be Tiny Guy's own. The values are committed with the
-repository, so put secrets in Doppler.
+repository, so put secrets in [`[secrets]`](#secrets-values-the-repository-needs-and-doesnt-hold).
 
 ## `[links]`: where to go on the site
 
@@ -235,7 +237,89 @@ Who sets what:
   Everyone sees those values.
 
 A change takes effect the next time the site starts (Restart). Values are visible to the
-people on the machine, so put secrets in Doppler.
+people on the machine, so put secrets in [`[secrets]`](#secrets-values-the-repository-needs-and-doesnt-hold).
+
+## `[secrets]`: values the repository needs and doesn't hold
+
+The secrets a copy needs (API keys, passwords for outside services), listed by name. The file
+says what each one is for. The values come from the host and are never written into the
+repository.
+
+```toml
+[secrets]
+STRIPE_SECRET_KEY = "Stripe test-mode secret key (sk_test_…), from the Stripe dashboard"
+MAIL_API_TOKEN = "Sending token for the mail service's sandbox"
+```
+
+| | |
+|---|---|
+| Name | `UPPER_CASE` (letters, digits, `_`), as for `[env]`. Not a name the host sets itself (`PORT`, `SITE_URL`, `SEED_DIR`, `COMPOSE_*`, …) and not one on the denied list (`DENIED_OPTIONS`). A name can't also be in `[env]` or `[options]`. |
+| Value | A description: one line, not empty, saying what the secret is and where it comes from. People read it when they supply the value. |
+
+**Where the values come from.** The host keeps them outside the repository, and decides how
+people supply them. Doppler is one way: a host may read the values from a Doppler config. A
+host doesn't write a value into the copy's folder, its logs or its dashboard.
+
+**Where they go.** Each value is in the environment of every command the host runs for the
+copy (`prepare`, `install`, `up`, `migrate`, `seed`, `reset`, `down`, `command`), of every
+check, and of the copy's terminal and its Claude, the same as `[env]` and options. Anything
+run there can read them, so declare only values a person working on the copy may see: sandbox
+and test-mode keys, never production ones. A Docker setup passes each one into the containers
+that need it, as it does for options:
+
+```yaml
+services:
+  app:
+    environment:
+      - STRIPE_SECRET_KEY
+      - MAIL_API_TOKEN
+```
+
+**A missing value.** A copy with a secret the host has no value for still starts. The variable
+is unset (not empty) in its commands, and the host shows which secrets are missing, by name,
+on the copy. The repository decides what its site does without one.
+
+Names inside `[secrets]` that start with `x-` are skipped, as everywhere else
+([other hosts' settings](#spec-version-and-other-hosts-settings)).
+
+The errors that refuse the file:
+
+| | |
+|---|---|
+| `[secrets]` isn't a table | `[secrets] must be a table of NAME = "description"` |
+| A name that isn't `UPPER_CASE`, is the host's own or is denied | `secrets: stripe_key isn't allowed (UPPER_CASE, and not one the host sets itself)` |
+| A description that isn't one line of text, or is empty | `secrets: STRIPE_SECRET_KEY must have a one-line description` |
+| A name also in `[env]` or `[options]` | `secrets: STRIPE_SECRET_KEY is also in [env]` (or `[options]`) |
+
+### On a Tiny Guy
+
+- **Supplying values.** Each person sets their own under **Settings → Personal → Secrets**,
+  which lists every repository that declares secrets, with each name, its description and
+  whether your copies have a value. A value isn't shown again after it's saved: the page shows
+  that it is set, and when. An admin can set a **shared** value for a repository, or share
+  their own: everyone's copies of it use the shared value unless they set their own. Your own
+  value comes first, then the shared one.
+- **Where they're kept.** Outside every home folder: your own values in
+  `/etc/tinyguy/secrets/people/<account>.json` (root, 600), shared ones in
+  `/etc/tinyguy/secrets/shared/<owner>__<repo>.json` (root:dev 640, so anyone with an account
+  on the machine can read them). Each copy's values are written to
+  `~/.config/tinyguy/serve/<copy>/secrets.env` (yours, 600) when its site starts and whenever
+  a value changes. Its commands, terminal and Claude read them from there into their
+  environment, never onto a command line.
+- **Doppler.** Tiny Guy doesn't read values from Doppler itself. It gives the copy's commands
+  its Doppler token (`DOPPLER_TOKEN`), and a repository that reads Doppler runs its commands
+  under `doppler run`, which sets every name in the config over the environment (unless the
+  command passes `--preserve-env`). So a command run under `doppler run` gets Doppler's value
+  for every name the copy's Doppler token supplies, whatever is set on the Tiny Guy; anything
+  outside `doppler run` (the terminal, Claude) gets the value set on the Tiny Guy. A declared
+  secret that the token supplies isn't shown as missing: at each Start, Tiny Guy asks Doppler
+  which names the configs the repository reads have (`doppler secrets --only-names`, names
+  only).
+- **Missing.** The copy's card shows "Missing secrets: NAME, NAME", linked to Settings, and
+  its start log names them. The repository card's gear lists the secrets it declares, with
+  their descriptions.
+- **Values** are one line, up to 4,096 characters, with no control characters: encode a
+  multi-line value (a key file) with base64.
 
 ## Optional services
 
@@ -456,8 +540,8 @@ is an error: `spec must be a whole number, 1 or higher`.
 
 **`x-` names** hold settings for one host that other hosts don't read. A key or table whose
 name starts with `x-` (lowercase), at any level, is skipped, whatever its value: no error and
-no warning. That covers top-level tables, keys inside `[serve]`, `[links]`, `[env]` and
-`[options.NAME]`, and option names in `[options]`. Every other unknown key or table is an
+no warning. That covers top-level tables, keys inside `[serve]`, `[links]`, `[env]`,
+`[secrets]` and `[options.NAME]`, and option names in `[options]`. Every other unknown key or table is an
 error that refuses the file. A host's own names start with the host's name, for example Toby's:
 
 ```toml
@@ -477,7 +561,7 @@ default = "on"
 x-toby-hidden = true
 ```
 
-`[env]` and `[options]` never read an `x-` name as a variable: names there are `UPPER_CASE`.
+`[env]`, `[options]` and `[secrets]` never read an `x-` name as a variable: names there are `UPPER_CASE`.
 Names are case-sensitive: `X-toby` is an unknown key. The repository card's gear
 lists the names it skipped, dotted from the top level: "For other hosts (not used here):
 x-toby, serve.x-toby-timeout, options.PHP_DEPRECATIONS.x-toby-hidden".

@@ -87,6 +87,13 @@ Operations
   doppler_add   {login, name, token, shared, repos} -> a new token, checked against what each repository reads
   doppler_update {login, id, name?, shared?, repos?} -> its owner changes it
   doppler_delete {login, role, id}             -> its owner or an admin deletes it
+  secrets_list  {login, role}                  -> the secrets each repository declares ([secrets]), and which
+                                                  have a value: yours, a shared one, or from Doppler (never values)
+  secrets_set   {login, role, repo, name, value, shared?} -> your value for a declared secret (shared: an
+                                                  admin's, for everyone's copies of the repository)
+  secrets_remove {login, role, repo, name, shared?} -> yours, or the shared one (admins)
+  secrets_share {login, role, repo, name, shared} -> an admin's own value becomes the shared one, or the
+                                                  shared one they set becomes theirs only
   list          {actor, role=admin}            -> everyone (no invite hashes)
   invite        {actor, role=admin, login, admin?, account?, email?} -> new invite + the text to send
                 (email: also email it to the login, when this machine sends mail)
@@ -170,6 +177,11 @@ SOCKET = Path(os.environ.get("TINYGUY_PROVISION_SOCKET", "/run/tinyguy/provision
 SERVE_DB = Path(os.environ.get("TINYGUY_SERVE_DB", "/var/lib/tinyguy/serve.json"))
 # Option values (settings, not secrets): per repository, per repository branch, per copy.
 OPTIONS_DB = Path(os.environ.get("TINYGUY_OPTIONS_DB", "/var/lib/tinyguy/options.json"))
+# Values of the secrets repositories declare ([secrets] in .tinyguy.toml): people/<account>.json
+# (root, 600; folder root, 700) a person's own, shared/<owner>__<repo>.json (root:dev 640;
+# folder root:dev 750) an admin's for everyone's copies. Only this helper writes them; each
+# copy gets its own in its state folder (serve.SECRETS_FILE, the person's, 600).
+SECRETS_DIR = Path(os.environ.get("TINYGUY_SECRETS_DIR", "/etc/tinyguy/secrets"))
 # Shared GitHub tokens (an admin's, for everyone): tokens/<id> (root:dev 640) and shared.json
 # (root, 600): name, owner, GitHub login, repositories it can push to, expiry.
 GITHUB_DIR = Path(os.environ.get("TINYGUY_GITHUB_DIR", "/etc/tinyguy/github"))
@@ -413,7 +425,8 @@ def u_copies(home: str, names: list[str]) -> dict:
         x: dict = {}
         if (copy / ".git").is_dir():
             r = srv.detect(copy)
-            x["recipe"] = {"kind": r.kind, "migrate": r.migrate, "links": r.links, "health": r.health}
+            x["recipe"] = {"kind": r.kind, "migrate": r.migrate, "links": r.links, "health": r.health,
+                           "secrets": list(r.secrets), "doppler_secrets": srv.doppler_names(Path(home), n)}
             if r.checks:
                 x["checks"] = srv.checks_state(Path(home), n, r, brief=True)
         log_file = Path(home) / "projects" / f".cloning-{n}.log"
@@ -453,6 +466,19 @@ def u_doppler_refs(home: str, names: list[str]) -> dict:
         copy = Path(home) / "projects" / n
         if (copy / ".git").is_dir():
             out[n] = srv.detect(copy).doppler
+    return out
+
+
+def u_secret_decls(home: str, names: list[str]) -> dict:
+    """{copy: {"secrets": {NAME: description}, "doppler": [names its Doppler token supplies]}}
+    for each of these copies that exists and declares secrets."""
+    out = {}
+    for n in names:
+        copy = Path(home) / "projects" / n
+        if (copy / ".git").is_dir():
+            r = srv.detect(copy)
+            if r.secrets:
+                out[n] = {"secrets": r.secrets, "doppler": srv.doppler_names(Path(home), n)}
     return out
 
 
@@ -567,6 +593,7 @@ class Helper:
     # (the helper answers several connections at once), so two changes can't overwrite each
     # other's file (a revoke undone by an invite saved at the same moment).
     READ_ONLY_OPS = {"status", "my_list", "agents_signin_link", "repos", "repo_check", "branches", "copies", "options_get", "github_list",
+                     "secrets_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
                      "agents_get", "agents_status", "agents_session", "plugins_list", "reboot_get", "checks",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
@@ -2777,6 +2804,8 @@ done
                                  "rc": x[5] if len(x) > 5 else "off", "serve": x[6] if len(x) > 6 else "inactive"}
             db = self._serve_db()
             uid = pwd.getpwnam(u.unix).pw_uid
+            repo_of = {p.name: p.repo for p in lst.copies}
+            have: dict[str, set] = {}
             # what's in their home (serve recipes, clone logs), read as them
             facts = run_as(u.unix, u_copies, str(self._home(u)), list(out), timeout=60)
             for n, cp in out.items():
@@ -2786,6 +2815,14 @@ done
                 if cp.get("exists") and cp.get("serve") in ("failed", "activating"):
                     cp["serve_note"] = self._serve_note(u, n)
                 rcp = (facts.get(n) or {}).get("recipe")
+                if cp.get("exists") and rcp and rcp.get("secrets") and n in repo_of:
+                    repo = repo_of[n]
+                    if repo not in have:
+                        have[repo] = set(self.secret_values(u.unix, repo))
+                    supplied = have[repo] | set(rcp.get("doppler_secrets") or [])
+                    missing = [k for k in rcp["secrets"] if k not in supplied]
+                    if missing:
+                        cp["missing_secrets"] = missing
                 if cp.get("exists") and rcp:
                     cp["serve_kind"], cp["migrate"] = rcp["kind"], rcp["migrate"]
                     cp["links"], cp["health_path"] = rcp["links"], rcp["health"]
@@ -3218,6 +3255,7 @@ esac
                 run_as(u.unix, u_grant_containers, str(copy), u.unix, pw.pw_uid, timeout=600)
             proj = lst.copy(name)
             self.write_options_env(u, proj, copy)                 # the options it starts with
+            self.write_secrets_env(u, proj.repo, name)            # and its secrets' values
             port = self.port_base(pw.pw_uid, self._slot(d, u.unix, name))
             d["sites"][label] = {"unix": u.unix, "copy": name, "port": port, "proxy_host": bool(recipe["proxy_host"])}
             env = "".join(f"PORT{'' if i == 0 else '_' + str(i)}={port + i}\n" for i in range(srv.PORTS_PER_COPY))
@@ -3893,6 +3931,229 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         t = tokens.get(tid)
         return {"refs": refs, "using": {"id": t["id"], "name": t["name"], "owner": t["owner"], "shared": t["shared"],
                                         "mine": t["owner"].lower() == u.login.lower()} if t else None}
+
+    # ----------------------------------------------------------- secrets
+    # The values of the secrets a repository's .tinyguy.toml declares ([secrets]). A person's
+    # own values: SECRETS_DIR/people/<account>.json (root, 600, in a folder only root opens).
+    # Shared values, set by admins for everyone's copies of a repository:
+    # SECRETS_DIR/shared/<owner>__<repo>.json (root:dev 640). A copy uses yours, else the shared
+    # one. Each copy gets its repository's in its state folder (serve.SECRETS_FILE, written as
+    # the person, 600) when its site starts and whenever a value changes. Folders are made
+    # when first used. Values are never logged, listed or shown again.
+    @staticmethod
+    def _sec_key(repo: str) -> str:
+        return repo.replace("/", "__")
+
+    def _sec_mine_file(self, unix: str) -> Path:
+        return SECRETS_DIR / "people" / f"{unix}.json"
+
+    def _sec_shared_file(self, repo: str) -> Path:
+        return SECRETS_DIR / "shared" / f"{self._sec_key(repo)}.json"
+
+    @staticmethod
+    def _sec_read(f: Path) -> dict:
+        try:
+            d = json.loads(f.read_text())
+        except (OSError, ValueError):
+            return {}
+        return d if isinstance(d, dict) else {}
+
+    def _sec_prepare(self) -> int:
+        """SECRETS_DIR and shared/: root:dev 750; people/: root, 700."""
+        gid = grp.getgrnam(DEV_GROUP).gr_gid
+        for d, group, mode in ((SECRETS_DIR, gid, 0o750), (SECRETS_DIR / "shared", gid, 0o750),
+                               (SECRETS_DIR / "people", 0, 0o700)):
+            d.mkdir(mode=mode, parents=True, exist_ok=True)
+            os.chown(d, 0, group)
+            os.chmod(d, mode)
+        return gid
+
+    def _sec_write(self, f: Path, d: dict, shared: bool) -> None:
+        """Replace the file at once (a file beside it, renamed): shared root:dev 640, a
+        person's root 600. An empty one is removed."""
+        gid = self._sec_prepare()
+        if not d:
+            f.unlink(missing_ok=True)
+            return
+        tmp = f.with_name(f".{f.name}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(json.dumps(d, indent=1, sort_keys=True))
+        os.chown(tmp, 0, gid if shared else 0)
+        os.chmod(tmp, 0o640 if shared else 0o600)
+        os.replace(tmp, f)
+
+    def secret_values(self, unix: str, repo: str) -> dict[str, str]:
+        """What a person's copies of a repository get: the shared values, then their own over them."""
+        out = {k: v.get("value", "") for k, v in self._sec_read(self._sec_shared_file(repo)).items()
+               if isinstance(v, dict)}
+        mine = self._sec_read(self._sec_mine_file(unix)).get(repo) or {}
+        out.update({k: v.get("value", "") for k, v in mine.items() if isinstance(v, dict)})
+        return {k: v for k, v in out.items() if srv.option_allowed(k) and isinstance(v, str) and srv.secret_value_ok(v)}
+
+    def write_secrets_env(self, u: usr.User, repo: str, copy_name: str) -> None:
+        """The values for the copy's repository -> its state folder (theirs, 600). copy_env
+        takes only the names the copy's own .tinyguy.toml declares."""
+        if self.dry_run:
+            return
+        values = self.secret_values(u.unix, repo)
+        body = "# Written by tinyguy (secrets): your values for this repository, else the shared ones.\n" + \
+            "".join(f"{k}={v}\n" for k, v in sorted(values.items()))
+        run_as(u.unix, u_write, str(srv.state_dir(self._home(u), copy_name) / srv.SECRETS_FILE), body, 0o600,
+               timeout=30)
+
+    def _sec_apply(self, repo: str, only: usr.User | None = None) -> None:
+        """Write the copies' values again: one person's copies of the repository, or everyone's."""
+        if self.dry_run:
+            return
+        c = self.config()
+        for other in self.registry().users:
+            if other.status != "active" or not account_exists(other.unix) or (only and other.unix != only.unix):
+                continue
+            names = [p.name for p in self._list(other, c).copies_of(repo)]
+            try:
+                for n in self._copies_present(other, names):
+                    self.write_secrets_env(other, repo, n)
+            except (AsUserError, Refused, OSError) as e:
+                log.warning("secrets for %s/%s: %s", other.unix, repo, e)
+
+    def _sec_declared(self, u: usr.User, c: cfg.Config) -> dict:
+        """{repo: {"secrets": {NAME: description}, "doppler": {names your Doppler token supplies}}}
+        for the repositories this server knows for you: from your copies, read as you; for a
+        repository you have no copy of, from someone else's."""
+        out: dict[str, dict] = {}
+        if self.dry_run:
+            return out
+        known = {r.lower() for r in self._known_repos(u, c)}
+        accounts = [u] + [x for x in self.registry().users if x.unix != u.unix and x.status == "active"]
+        for who in accounts:
+            by_repo: dict[str, list[str]] = {}
+            for p in self._list(who, c).copies:
+                if p.repo.lower() in known and p.repo not in out:
+                    by_repo.setdefault(p.repo, []).append(p.name)
+            todo = [n for names in by_repo.values() for n in names]
+            if not todo or not account_exists(who.unix):
+                continue
+            try:
+                found = run_as(who.unix, u_secret_decls, str(self._home(who)), todo, timeout=60)
+            except AsUserError as e:
+                log.warning("secrets declared in %s's copies: %s", who.unix, e)
+                continue
+            for repo, names in by_repo.items():
+                for n in names:
+                    x = found.get(n)
+                    if not isinstance(x, dict) or not isinstance(x.get("secrets"), dict):
+                        continue
+                    d = out.setdefault(repo, {"secrets": {}, "doppler": set()})
+                    for k, v in x["secrets"].items():
+                        d["secrets"].setdefault(k, str(v))
+                    if who.unix == u.unix:          # yours only: what your token supplies
+                        d["doppler"] |= {k for k in x.get("doppler") or [] if isinstance(k, str)}
+        return out
+
+    def op_secrets_list(self, req: dict) -> dict:
+        u = self._active(req)
+        c = self.config()
+        admin = self._gh_is_admin(req, u)
+        declared = self._sec_declared(u, c)
+        mine = self._sec_read(self._sec_mine_file(u.unix))
+        repos = []
+        for repo in sorted(declared):
+            shared = self._sec_read(self._sec_shared_file(repo))
+            own = mine.get(repo) or {}
+            items = []
+            for name, desc in declared[repo]["secrets"].items():
+                m, s = own.get(name), shared.get(name)
+                m = {"at": m.get("at", 0)} if isinstance(m, dict) else None
+                s = {"at": s.get("at", 0), "by": s.get("by", ""),
+                     "mine": str(s.get("by", "")).lower() == u.login.lower()} if isinstance(s, dict) else None
+                dop = name in declared[repo]["doppler"]
+                items.append({"name": name, "description": desc, "mine": m, "shared": s, "doppler": dop,
+                              "using": "mine" if m else "shared" if s else "doppler" if dop else ""})
+            repos.append({"repo": repo, "secrets": items})
+        return {"ok": True, "admin": admin, "repos": repos}
+
+    def _sec_request(self, req: dict) -> tuple[usr.User, str, str, bool]:
+        """(you, the repository, the secret's name, shared): the name must be one the
+        repository declares, and shared values are for admins."""
+        u = self._active(req)
+        c = self.config()
+        shared = bool(req.get("shared"))
+        if shared and not self._gh_is_admin(req, u):
+            raise Refused("shared values reach everyone's copies: admins set them")
+        known = {r.lower(): r for r in self._known_repos(u, c)}
+        repo = known.get(str(req.get("repo", "")).lower())
+        if not repo:
+            raise Refused(f"{req.get('repo', '')} isn't on this server's list")
+        name = str(req.get("name", "")).strip()
+        if not srv.option_allowed(name):
+            raise Refused(f"{name} isn't a secret's name")
+        if not self.dry_run and name not in (self._sec_declared(u, c).get(repo) or {}).get("secrets", {}):
+            raise Refused(f"{repo} doesn't declare {name} in its .tinyguy.toml [secrets]")
+        return u, repo, name, shared
+
+    def _sec_change(self, u: usr.User, repo: str, name: str, shared: bool, entry: dict | None) -> None:
+        """Set (entry) or remove (None) one value, then write the copies it reaches."""
+        if shared:
+            f = self._sec_shared_file(repo)
+            d = self._sec_read(f)
+            if entry is None:
+                d.pop(name, None)
+            else:
+                d[name] = entry
+        else:
+            f = self._sec_mine_file(u.unix)
+            d = self._sec_read(f)
+            vals = d.setdefault(repo, {})
+            if entry is None:
+                vals.pop(name, None)
+            else:
+                vals[name] = entry
+            if not vals:
+                d.pop(repo)
+        self._sec_write(f, d, shared)
+        self._sec_apply(repo, None if shared else u)
+
+    def op_secrets_set(self, req: dict) -> dict:
+        u, repo, name, shared = self._sec_request(req)
+        value = str(req.get("value", "")).strip()
+        if not srv.secret_value_ok(value):
+            raise Refused("a value is one line, 1 to 4096 characters, with no control characters "
+                          "(encode a multi-line value, e.g. base64)")
+        if not self.dry_run:
+            entry = {"value": value, "at": int(time.time())}
+            self._sec_change(u, repo, name, shared, {**entry, "by": u.login} if shared else entry)
+        audit("secret", f"set repo={repo} name={name} {'shared' if shared else 'own'}", u.login)
+        return {"ok": True}
+
+    def op_secrets_remove(self, req: dict) -> dict:
+        u, repo, name, shared = self._sec_request(req)
+        if not self.dry_run:
+            self._sec_change(u, repo, name, shared, None)
+        audit("secret", f"remove repo={repo} name={name} {'shared' if shared else 'own'}", u.login)
+        return {"ok": True}
+
+    def op_secrets_share(self, req: dict) -> dict:
+        """shared: your own value becomes the shared one (replacing any), else the shared
+        value you set becomes yours only. Admins only."""
+        u, repo, name, _ = self._sec_request({**req, "shared": True})
+        to_shared = bool(req.get("shared"))
+        if not self.dry_run:
+            mine = (self._sec_read(self._sec_mine_file(u.unix)).get(repo) or {}).get(name)
+            have = self._sec_read(self._sec_shared_file(repo)).get(name)
+            if to_shared:
+                if not isinstance(mine, dict):
+                    raise Refused(f"you have no value of your own for {name}")
+                self._sec_change(u, repo, name, True, {"value": mine.get("value", ""), "at": int(time.time()),
+                                                       "by": u.login})
+                self._sec_change(u, repo, name, False, None)
+            else:
+                if not isinstance(have, dict) or str(have.get("by", "")).lower() != u.login.lower():
+                    raise Refused("only the admin who set a shared value can make it theirs only")
+                self._sec_change(u, repo, name, False, {"value": have.get("value", ""), "at": int(time.time())})
+                self._sec_change(u, repo, name, True, None)
+        audit("secret", f"{'share' if to_shared else 'unshare'} repo={repo} name={name}", u.login)
+        return {"ok": True}
 
     def op_list(self, req: dict) -> dict:
         self._admin(req)

@@ -59,7 +59,7 @@ choose. A terminal reopened from a remembered tab starts on the agent you used l
 that copy; Claude the first time.
 
 Every agent runs as you, in the copy's folder, with the copy's environment (its site's
-`PORT` and addresses, its GitHub and Doppler tokens), the same as Claude.
+`PORT` and addresses, its GitHub and Doppler tokens, its secrets), the same as Claude.
 
 **Signing in.** Each agent uses your own account with its maker (README, Agents, says what
 each needs). The profile menu (your initial, top right) → **Agents** shows each one as

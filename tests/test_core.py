@@ -383,7 +383,7 @@ class HttpTests(unittest.TestCase):
         self.assertEqual([(h.decode(), t.decode()) for h, t in tabs.findall(body)],
                          [("personal", "Personal"), ("machine", "Machine"), ("dns", "DNS and certificates"),
                           ("upgrades", "Upgrades"), ("mail", "Email"), ("agents", "Agents"), ("plugins", "Plugins")])
-        for part in (b'id="personal-card"', b'id="github"', b'id="doppler"', b'id="git"', b'id="claude"',
+        for part in (b'id="personal-card"', b'id="github"', b'id="doppler"', b'id="secrets"', b'id="git"', b'id="claude"',
                      b'id="machine-card"', b'id="plugins-card"', b"/system.js", b"/admin-plugins.js", b"/personal.js"):
             self.assertIn(part, body)
         # A member (and anyone the role header doesn't name an admin): the Personal sections alone,
@@ -394,8 +394,8 @@ class HttpTests(unittest.TestCase):
                 if r.status == 404:            # /SETTINGS.html: only where the file system ignores case
                     continue
                 self.assertEqual(r.status, 200)
-                for part in (b'id="personal-card"', b'id="github"', b'id="doppler"', b'id="git"', b'id="claude"',
-                             b"/github.js", b"/doppler.js", b"/personal.js", b"/accounts.js", b"/nav.js"):
+                for part in (b'id="personal-card"', b'id="github"', b'id="doppler"', b'id="secrets"', b'id="git"', b'id="claude"',
+                             b"/github.js", b"/doppler.js", b"/secrets.js", b"/personal.js", b"/accounts.js", b"/nav.js"):
                     self.assertIn(part, body)
                 for part in (b"sys-tabs", b'role="tab"', b"machine-card", b"plugins-card", b"system.js", b"admin-",
                              b"plugins.js", b"reboot.js", b"<!-- admin", b"<!-- /admin"):

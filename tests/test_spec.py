@@ -104,8 +104,9 @@ class SchemaTests(unittest.TestCase):
                 self.assertEqual(bool(pattern.search(name)),
                                  name.startswith(srv.RESERVED_PREFIXES) and name not in srv.UNRESERVED)
         self.assertEqual(len(reserved), 2)
-        for table in ("env", "options"):
+        for table in ("env", "options", "secrets"):
             self.assertEqual(self.defs[table]["patternProperties"].keys() - {"^x-"}, {srv.OPTION_NAME_RE.pattern})
+            self.assertEqual(self.defs[table]["propertyNames"], {"not": {"$ref": "#/$defs/reservedName"}})
 
     def test_checks(self):
         check = self.defs["check"]
@@ -118,7 +119,7 @@ class SchemaTests(unittest.TestCase):
 
     def test_x_names_at_every_level(self):
         tables = [SCHEMA] + [n for n in self.defs.values() if n.get("type") == "object"]
-        self.assertEqual(len(tables), 8)      # the top level, serve, links, env, options, an option, checks, a check
+        self.assertEqual(len(tables), 9)      # the top level, serve, links, env, options, an option, checks, a check, secrets
         for t in tables:
             with self.subTest(t.get("description", "")[:30]):
                 self.assertIn("^x-", t["patternProperties"])

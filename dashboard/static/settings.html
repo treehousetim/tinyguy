@@ -11,6 +11,7 @@
   <script src="/nav.js" defer></script>
   <script src="/github.js" defer></script>
   <script src="/doppler.js" defer></script>
+  <script src="/secrets.js" defer></script>
   <script src="/personal.js" defer></script>
   <!-- admin -->
   <script src="/system.js" defer></script>
@@ -94,6 +95,16 @@
           <button class="primary" type="submit">Check and save</button>
         </form>
         <div class="msg" id="dop-msg" hidden></div>
+      </section>
+
+      <section class="card doppler-tokens" id="secrets">
+        <h2>Secrets</h2>
+        <p class="muted">Values that repositories on this server need and don't hold, named in their
+          <code>.tinyguy.toml</code> (<a href="/docs/repo-config#secrets-values-the-repository-needs-and-doesnt-hold" target="_blank" rel="noopener">[secrets]</a>).
+          Your copies of a repository use your own value, else a shared one, in their commands, terminal and
+          Claude. A value isn't shown again after it's saved. Restart a copy's site to use a change.</p>
+        <div id="sec-list"><p class="muted">Loading…</p></div>
+        <div class="msg" id="sec-msg" hidden></div>
       </section>
 
       <section class="card" id="git">

@@ -108,7 +108,9 @@ if [ $shell = 1 ]; then
   # One shell per folder: a workspace member's is its own, not the workspace's.
   shell_name="shell-${session#claude-}"
   [ "$dir" = "$HOME/projects/$asked" ] && [ "$asked" != "$name" ] && shell_name="shell-$asked"
-  tmux has-session -t "=$shell_name" 2>/dev/null || tmux new-session -d -s "$shell_name" -c "$dir" bash -l
+  # A copy's shell starts with the copy's environment (bin/copy-shell), as its Claude does.
+  tmux has-session -t "=$shell_name" 2>/dev/null \
+    || tmux new-session -d -s "$shell_name" -c "$dir" "$here/bin/copy-shell" "$(basename "$dir")"
   tg_tmux_settings
   exec tmux attach-session -t "=$shell_name"
 fi

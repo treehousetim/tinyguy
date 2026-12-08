@@ -32,7 +32,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq shellcheck >/dev/null
           shellcheck --version | head -2
-          shellcheck -S warning install.sh bin/dev bin/claude-term bin/claude-shell \
+          shellcheck -S warning install.sh bin/dev bin/claude-term bin/claude-shell bin/copy-shell \
             setup/base.sh setup/add-wifi.sh setup/new-machine.sh setup/install-tinyguy.sh setup/usb/build-usb.sh tests/container/run.sh \
             tests/container/plugins.sh
           shellcheck -S warning -s sh setup/usb/late.sh

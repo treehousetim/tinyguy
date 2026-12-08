@@ -583,6 +583,13 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .dop-repo-list { display: grid; gap: 4px; font-size: 13.5px; }
 .badge.shared { color: var(--live, #e8590c); }
 .dop-edit { display: grid; gap: 6px; }
+#sec-list { display: grid; gap: 8px; }
+#sec-list h3 { margin: 6px 0 0; }
+.sec-state { font-size: 13.5px; display: grid; gap: 2px; }
+.sec-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sec-form label { flex: 1 1 100%; font-size: 13px; color: var(--muted); }
+.sec-form input { flex: 1 1 14em; min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); }
+.sec-missing a { color: inherit; }
 .gh-shared, #gh-list, #gh-shared-list { display: grid; gap: 10px; }
 .gh-shared p, #f-gh-add p { margin: 0; }
 .gh-using { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13.5px; overflow-wrap: anywhere; }

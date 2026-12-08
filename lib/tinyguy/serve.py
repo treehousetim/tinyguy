@@ -73,6 +73,7 @@ class Recipe:
     health: str = ""                # a path on the site that answers 2xx/3xx when it's working
     static: str = ""                # serve this folder (inside dir) as plain files, after prepare
     env: dict[str, str] = field(default_factory=dict)         # [env]: fixed settings, ${NAME} expanded
+    secrets: dict[str, str] = field(default_factory=dict)     # [secrets]: NAME -> description (values: on the host)
     links: list[list[str]] = field(default_factory=list)      # [[path, description], ...] from [links]
     checks: list[dict] = field(default_factory=list)          # [checks.NAME], in the file's order (parse_checks)
     implied: list[str] = field(default_factory=list)          # keys worked out, not written (left out of to_toml)
@@ -93,6 +94,8 @@ class Recipe:
                    "                 # change to a page that answers 200 when the site works"))
         if self.env:
             out += ["", "[env]"] + [f"{k} = {json.dumps(v)}" for k, v in self.env.items()]
+        if self.secrets:
+            out += ["", "[secrets]"] + [f"{k} = {json.dumps(v, ensure_ascii=False)}" for k, v in self.secrets.items()]
         if self.links:
             out += ["", "[links]"] + [f"{json.dumps(p)} = {json.dumps(d)}" for p, d in self.links]
         else:
@@ -109,9 +112,9 @@ class Recipe:
 # ------------------------------------------------------------------ the repository's file
 
 # The keys the file may have (docs/REPO-CONFIG.md); tests/test_spec.py checks spec/schema.json has the same.
-TOP_KEYS = ("spec", "serve", "links", "env", "options", "checks")
+TOP_KEYS = ("spec", "serve", "links", "env", "options", "checks", "secrets")
 SERVE_KEYS = tuple(f for f in Recipe.__dataclass_fields__
-                   if f not in ("source", "links", "checks", "implied", "env", "ignored", "error"))
+                   if f not in ("source", "links", "checks", "implied", "env", "secrets", "ignored", "error"))
 OPTION_KEYS = ("label", "type", "choices", "default", "restart", "help")
 
 
@@ -135,7 +138,7 @@ def load_file(text: str) -> tuple[dict, list[str]]:
     """A .tinyguy.toml's text -> (its tables, without x- names; the x- names it had), or
     ValueError: it doesn't parse, it's written for a newer spec, or it has an unknown
     top-level key. The tables themselves are checked by parse, parse_links, parse_env,
-    parse_checks and declared_options."""
+    parse_checks, parse_secrets and declared_options."""
     try:
         doc = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
@@ -412,6 +415,7 @@ def detect(copy: Path) -> Recipe:
             links = parse_links(doc.get("links"))
             env = parse_env(doc.get("env"))
             checks = parse_checks(doc.get("checks"))
+            secrets = parse_secrets(doc.get("secrets"), env, doc.get("options"))
         except ValueError as e:
             return refused(e)
         serve = doc.get("serve")
@@ -430,7 +434,7 @@ def detect(copy: Path) -> Recipe:
                     return refused(e)
                 if r.kind != "none":
                     r.health, r.notes = extra.health, extra.notes
-        r.links, r.env, r.checks, r.ignored = links, env, checks, ignored
+        r.links, r.env, r.checks, r.secrets, r.ignored = links, env, checks, secrets, ignored
         return r
     return _by_rules(copy)
 
@@ -515,6 +519,27 @@ def parse_checks(raw) -> list[dict]:
             raise ValueError(f"{at}: timeout must be a whole number of seconds, 1 or higher")
         out.append({"name": name, "run": run, "needs": needs, "report": report, "required": required,
                     "timeout": timeout})
+    return out
+
+
+def parse_secrets(raw, env: dict | None = None, options=None) -> dict[str, str]:
+    """[secrets]: NAME = "description", the values a copy needs and the repository doesn't
+    hold. Names follow the options' rules, and aren't also in [env] or [options]."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError('[secrets] must be a table of NAME = "description"')
+    out = {}
+    for k, v in raw.items():
+        if not option_allowed(k):
+            raise ValueError(f"secrets: {k} isn't allowed (UPPER_CASE, and not one the host sets itself)")
+        if not isinstance(v, str) or not v.strip() or _BAD_VALUE_CHARS.search(v):
+            raise ValueError(f"secrets: {k} must have a one-line description")
+        if k in (env or {}):
+            raise ValueError(f"secrets: {k} is also in [env]")
+        if isinstance(options, dict) and k in options:
+            raise ValueError(f"secrets: {k} is also in [options]")
+        out[k] = v.strip()[:300]
     return out
 
 
@@ -845,6 +870,12 @@ def option_value_ok(value: str) -> bool:
     return len(value) <= 500 and not _BAD_VALUE_CHARS.search(value)
 
 
+def secret_value_ok(value: str) -> bool:
+    """A secret's value: one line of printable text, 1 to 4096 characters (no line breaks:
+    encode a multi-line value, e.g. base64)."""
+    return 0 < len(value) <= 4096 and not _BAD_VALUE_CHARS.search(value)
+
+
 def option_allowed(name: str) -> bool:
     """May this name be an option (declared, or set at any level)?"""
     if not option_name_ok(name):
@@ -931,6 +962,60 @@ def state_dir(home: Path, copy_name: str) -> Path:
     return home / ".config" / "tinyguy" / "serve" / copy_name
 
 
+# ------------------------------------------------------------------ secrets
+# A repository's [secrets] names the values its copies need; the values are kept on the box
+# (lib/tinyguy/provision.py: yours, else a shared one), never in the repository. The account
+# helper writes the ones for the copy's repository to SECRETS_FILE in the copy's state folder
+# (the person's, mode 600) when the site starts and whenever a value changes; copy_env reads
+# it, so every command, the terminal and Claude get them in their environment (never on a
+# command line). DOPPLER_NAMES_FILE: the declared names the copy's Doppler token supplies
+# (names only, recorded at Start), which aren't shown as missing.
+SECRETS_FILE = "secrets.env"
+DOPPLER_NAMES_FILE = "secrets.doppler"
+
+
+def secret_values(home: Path, copy_name: str, declared: dict) -> dict:
+    """The values of the copy's declared secrets that the box has: {NAME: value}."""
+    out = {}
+    for k, v in _kv(_read(state_dir(home, copy_name) / SECRETS_FILE, 1_000_000)).items():
+        if k in declared and option_allowed(k) and secret_value_ok(v):
+            out[k] = v
+    return out
+
+
+def doppler_names(home: Path, copy_name: str) -> list[str]:
+    try:
+        names = json.loads(_read(state_dir(home, copy_name) / DOPPLER_NAMES_FILE) or "[]")
+    except ValueError:
+        return []
+    return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+
+
+def record_doppler_names(home: Path, copy_name: str, r: Recipe, env: dict) -> None:
+    """Which of the copy's declared secrets its Doppler token supplies, in the configs the
+    repository reads: `doppler secrets --only-names` (names, never values). Kept when Doppler
+    can't be asked."""
+    if not (r.secrets and r.doppler and env.get("DOPPLER_TOKEN") and shutil.which("doppler")):
+        return
+    have: set[str] = set()
+    for ref in r.doppler:
+        proj, conf = ref.split("/", 1)
+        try:
+            out = subprocess.run(["doppler", "secrets", "--project", proj, "--config", conf, "--only-names", "--json",
+                                  "--no-check-version"], capture_output=True, text=True, timeout=30, env=env)
+            names = json.loads(out.stdout) if out.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError, ValueError):
+            names = None
+        if names is None:
+            return
+        have |= set(names if isinstance(names, list) else names.keys() if isinstance(names, dict) else [])
+    f = state_dir(home, copy_name) / DOPPLER_NAMES_FILE
+    try:
+        f.write_text(json.dumps(sorted(n for n in r.secrets if n in have)) + "\n")
+    except OSError:
+        pass
+
+
 # ------------------------------------------------------------------ the runner (as the person)
 
 def copy_key(name: str) -> str:
@@ -953,11 +1038,12 @@ def expand(value: str, env: dict) -> str:
 
 
 def copy_env(home: Path, copy_name: str) -> dict:
-    """What a copy's commands and its Claude get, on top of the person's own environment:
-    its ports and address (ports.env), every served copy's address and port
+    """What a copy's commands, its terminal and its Claude get, on top of the person's own
+    environment: its ports and address (ports.env), every served copy's address and port
     (COPY_<COPY>_URL / _PORT, so linked repositories find each other: yours, not
     someone else's), the repository's [env] (with ${...} expanded), then the person's
-    options for it, which win."""
+    options for it, which win, then the values of its [secrets] (a secret without a value
+    stays unset)."""
     env: dict[str, str] = {}
     root = state_dir(home, "")
     for f in sorted(root.glob("*/ports.env")) if root.is_dir() else []:
@@ -968,12 +1054,14 @@ def copy_env(home: Path, copy_name: str) -> dict:
             env[f"COPY_{copy_key(f.parent.name)}_URL"] = p["SITE_URL"]
     env.update(_kv(_read(state_dir(home, copy_name) / "ports.env")))
     copy = home / "projects" / copy_name
-    if (copy / RECIPE_FILE).is_file():
-        for k, v in detect(copy).env.items():
-            env[k] = expand(v, {**env, "HOME": str(home)})
+    r = detect(copy) if (copy / RECIPE_FILE).is_file() else None
+    for k, v in (r.env if r else {}).items():
+        env[k] = expand(v, {**env, "HOME": str(home)})
     for k, v in _kv(_read(state_dir(home, copy_name) / "options.env")).items():
         if option_allowed(k) and option_value_ok(v):
             env[k] = v
+    if r and r.secrets:
+        env.update(secret_values(home, copy_name, r.secrets))
     return env
 
 
@@ -1012,6 +1100,11 @@ def start(copy_name: str) -> int:
     tok = doppler_token(home, repo_of(copy))           # theirs, else the shared one
     if tok:
         env["DOPPLER_TOKEN"] = tok
+    record_doppler_names(home, copy_name, r, env)
+    have = set(secret_values(home, copy_name, r.secrets)) | set(doppler_names(home, copy_name))
+    missing = [n for n in r.secrets if n not in have]
+    if missing:
+        _say(f"missing secrets (unset; set them in Settings → Secrets): {', '.join(missing)}")
     port = int(env["PORT"])
     _say(f"{copy_name}: {r.kind} ({r.source}); site port {port}")
     if r.kind == "none":

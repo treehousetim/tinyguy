@@ -836,6 +836,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/doppler/list":
             return self._helper({"op": "doppler_list", "login": self._login(),
                                  "role": self.headers.get("X-Tinyguy-Role", "")})
+        if path == "/api/secrets/list":        # the secrets repositories declare, and which have a value (never values)
+            return self._helper({"op": "secrets_list", "login": self._login(),
+                                 "role": self.headers.get("X-Tinyguy-Role", "")})
         if path == "/api/upgrade/progress":  # everyone: an upgrade running, and its estimate (nav.js covers the page)
             from tinyguy import upgrade as up
             return self._json({"ok": True, **up.progress()})
@@ -1018,6 +1021,15 @@ class Handler(BaseHTTPRequestHandler):
                                              "repos": b.get("repos", [])},
         "/api/doppler/update": lambda self, b: {"op": "doppler_update", "login": self._login(), "id": b.get("id", ""),
                                                 **{k: b[k] for k in ("name", "shared", "repos") if k in b}},
+        "/api/secrets/set": lambda self, b: {"op": "secrets_set", **self._actor(), "login": self._login(),
+                                             "repo": b.get("repo", ""), "name": b.get("name", ""),
+                                             "value": b.get("value", ""), "shared": bool(b.get("shared"))},
+        "/api/secrets/remove": lambda self, b: {"op": "secrets_remove", **self._actor(), "login": self._login(),
+                                                "repo": b.get("repo", ""), "name": b.get("name", ""),
+                                                "shared": bool(b.get("shared"))},
+        "/api/secrets/share": lambda self, b: {"op": "secrets_share", **self._actor(), "login": self._login(),
+                                               "repo": b.get("repo", ""), "name": b.get("name", ""),
+                                               "shared": bool(b.get("shared"))},
         "/api/doppler/delete": lambda self, b: {"op": "doppler_delete", **self._actor(), "login": self._login(),
                                                 "id": b.get("id", "")},
         "/api/admin/invite": lambda self, b: {"op": "invite", **self._actor(), "login": b.get("login", ""),

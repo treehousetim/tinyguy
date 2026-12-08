@@ -40,6 +40,22 @@ protections assume that, and are these:
   rechecking and removing a shared token are refused for anyone who isn't an admin (on the
   user list, not only in the request), and recorded in the audit log. The GitHub tokens page
   shows a shared token's name, GitHub account, expiry and repositories, never its value.
+- **Secrets: each person's own, and shared ones from admins.** A repository's `.tinyguy.toml`
+  `[secrets]` names values its copies need; people set them in Settings → Secrets. The root
+  helper keeps them outside every home folder. A person's own: in
+  `/etc/tinyguy/secrets/people/<account>.json` (root, 600, in a folder root, 700), which no
+  account reads directly, its person included. Shared ones, set by admins for everyone's
+  copies of a repository: in `/etc/tinyguy/secrets/shared/<owner>__<repo>.json` (root:dev
+  640, in folders root:dev 750), so every account can read them. Only the root helper writes
+  either; the folders are made when first used. For each copy, the helper writes the values
+  that person's copies use (their own, else the shared one) to
+  `~/.config/tinyguy/serve/<copy>/secrets.env`, as that person (600), when the site starts and
+  whenever a value changes; the copy's commands, terminal and coding agents read them from
+  there into their environment, never onto a command line. Setting a shared value, sharing one
+  and making one private again are refused for anyone who isn't an admin (on the user list,
+  not only in the request). Every set, remove, share and unshare is recorded in the audit log
+  with the repository and the name, never the value; the Settings page shows that a value is
+  set and when, never the value.
 - **Admins and users.** Users add repositories their GitHub token can reach, and manage
   their own copies, tokens and options. Inviting people, groups, printers, upgrades, and
   option values that reach everyone's copies of a repository are for admins.
@@ -73,7 +89,7 @@ protections assume that, and are these:
   signed and Secure Boot is on.
 - **Coding agents run as the person.** Claude Code and the other agents an admin turns on
   (Settings → Agents) run in the person's own account, with the copy's environment
-  and tokens (its GitHub and Doppler tokens, its `[env]`), the same as Claude. Each person
+  and tokens (its GitHub and Doppler tokens, its `[env]`, its secrets' values), the same as Claude. Each person
   signs in to each agent with their own account; the credentials stay in their home
   folder.
 - **Plugins: admins only, pinned, never root.** Only admins install plugins and turn them
@@ -183,7 +199,8 @@ What it doesn't protect against:
 - **An admin.** Admins can add people and repositories, and the machine account has
   password-less sudo.
 - **The code people run.** A person's copies run their repository's code as that person,
-  with that person's tokens. Copy only repositories you trust.
+  with that person's tokens and the values of the secrets the repository declares. Copy
+  only repositories you trust.
 - **Someone with your Tailscale login, or a device on your tailnet** signed in as an
   invited person.
 - **Other ports on the tailnet.** The firewall admits everything that arrives over
@@ -194,7 +211,7 @@ What it doesn't protect against:
 - **What people on the machine can see of each other.** Everyone with an account has a
   shell: process names, print jobs, and the list of invited logins
   (`/etc/tinyguy/users.json`) are visible to all of them, as on any shared Linux machine.
-  So is the value of every shared GitHub or Doppler token.
+  So is the value of every shared GitHub or Doppler token, and of every shared secret.
 - **Who pushed with a shared GitHub token.** GitHub records every push and pull request made
   with a shared token as that token's GitHub account, whoever made it. Use an account made
   for the machine, with access to only the repositories everyone may push to.

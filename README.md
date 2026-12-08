@@ -129,7 +129,8 @@ and `install.sh`, and goes back to the previous version if a step fails. With
 
 **The Settings page** (`/settings`, the ☰ menu at the top left → **Settings**, or the profile
 menu → **Settings**) has a **Personal** tab for everyone: their GitHub tokens, Doppler tokens,
-the name and email for their commits, and whether Claude is logged in. Members see only that.
+the values of the secrets repositories declare, the name and email for their commits, and
+whether Claude is logged in. Members see only that.
 Admins also see these tabs (`/admin/system#<tab>` goes to `/settings#<tab>`):
 - **Machine**: the domain for dev sites, the dashboard's name, the machine's tailnet name,
   the Tiny Guy version and the config file. They are read here, not edited: to change the

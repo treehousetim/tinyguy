@@ -16,9 +16,11 @@ if [ "$(id -u)" != 0 ] && [ "$(stat -c %U "$here" 2>/dev/null)" != "$(id -un)" ]
   case ":$PATH:" in *:/opt/tinyguy/bin:*) ;; *) PATH="$PATH:/opt/tinyguy/bin" ;; esac
 fi
 # The copy's own environment, as its site's commands get it: PORT, SITE_URL, the other
-# copies' COPY_<COPY>_URL / _PORT, the repository's [env], and your options for it.
-while IFS='=' read -r k v; do
-  [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] && export "$k=$v"
+# copies' COPY_<COPY>_URL / _PORT, the repository's [env], your options for it, and the
+# values of its [secrets]. The value is everything after the first = (it may end in =).
+while IFS= read -r line; do
+  k=${line%%=*}
+  [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] && export "$k=${line#*=}"
 done < <(PYTHONPATH="$here/lib" python3 -m tinyguy.serve env "$name" 2>/dev/null)
 cd "$HOME/projects/$name" || exit 1
 # This repository's Doppler token, if you've added one (its card's gear -> Doppler).

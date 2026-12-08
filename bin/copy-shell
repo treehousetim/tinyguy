@@ -1,0 +1,19 @@
+#!/bin/bash
+# A copy's terminal (bin/claude-term "~sh:<copy>", the card's terminal button): a login shell
+# in its folder with the copy's environment, as its site's commands and its Claude get it
+# (lib/tinyguy/serve.py copy_env): PORT, SITE_URL, the other copies' COPY_<COPY>_URL / _PORT,
+# the repository's [env], your options for it and the values of its [secrets]. A folder that
+# isn't a copy (a group's) gets a plain login shell.
+#
+#   copy-shell <copy>
+set -uo pipefail
+name=${1:-}
+here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+if [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]] && [ -d "$HOME/projects/$name/.git" ]; then
+  # NAME=value lines; the value is everything after the first = (it may end in =)
+  while IFS= read -r line; do
+    k=${line%%=*}
+    [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] && export "$k=${line#*=}"
+  done < <(PYTHONPATH="$here/lib" python3 -m tinyguy.serve env "$name" 2>/dev/null)
+fi
+exec bash -l

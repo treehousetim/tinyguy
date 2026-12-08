@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/treehousetim/tinyguy/main/spec/schema.json",
   "title": ".tinyguy.toml, spec 1",
-  "description": "How a repository's copies are served (docs/REPO-CONFIG.md). Applies to the file read from TOML: tables as objects, arrays as arrays. Names that start with x- are another host's settings, at every level, with any value. Not covered: what depends on the repository's other files (a compose file in dir) or on the host (names an option can't have: DENIED_OPTIONS in lib/tinyguy/serve.py).",
+  "description": "How a repository's copies are served (docs/REPO-CONFIG.md). Applies to the file read from TOML: tables as objects, arrays as arrays. Names that start with x- are another host's settings, at every level, with any value. Not covered: what depends on the repository's other files (a compose file in dir) or on the host (names an option or a secret can't have: DENIED_OPTIONS in lib/tinyguy/serve.py).",
   "type": "object",
   "properties": {
     "spec": {
@@ -24,6 +24,9 @@
     },
     "checks": {
       "$ref": "#/$defs/checks"
+    },
+    "secrets": {
+      "$ref": "#/$defs/secrets"
     }
   },
   "patternProperties": {
@@ -70,7 +73,7 @@
       "description": "One line: text, a number or true/false."
     },
     "reservedName": {
-      "description": "Names Tiny Guy sets itself: not allowed in [env] or [options]. COMPOSE_PROFILES is the one COMPOSE_ name allowed: the compose profiles a copy starts.",
+      "description": "Names Tiny Guy sets itself: not allowed in [env], [options] or [secrets]. COMPOSE_PROFILES is the one COMPOSE_ name allowed: the compose profiles a copy starts.",
       "anyOf": [
         {
           "enum": [
@@ -348,7 +351,10 @@
         {
           "PHP_DEPRECATIONS": {
             "label": "Show PHP deprecation notices",
-            "choices": ["on", "off"],
+            "choices": [
+              "on",
+              "off"
+            ],
             "default": "on",
             "restart": "php"
           }
@@ -356,7 +362,12 @@
         {
           "COMPOSE_PROFILES": {
             "label": "Optional services",
-            "choices": ["", "search", "webhooks", "search,webhooks"],
+            "choices": [
+              "",
+              "search",
+              "webhooks",
+              "search,webhooks"
+            ],
             "default": ""
           }
         }
@@ -524,6 +535,26 @@
       "patternProperties": {
         "^x-": {
           "description": "Another host's setting: skipped, whatever its value."
+        }
+      },
+      "additionalProperties": false
+    },
+    "secrets": {
+      "description": "NAME = \"description\": the secrets a copy needs, by name. The values come from the host, never from the repository. A name can't also be in [env] or [options] (the parser checks that, and the names the host denies: DENIED_OPTIONS in lib/tinyguy/serve.py).",
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "$ref": "#/$defs/reservedName"
+        }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        },
+        "^[A-Z][A-Z0-9_]{0,63}$": {
+          "type": "string",
+          "pattern": "^[^\\n]*\\S[^\\n]*$",
+          "description": "What the secret is and where it comes from: one line, not empty."
         }
       },
       "additionalProperties": false
