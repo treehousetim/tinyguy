@@ -53,7 +53,8 @@ newest release.
 
 This applies to the interface, the documentation, release notes and commit messages.
 
-- State exact behaviour.
+- American English: behavior, color, catalog, canceled, email.
+- State exact behavior.
 - No change-talk: "now", "no longer", "new" (as in changed).
 - No hyperbole, idioms, euphemisms or analogies.
 - No "it's not A, it's B".
@@ -76,7 +77,7 @@ Follow "LLM UI Smells & How to Avoid Them":
 https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb (read it before changing a
 page). In short:
 
-- Every animation, colour, border and badge shows a state or what matters most on the page.
+- Every animation, color, border and badge shows a state or what matters most on the page.
   If it does neither, leave it out.
 - No decorative labels above headings (small monospace, numbered or `//` tags).
 - Badges and status dots only for states that aren't the normal one; animation only for
@@ -88,4 +89,4 @@ page). In short:
 - Space and type size separate things before a box does; no cards inside cards without a
   reason.
 - No emoji in controls or headings; icons from one consistent set, each with a meaning.
-- One accent colour on neutrals; no gradients where a flat colour works.
+- One accent color on neutrals; no gradients where a flat color works.
