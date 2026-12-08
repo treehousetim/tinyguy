@@ -311,8 +311,8 @@ else bash "$DEST/setup/base.sh" --admin "$ACCOUNT"; fi
 # A machine upgraded from a release before it has no /var/lib/tinyguy/cleanup.json, which is off
 # (lib/tinyguy/cleanup.py). After base.sh, which installs python3.
 if [ $WROTE_CONFIG = 1 ] && [ -f "$DEST/lib/tinyguy/cleanup.py" ]; then
-  if out=$(PYTHONPATH="$DEST/lib" python3 -m tinyguy.cleanup fresh 2>&1); then ok "$out"
-  else note "NOT OK: $out"; fi
+  if cleanup_out=$(PYTHONPATH="$DEST/lib" python3 -m tinyguy.cleanup fresh 2>&1); then ok "$cleanup_out"
+  else note "NOT OK: $cleanup_out"; fi
 fi
 
 if [ $NO_TS = 1 ]; then
