@@ -4,8 +4,8 @@ The tinyguy modules read their paths from TINYGUY_* variables when they are impo
 and fall back to the machine's own files (/etc/tinyguy/config.toml, projects.d,
 groups.d, users.json, /var/lib/tinyguy/...). On a Tiny Guy machine those exist, so a
 test that reaches one of them would read that machine's projects, groups and people.
-This sets every one of them to the template config or to a file or folder in a
-temporary folder (empty, removed when the tests end), whatever the environment says.
+This sets every one of them (the catalog's folders and the people's lists among them) to
+the template config or to a file or folder in a temporary folder (empty, removed when the tests end), whatever the environment says.
 Subprocesses started by the tests inherit them.
 """
 
@@ -56,6 +56,9 @@ PATHS = {
     "TINYGUY_MACHINE_FILE": TMP / "machine",
     "TINYGUY_PROJECTS_D": TMP / "projects.d",
     "TINYGUY_GROUPS_D": TMP / "groups.d",
+    "TINYGUY_CATALOG_D": TMP / "catalog.d",              # not created: an empty catalog
+    "TINYGUY_CATALOG_GROUPS_D": TMP / "catalog-groups.d",
+    "TINYGUY_LISTS_DIR": TMP / "lists",                  # not created: everyone's list is empty
     "TINYGUY_USERS_FILE": TMP / "users.json",
     "TINYGUY_PROJECTS": TMP / "projects",
     "TINYGUY_SERVE_DB": TMP / "serve.json",

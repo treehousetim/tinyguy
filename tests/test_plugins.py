@@ -30,6 +30,7 @@ import hermetic  # noqa: E402,F401  (every TINYGUY_* path: the template, or a te
 
 from tinyguy import agents as ag  # noqa: E402
 from tinyguy import config as cfg  # noqa: E402
+from tinyguy import lists  # noqa: E402
 from tinyguy import pluginapi  # noqa: E402
 from tinyguy import pluginapply as pa  # noqa: E402
 from tinyguy import pluginjob  # noqa: E402
@@ -179,8 +180,14 @@ class PluginCase(unittest.TestCase):
         self.home = self.d / "home"
         self.home.mkdir()
         self.conf = self.d / "config.toml"
-        self.conf.write_text(f'domain = "example.com"\n\n[plugins]\nsources = ["{self.src.url}"]\non = []\n\n'
-                             '[[project]]\nname = "web"\nrepo = "acme/web"\n')
+        self.conf.write_text(f'domain = "example.com"\n\n[plugins]\nsources = ["{self.src.url}"]\non = []\n')
+        # the person's list (this account's): one copy, web
+        self.lists_dir = self.d / "lists"
+        lists.save(lists.PersonalList(ME, (cfg.Project("web", "acme/web", "web"),)), self.lists_dir)
+        for p in (mock.patch.object(lists, "LISTS_DIR", self.lists_dir),
+                  mock.patch.dict(os.environ, {"TINYGUY_LISTS_DIR": str(self.lists_dir)})):
+            p.start()
+            self.addCleanup(p.stop)
         reg_path = self.d / "users.json"
         reg = usr.Registry.load(reg_path)
         reg.users += [usr.User(login="pat@example.com", unix=ME, role="member", status="active"),

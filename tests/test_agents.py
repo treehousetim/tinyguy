@@ -26,6 +26,7 @@ import hermetic  # noqa: E402,F401  (every TINYGUY_* path: the template, or a te
 from tinyguy import agentjob  # noqa: E402
 from tinyguy import agents as ag  # noqa: E402
 from tinyguy import config as cfg  # noqa: E402
+from tinyguy import lists  # noqa: E402
 from tinyguy import provision  # noqa: E402
 from tinyguy import users as usr  # noqa: E402
 
@@ -307,11 +308,16 @@ class HelperCase(unittest.TestCase):
         files = {"config": self.conf, "env": root / "dns.env", "legacy": root / "do.env",
                  "state": root / "dns-apply.json", "mail_env": root / "mail.env", "agents_state": root / "agents.json",
                  "agents_versions": root / "agents-versions.json"}
+        self.lists_dir = root / "lists"
         self.h = provision.Helper(load_config=lambda: cfg.load(self.conf), registry_path=self.reg_path,
-                                  dry_run=True, dns_files=files)
+                                  dry_run=True, dns_files=files, lists_dir=self.lists_dir)
         p = mock.patch.object(provision, "audit")
         self.audit = p.start()
         self.addCleanup(p.stop)
+
+    def give(self, unix: str, *names: str) -> None:
+        """<unix>'s list: a copy of acme/<name> for each name."""
+        lists.save(lists.PersonalList(unix, tuple(cfg.Project(n, f"acme/{n}", n) for n in names)), self.lists_dir)
 
 
 class AgentsOpsTests(HelperCase):
@@ -368,7 +374,8 @@ class AgentsOpsTests(HelperCase):
         self.assertEqual(self.h.handle({"op": "agents_get", **ADMIN})["legacy_keys"], [])
 
     def test_status_and_session(self):
-        self.conf.write_text(self.text + '\n[agents]\ncodex = true\n\n[[project]]\nname = "web"\nrepo = "acme/web"\n')
+        self.conf.write_text(self.text + '\n[agents]\ncodex = true\n')
+        self.give("pat", "web")
         r = self.h.handle({"op": "agents_status", "login": "pat@example.com"})
         self.assertEqual([a["id"] for a in r["agents"]], ["claude", "codex"])
         with self.assertRaises(provision.Refused):

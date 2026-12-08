@@ -56,9 +56,32 @@ protections assume that, and are these:
   not only in the request). Every set, remove, share and unshare is recorded in the audit log
   with the repository and the name, never the value; the Settings page shows that a value is
   set and when, never the value.
-- **Admins and users.** Users add repositories their GitHub token can reach, and manage
-  their own copies, tokens and options. Inviting people, groups, printers, upgrades, and
-  option values that reach everyone's copies of a repository are for admins.
+- **Admins and users.** Each person keeps their own list of copies: they add repositories
+  from the catalog or from their own GitHub, and manage their own copies, groups, tokens and
+  options. The catalog, inviting people, printers, upgrades, and option values that reach
+  everyone's copies of a repository are for admins.
+- **The catalog and people's lists: written by the root helper only.** The catalog (the
+  repositories anyone may add) is `/etc/tinyguy/catalog.d/<owner>__<name>.toml` (644, in a
+  folder 755) and `/etc/tinyguy/catalog-groups.d/`; only the root helper writes them, for an
+  admin (on the user list, not only in the request): `catalog_add` reads the repository with
+  that admin's own GitHub access first. Removing an entry leaves its file, marked removed.
+  Each person's list is `/var/lib/tinyguy/lists/<account>.json`, outside their home folder,
+  because the helper decides from it which repository's option values, secrets and token
+  links a copy gets: the folder is root's (711), each file root:<the person's own group> 640
+  (a person without a group of their own gets root:root 640 and an ACL entry for them), so
+  their own processes read it and other accounts, the dashboard's included, can't. Only the
+  root helper writes a list, under `lists/.lock`, at once (a file beside it, renamed), after
+  checking its rules: names unique, repositories owner/name, branches git branch names, a
+  group of the person's own copies. The dashboard gets a person's list from the helper
+  (`my_list`). A repository added from GitHub must be one the person's own GitHub access can
+  read (their gh login or one of their own tokens, asked as them); a copy added from the
+  catalog must be of an entry that isn't removed.
+- **Repository and branch option values reach only clones of the repository.** An admin's
+  option value for a repository, or for one of its branches, is written into a copy's
+  `options.env` only when the copy's own repository file declares the option and the copy's
+  folder is a clone of that repository: its `origin` names it (compared without regard to
+  case). A list entry for one repository over a clone of another gets none of the first
+  one's values; values a person sets on their own copy still apply.
 - **Root work goes through one helper.** The dashboard runs as the machine account. Work
   that needs root (creating accounts, cloning into a person's home, storing tokens) is
   done by `tinyguy-provision`, which accepts a fixed list of operations, checks every

@@ -24,7 +24,6 @@ let active = null;
 // dashboard itself can't read their home folder).
 let me = {};
 let copies = null;
-let access = null;          // the repositories your GitHub tokens reach (null: not known yet: show all)
 let claudeReady = true;   // logged in to Claude (needed for Remote Control)
 // The coding agents turned on on this machine (/api/agents), Claude first.
 let agentsInfo = { agents: [], loaded: false };   // the turned-on coding agents (/api/agents); none is required
@@ -197,7 +196,7 @@ function refocus(f) {
   if (found) found.focus({ preventScroll: true });
 }
 function renderProjects(state, force = false) {
-  const key = JSON.stringify([state.sessions, state.projects, state.error, copies, access, claudeReady, [...cloning.keys()]]);
+  const key = JSON.stringify([state.sessions, state.projects, state.error, copies, claudeReady, [...cloning.keys()]]);
   if (!force && key === shownKey) return;
   if (draggingRepo) { pendingRedraw = true; return; }      // after the drop
   if (!force && holdRedraw()) {                              // a moment later, with the newest state
@@ -279,7 +278,7 @@ async function whoami() {
   // managing the machine). The profile button and the ☰ menu are nav.js's.
   me = w;
   $("#add-project").hidden = false;
-  $("#new-group").hidden = w.role !== "admin";      // groups move everyone's copies: admins make them
+  $("#new-group").hidden = false;
   loadCopies();
   const bar = $("#account-buttons");
   bar.replaceChildren();
@@ -299,7 +298,6 @@ async function loadCopies() {
   const r = await api("/api/projects/copies");
   if (r.ok === false) { copies = null; return; }
   copies = r.copies || {};
-  access = Array.isArray(r.access) ? r.access : null;
   claudeReady = r.claude !== false;
   // The server knows now: drop the local "just clicked" marks it has taken over.
   for (const [n, t] of cloning) {
@@ -337,10 +335,10 @@ setInterval(() => {
 }, 2000);
 
 // ---------------------------------------------------------------- repositories
-// One card per repository; each project of it (a copy everyone can have: web, web-2,
-// web-PROJ-116-…) is a row: your copy's branch and changes, its Remote Control, and
-// Claude / terminal / Remove. The card's header: New copy, and the repository's serve
-// settings (one recipe per repository, shared by all its copies).
+// One card per repository on your list; each of your copies of it (web, web-2,
+// web-PROJ-116-…) is a row: its branch and changes, its Remote Control, and Claude /
+// terminal / Remove (a copy not cloned yet). The card's header: New copy, and the
+// repository's serve settings (one recipe per repository, shared by all its copies).
 const openRecipes = new Set();   // repositories whose serve settings are open
 // Your order of the repository cards (drag a card by its title, or Alt+arrow keys on its
 // collapse button) and which are collapsed: kept in this browser.
@@ -366,9 +364,9 @@ function repoRank(repos) {
   const rest = repos.filter((r) => !known.includes(r)).sort((a, b) => a.localeCompare(b));
   return [...known, ...rest];                            // new repositories go at the end
 }
-// Groups (meta-repositories, docs/USERS.md#groups): made by dropping one card on the middle of
-// another; defined on the box, each person's instance a folder holding their copies, with one
-// Claude for the group. Cards and groups are ordered by key: a repository, or "group:<name>".
+// Groups (docs/USERS.md#groups): made by dropping one card on the middle of another, or with
+// New group; each one is on your list, a folder holding your copies of its repositories, with one
+// agent terminal for the group. Cards and groups are ordered by key: a repository, or "group:<name>".
 const repoShort = (repo) => repo.split("/").pop();
 const keyOf = (elm) => elm.dataset.key;
 const projectsOf = (elm) => JSON.parse(elm.dataset.projects || "[]");
@@ -385,7 +383,7 @@ async function groupCall(path, body, okText) {
   await refresh();
   return r;
 }
-// New group (admins): a name, and two or more repositories that aren't in a group yet.
+// New group: a name, and two or more of your copies that aren't in a group yet.
 function newGroupDialog() {
   const free = (lastState && lastState.projects || []).filter((p) => p.session === p.name)
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -399,20 +397,22 @@ function newGroupDialog() {
   });
   const msg = el("div", { class: "msg bad", hidden: true });
   const make = el("button", { type: "submit", class: "primary", text: "Make the group" });
+  const cancel = el("button", { type: "button", text: "Cancel" });
+  cancel.addEventListener("click", () => d.close());
   const form = el("form", { method: "dialog" },
     el("h2", { id: "ng-title", text: "New group" }),
-    el("p", { class: "muted", text: "The repositories share one folder and one agent terminal, for everyone. " +
-      "Each person's copies of them move into the group's folder." }),
+    el("p", { class: "muted", text: "Your copies share one folder and one agent terminal: they move into " +
+      "the group's folder in your ~/projects. Nobody else's copies change." }),
     name,
     free.length >= 2 ? el("div", { class: "group-pick" }, ...boxes)
-      : el("p", { text: "Every repository is already in a group, or there are fewer than two." }),
+      : el("p", { text: "Every copy on your list is already in a group, or you have fewer than two." }),
     msg,
-    el("div", { class: "row" }, el("button", { type: "button", text: "Cancel", onclick: () => d.close() }), make));
+    el("div", { class: "row" }, cancel, make));
   make.disabled = free.length < 2;
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const projects = boxes.map((l) => l.querySelector("input")).filter((b) => b.checked).map((b) => b.value);
-    if (projects.length < 2) { msg.textContent = "Pick two or more repositories."; msg.hidden = false; return; }
+    if (projects.length < 2) { msg.textContent = "Pick two or more copies."; msg.hidden = false; return; }
     make.disabled = true; make.textContent = "Making…";
     const r = await api("/api/groups/create", { label: name.value.trim() || `${projects[0]} Group`, projects });
     if (!r.ok) { make.disabled = false; make.textContent = "Make the group"; msg.textContent = r.error; msg.hidden = false; return; }
@@ -430,7 +430,7 @@ function newGroupDialog() {
 $("#new-group").addEventListener("click", newGroupDialog);
 
 async function createGroup(target, moving) {
-  const label = `${repoShort(keyOf(target))} Group`;
+  const label = `${repoShort(target.dataset.repo || keyOf(target))} Group`;
   const r = await groupCall("/api/groups/create", { label, projects: [...projectsOf(target), ...projectsOf(moving)] });
   if (r) { focusGroup = r.name; renderProjects(lastState, true); }
 }
@@ -438,13 +438,10 @@ async function createGroup(target, moving) {
 // Control for its one Claude, Ungroup; its repositories' cards inside.
 function groupBox(c) {
   const name = el("input", { class: "group-name", value: c.label, maxlength: "60", "aria-label": "Group name", spellcheck: "false", enterkeyhint: "done",
-    title: c.source.startsWith("groups.d/") ? "Rename (renames everyone's folder too)" : `Defined in ${c.source}` });
-  // Groups are made, renamed and ungrouped by admins (they move everyone's copies).
-  const admin = me.role === "admin";
-  if (!c.source.startsWith("groups.d/") || !admin) name.readOnly = true;
+    title: "Rename (renames its folder in your ~/projects too)" });
   // Saved by itself: 1.5 s after the typing stops, and when the field is left (Enter leaves it;
-  // Escape puts the saved name back). A rename moves everyone's folder for the group, so a
-  // name is saved once the typing pauses, not on every key.
+  // Escape puts the saved name back). A rename moves the group's folder, so a name is saved
+  // once the typing pauses, not on every key.
   const saveNote = el("span", { class: "muted group-save", "aria-live": "polite" });
   let saveTimer = null, saving = null, saved = c.label;
   const save = async () => {
@@ -473,15 +470,13 @@ function groupBox(c) {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>',
     () => openTerminal(`~sh:${c.name}`, `${c.label} · terminal`));
   const acts = el("div", { class: "card-actions" }, shell);
-  if (c.source.startsWith("groups.d/") && admin) {
-    acts.append(actionRow(`More for the ${c.label} group`, [{ text: "Ungroup",
-      title: "Everyone's copies move back out of the group's folder; its Claude and Remote Control stop",
-      run: async () => {
-        const yes = await confirmTyped({ title: `Ungroup ${c.label}?`, word: c.label, action: "Ungroup",
-          body: `Everyone's copies of its repositories move back out of ~/projects/${c.name}, and the group's Claude and Remote Control stop (its conversation stays saved). The repositories and copies themselves are not changed. Type the group's name to confirm.` });
-        if (yes) groupCall("/api/groups/remove", { name: c.name });
-      } }]));
-  }
+  acts.append(actionRow(`More for the ${c.label} group`, [{ text: "Ungroup",
+    title: "Your copies move back out of the group's folder; its Claude and Remote Control stop",
+    run: async () => {
+      const yes = await confirmTyped({ title: `Ungroup ${c.label}?`, word: c.label, action: "Ungroup",
+        body: `Your copies of its repositories move back out of ~/projects/${c.name}, and the group's Claude and Remote Control stop (its conversation stays saved). The copies themselves are not changed. Type the group's name to confirm.` });
+      if (yes) groupCall("/api/groups/remove", { name: c.name });
+    } }]));
   const rc = el("div", { class: "rc" });
   renderRc(rc, c, c.members.find((m) => (copies || {})[m.name] && copies[m.name].exists) || c.members[0]);
   const cards = el("div", { class: "repo-group-cards" });
@@ -529,7 +524,7 @@ function makeDraggable(card, handle, keys, key) {
     e.preventDefault(); e.stopPropagation();
     const r = card.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    const groupable = me.role === "admin" && card.classList.contains("repo-card") && moving.classList.contains("repo-card");
+    const groupable = card.classList.contains("repo-card") && moving.classList.contains("repo-card");
     const zone = groupable && x > 0.25 && x < 0.75 && y > 0.15 && y < 0.85 ? "drop-group" : x < 0.5 ? "drop-before" : "drop-after";
     if (card.classList.contains(zone)) return;
     clearMarks();
@@ -553,8 +548,7 @@ function makeDraggable(card, handle, keys, key) {
       } else createGroup(card, moving);
       return;
     }
-    if (fromGroup && fromGroup !== targetGroup) {        // out of its group (admins)
-      if (me.role !== "admin") return;
+    if (fromGroup && fromGroup !== targetGroup) {        // out of its group
       for (const pname of projectsOf(moving)) await groupCall("/api/groups/update", { name: fromGroup.dataset.group, remove: pname });
       return;
     }
@@ -576,21 +570,22 @@ function makeDraggable(card, handle, keys, key) {
 // The card on the page now for a repository (cards are redrawn every few seconds).
 const cardOf = (key) => [...document.querySelectorAll("[data-key]")].find((c) => c.dataset.key === key);
 function renderRepoGroups(state, list) {
-  const groups = new Map();
-  // Only repositories your GitHub tokens reach (or you already have a copy of).
-  const canSee = (m) => !access || access.includes(m.repo) || ((copies || {})[m.name] || {}).exists;
+  // One card per repository outside a group, and one per repository in each group (copies of one
+  // repository can be in different groups, or one in a group and one outside it).
+  const groups = new Map();    // key (the repository, or "in:<group>:<repository>") -> {repo, group, cards}
   for (const c of (state.sessions || []).filter(shown)) {
-    for (const m of c.members.filter(canSee)) {            // a workspace: a row per member
-      if (!groups.has(m.repo)) groups.set(m.repo, []);
-      groups.get(m.repo).push({ c, m });
+    for (const m of c.members) {                           // a group: a row per member
+      const key = c.workspace ? `in:${c.name}:${m.repo}` : m.repo;
+      if (!groups.has(key)) groups.set(key, { repo: m.repo, group: c.workspace ? c.name : "", cards: [] });
+      groups.get(key).cards.push({ c, m });
     }
   }
   if (filtered && !groups.size) list.append(el("p", { class: "muted", text: "Nothing matches this link." }));
   const rank = repoRank([...groups.keys()]);
-  const built = new Map();     // repo -> its card, in your order (laid out after, with groups)
+  const built = new Map();     // key -> its card, in your order (laid out after, with groups)
   const collapsed = new Set(store.get(COLLAPSED_KEY, []));
   const maximized = new Set(store.get(MAX_KEY, []));
-  for (const [repo, cards] of [...groups].sort((a, b) => rank.indexOf(a[0]) - rank.indexOf(b[0]))) {
+  for (const [key, { repo, cards }] of [...groups].sort((a, b) => rank.indexOf(a[0]) - rank.indexOf(b[0]))) {
     cards.sort((a, b) => a.m.name.localeCompare(b.m.name, undefined, { numeric: true }));
     const [owner, name] = repo.split("/");
     const fold = el("button", { type: "button", class: "collapse", title: `${collapsed.has(repo) ? "Expand" : "Collapse"} (Alt+arrow keys move the card)`,
@@ -606,7 +601,7 @@ function renderRepoGroups(state, list) {
     const gh = el("a", { class: "icon-btn button desk-only", href: `https://github.com/${repo}`, target: "_blank", rel: "noopener",
       title: `Open ${repo} on GitHub`, "aria-label": `Open ${repo} on GitHub` });
     gh.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
-    const add = el("button", { type: "button", class: "icon-btn new-copy desk-only", title: `New copy of ${repo}: another clone, on a branch you pick; it is cloned when you add it`,
+    const add = el("button", { type: "button", class: "icon-btn new-copy desk-only", title: `New copy of ${repo}: another copy on your list, on a branch you pick; it is cloned when you add it`,
       "aria-label": `New copy of ${repo}` });
     // A git branch with a plus: another checkout of this repository.
     add.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="15" cy="9" r="2"/><path d="M6 7v10M15 11c0 3-4 3.5-8.2 6.4"/><path d="M19.5 15.5v6M16.5 18.5h6"/></svg>';
@@ -628,27 +623,24 @@ function renderRepoGroups(state, list) {
     const rows = el("div", { class: "copies" });
     for (const { c, m } of cards) rows.append(renderCopyRow(c, m));
     const card = el("article", { class: `card repo-card${collapsed.has(repo) ? " collapsed" : ""}${big ? " maximized" : ""}`, "data-repo": repo,
-      "data-key": repo, "data-projects": JSON.stringify(cards.map((x) => x.m.name)) }, head, rows);
+      "data-key": key, "data-projects": JSON.stringify(cards.map((x) => x.m.name)) }, head, rows);
     max.addEventListener("click", () => setMaximized(card, repo, !card.classList.contains("maximized")));
     fold.addEventListener("click", () => setCollapsed(card, repo, !card.classList.contains("collapsed")));
-    makeDraggable(card, $(".card-title", head), fold, repo);
+    makeDraggable(card, $(".card-title", head), fold, key);
     serve.addEventListener("click", toggleServe);
     if (openRecipes.has(repo) && recipePanels.has(repo)) rows.before(recipePanels.get(repo));   // the same panel, not rebuilt
-    built.set(repo, card);
+    built.set(key, card);
   }
-  // groups (server-side): each one's card where it's ordered, its repositories' cards inside
+  // groups (on your list): each one's card where it's ordered, its repositories' cards inside
   const groupCards = (state.sessions || []).filter((c) => c.workspace && shown(c));
-  const inGroup = new Map();        // repo -> its group's session card
-  for (const g of groupCards) for (const m of g.members) if (built.has(m.repo)) inGroup.set(m.repo, g);
-  const visibleGroups = groupCards.filter((g) => g.members.some((m) => built.has(m.repo)));
-  const items = [...[...built.keys()].filter((r) => !inGroup.has(r)), ...visibleGroups.map((g) => `group:${g.name}`)];
+  const visibleGroups = groupCards.filter((g) => [...groups.values()].some((x) => x.group === g.name));
+  const items = [...[...built.keys()].filter((k) => !groups.get(k).group), ...visibleGroups.map((g) => `group:${g.name}`)];
   const order = repoRank(items);
   for (const key of order) {
     if (!key.startsWith("group:")) { list.append(built.get(key)); continue; }
     const g = groupCards.find((x) => `group:${x.name}` === key);
     const box = groupBox(g);
-    const repos = [...new Set(g.members.map((m) => m.repo))].filter((r) => built.has(r));
-    for (const r of repos) $(".repo-group-cards", box).append(built.get(r));
+    for (const [k, x] of groups) if (x.group === g.name) $(".repo-group-cards", box).append(built.get(k));
     list.append(box);
   }
   if (focusGroup) {
@@ -657,7 +649,7 @@ function renderRepoGroups(state, list) {
     if (inp) { inp.focus(); inp.select(); }
   }
   if (!groups.size && !state.error && !filtered) {
-    list.append(el("p", { class: "muted", text: "No repositories on this server. Use Add repository to pick one your GitHub token can reach." }));
+    list.append(el("p", { class: "muted empty-list", text: "Nothing on your list. Add repository adds one from the catalog or from your GitHub." }));
   }
   forgetMergedTabs(state);
 }
@@ -708,11 +700,11 @@ function renderCopyRow(c, m = c.members[0]) {
     if (g.changed) line.append(el("span", { class: "badge warn", text: `${g.changed} changed` }));
     if (g.commit) line.append(trunc(el("span", { class: "muted commit-inline", text: `${g.commit.sha} ${g.commit.subject}`, title: `${g.commit.sha} ${g.commit.subject} · ${g.commit.when}` })));
   }
-  const removable = (m.source || "").startsWith("projects.d/")
-    && (me.role === "admin" || (m.added_by || "").toLowerCase() === (me.login || "").toLowerCase());
+  // Remove from my list: a copy not cloned (nothing in ~/projects yet), not cloning, not in a group.
+  const removable = !g.exists && !busyNow && !c.workspace && copies !== null;
   if (removable) {
     actions.append(removeButton(m));
-    more.push({ text: `Remove ${m.name}…`, title: "From this server's list; no copies are deleted", run: () => removeCopy(m) });
+    more.push({ text: "Remove from my list…", title: "Nothing is cloned yet, so nothing in your ~/projects changes", run: () => removeCopy(m) });
   }
   if (more.length) actions.append(moreMenu(`More for ${m.name}`, more));
   const rc = el("div", { class: "rc" });
@@ -1087,8 +1079,8 @@ async function fillOptions(panel, name, note) {
       const set = Object.prototype.hasOwnProperty.call(r.levels[lv] || {}, k);
       const cell = el("span", { class: "opt-val" });
       if (lv !== "copy" && (!r.may_set_shared || !o)) {
-        // Branch and repository values: set by admins or whoever added the project,
-        // for options the repository declares. Others see them.
+        // Branch and repository values: set by admins, for options the repository declares;
+        // they reach copies whose folder is a clone of it. Others see them.
         if (!set) continue;
         cell.append(el("code", { text: r.levels[lv][k] === "" ? "(empty)" : r.levels[lv][k] }));
       } else if (set) {
@@ -1304,15 +1296,15 @@ function confirmTyped({ title, body, word, action = "Remove" }) {
 }
 
 function removeButton(m) {
-  const b = el("button", { type: "button", class: "icon-btn remove desk-only", title: `Remove ${m.name} from this server's list`, "aria-label": `Remove ${m.name}` });
+  const b = el("button", { type: "button", class: "icon-btn remove desk-only", title: `Remove ${m.name} from my list`, "aria-label": `Remove ${m.name} from my list` });
   b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>';
   b.addEventListener("click", () => removeCopy(m));
   return b;
 }
 async function removeCopy(m) {
   const yes = await confirmTyped({
-    title: `Remove ${m.name}?`,
-    body: `It is removed from this server's list for everyone. No copies are deleted: each person's ~/projects/${m.name} stays as it is, with any changes in it.`,
+    title: `Remove ${m.name} from your list?`,
+    body: `It isn't cloned, so nothing in your ~/projects changes. You can add ${m.repo} again with Add repository.`,
     word: m.name,
   });
   if (!yes) return;
@@ -1326,9 +1318,10 @@ let repoList = [];
 let addSession = 0;    // reopening the panel abandons the previous round of checks
 let shownRepos = [];   // what the list shows right now (after the search)
 let activeIdx = -1;    // keyboard position in shownRepos
+let addSource = "catalog";   // Add repository's source: "catalog" or "github"
 
-// The repository picker: a search box over a list of rows (name, description,
-// private / added badges). Type to filter, ↑ ↓ to move, Enter or a click to pick.
+// The repository picker: a search box over a list of rows (name, label or description, private,
+// and the names of your copies of it). Type to filter, ↑ ↓ to move, Enter or a click to pick.
 function fillRepos() {
   const q = $("#ap-filter").value.trim().toLowerCase();
   const picked = $("#ap-repo").value;
@@ -1340,10 +1333,10 @@ function fillRepos() {
     const li = el("li", { role: "option", id: `ap-opt-${i}`, class: "repo-opt" },
       el("span", { class: "repo-name" }, el("span", { class: "owner", text: `${owner}/` }), el("b", { text: name })));
     if (r.private) li.append(el("span", { class: "badge", text: "private" }));
-    if (r.project) li.append(el("span", { class: "badge", text: `added: ${r.project}` }));
+    if (r.onList.length) li.append(el("span", { class: "on-list", text: `on your list: ${r.onList.join(", ")}` }));
     if (r.description) li.append(el("span", { class: "desc", text: r.description }));
     li.setAttribute("aria-selected", String(r.repo === picked));
-    if (r.project) li.title = `Already added (${r.project}); adding it again gives another copy`;
+    if (r.onList.length) li.title = `On your list as ${r.onList.join(", ")}; adding it again gives you another copy`;
     li.addEventListener("mousedown", (e) => e.preventDefault());       // keep focus in the search box
     li.addEventListener("click", () => pickRepo(r));
     list.append(li);
@@ -1359,9 +1352,23 @@ function markActive() {
   if (cur) { cur.scrollIntoView({ block: "nearest" }); f.setAttribute("aria-activedescendant", cur.id); }
   else f.removeAttribute("aria-activedescendant");
 }
+// owner/name from what was typed in the address field (a GitHub address or owner/name), or "".
+function repoFromText(text) {
+  const t = text.trim();
+  if (/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(t)) return t;
+  const m = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?(?:[/?#].*)?$/.exec(t)
+    || /^git@github\.com:([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?$/.exec(t);
+  return m ? `${m[1]}/${m[2]}` : "";
+}
+// The repository being added: the picked one, else (From GitHub) the address typed.
+const addRepo = () => $("#ap-repo").value || (addSource === "github" ? repoFromText($("#ap-url").value) : "");
+// The branch a new copy starts on when Branch is left empty: the catalog entry's, else the default.
+const entryBranch = () => (repoList.find((r) => r.repo === $("#ap-repo").value) || {}).branch || "";
 // The name the server will make: repo, or repo-branch (feature/x -> repo-feature-x).
 function suggestName() {
-  const repo = $("#ap-repo").value, branch = $("#ap-branch").value.trim();
+  const typed = $("#ap-branch").value.trim();
+  const repo = addRepo(), branch = typed === entryBranch() ? "" : typed;   // the catalog's own branch: not in the name
+  $("#ap-branch").placeholder = entryBranch() ? `(${entryBranch()}, from the catalog)` : "(its default branch)";
   if (!repo) { $("#ap-name").placeholder = "(from the repository and branch)"; return; }
   let n = repo.split("/")[1];
   if (branch) n += "-" + branch.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
@@ -1384,19 +1391,19 @@ function fillBranches() {
   for (const b of shown) {
     const li = el("li", { role: "option", class: "repo-opt" }, el("span", { class: "repo-name" }, el("b", { text: b.name })));
     if (b.default) li.append(el("span", { class: "badge", text: "default" }));
-    if (b.project) li.append(el("span", { class: "badge", text: `added: ${b.project}` }));
+    if (b.project) li.append(el("span", { class: "on-list", text: `your copy: ${b.project}` }));
     li.append(el("span", { class: "desc", text: [ago(b.date), b.author].filter(Boolean).join(" · ") }));
     li.setAttribute("aria-selected", String(b.name === $("#ap-branch").value.trim()));
     li.addEventListener("mousedown", (e) => e.preventDefault());
     li.addEventListener("click", () => {
-      $("#ap-branch").value = b.default ? "" : b.name;     // the default branch: leave Branch empty
+      $("#ap-branch").value = b.default && !entryBranch() ? "" : b.name;     // the default branch: leave Branch empty
       suggestName(); fillBranches();
     });
     ul.append(li);
   }
   const typed = $("#ap-branch").value.trim();
   if (typed && !branchList.some((b) => b.name === typed)) {
-    ul.prepend(el("li", { class: "repo-empty muted", text: `New branch "${typed}": made from ${branchList.find((b) => b.default)?.name || "the default branch"} in each copy.` }));
+    ul.prepend(el("li", { class: "repo-empty muted", text: `New branch "${typed}": made from ${branchList.find((b) => b.default)?.name || "the default branch"} in your copy.` }));
   }
   ul.hidden = !branchList.length && !typed;
 }
@@ -1414,14 +1421,21 @@ function pickRepo(r) {
   if (!r) return;
   const changed = $("#ap-repo").value !== r.repo;
   $("#ap-repo").value = r.repo;
+  $("#ap-url").value = "";
   if (changed) { $("#ap-branch").value = ""; loadBranches(r.repo); }
   suggestName();
-  if (r.project) $("#ap-branch").focus();
+  if (r.onList.length) $("#ap-branch").focus();
   say($("#ap-msg"), "");
   fillRepos();
 }
 $("#ap-filter").addEventListener("input", () => { activeIdx = 0; fillRepos(); });
 $("#ap-branch").addEventListener("input", () => { suggestName(); fillBranches(); });
+$("#ap-url").addEventListener("input", () => {
+  if ($("#ap-repo").value) { $("#ap-repo").value = ""; fillRepos(); }    // an address typed: the list's pick goes
+  branchList = []; branchRepo = ""; $("#ap-branches").hidden = true;
+  suggestName();
+});
+$("#ap-url").addEventListener("change", () => { const repo = repoFromText($("#ap-url").value); if (repo) loadBranches(repo); });
 $("#ap-filter").addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
@@ -1438,11 +1452,14 @@ $("#ap-filter").addEventListener("keydown", (e) => {
 let addFor = "";       // "": Add repository; "owner/repo": New copy of that repository
 function openAddPanel(repo) {
   addFor = repo;
+  addSession += 1;
   const panel = $("#add-panel");
   $("h2", panel).textContent = `New copy of ${repo}`;
+  $("#ap-sources").hidden = true;
   $(".picker", panel).hidden = true;
   $("#ap-intro").hidden = true;
-  $("#ap-repo").value = repo;
+  repoList = [];
+  $("#ap-repo").value = repo; $("#ap-url").value = "";
   $("#ap-branch").value = ""; $("#ap-name").value = "";
   suggestName();
   say($("#ap-msg"), "");
@@ -1451,22 +1468,52 @@ function openAddPanel(repo) {
   loadBranches(repo);
   $("#ap-branch").focus();
 }
-$("#add-project").addEventListener("click", async () => {
-  const panel = $("#add-panel");
-  if (!panel.hidden && !addFor) { panel.hidden = true; return; }
-  addFor = "";
-  $("h2", panel).textContent = "Add a repository";
-  $(".picker", panel).hidden = false;
-  $("#ap-intro").hidden = false;
-  panel.hidden = false;
-  say($("#ap-msg"), "Asking GitHub which repositories your token was given…");
-  repoList = []; activeIdx = -1; $("#ap-repo").value = ""; fillRepos();
+const INTRO = {
+  catalog: "Repositories an admin added to this server's catalog. You get your own copy, cloned with your own GitHub access.",
+  github: "Repositories your GitHub tokens can push to, or any repository your GitHub access can read: type its address. " +
+    "Only you see repositories added from GitHub.",
+};
+// Add repository's source: the catalog (from /api/catalog), or your GitHub (the repositories your
+// token was given, the public ones checked one by one as /api/projects/repo-check answers).
+async function showSource(source, focus) {
+  addSource = source;
+  const session = (addSession += 1);
+  for (const t of document.querySelectorAll("#ap-sources [role=tab]")) {
+    const on = t.dataset.source === source;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+    if (on) { $("#ap-picker").setAttribute("aria-labelledby", t.id); if (focus) t.focus(); }
+  }
+  $("#ap-intro").textContent = INTRO[source];
+  $("#ap-filter").placeholder = source === "catalog" ? "Search the catalog…" : "Search your repositories…";
+  $("#ap-url-row").hidden = source !== "github";
+  repoList = []; activeIdx = -1; $("#ap-repo").value = ""; $("#ap-url").value = ""; $("#ap-filter").value = "";
   branchList = []; branchRepo = ""; $("#ap-branches").hidden = true;
+  suggestName(); fillRepos();
+  if (source === "catalog") {
+    say($("#ap-msg"), "");
+    $("#ap-list").replaceChildren(el("li", { class: "repo-empty muted", text: "Loading the catalog…" }));
+    const r = await api("/api/catalog");
+    if (session !== addSession) return;
+    if (!r.ok) { say($("#ap-msg"), r.error, "bad"); return; }
+    repoList = (r.entries || []).map((e) => ({ repo: e.repo, description: e.label !== e.repo.split("/")[1] ? e.label : "",
+      onList: e.on_list || [], branch: e.branch || "" }));
+    fillRepos();
+    if (!repoList.length) {
+      $("#ap-list").replaceChildren(el("li", { class: "repo-empty muted",
+        text: "The catalog is empty. An admin adds repositories in Settings → Catalog; From GitHub adds one of yours." }));
+    }
+    $("#ap-filter").focus();
+    return;
+  }
+  say($("#ap-msg"), "Asking GitHub which repositories your token was given…");
   const r = await api("/api/projects/repos");
+  if (session !== addSession) return;
   if (!r.ok) { say($("#ap-msg"), r.error, "bad"); return; }
   // Private repositories are listed at once (the token only sees them if it was
   // given them). Public ones are checked one by one and appear as they pass.
-  repoList = r.repos || [];
+  const mark = (x) => ({ ...x, onList: x.on_list || [] });
+  repoList = (r.repos || []).map(mark);
   fillRepos();
   $("#ap-filter").focus();
   const queue = [...(r.check || [])];
@@ -1474,9 +1521,8 @@ $("#add-project").addEventListener("click", async () => {
   let done = 0;
   const status = () => say($("#ap-msg"), done < total
     ? `Checking public repositories: ${done} of ${total}…`
-    : (repoList.length ? "" : "Your token wasn't given any repositories."), done < total || repoList.length ? "" : "bad");
+    : (repoList.length ? "" : "Your token wasn't given any repositories. Type a repository's address below."), "");
   status();
-  const session = (addSession += 1);
   async function worker() {
     while (queue.length && session === addSession) {
       const x = queue.shift();
@@ -1484,7 +1530,7 @@ $("#add-project").addEventListener("click", async () => {
       if (session !== addSession) return;
       done += 1;
       if (c.ok && c.granted) {
-        repoList.push(x);
+        repoList.push(mark(x));
         repoList.sort((a, b) => a.repo.toLowerCase().localeCompare(b.repo.toLowerCase()));
         fillRepos();
       }
@@ -1492,21 +1538,45 @@ $("#add-project").addEventListener("click", async () => {
     }
   }
   await Promise.all(Array.from({ length: Math.min(6, total) }, worker));
+}
+for (const t of document.querySelectorAll("#ap-sources [role=tab]")) t.addEventListener("click", () => showSource(t.dataset.source));
+$("#ap-sources").addEventListener("keydown", (e) => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  e.preventDefault();
+  showSource(addSource === "catalog" ? "github" : "catalog", true);
 });
-$("#ap-filter").addEventListener("input", fillRepos);
+$("#add-project").addEventListener("click", () => {
+  const panel = $("#add-panel");
+  if (!panel.hidden && !addFor) { panel.hidden = true; addSession += 1; return; }
+  addFor = "";
+  $("h2", panel).textContent = "Add a repository";
+  $("#ap-sources").hidden = false;
+  $(".picker", panel).hidden = false;
+  $("#ap-intro").hidden = false;
+  $("#ap-branch").value = ""; $("#ap-name").value = "";
+  panel.hidden = false;
+  showSource("catalog");
+});
 $("#ap-cancel").addEventListener("click", () => { $("#add-panel").hidden = true; addSession += 1; });
 $("#add-panel").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
-  if (!f.get("repo")) { say($("#ap-msg"), "Pick a repository from the list.", "bad"); $("#ap-filter").focus(); return; }
+  const repo = addFor || addRepo();
+  if (!repo) {
+    say($("#ap-msg"), addSource === "github" && $("#ap-url").value.trim()
+      ? "That isn't a GitHub repository's address (https://github.com/owner/name) or owner/name."
+      : "Pick a repository from the list.", "bad");
+    (addSource === "github" && $("#ap-url").value.trim() ? $("#ap-url") : $("#ap-filter")).focus();
+    return;
+  }
   const btn = e.target.querySelector("button.primary");
   busy(btn, true, "Adding…");
-  const r = await api("/api/projects/add", { repo: f.get("repo"), branch: f.get("branch"), name: f.get("name") });
+  const r = await api("/api/projects/add", { from: addFor ? "list" : addSource, repo, branch: f.get("branch"), name: f.get("name") });
   busy(btn, false);
   if (!r.ok) { say($("#ap-msg"), r.error, "bad"); return; }
-  e.target.reset(); $("#ap-repo").value = ""; e.target.hidden = true;
+  e.target.reset(); $("#ap-repo").value = ""; e.target.hidden = true; addSession += 1;
   await refresh();
-  getCopies([{ name: r.name }]);        // your copy of it, right away (others: Get my copy)
+  getCopies([{ name: r.name }]);        // your copy of it, right away
 });
 
 // ---------------------------------------------------------------- terminals

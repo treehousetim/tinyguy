@@ -396,6 +396,36 @@ if [ -f /etc/tinyguy/config.toml ]; then
   fi
 fi
 
+# The catalog and each person's list (lib/tinyguy/lists.py). First the catch-up: anything on
+# the earlier shared list (config.toml's [[project]] / [[workspace]], projects.d, groups.d)
+# that migration 0003 hasn't copied yet (added after an upgrade that failed and went back to
+# the release before) goes into the catalog and the lists of the people with folders for it.
+# Then, once every step above has worked, config.toml's [[project]] and [[workspace]] are
+# removed (they are in the catalog; the previous file is config.toml.lists.bak). projects.d
+# and groups.d stay. Run again, both change nothing.
+if [ -f /etc/tinyguy/config.toml ]; then
+  lists_env=(PYTHONPATH="$REPO/lib" TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml TINYGUY_CONFIG=/etc/tinyguy/config.toml)
+  if [ $CHECK = 1 ]; then
+    out=$(env "${lists_env[@]}" python3 -m tinyguy.lists import-legacy --check 2>&1) || true
+    case $out in "nothing to import"*|"no repositories"*|"") ;; *) note "$out" ;; esac
+    out=$(env "${lists_env[@]}" python3 -m tinyguy.config migrate-catalog --check 2>&1) || true
+    [ -n "$out" ] && note "$out"
+  else
+    if out=$(sudo env "${lists_env[@]}" python3 -m tinyguy.lists import-legacy 2>&1); then
+      case $out in "nothing to import"*|"no repositories"*|"") ;; *) ok "earlier shared list: ${out//$'\n'/; }" ;; esac
+      if [ $fails = 0 ]; then
+        if out=$(sudo env "${lists_env[@]}" python3 -m tinyguy.config migrate-catalog 2>&1); then
+          [ -n "$out" ] && ok "$out"
+        else
+          note "NOT OK: ${out//$'\n'/; }"; fails=1
+        fi
+      fi
+    else
+      note "NOT OK: the earlier shared list wasn't copied into the catalog and people's lists: ${out//$'\n'/; }"; fails=1
+    fi
+  fi
+fi
+
 printf '\n%sDashboard:%s https://%s   (also http://tinyguy:8800; tailnet devices only)\n' "$bold" "$off" "$DASH_HOST"
 [ $CHECK = 1 ] && printf '(check only: nothing was changed)\n'
 exit $fails

@@ -29,10 +29,10 @@ DASHBOARD_FILE = Path(os.environ.get("TINYGUY_DASHBOARD_FILE",
 # provider, imported inside each `tls { }` block that gets a certificate through DNS
 # (edge/Caddyfile, dashboard.caddy) as /etc/edge-gen/tls-dns.caddy.
 
-# Hand-written files for a workspace folder (its CLAUDE.md), linked into each person's
-# ~/projects/<workspace>/ by sync_workspace() so they stay versioned here.
-# A group's hand-written files (its CLAUDE.md): this machine's, beside its config, or the
-# repository's workspaces/ folder on machines set up before /etc/tinyguy/workspaces.
+# A group's hand-written files (its CLAUDE.md), linked into each person's ~/projects/<group>/
+# by sync_workspace(): /etc/tinyguy/workspaces/<catalog group>/ (a group made from a catalog
+# group; else its own name), or the repository's workspaces/ folder on machines set up before
+# /etc/tinyguy/workspaces.
 WORKSPACE_SOURCES = (Path("/etc/tinyguy/workspaces") if Path("/etc/tinyguy/workspaces").is_dir()
                      else cfg.REPO_ROOT / "workspaces")
 
@@ -123,7 +123,7 @@ def sync_workspace(w: cfg.Workspace, sources: Path | None = None) -> list[str]:
     old = settings.read_text() if settings.exists() else None
     if _write_if_changed(settings, workspace_settings(w, old)):
         changes.append(f"wrote {settings}")
-    src_dir = sources / w.name
+    src_dir = sources / (w.catalog or w.name)     # a group made from a catalog group: that group's files
     for src in sorted(src_dir.iterdir()) if src_dir.is_dir() else []:
         dst = w.path / src.name
         if dst.is_symlink() and dst.resolve() == src.resolve():
@@ -247,15 +247,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         path = cfg.config_path()
-        c = cfg.load(path)
+        c = cfg.load(path, catalog_d=cfg.CATALOG_D, catalog_groups_d=cfg.CATALOG_GROUPS_D)
     except (cfg.ConfigError, OSError) as e:
         print(f"config: {e}", file=sys.stderr)
         return 2
     if a.what in ("workspace", "groups"):   # the groups on the list of the account it runs as
         try:
             mine = lists.load_mine()
-        except (cfg.ConfigError, OSError) as e:
-            print(f"config: {e}", file=sys.stderr)
+        except (lists.ListError, OSError) as e:
+            print(f"your list: {e}", file=sys.stderr)
             return 2
     if a.what == "ungroup":         # name and its members given (the definition may be gone already)
         for line in ungroup(a.name, a.members):
@@ -281,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
             print(line)
         return 0
     if a.what == "check":
-        print(f"ok: {path.name}: {len(c.projects)} projects, {len(c.sessions)} Claude sessions, "
+        print(f"ok: {path.name}: {len(c.catalog_repos)} repositories in the catalog, "
               f"domain {c.domain}, dashboard {c.dashboard_fqdn}, DNS {c.dns.provider}")
         if c.agents.legacy:
             print(f"note: [agents] still uses {', '.join(c.agents.legacy)} (agy's earlier name, read as agy); "

@@ -17,7 +17,8 @@ overrides it. A person's account is always named from their Tailscale login
 The **Settings** page is at `/settings`. Its **Personal** tab is everyone's: GitHub tokens, Doppler
 tokens, the name and email for your commits, and whether Claude is logged in (`/settings#github`,
 `#doppler`, `#git`, `#claude` go to each). A member sees only that, without tabs. Admins also get
-the System tabs: **Machine** (its names and version), **DNS and certificates**, **Upgrades**,
+the **Catalog** tab (the repositories anyone can add: below) and the System tabs: **Machine** (its
+names and version), **DNS and certificates**, **Upgrades**,
 **Email**, **Agents** (the coding agents besides Claude Code) and **Plugins** (docs/PLUGINS.md). Each
 tab has its own address (`/settings#agents`); the addresses of the System page before it,
 `/admin/system` and `/admin/system#<tab>`, go to the same tab (`/admin/system` alone to Machine).
@@ -40,6 +41,37 @@ the admins control.
 **Bootstrap:** with no admin on the list, only the machine's Tailscale owner gets in
 (as admin, working as `admin_account`). Their first job: invite themselves as admin,
 so they get a personal account.
+
+## Your list and the catalog
+
+Each person has **their own list**: the copies they work on, each `~/projects/<name>` in their
+account. The dashboard shows only your list. Someone who hasn't added anything sees "Nothing on
+your list" and **Add repository**.
+
+- **Add repository** has two sources. **Catalog** (the default): the repositories an admin
+  added for everyone here, each showing the names of your copies of it. **From GitHub**: the
+  repositories your GitHub tokens can push to, or any repository your own GitHub access can
+  read (type its address or `owner/name`); only you see a repository added from GitHub. Pick
+  one, then a branch and a name if you want others than its default ones; **Add** puts the
+  copy on your list and clones it.
+- **New copy** on a repository's card adds another copy of it (a branch, say), with no
+  GitHub check while the repository is in the catalog, and through your own GitHub access
+  when it isn't.
+- **Remove from my list** is on a copy that isn't cloned yet (and isn't cloning or in a
+  group). A cloned copy stays on your list.
+- **The catalog** is Settings → **Catalog** (admins): **Add** a repository (owner/name or its
+  GitHub address, which the admin's own GitHub access must be able to read), with a label and
+  the branch copies start on; **Edit** them; **Remove** it: nobody can add it from the catalog,
+  and the copies people have keep running, with their options, secrets and tokens.
+  A removed entry is listed under Removed, with **Add again**.
+- **Earlier releases** had one list for everyone (`[[project]]` and `[[workspace]]` in
+  `/etc/tinyguy/config.toml`, `/etc/tinyguy/projects.d/`, `/etc/tinyguy/groups.d/`). The upgrade
+  to this release copies its repositories into the catalog and gives each person the copies
+  and groups they have a folder for in `~/projects` (migration 0003); `install.sh` then removes
+  `[[project]]` and `[[workspace]]` from config.toml (the previous file is
+  `config.toml.lists.bak`). projects.d and groups.d stay as they were. A `[[project]]` added
+  to config.toml afterwards is read as a catalog entry, and copied into the catalog by the
+  next upgrade.
 
 ## Coding agents: switching and signing in
 
@@ -106,7 +138,7 @@ and the wizard walks them through:
    their own repositories with **Add repository**. More tokens, one per owner: Settings → GitHub tokens.
    A person with no token of their own for a repository uses a shared token (below) that covers it.
    The step is done once they are signed in to GitHub with a token of their own, or when every
-   repository on the server's list has a token their copies use (shared tokens included); the step
+   repository in the catalog and on their list has a token their copies use (shared tokens included); the step
    names the shared token in use and the repositories it covers. Name and email (step 3) are then
    not filled in from GitHub.
 3. **Git name and email**: filled in from GitHub (their name and private
@@ -122,7 +154,8 @@ An admin can add a GitHub token for everyone: Settings → GitHub tokens → Add
 **Share with everyone on this server** checked (the box is shown to admins only). An admin
 can also share a token of their own (**Share**), and make a shared token they added theirs
 only again (**Make private**). A shared token gets the same checks as a person's own: the
-repositories on the list it can push to, and its expiry; the daily recheck covers it.
+repositories in use here (the catalog's and everyone's lists') it can push to, and its expiry;
+the daily recheck covers it.
 
 - **Which token a copy uses.** For each repository, a person's copies use their own newest
   token covering it; when none of theirs covers it, the newest shared token covering it;
@@ -192,24 +225,22 @@ Every change is logged with who made it: `journalctl -t tinyguy-users`.
 
 ## Groups
 
-A **group** is a set of repositories worked on together by **one Claude**, with one Remote
-Control name (`tg-<group>`). A group is defined once on the machine, and each person has
-their own instance of it. Admins make, rename and ungroup groups, because each of those
-moves everyone's copies; everyone uses them.
+A **group** is a set of your copies worked on together by **one Claude**, with one Remote
+Control name (`tg-<group>`). Groups are on each person's own list: making, renaming or
+ungrouping one moves only your own copies.
 
-- **Make one** on the dashboard: **New group** (beside Add repository; admins), then a name and
-  two or more repositories. Or drag a repository's card by its title onto the **middle** of
+- **Make one** on the dashboard: **New group** (beside Add repository), then a name and two or
+  more of your copies. Or drag a repository's card by its title onto the **middle** of
   another's ("Drop to make a group"). Drop more cards in to add them; drag a card out to take
-  it out.
-- **Your instance** is `~/projects/<group>/`. Your copies of its repositories are moved into
-  it, and `~/projects/<copy>` is a symbolic link to each moved copy, so sites, terminals and
-  git keep using the same paths. Claude runs in that folder and sees every repository in it.
-  Any copy you make of a member repository goes into the folder.
-- **Rename** it by editing its name on the card: everyone's folder is renamed to match.
-- **Ungroup** (type the group's name to confirm): everyone's copies move back out, the group's
+  it out. A group keeps at least one copy.
+- **Its folder** is `~/projects/<group>/`. Your copies in it are moved into it, and
+  `~/projects/<copy>` is a symbolic link to each moved copy, so sites, terminals and git keep
+  using the same paths. Claude runs in that folder and sees every copy in it.
+- **Rename** it by editing its name on the card: its folder is renamed to match.
+- **Ungroup** (type the group's name to confirm): your copies move back out, the group's
   Claude and Remote Control stop (its conversation stays saved).
 - **Order**: drag groups and repository cards by their titles (saved in your browser).
 
-Dashboard-made groups live in `/etc/tinyguy/groups.d/<name>.toml`; a config file can define
-fixed ones as `[[workspace]]` (name, label, projects). Hand-written files for a group's folder
-(its `CLAUDE.md`) go in `/etc/tinyguy/workspaces/<name>/` on the machine.
+A group made from a catalog group (the upgrade from the shared list makes them from earlier
+groups) links the hand-written files in `/etc/tinyguy/workspaces/<catalog group>/` (its
+`CLAUDE.md`) into its folder.

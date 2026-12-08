@@ -15,6 +15,7 @@
   <script src="/personal.js" defer></script>
   <!-- admin -->
   <script src="/system.js" defer></script>
+  <script src="/catalog.js" defer></script>
   <script src="/admin-dns.js" defer></script>
   <script src="/admin-agents.js" defer></script>
   <script src="/plugins.js" defer></script>
@@ -37,6 +38,7 @@
     <!-- admin -->
     <div class="sys-tabs" role="tablist" aria-label="Settings" id="sys-tabs">
       <button type="button" role="tab" id="tab-personal" aria-controls="personal-card" aria-selected="true" data-hash="personal">Personal</button>
+      <button type="button" role="tab" id="tab-catalog" aria-controls="catalog-card" aria-selected="false" tabindex="-1" data-hash="catalog">Catalog</button>
       <button type="button" role="tab" id="tab-machine" aria-controls="machine-card" aria-selected="false" tabindex="-1" data-hash="machine">Machine</button>
       <button type="button" role="tab" id="tab-dns" aria-controls="dns-card" aria-selected="false" tabindex="-1" data-hash="dns">DNS and certificates</button>
       <button type="button" role="tab" id="tab-upgrades" aria-controls="upgrade-card" aria-selected="false" tabindex="-1" data-hash="upgrades">Upgrades</button>
@@ -134,6 +136,24 @@
     </div>
 
     <!-- admin -->
+    <section class="card" id="catalog-card" role="tabpanel" aria-labelledby="tab-catalog" tabindex="0" hidden>
+      <h2>Catalog</h2>
+      <p class="muted">The repositories anyone with an account here can add to their own list (Add repository on the
+        dashboard). Each person's copy is cloned with their own GitHub access, or a shared token that covers it.</p>
+      <div id="cat-list"><span class="muted">Loading…</span></div>
+      <form class="form" id="f-cat-add" autocomplete="off">
+        <h3>Add a repository</h3>
+        <label>Repository <input name="repo" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+          placeholder="owner/name or https://github.com/owner/name"></label>
+        <label>Label <input name="label" maxlength="60" placeholder="its name" autocomplete="off"></label>
+        <label>Branch copies start on <input name="branch" placeholder="its default branch" autocomplete="off" autocapitalize="off"
+          autocorrect="off" spellcheck="false"></label>
+        <p class="muted">Your own GitHub access (Personal → GitHub tokens) must be able to read it.</p>
+        <button class="primary" type="submit">Add</button>
+      </form>
+      <div class="msg" id="m-cat" hidden></div>
+    </section>
+
     <section class="card" id="machine-card" role="tabpanel" aria-labelledby="tab-machine" tabindex="0">
       <h2>Machine</h2>
       <dl class="facts" id="machine-facts"><dt>Loading…</dt><dd></dd></dl>

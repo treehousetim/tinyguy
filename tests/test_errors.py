@@ -455,9 +455,10 @@ class HelperTests(unittest.TestCase):
         from test_core import inline_run_as
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n'
-                                         '[[project]]\nname = "web"\nrepo = "O/web"\nhost = "web"\n'
-                                         '[[project]]\nname = "api"\nrepo = "O/api"\nhost = "api"\n')
+            (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
+            from tinyguy import lists
+            lists.save(lists.PersonalList("pat", (cfg.Project("web", "O/web", "web"), cfg.Project("api", "O/api", "api"))),
+                       root / "lists")                         # pat's list: web and api
             reg = root / "users.json"
             usr.Registry([usr.User("pat@example.com", "pat", "member", "active")], reg).save()
             db = root / "serve.json"
@@ -466,7 +467,7 @@ class HelperTests(unittest.TestCase):
                 (root / "projects" / n / ".git").mkdir(parents=True)
                 (root / "projects" / n / "compose.yaml").write_text("services: {}\n")
             (root / "projects" / "web" / srv.RECIPE_FILE).write_text('[errors]\nservices = ["php"]\n')
-            h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=reg)
+            h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=reg, lists_dir=root / "lists")
             calls = []
 
             def as_user(unix, args, **kw):

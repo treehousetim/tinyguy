@@ -413,6 +413,9 @@ button.danger { color: var(--bad); border-color: var(--bad); }
 .repo-opt[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); outline: 1px solid var(--accent); }
 .repo-opt[aria-disabled="true"] { opacity: .5; cursor: default; }
 .repo-empty { padding: 8px 10px; }
+.add-panel .sys-tabs { margin: 0; padding: 0; }
+.repo-opt .on-list { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.add-panel .ap-url { margin-top: 6px; }
 
 /* Get my copy: cloning */
 button.loading { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
@@ -1207,6 +1210,11 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 @media (max-width: 760px) { .section-head .head-actions { margin-left: auto; } }
 /* Settings → Machine → Seed files */
 .seed-table .seed-actions { text-align: right; white-space: nowrap; }
+.catalog-table .cat-actions { text-align: right; white-space: nowrap; }
+.catalog-table .cat-actions button + button { margin-left: 6px; }
+.catalog-table .cat-actions input { width: auto; }
+.catalog-table td input { display: block; margin-top: 4px; max-width: 100%; }
+@media (max-width: 600px) { .catalog-table .cat-actions { text-align: left; padding-top: 6px; } }
 .seed-table .seed-actions button + button { margin-left: 6px; }
 .seed-table progress { width: 120px; vertical-align: middle; }
 @media (max-width: 600px) { .seed-table .seed-actions { text-align: left; padding-top: 6px; } }

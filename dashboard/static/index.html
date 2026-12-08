@@ -68,7 +68,7 @@
         <a class="solo all-projects" href="/" id="all-projects" hidden>← All projects</a>
         <span class="updated" id="updated"></span>
         <span class="head-actions">
-          <button type="button" class="add-project" id="new-group" hidden title="Several repositories worked on together, with one agent terminal">New group</button>
+          <button type="button" class="add-project" id="new-group" hidden title="Several of your copies worked on together, with one agent terminal">New group</button>
           <button type="button" class="add-project" id="add-project" hidden>Add repository</button>
         </span>
       </div>
@@ -76,14 +76,19 @@
       <div id="error" class="banner" hidden></div>
       <form class="add-panel card" id="add-panel" hidden autocomplete="off">
         <h2>Add a repository</h2>
-        <p class="muted" id="ap-intro">Pick a repository your GitHub token can reach. It is listed for everyone on this server,
-          and each person gets their own copy with <b>Get my copy</b> (cloned with their own GitHub login).</p>
-        <div class="picker">
+        <div class="sys-tabs ap-sources" role="tablist" aria-label="Add from" id="ap-sources">
+          <button type="button" role="tab" id="ap-src-catalog" aria-controls="ap-picker" aria-selected="true" data-source="catalog">Catalog</button>
+          <button type="button" role="tab" id="ap-src-github" aria-controls="ap-picker" aria-selected="false" tabindex="-1" data-source="github">From GitHub</button>
+        </div>
+        <p class="muted" id="ap-intro"></p>
+        <div class="picker" id="ap-picker" role="tabpanel" aria-labelledby="ap-src-catalog">
           <label for="ap-filter">Repository</label>
           <input id="ap-filter" type="search" role="combobox" aria-controls="ap-list" aria-expanded="true"
-                 aria-autocomplete="list" placeholder="Search your repositories…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+                 aria-autocomplete="list" placeholder="Search the catalog…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
           <input type="hidden" name="repo" id="ap-repo">
           <ul id="ap-list" class="repo-list" role="listbox" aria-label="Repositories"></ul>
+          <label class="ap-url" id="ap-url-row" hidden>Or its address on GitHub
+            <input id="ap-url" placeholder="https://github.com/owner/name or owner/name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         </div>
         <div class="row">
           <label class="grow">Branch <input name="branch" id="ap-branch" placeholder="(its default branch)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
@@ -91,8 +96,8 @@
           <label class="grow">Name <input name="name" id="ap-name" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,62}" placeholder="(from the repository and branch)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         </div>
         <ul id="ap-branches" class="repo-list branch-list" role="listbox" aria-label="Branches" hidden></ul>
-        <p class="muted small">Adding a repository again gives another copy of it (web-2), for example to work on two
-          branches at the same time. Branch sets the branch each copy starts on; a branch name that doesn't exist is
+        <p class="muted small">Adding a repository again gives you another copy of it (web-2), for example to work on
+          two branches at the same time. Branch sets the branch the copy starts on; a branch name that doesn't exist is
           created from the default branch. You can switch branches in your copy at any time.</p>
         <p class="muted small">Each copy gets its own Claude. It also gets a dev site when the repository has a
           <code>.tinyguy.toml</code> or matches one of the built-in rules (see Documentation).</p>

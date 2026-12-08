@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import hermetic  # noqa: E402,F401  (every TINYGUY_* path: the template, or a temporary folder)
 
 from tinyguy import config as cfg  # noqa: E402
+from tinyguy import lists  # noqa: E402
 from tinyguy import render  # noqa: E402
 from tinyguy import users as usr  # noqa: E402
 import server  # noqa: E402
@@ -55,6 +56,15 @@ def inline_run_as(unix, fn, *args, timeout=120):
 inline_run_as.calls = []
 
 
+def plist(unix: str, raw: dict, lists_dir: Path | None = None) -> "lists.PersonalList":
+    """<unix>'s list holding <raw>'s [[project]] / [[workspace]] (the shape the tests' configs
+    are written in), saved to <lists_dir> (default: the tests' lists folder)."""
+    ps = cfg._parse_projects(raw.get("project", []))
+    lst = lists.PersonalList(unix, tuple(ps), tuple(cfg._parse_workspaces(raw.get("workspace", []), ps)))
+    lists.save(lst, lists_dir)
+    return lst
+
+
 def bad(mutate):
     raw = copy.deepcopy(BASE)
     mutate(raw)
@@ -64,10 +74,10 @@ def bad(mutate):
 class ConfigTests(unittest.TestCase):
     def test_template_config_loads(self):
         c = cfg.load(cfg.TEMPLATE_CONFIG)
-        self.assertTrue(c.projects)
+        self.assertEqual(c.catalog, (), "repositories are added in Settings → Catalog")
         self.assertEqual(c.admin_account, "tinyguy")
         self.assertEqual(c.dashboard_fqdn, "tinyguy.example.com")
-        self.assertEqual([w.name for w in c.workspaces], ["shop"])
+        self.assertNotIn("[[project]]", re.sub(r"(?m)^#.*$", "", cfg.TEMPLATE_CONFIG.read_text()))
 
     def test_dashboard_host(self):
         c = cfg.parse(BASE)
@@ -114,12 +124,16 @@ class ConfigTests(unittest.TestCase):
                     os.environ["TINYGUY_CONFIG"] = old
 
     def test_parse_ok(self):
+        # [[project]] in the config: catalog entries (read-only) until install.sh removes them
         c = cfg.parse(BASE)
-        p = c.project("app.example")
+        self.assertEqual([e.repo for e in c.catalog], ["owner/app.example", "owner/static-site"])
+        e = c.catalog_entry("OWNER/app.example")
+        self.assertEqual((e.label, e.branch, e.read_only, e.removed), ("App", "", True, False))
+        self.assertEqual(c.catalog_entry("owner/static-site").label, "static-site")
+        p = cfg._parse_projects(BASE["project"])[0]
         self.assertEqual(p.tmux_session, "claude-app_example")
         self.assertEqual(p.github, "https://github.com/owner/app.example")
         self.assertEqual(p.path.name, "app.example")
-        self.assertEqual(c.project("static-site").label, "static-site")
 
     def test_rejections(self):
         app = lambda r: r["project"][0]  # noqa: E731
@@ -141,7 +155,8 @@ class ConfigTests(unittest.TestCase):
         raw = bad(lambda r: r.update(users=True) or r["project"][0].update(
             host="App Bad", upstream="0.0.0.0:80", static="../x", env={"RC_DIR": "/"}, build="a\nb",
             built="/etc", run="x", proxy_host="yes"))
-        p = cfg.parse(raw).project("app.example")
+        cfg.parse(raw)
+        p = cfg._parse_projects(raw["project"])[0]
         self.assertEqual((p.name, p.repo, p.label), ("app.example", "owner/app.example", "App"))
         for gone in ("host", "upstream", "static", "env", "run", "url", "has_site"):
             self.assertFalse(hasattr(p, gone), gone)
@@ -180,14 +195,16 @@ WS["workspace"] = [{"name": "both", "label": "Both", "projects": ["app.example",
 
 class WorkspaceTests(unittest.TestCase):
     def test_sessions(self):
-        c = cfg.parse(WS)
-        self.assertEqual([s.name for s in c.sessions], ["both", "solo"])
-        w = c.session("both")
-        self.assertIs(c.session("static-site"), w, "a member's name gives its workspace")
-        self.assertEqual(c.session("solo").name, "solo")
+        lst = plist("alice", WS)
+        self.assertEqual([s.name for s in lst.sessions], ["both", "solo"])
+        w = lst.session("both")
+        self.assertIs(lst.session("static-site"), w, "a member's name gives its group")
+        self.assertEqual(lst.session("solo").name, "solo")
         self.assertEqual(w.tmux_session, "claude-both")
         with self.assertRaises(KeyError):
-            c.session("nope")
+            lst.session("nope")
+        # the config's [[workspace]]: a catalog group of its members' repositories
+        self.assertEqual(cfg.parse(WS).catalog_group("both").repos, ("owner/app.example", "owner/static-site"))
 
     def test_rejections(self):
         ws = lambda r: r["workspace"][0]  # noqa: E731
@@ -202,10 +219,15 @@ class WorkspaceTests(unittest.TestCase):
             with self.subTest(label), self.assertRaises(cfg.ConfigError):
                 raw = copy.deepcopy(WS)
                 mutate(raw)
-                cfg.parse(raw)
+                ps = cfg._parse_projects(raw["project"])
+                cfg._parse_workspaces(raw["workspace"], ps)             # earlier releases' rules (load_legacy)
+        # In the config itself a member may have been in projects.d: it is left out of the group.
+        raw = copy.deepcopy(WS)
+        raw["workspace"][0]["projects"] = ["app.example", "in-projects-d"]
+        self.assertEqual(cfg.parse(raw).catalog_group("both").repos, ("owner/app.example",))
 
     def test_sync_workspace(self):
-        w = cfg.parse(WS).session("both")
+        w = plist("alice", WS).session("both")
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             old = cfg.PROJECTS_DIR
@@ -231,7 +253,7 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_dashboard_state(self):
         c = cfg.parse(WS)
-        st = server.build_state(c)
+        st = server.build_state(c, plist("alice", WS))
         cards = {x["name"]: x for x in st["sessions"]}
         self.assertEqual(list(cards), ["both", "solo"])
         self.assertTrue(cards["both"]["workspace"])
@@ -381,10 +403,11 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(r.status, 200)
         self.assertIn(b"<h1>Settings</h1>", body)
         self.assertEqual([(h.decode(), t.decode()) for h, t in tabs.findall(body)],
-                         [("personal", "Personal"), ("machine", "Machine"), ("dns", "DNS and certificates"),
+                         [("personal", "Personal"), ("catalog", "Catalog"), ("machine", "Machine"), ("dns", "DNS and certificates"),
                           ("upgrades", "Upgrades"), ("mail", "Email"), ("agents", "Agents"), ("plugins", "Plugins")])
         for part in (b'id="personal-card"', b'id="github"', b'id="doppler"', b'id="secrets"', b'id="git"', b'id="claude"',
-                     b'id="machine-card"', b'id="plugins-card"', b"/system.js", b"/admin-plugins.js", b"/personal.js"):
+                     b'id="machine-card"', b'id="plugins-card"', b"/system.js", b"/admin-plugins.js", b"/personal.js",
+                     b'id="catalog-card"', b"/catalog.js"):
             self.assertIn(part, body)
         # A member (and anyone the role header doesn't name an admin): the Personal sections alone,
         # without the tabs, the System sections or their scripts, whatever the address.
@@ -398,6 +421,7 @@ class HttpTests(unittest.TestCase):
                              b"/github.js", b"/doppler.js", b"/secrets.js", b"/personal.js", b"/accounts.js", b"/nav.js"):
                     self.assertIn(part, body)
                 for part in (b"sys-tabs", b'role="tab"', b"machine-card", b"plugins-card", b"system.js", b"admin-",
+                             b"catalog-card", b"catalog.js",
                              b"plugins.js", b"reboot.js", b"<!-- admin", b"<!-- /admin"):
                     self.assertNotIn(part, body)
                 self.assertEqual(body.count(b"<main"), body.count(b"</main>"))
@@ -1191,49 +1215,75 @@ class MailTests(unittest.TestCase):
         self.assertIn("OnFailure=tinyguy-alert@%n.service", files[mail.UNIT_DIR / "ifup@.service.d" / mail.DROPIN_NAME][0])
 
 
-class ProjectsDirTests(unittest.TestCase):
-    """Projects added on the machine (/etc/tinyguy/projects.d) and code-only projects."""
+class CatalogTests(unittest.TestCase):
+    """The catalog: catalog.d / catalog-groups.d files, and config.toml's [[project]]."""
 
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         self.dir = Path(self.d.name)
         (self.dir / "base.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
-        self.pd = self.dir / "projects.d"
-        self.pd.mkdir()
+        self.cd = self.dir / "catalog.d"
 
     def tearDown(self):
         self.d.cleanup()
 
     def load(self):
-        return cfg.load(self.dir / "base.toml", projects_d=self.pd)
+        return cfg.load(self.dir / "base.toml", catalog_d=self.cd)
 
-    def test_project_from_projects_d(self):
-        # Written by the dashboard before machine sites went: `host` is still in it, and ignored.
-        (self.pd / "web.toml").write_text('name = "web"\nrepo = "example-org/web"\nhost = "web"\nadded_by = "alice@example.com"\n')
+    def write(self, e: cfg.CatalogEntry):
+        cfg.write_file(cfg.catalog_file(e.repo, self.cd), cfg.catalog_toml(e))
+
+    def test_entries_from_files(self):
+        self.write(cfg.CatalogEntry("Example-Org/Web", "Web app", "", "alice@example.com", added=5))
+        self.write(cfg.CatalogEntry("o/old", "Old", "main", "alice@example.com", removed_at=9, removed_by="bob@x"))
+        self.assertTrue((self.cd / "example-org__web.toml").is_file(), "one file per repository, in lower case")
+        self.assertEqual(oct((self.cd / "example-org__web.toml").stat().st_mode & 0o777), "0o644")
         c = self.load()
-        p = c.project("web")
-        self.assertEqual(p.added_by, "alice@example.com")
-        self.assertEqual(p.source, "projects.d/web.toml")
-        st = server.build_state(c)
-        self.assertEqual((st["projects"][0]["name"], st["projects"][0]["added_by"]), ("web", "alice@example.com"))
-        self.assertNotIn("site", st["projects"][0])
+        e = c.catalog_entry("example-org/WEB")
+        self.assertEqual((e.repo, e.label, e.added_by, e.added, e.read_only), ("Example-Org/Web", "Web app",
+                                                                               "alice@example.com", 5, False))
+        self.assertIsNone(c.catalog_entry("o/old"), "a removed entry isn't offered")
+        old = c.catalog_entry("o/old", include_removed=True)
+        self.assertEqual((old.removed, old.removed_by, old.branch), (True, "bob@x", "main"))
+        self.assertEqual(c.catalog_repos, ["Example-Org/Web"])
 
-    def test_explicit_path_ignores_the_machine_dir(self):
-        (self.pd / "web.toml").write_text('name = "web"\nrepo = "O/web"\nhost = "web"\n')
-        self.assertEqual(cfg.load(self.dir / "base.toml").projects, [])
+    def test_explicit_path_ignores_the_machine_catalog(self):
+        self.write(cfg.CatalogEntry("O/web", "web"))
+        self.assertEqual(cfg.load(self.dir / "base.toml").catalog, ())
 
-    def test_duplicates_and_bad_files_are_refused(self):
-        (self.pd / "a.toml").write_text('name = "web"\nrepo = "O/web"\nhost = "web"\n')
-        (self.pd / "b.toml").write_text('name = "web"\nrepo = "O/web2"\nhost = "web2"\n')
-        with self.assertRaises(cfg.ConfigError):
-            self.load()
-        (self.pd / "b.toml").write_text('name = = broken')
-        with self.assertRaises(cfg.ConfigError):
-            self.load()
+    def test_the_config_and_the_files(self):
+        # [[project]] in the config are entries too (read-only), after the files: a repository
+        # with a file is read from its file.
+        (self.dir / "base.toml").write_text('domain = "example.com"\n[[project]]\nname = "web"\nrepo = "O/web"\n'
+                                            'label = "Config label"\n[[project]]\nname = "api"\nrepo = "O/api"\n')
+        self.write(cfg.CatalogEntry("o/WEB", "File label"))
+        c = self.load()
+        self.assertEqual([(e.repo, e.label, e.read_only) for e in c.catalog],
+                         [("o/WEB", "File label", False), ("O/api", "api", True)])
+
+    def test_catalog_from_projects(self):
+        P = cfg.Project
+        es = cfg.catalog_from_projects([P("web-x", "O/web", "Web X", branch="x"), P("web", "O/web", "Web app"),
+                                        P("web-2", "o/WEB", "Web 2"), P("api-m", "O/api", "API", branch="main"),
+                                        P("api-m2", "O/api", "API 2", branch="main"), P("m", "O/m", "M1", branch="a"),
+                                        P("m2", "O/m", "M2", branch="b")])
+        self.assertEqual([(e.repo, e.label, e.branch) for e in es],
+                         [("O/web", "Web app", ""), ("O/api", "api", "main"), ("O/m", "m", "")])
+
+    def test_bad_files_are_refused(self):
+        self.cd.mkdir()
+        for body in ('repo = "nope"\n', 'repo = "O/x"\nbranch = "a..b"\n', 'repo = "O/x"\nremoved_at = "soon"\n',
+                     "repo = = broken"):
+            with self.subTest(body):
+                (self.cd / "o__x.toml").write_text(body)
+                with self.assertRaises(cfg.ConfigError):
+                    self.load()
+        (self.cd / "o__x.toml").write_text('repo = "O/x"\nlater_key = 1\n')          # a later release's key
+        self.assertEqual(self.load().catalog_entry("O/x").label, "x")
 
 
 class ProjectOpsTests(unittest.TestCase):
-    """The helper's project operations, with `gh`/`git` (as_user) faked."""
+    """The helper's catalog and list operations, with `gh`/`git` (as_user) faked."""
 
     def setUp(self):
         import subprocess
@@ -1243,45 +1293,121 @@ class ProjectOpsTests(unittest.TestCase):
         self.d = tempfile.TemporaryDirectory()
         root = Path(self.d.name)
         (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
-        self.pd = root / "projects.d"
+        self.cd, self.ld = root / "catalog.d", root / "lists"
         self.reg_path = root / "users.json"
         usr.Registry([usr.User("alice@example.com", "alice", "admin", "active"),
-                      usr.User("pat@example.com", "pat", "member", "active")], self.reg_path).save()
-        load = lambda: cfg.load(root / "m.toml", projects_d=self.pd)
-        self.h = provision.Helper(load_config=load, registry_path=self.reg_path, projects_d=self.pd)
+                      usr.User("pat@example.com", "pat", "member", "active"),
+                      usr.User("bob@example.com", "bob", "member", "active")], self.reg_path).save()
+        load = lambda: cfg.load(root / "m.toml", catalog_d=self.cd)
+        self.h = provision.Helper(load_config=load, registry_path=self.reg_path, catalog_d=self.cd, lists_dir=self.ld)
         self.calls = []
-        def fake(unix, args, stdin=None, timeout=120):
+        self.readable = {"example-org/web": "example-org/web", "alice/blog": "alice/blog", "other/app": "Other/App"}
+
+        def fake(unix, args, stdin=None, timeout=120, extra_env=None):
             self.calls.append((unix, args))
             # GitHub's repo list: one private organization repo, one public repo the token wasn't given
             if provision.Helper.LIST_SCRIPT in args:
                 out = "example-org/web\ttrue\tExample web app\nalice/blog\tfalse\t\n"
             elif provision.Helper.PUSH_CHECK_SCRIPT in args:
                 out = "403"                                       # push refused: not given to the token
+            elif provision.Helper.READ_SCRIPT in args:            # what their GitHub access reads
+                name = self.readable.get(args[-1].lower(), "")
+                return subprocess.CompletedProcess(args, 0 if name else 1, name + "\n", "")
             else:
                 out = ""
             return subprocess.CompletedProcess(args, 0, out, "")
         self.patches = [mock.patch.object(provision, "as_user", side_effect=fake), mock.patch.object(provision, "audit"),
-                        mock.patch.object(provision, "run_as", side_effect=inline_run_as)]
+                        mock.patch.object(provision, "run_as", side_effect=inline_run_as),
+                        mock.patch.object(provision.Helper, "_home", staticmethod(lambda u: root / f"home-{u if isinstance(u, str) else u.unix}"))]
         for x in self.patches:
             x.start()
+        self.h.handle({"op": "catalog_add", "actor": "alice@example.com", "role": "admin", "repo": "example-org/web",
+                       "label": "Web app"})
 
     def tearDown(self):
         for x in self.patches:
             x.stop()
         self.d.cleanup()
 
-    def test_add_then_remove(self):
-        r = self.h.handle({"op": "project_add", "login": "pat@example.com", "repo": "example-org/web"})
-        self.assertEqual(r["name"], "web")
-        self.assertTrue((self.pd / "web.toml").exists())
-        self.assertTrue(all(u == "pat" for u, _ in self.calls), "GitHub is asked as the person, never root")
-        p = self.h.config().project("web")
-        self.assertEqual(p.added_by, "pat@example.com")
-        self.assertNotIn("host", tomllib.loads((self.pd / "web.toml").read_text()))
-        with self.assertRaises(self.p.Refused):     # a name that's taken
-            self.h.handle({"op": "project_add", "login": "alice@example.com", "repo": "example-org/web", "name": "web"})
-        self.h.handle({"op": "project_remove", "login": "pat@example.com", "role": "member", "name": "web"})  # the one who added it
-        self.assertFalse((self.pd / "web.toml").exists())
+    def add(self, login="pat@example.com", **kw):
+        return self.h.handle({"op": "project_add", "login": login, "from": "catalog", "repo": "example-org/web", **kw})
+
+    def names(self, unix):
+        return [p.name for p in lists.load(unix, self.ld).copies]
+
+    def test_catalog_add_update_remove(self):
+        h = self.h
+        admin = {"actor": "alice@example.com", "role": "admin"}
+        self.assertTrue((self.cd / "example-org__web.toml").is_file())
+        self.assertTrue(all(u == "alice" for u, _ in self.calls), "GitHub is asked as the admin, never root")
+        with self.assertRaisesRegex(self.p.Refused, "already"):
+            h.handle({"op": "catalog_add", **admin, "repo": "Example-Org/Web"})
+        with self.assertRaisesRegex(self.p.Refused, "can't read"):        # their GitHub access doesn't reach it
+            h.handle({"op": "catalog_add", **admin, "repo": "nobody/secret"})
+        r = h.handle({"op": "catalog_add", **admin, "repo": "https://github.com/other/app.git"})
+        self.assertEqual((r["entry"]["repo"], r["entry"]["label"]), ("Other/App", "App"), "GitHub's own spelling")
+        for who in ({"actor": "pat@example.com", "role": "member"}, {"actor": "pat@example.com", "role": "admin"}):
+            with self.subTest(who), self.assertRaises(self.p.Refused):     # admins only, by the user list too
+                h.handle({"op": "catalog_add", **who, "repo": "alice/blog"})
+        h.handle({"op": "catalog_update", **admin, "repo": "other/app", "label": "The app", "branch": "dev"})
+        e = h.config().catalog_entry("Other/App")
+        self.assertEqual((e.label, e.branch), ("The app", "dev"))
+        with self.assertRaises(self.p.Refused):
+            h.handle({"op": "catalog_update", **admin, "repo": "other/app", "branch": "a..b"})
+        h.handle({"op": "catalog_remove", **admin, "repo": "Other/App"})
+        self.assertTrue((self.cd / "other__app.toml").is_file(), "a tombstone: the file stays")
+        self.assertIsNone(h.config().catalog_entry("Other/App"))
+        listed = h.handle({"op": "catalog", "login": "pat@example.com"})
+        self.assertEqual([x["repo"] for x in listed["entries"]], ["example-org/web"])
+        every = h.handle({"op": "catalog_admin", **admin})
+        self.assertEqual({x["repo"]: bool(x.get("removed_at")) for x in every["entries"]},
+                         {"example-org/web": False, "Other/App": True})
+        with self.assertRaises(self.p.Refused):
+            h.handle({"op": "catalog_admin", "actor": "pat@example.com", "role": "member"})
+        h.handle({"op": "catalog_add", **admin, "repo": "other/app"})     # added again: back in the catalog
+        self.assertEqual(h.config().catalog_entry("other/app").label, "The app")
+
+    def test_each_person_their_own(self):
+        self.assertEqual(self.add()["name"], "web")
+        self.assertEqual(self.add("bob@example.com")["name"], "web", "alice and bob both have web")
+        self.assertEqual(self.names("pat"), ["web"])
+        self.assertEqual(self.names("bob"), ["web"])
+        self.assertEqual(self.names("alice"), [])
+        p = lists.load("pat", self.ld).copy("web")
+        self.assertEqual((p.repo, p.label, p.origin), ("example-org/web", "Web app", "catalog"))
+        f = self.ld / "pat.json"
+        self.assertEqual(oct(f.stat().st_mode & 0o777), "0o640")
+        with self.assertRaisesRegex(self.p.Refused, "already"):          # a name that's taken on your list
+            self.add(name="web")
+        r = self.h.handle({"op": "catalog", "login": "pat@example.com"})
+        self.assertEqual(r["entries"][0]["on_list"], ["web"])
+        self.assertEqual(self.h.handle({"op": "my_list", "login": "bob@example.com"})["copies"][0]["origin"], "catalog")
+
+    def test_from_github_and_from_the_list(self):
+        r = self.h.handle({"op": "project_add", "login": "pat@example.com", "from": "github",
+                           "repo": "https://github.com/alice/blog/tree/main"})
+        self.assertEqual((r["name"], r["repo"]), ("blog", "alice/blog"))
+        self.assertEqual(lists.load("pat", self.ld).copy("blog").origin, "github")
+        self.assertIsNone(self.h.config().catalog_entry("alice/blog"), "only they see it")
+        with self.assertRaisesRegex(self.p.Refused, "can't read"):
+            self.h.handle({"op": "project_add", "login": "pat@example.com", "from": "github", "repo": "nobody/secret"})
+        # New copy of a repository on the list
+        r = self.h.handle({"op": "project_add", "login": "pat@example.com", "from": "list", "repo": "alice/blog",
+                           "branch": "draft"})
+        self.assertEqual((r["name"], r["label"]), ("blog-draft", "blog (draft)"))
+        with self.assertRaisesRegex(self.p.Refused, "isn't on your list"):
+            self.h.handle({"op": "project_add", "login": "bob@example.com", "from": "list", "repo": "alice/blog"})
+        # a catalog entry removed: not from the catalog; New copy of it through their own access
+        self.add()
+        self.h.handle({"op": "catalog_remove", "actor": "alice@example.com", "role": "admin", "repo": "example-org/web"})
+        with self.assertRaisesRegex(self.p.Refused, "was removed from the catalog"):
+            self.add()
+        self.readable.pop("example-org/web")
+        with self.assertRaisesRegex(self.p.Refused, "can't read"):
+            self.h.handle({"op": "project_add", "login": "pat@example.com", "from": "list", "repo": "example-org/web"})
+        self.readable["example-org/web"] = "example-org/web"
+        r = self.h.handle({"op": "project_add", "login": "pat@example.com", "from": "list", "repo": "example-org/web"})
+        self.assertEqual(r["name"], "web-2")
 
     def test_only_granted_repos(self):
         r = self.h.handle({"op": "repos", "login": "pat@example.com"})
@@ -1291,37 +1417,39 @@ class ProjectOpsTests(unittest.TestCase):
                                         "repo": "alice/blog"})["granted"])
         with self.assertRaises(self.p.Refused):
             self.h.handle({"op": "repo_check", "login": "pat@example.com", "repo": "x; rm -rf ~"})
-        with self.assertRaises(self.p.Refused):       # visible on GitHub, but not given to this token
-            self.h.handle({"op": "project_add", "login": "pat@example.com", "repo": "alice/blog"})
 
     def test_same_repo_on_several_branches(self):
-        add = lambda **kw: self.h.handle({"op": "project_add", "login": "pat@example.com", "repo": "example-org/web", **kw})
-        self.assertEqual(add()["name"], "web")
-        r = add(branch="feature/checkout")
+        self.assertEqual(self.add()["name"], "web")
+        r = self.add(branch="feature/checkout")
         self.assertEqual((r["name"], r["branch"]), ("web-feature-checkout", "feature/checkout"))
-        p = self.h.config().project("web-feature-checkout")
-        self.assertEqual((p.branch, p.label), ("feature/checkout", "web (feature/checkout)"))
-        self.assertEqual(add()["name"], "web-2")                                   # another copy, same branch
-        self.assertEqual(add(branch="feature/checkout")["name"], "web-feature-checkout-2")
-        self.assertEqual(add(branch="hotfix", name="web-hot")["name"], "web-hot")   # a name of your own
+        p = lists.load("pat", self.ld).copy("web-feature-checkout")
+        self.assertEqual((p.branch, p.label), ("feature/checkout", "Web app (feature/checkout)"))
+        self.assertEqual(self.add()["name"], "web-2")                                   # another copy, same branch
+        self.assertEqual(self.add(branch="feature/checkout")["name"], "web-feature-checkout-2")
+        self.assertEqual(self.add(branch="hotfix", name="web-hot")["name"], "web-hot")   # a name of your own
         for bad in ("-x", "a..b", "a b", "x.lock", "x/", "a//b", "a@{1}"):
             with self.subTest(bad), self.assertRaises(self.p.Refused):
-                add(branch=bad)
+                self.add(branch=bad)
 
-    def test_second_copy_clones_from_the_first(self):
-        self.h.handle({"op": "project_add", "login": "pat@example.com", "repo": "example-org/web"})
-        self.h.handle({"op": "project_add", "login": "pat@example.com", "repo": "example-org/web", "branch": "dev"})
+    def test_the_catalog_entrys_branch(self):
+        # an entry whose copies start on main: a copy of it is api (not api-main), on main
+        self.h.handle({"op": "catalog_add", "actor": "alice@example.com", "role": "admin", "repo": "other/app",
+                       "label": "The app", "branch": "main"})
+        r = self.add(repo="other/app")
+        self.assertEqual((r["name"], r["branch"], r["label"]), ("App", "main", "The app"))
+        r = self.add(repo="other/app", branch="dev")
+        self.assertEqual((r["name"], r["branch"], r["label"]), ("App-dev", "dev", "The app (dev)"))
+
+    def test_a_folder_already_there_isnt_taken(self):
         home = Path(self.d.name) / "home-pat"
-        (home / "projects" / "web" / ".git").mkdir(parents=True)
-        with self.mock.patch("pwd.getpwnam") as gp:
-            gp.return_value.pw_dir = str(home)
-            self.h.handle({"op": "clone", "login": "pat@example.com", "name": "web-dev"})
-        unix, args = self.calls[-1]
-        self.assertEqual(args[-4:], ["example-org/web", "web-dev", "dev", "web"])   # repo, name, branch, reference
+        (home / "projects" / "web").mkdir(parents=True)              # something of theirs, not on the list
+        self.assertEqual(self.add()["name"], "web-2")
+        with self.assertRaisesRegex(self.p.Refused, "already have ~/projects/web"):
+            self.add(name="web")
 
     def test_branches_mark_the_ones_already_projects(self):
         import json as _json
-        self.h.handle({"op": "project_add", "login": "pat@example.com", "repo": "example-org/web"})
+        self.add()
         # two pages, as gh --paginate prints them; out of date order on purpose
         pages = [{"defaultBranchRef": {"name": "main"}, "nodes": [
                      {"name": "main", "target": {"committedDate": "2026-12-01T10:00:00Z", "author": {"name": "Alice"}}}]},
@@ -1338,19 +1466,38 @@ class ProjectOpsTests(unittest.TestCase):
         with self.assertRaises(self.p.Refused):
             self.h.handle({"op": "branches", "login": "pat@example.com", "repo": "x y"})
 
-    def test_remove_needs_admin_or_adder(self):
-        self.h.handle({"op": "project_add", "login": "alice@example.com", "repo": "example-org/web"})
-        with self.assertRaises(self.p.Refused):
-            self.h.handle({"op": "project_remove", "login": "pat@example.com", "role": "member", "name": "web"})
-        self.h.handle({"op": "project_remove", "login": "alice@example.com", "role": "admin", "name": "web"})
+    def test_remove_only_what_isnt_cloned(self):
+        self.add()
+        self.add(branch="dev")
+        home = Path(self.d.name) / "home-pat"
+        (home / "projects" / "web" / ".git").mkdir(parents=True)
+        run = lambda cmd, **kw: self.sp.CompletedProcess(cmd, 1, "", "")              # no clone running
+        with self.mock.patch.object(self.p.subprocess, "run", side_effect=run):
+            with self.assertRaisesRegex(self.p.Refused, "cloned copy stays"):
+                self.h.handle({"op": "project_remove", "login": "pat@example.com", "name": "web"})
+            with self.assertRaises(self.p.Refused):                                    # not on their list
+                self.h.handle({"op": "project_remove", "login": "bob@example.com", "name": "web-dev"})
+            self.h.handle({"op": "project_remove", "login": "pat@example.com", "name": "web-dev"})
+        self.assertEqual(self.names("pat"), ["web"])
+        self.assertTrue((home / "projects" / "web" / ".git").is_dir(), "nothing in their home is touched")
 
     def test_bad_input(self):
-        for req in ({"repo": "nope"}, {"repo": "a/b; rm -rf ~"}, {"repo": "O/web", "name": "../x"},
-                    {"repo": "O/web", "label": "two\nlines"}):
+        for req in ({"repo": "nope"}, {"repo": "a/b; rm -rf ~"}, {"repo": "example-org/web", "name": "../x"},
+                    {"repo": "example-org/web", "from": "x"},
+                    {"repo": "O/not-in-catalog"}):
             with self.subTest(req), self.assertRaises(self.p.Refused):
-                self.h.handle({"op": "project_add", "login": "pat@example.com", **req})
-        with self.assertRaises(self.p.Refused):      # not on the list
-            self.h.handle({"op": "project_add", "login": "stranger@x.com", "repo": "O/web"})
+                self.h.handle({"op": "project_add", "login": "pat@example.com", "from": "catalog", **req})
+        with self.assertRaises(self.p.Refused):      # not on the user list
+            self.h.handle({"op": "project_add", "login": "stranger@x.com", "from": "catalog", "repo": "example-org/web"})
+
+    def test_repo_from(self):
+        f = self.p.Helper.repo_from
+        for text, want in (("O/web", "O/web"), ("https://github.com/O/web", "O/web"), ("github.com/O/web.git", "O/web"),
+                           ("https://github.com/O/web/pull/3", "O/web"), ("git@github.com:O/my.site.git", "O/my.site"),
+                           ("http://www.github.com/O/x.github.io", "O/x.github.io"), ("https://gitlab.com/O/web", ""),
+                           ("O/web; rm", ""), ("../x", ""), ("https://github.com/O/..", "")):
+            with self.subTest(text):
+                self.assertEqual(f(text), want)
 
     def _clone(self, name, home):
         """Start a clone with systemd faked; returns the systemd-run command."""
@@ -1366,7 +1513,7 @@ class ProjectOpsTests(unittest.TestCase):
         return next(c for c in runs if c[0] == "systemd-run")
 
     def test_clone_runs_as_its_own_job_as_the_person(self):
-        self.h.handle({"op": "project_add", "login": "alice@example.com", "repo": "example-org/web"})
+        self.add()
         home = Path(self.d.name) / "home-pat"
         cmd = self._clone("web", home)
         self.assertIn("--uid=1002", cmd)
@@ -1385,10 +1532,12 @@ class ProjectOpsTests(unittest.TestCase):
         self.assertFalse(r["claude"])            # not logged in to Claude: no Remote Control yet
         self.assertIn("clone", r["copies"]["web"])   # its log, read as them
         self.assertTrue(inline_run_as.calls and all(u == "pat" for u, _ in inline_run_as.calls))
+        with self.assertRaises(self.p.Refused):     # bob has no web on his list
+            self.h.handle({"op": "clone", "login": "bob@example.com", "name": "web"})
 
     def test_second_copy_clones_from_the_first(self):
-        self.h.handle({"op": "project_add", "login": "pat@example.com", "repo": "example-org/web"})
-        self.h.handle({"op": "project_add", "login": "pat@example.com", "repo": "example-org/web", "branch": "dev"})
+        self.add()
+        self.add(branch="dev")
         home = Path(self.d.name) / "home-pat"
         (home / "projects" / "web" / ".git").mkdir(parents=True)
         cmd = self._clone("web-dev", home)
@@ -1404,8 +1553,34 @@ class ProjectOpsTests(unittest.TestCase):
         f = prog(log + "fatal: could not read from remote\nTINYGUY-FAILED git clone failed\n")
         self.assertIn("git clone failed: fatal: could not read", f["failed"])
 
+    def test_groups_are_each_persons_own(self):
+        self.add()
+        self.add(branch="dev")
+        self.add("bob@example.com")
+        g = self.h.handle({"op": "group_create", "login": "pat@example.com", "label": "Both webs", "projects": ["web", "web-dev"]})
+        self.assertEqual(g["name"], "both-webs")
+        self.assertEqual([w.name for w in lists.load("pat", self.ld).groups], ["both-webs"])
+        self.assertEqual(lists.load("bob", self.ld).groups, (), "nobody else's list changes")
+        renders = [a for u, a in self.calls if "tinyguy.render" in a]
+        self.assertTrue(renders and all(u == "pat" for u, a in self.calls if "tinyguy.render" in a))
+        with self.assertRaisesRegex(self.p.Refused, "two or more of your copies"):     # bob's web isn't pat's
+            self.h.handle({"op": "group_create", "login": "bob@example.com", "label": "x", "projects": ["web", "web-dev"]})
+        with self.assertRaisesRegex(self.p.Refused, "already in a group"):
+            self.h.handle({"op": "group_create", "login": "pat@example.com", "label": "x", "projects": ["web", "web-dev"]})
+        # a member out (one is enough), renamed, then ungrouped
+        self.h.handle({"op": "group_update", "login": "pat@example.com", "name": "both-webs", "remove": "web-dev"})
+        with self.assertRaisesRegex(self.p.Refused, "at least one"):
+            self.h.handle({"op": "group_update", "login": "pat@example.com", "name": "both-webs", "remove": "web"})
+        r = self.h.handle({"op": "group_update", "login": "pat@example.com", "name": "both-webs", "label": "Shop"})
+        w = lists.load("pat", self.ld).group("shop")
+        self.assertEqual((r["name"], w.formerly, [m.name for m in w.members]), ("shop", ("both-webs",), ["web"]))
+        with self.assertRaises(self.p.Refused):        # a group needs to be theirs
+            self.h.handle({"op": "group_remove", "login": "bob@example.com", "name": "shop"})
+        self.h.handle({"op": "group_remove", "login": "pat@example.com", "name": "shop"})
+        self.assertEqual(lists.load("pat", self.ld).groups, ())
+
     def test_remote_control_needs_a_copy_and_a_claude_login(self):
-        self.h.handle({"op": "project_add", "login": "pat@example.com", "repo": "example-org/web"})
+        self.add()
         home = Path(self.d.name) / "home-pat"
         with self.mock.patch("pwd.getpwnam") as gp:
             gp.return_value.pw_dir = str(home)
@@ -1433,7 +1608,7 @@ class ProjectOpsTests(unittest.TestCase):
         self.assertEqual(switch[-2][-3:-1], ["web", "on"])
         self.assertEqual(switch[-1][-3:-1], ["web", "off"])
         self.assertTrue(switch[-1][-1].endswith("/bin/agent-window"), "only Claude's window restarts")
-        self.assertTrue(all(u == "pat" for u, _ in self.calls), "their own systemd, as them")
+        self.assertTrue(all(u == "pat" for u, a in self.calls if self.p.Helper.RC_SWITCH in a), "their own systemd, as them")
 
 
 from tinyguy import serve as srv  # noqa: E402
@@ -2142,14 +2317,15 @@ class SeedFileHelperTests(unittest.TestCase):
         self.d = tempfile.TemporaryDirectory()
         root = Path(self.d.name)
         (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
-        pd = root / "projects.d"
-        pd.mkdir()
-        (pd / "shop.toml").write_text('name = "shop"\nrepo = "Acme/Shop"\nhost = "shop"\n')
+        cd = root / "catalog.d"
+        cfg.write_file(cfg.catalog_file("Acme/Shop", cd), cfg.catalog_toml(cfg.CatalogEntry("Acme/Shop", "Shop")))
         reg = root / "users.json"
         usr.Registry([usr.User("alice@example.com", "alice", "admin", "active"),
                       usr.User("pat@example.com", "pat", "member", "active")], reg).save()
-        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml", projects_d=pd), registry_path=reg,
-                                  projects_d=pd)
+        for who in ("alice", "pat"):
+            plist(who, {"project": [{"name": "shop", "repo": "Acme/Shop"}]}, root / "lists")
+        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml", catalog_d=cd), registry_path=reg,
+                                  catalog_d=cd, lists_dir=root / "lists")
         self.seed_root = root / "seed"
         self.declared = {"acme__shop": {"repo": "Acme/Shop", "files": {"accounts.sql.gz": "Anonymized accounts"}}}
         for x in (mock.patch.object(srv, "SEED_ROOT", self.seed_root), mock.patch.object(provision, "audit"),
@@ -2330,14 +2506,14 @@ class ServeHelperTests(unittest.TestCase):
         from tinyguy import provision
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n'
-                                         '[[project]]\nname = "web"\nrepo = "O/web"\nhost = "web"\n')
+            (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
             reg = root / "users.json"
             usr.Registry([usr.User("pat@example.com", "pat", "member", "active")], reg).save()
+            plist("pat", {"project": [{"name": "web", "repo": "O/web"}]}, root / "lists")
             db = root / "serve.json"
             db.write_text(json.dumps({"slots": {"pat": {"web": 0}},
                                       "sites": {"web-pat": {"unix": "pat", "copy": "web", "port": 20000}}}))
-            h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=reg)
+            h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=reg, lists_dir=root / "lists")
             out = "web\t1\tmain\t0\tabc x · now\toff\tactive\n"
             with mock.patch.object(provision, "SERVE_DB", db), \
                     mock.patch.object(provision, "as_user", return_value=subprocess.CompletedProcess([], 0, out, "")), \
@@ -2489,18 +2665,20 @@ class OptionTests(unittest.TestCase):
         from tinyguy import provision
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n'
-                                         '[[project]]\nname = "web"\nrepo = "O/web"\nhost = "web"\n')
+            (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
             reg = root / "users.json"
             usr.Registry([usr.User("bob@example.com", "bob", "member", "active"),
                           usr.User("alice@example.com", "alice", "admin", "active")], reg).save()
+            ld = root / "lists"
+            for who in ("bob", "alice"):          # each has their own web, a copy of O/web
+                plist(who, {"project": [{"name": "web", "repo": "O/web"}]}, ld)
             homes = {}
             for who in ("bob", "alice"):
                 c = self.copy_with(root / who / "projects", '[options.PHP_DEPRECATIONS]\nchoices = ["on", "off"]\n'
                                                             'default = "on"\n[options.NODE_OPTIONS]\ndefault = ""\n')
                 (c / ".git" / "config").write_text('[remote "origin"]\n\turl = https://github.com/O/web.git\n')
                 homes[who] = root / who
-            h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=reg)
+            h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=reg, lists_dir=ld)
 
             def pw(name):
                 x = mock.Mock()
@@ -2540,6 +2718,19 @@ class OptionTests(unittest.TestCase):
                 set_("alice", level="branch", key="PHP_DEPRECATIONS", value="off")
                 self.assertIn("PHP_DEPRECATIONS=off", env("bob"))          # bob's copy is on that branch too
                 self.assertNotIn("NODE_OPTIONS", env("bob"))               # declared, but never an option
+                # a list entry for O/web whose folder is a clone of another repository gets none of
+                # O/web's repository or branch values; its own copy values still apply
+                set_("bob", level="copy", key="PHP_DEPRECATIONS", value=None)
+                self.assertIn("PHP_DEPRECATIONS=off", env("bob"))          # alice's branch value
+                bob_git = homes["bob"] / "projects/web/.git/config"
+                bob_git.write_text('[remote "origin"]\n\turl = https://github.com/other/thing\n')
+                bob = usr.User("bob@example.com", "bob", "member", "active")
+                h.write_options_env(bob, lists.load("bob", ld).copy("web"), homes["bob"] / "projects/web")
+                self.assertNotIn("PHP_DEPRECATIONS=off", env("bob"))
+                self.assertIn("FREE=secret-value", env("bob"))
+                bob_git.write_text('[remote "origin"]\n\turl = https://github.com/o/WEB.git\n')   # its spelling: either
+                h.write_options_env(bob, lists.load("bob", ld).copy("web"), homes["bob"] / "projects/web")
+                self.assertIn("PHP_DEPRECATIONS=off", env("bob"))
                 # the copy must be a clone of the project's repository
                 (homes["alice"] / "projects/web/.git/config").write_text('[remote "origin"]\n\turl = https://github.com/evil/x\n')
                 with self.assertRaises(provision.Refused):
@@ -2556,7 +2747,7 @@ class OptionTests(unittest.TestCase):
                 # set values that reach everyone's copies of the repository
                 import dataclasses
                 bob = usr.User("bob@example.com", "bob", "member", "active")
-                added = dataclasses.replace(h.config().project("web"), added_by="bob@example.com")
+                added = dataclasses.replace(lists.load("bob", ld).copy("web"), origin="github")
                 self.assertFalse(provision.Helper._may_set_shared(bob, added))
         for bad in ("OPENSSL_CONF", "HTTPS_PROXY", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_INDEX_URL",
                     "GOPROXY", "COPY_WEB_URL", "NO_PROXY"):
@@ -2602,23 +2793,21 @@ class VersionTests(unittest.TestCase):
 
 
 class PersonalWorkspaceTests(unittest.TestCase):
-    """A workspace is defined once; each person makes their own from their copies."""
+    """A group is on its person's list; they make its folder from their copies."""
 
     def test_make_from_your_copies(self):
         import subprocess
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            (root / "m.toml").write_text('domain = "example.com"\n'
-                                         '[[project]]\nname = "app"\nrepo = "o/app"\nhost = "app"\n'
-                                         '[[project]]\nname = "site"\nrepo = "o/site"\nhost = "site"\n'
-                                         '[[workspace]]\nname = "shop"\nlabel = "Shop"\nprojects = ["app", "site"]\n')
+            (root / "m.toml").write_text('domain = "example.com"\n')
+            raw = {"project": [{"name": "app", "repo": "o/app"}, {"name": "site", "repo": "o/site"}],
+                   "workspace": [{"name": "shop", "label": "Shop", "projects": ["app", "site"]}]}
+            plist(lists.me(), raw, root / "lists")
             home = root / "projects"
             home.mkdir()
-            (root / "projects.d").mkdir()
-            (root / "groups.d").mkdir()
             env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "lib"),
                    "TINYGUY_CONFIG": str(root / "m.toml"), "TINYGUY_PROJECTS": str(home),
-                   "TINYGUY_PROJECTS_D": str(root / "projects.d"), "TINYGUY_GROUPS_D": str(root / "groups.d")}
+                   "TINYGUY_LISTS_DIR": str(root / "lists")}
             run = lambda *a: subprocess.run([sys.executable, "-m", "tinyguy.render", *a],
                                             env=env, capture_output=True, text=True)
             r = run("workspace", "shop")
@@ -2635,7 +2824,8 @@ class PersonalWorkspaceTests(unittest.TestCase):
             self.assertEqual(run("groups").returncode, 0)
             self.assertTrue((home / "shop" / "site" / ".git").is_dir() and (home / "site").is_symlink())
             # renamed: the old folder moves to the new name, links follow
-            (root / "m.toml").write_text((root / "m.toml").read_text().replace('name = "shop"', 'name = "storefront"\nformerly = ["shop"]'))
+            raw["workspace"][0].update(name="storefront", formerly=["shop"])
+            plist(lists.me(), raw, root / "lists")
             self.assertEqual(run("workspace", "storefront").returncode, 0)
             self.assertFalse((home / "shop").exists())
             self.assertEqual((home / "app" / "README").read_text(), "app")
@@ -3222,14 +3412,15 @@ class RootStaysOutOfHomesTests(unittest.TestCase):
         self.p, self.mock = provision, mock
         self.d = tempfile.TemporaryDirectory()
         self.root = root = Path(self.d.name)
-        (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n'
-                                     '[[project]]\nname = "web"\nrepo = "O/web"\nhost = "web"\n'
-                                     '[[project]]\nname = "web-x"\nrepo = "O/web"\nhost = "webx"\n')
+        (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
         self.reg = root / "users.json"
         usr.Registry([usr.User("pat@example.com", "pat", "member", "active"),
                       usr.User("x@example.com", "x-pat", "member", "active"),
                       usr.User("alice@example.com", "alice", "admin", "active")], self.reg).save()
-        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=self.reg)
+        for unix in ("pat", "x-pat", "alice"):
+            plist(unix, {"project": [{"name": "web", "repo": "O/web"}, {"name": "web-x", "repo": "O/web"}]}, root / "lists")
+        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=self.reg,
+                                  lists_dir=root / "lists")
         self.runs, self.cmds = [], []
 
         def run_as(unix, fn, *args, timeout=120):
@@ -3314,14 +3505,16 @@ class RootStaysOutOfHomesTests(unittest.TestCase):
         self.assertIn("--uid=1002", cmd)
         self.assertFalse(any("Standard" in c for c in cmd if c.startswith("--property")))
 
-    def test_groups_are_for_admins(self):                                             # M3
-        with self.assertRaises(self.p.Refused):
-            self.h.handle({"op": "group_create", "login": "pat@example.com", "role": "admin", "label": "G",
-                           "projects": ["web", "web-x"]})
-        with self.mock.patch.object(self.p.Helper, "_sync_group_everywhere", return_value=[]), \
-                self.mock.patch.object(self.p.Helper, "groups_d", self.root / "groups.d"):
-            r = self.h.handle({"op": "group_create", "login": "alice@example.com", "label": "G", "projects": ["web", "web-x"]})
-            self.assertTrue(r["ok"])
+    def test_groups_move_only_their_own_copies(self):                                 # M3
+        with self.mock.patch.object(self.p.Helper, "_on_disk", return_value=set()):     # (u_kinds says "dir" to all here)
+            r = self.h.handle({"op": "group_create", "login": "pat@example.com", "label": "G", "projects": ["web", "web-x"]})
+        self.assertTrue(r["ok"])
+        self.assertEqual({c.args[0] for c in self.p.as_user.call_args_list}, {"pat"}, "render runs as them only")
+        self.assertEqual([g.name for g in lists.load("pat", self.root / "lists").groups], ["g"])
+        self.assertEqual(lists.load("alice", self.root / "lists").groups, ())
+        self.p.as_user.reset_mock()
+        self.h.handle({"op": "group_remove", "login": "pat@example.com", "name": "g"})
+        self.assertEqual({c.args[0] for c in self.p.as_user.call_args_list}, {"pat"})
 
     def test_revoke_stops_what_they_run(self):                                        # M4
         (self.root / "serve.json").write_text(json.dumps({"slots": {}, "sites": {

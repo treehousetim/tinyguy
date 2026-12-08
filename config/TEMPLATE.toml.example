@@ -10,11 +10,11 @@
 #
 # Every Tiny Guy is multi-user: people sign in with their Tailscale login and work in
 # their own Linux account; the machine account (admin_account) runs the dashboard.
-# Each [[project]] below is a repository on the machine's list: everyone gets their
-# own copy of it (~/projects/<name> in their account), its own Claude and, when the
-# repository says how (.tinyguy.toml, docs/REPO-CONFIG.md), its own dev site at
-# https://<copy>-<person>.<domain>. Projects can also be added on the dashboard
-# (/etc/tinyguy/projects.d).
+# Repositories aren't in this file: admins add them to the catalog (Settings → Catalog,
+# kept in /etc/tinyguy/catalog.d), and each person adds the ones they work on to their own
+# list (Add repository on the dashboard). Each copy is ~/projects/<name> in its person's
+# account, with its own agent terminal and, when the repository says how (.tinyguy.toml,
+# docs/REPO-CONFIG.md), its own dev site at https://<copy>-<person>.<domain>.
 
 # The domain the dev sites live under: https://<copy>-<person>.example.com. Its DNS
 # provider is the [dns] table below (DigitalOcean without it). `dev dns --apply` creates
@@ -81,36 +81,3 @@ dashboard_host = "tinyguy.example.com"
 # auto = true
 # day = "any"
 # time = "04:00"
-
-# Keep top-level settings above this line: in TOML, keys after a [[project]] belong to it.
-
-# Per project:
-#   name      the copy's folder (~/projects/<name>) and its Claude session
-#   repo      GitHub owner/name
-#   label     what the dashboard calls it
-#   branch    optional: where a new copy starts (people switch branches in their copy)
-
-[[project]]
-name = "web"
-repo = "example-org/web"
-label = "Web app"
-
-[[project]]
-name = "api"
-repo = "example-org/api"
-label = "API"
-branch = "main"
-
-# A [[workspace]] (a group) puts several projects in one Claude session: each person's
-# ~/projects/<workspace> holds their copies of the members, worked on together.
-# Hand-written files for the folder (its CLAUDE.md) go in
-# /etc/tinyguy/workspaces/<name>/. Groups can also be made on the dashboard
-# (/etc/tinyguy/groups.d).
-#   name      folder, Remote Control session and tmux session name
-#   label     what the dashboard calls it
-#   projects  the member project names (at least two)
-
-[[workspace]]
-name = "shop"
-label = "Shop"
-projects = ["web", "api"]

@@ -112,12 +112,15 @@ class HelperTests(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         root = self.root = Path(self.d.name)
-        (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n'
-                                     '[[project]]\nname = "web"\nrepo = "O/web"\nhost = "web"\n'
-                                     '[[project]]\nname = "web-2"\nrepo = "O/web"\nhost = "web-2"\n')
+        (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
         self.reg = root / "users.json"
         usr.Registry([usr.User("pat@example.com", "pat", "member", "active"),
                       usr.User("alice@example.com", "alice", "admin", "active")], self.reg).save()
+        from tinyguy import lists
+        self.lists_dir = root / "lists"
+        for who in ("pat", "alice"):                 # each one's list: web and web-2, copies of O/web
+            lists.save(lists.PersonalList(who, (cfg.Project("web", "O/web", "web"), cfg.Project("web-2", "O/web", "web-2"))),
+                       self.lists_dir)
         self.sdir = root / "secrets"
         self.homes = {}
         for who in ("pat", "alice"):
@@ -141,7 +144,7 @@ class HelperTests(unittest.TestCase):
                         mock.patch("os.chown", side_effect=lambda p, u, g: self.chowns.append((Path(p).name, u, g)))]
         for x in self.patches:
             x.start()
-        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=self.reg)
+        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=self.reg, lists_dir=self.lists_dir)
 
     def tearDown(self):
         for x in self.patches:

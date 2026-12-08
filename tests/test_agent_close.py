@@ -17,7 +17,8 @@ PAT = {"login": "pat@example.com"}
 class AgentCloseTests(HelperCase):
     def setUp(self):
         super().setUp()
-        self.conf.write_text(self.text + '\n[agents]\nagy = true\ncodex = true\n\n[[project]]\nname = "web"\nrepo = "acme/web"\n')
+        self.conf.write_text(self.text + '\n[agents]\nagy = true\ncodex = true\n')
+        self.give("pat", "web")
 
     def run_close(self, agent, rc_active=False, stop_rc=0):
         calls = []

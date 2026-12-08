@@ -252,11 +252,12 @@ class HelperTests(unittest.TestCase):
         self.p = provision
         self.d = tempfile.TemporaryDirectory()
         root = Path(self.d.name)
-        (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n'
-                                     '[[project]]\nname = "web"\nrepo = "O/web"\nhost = "web"\n')
+        (root / "m.toml").write_text('domain = "example.com"\nusers = true\nadmin_account = "tinyguy"\n')
         reg = root / "users.json"
         usr.Registry([usr.User("pat@example.com", "pat", "member", "active")], reg).save()
-        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=reg)
+        from tinyguy import lists
+        lists.save(lists.PersonalList("pat", (cfg.Project("web", "O/web", "web"),)), root / "lists")   # pat's list
+        self.h = provision.Helper(load_config=lambda: cfg.load(root / "m.toml"), registry_path=reg, lists_dir=root / "lists")
         self.state = {"checks": [{"name": "test", "needs": "site", "timeout": 900, "required": True},
                                  {"name": "lint", "needs": "none", "timeout": 1800, "required": False}],
                       "running": False, "error": ""}

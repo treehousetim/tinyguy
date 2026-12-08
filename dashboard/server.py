@@ -5,6 +5,7 @@ Listens on a Unix socket only the edge Caddy (root) can open, which is the only 
 in front of it:
   GET  /auth          forward_auth target for every dashboard and terminal request
   GET  /api/state     JSON: the person's copies and groups (their list), host load
+  GET  /api/catalog   JSON: the catalog (Add repository), with the person's copies of each entry
   GET  /api/whoami    JSON: the tailnet identity Caddy's /auth check resolved
   GET  /api/system    JSON: live system metrics with 5 minutes of history (visualizer)
   GET  /api/reboot    JSON: everyone's notice of a coming restart (lib/tinyguy/reboot.py)
@@ -545,6 +546,13 @@ class State:
             self._cache[key] = (time.monotonic(), value)
             return value
 
+    def forget(self, login: str) -> None:
+        """<login>'s list changed (an add, a remove, a group): their next /api/state is built
+        again."""
+        with self._lock:
+            for k in [k for k in self._cache if k[1] == login.lower()]:
+                del self._cache[k]
+
     def _build(self, login: str) -> dict:
         try:
             c = cfg.load()
@@ -557,11 +565,10 @@ class State:
         return build_state(c, lst)
 
 
-def build_state(c: cfg.Config, lst: lists.PersonalList | None = None) -> dict:
-    """A person's copies (lst: their list; None: the machine's shared list), and the agent
-    terminals they're worked in: one per copy, or one per group covering several copies.
-    The dashboard draws them with the person's own clones (the account helper's `copies`)."""
-    lst = lists.PersonalList.from_config("", c) if lst is None else lst
+def build_state(c: cfg.Config, lst: lists.PersonalList) -> dict:
+    """A person's copies (lst: their list), and the agent terminals they're worked in: one per
+    copy, or one per group covering several copies. The dashboard draws them with the
+    person's own clones (the account helper's `copies`)."""
     projects = {}
     for p in lst.copies:
         w = lst.workspace_of(p.name)
@@ -570,9 +577,8 @@ def build_state(c: cfg.Config, lst: lists.PersonalList | None = None) -> dict:
             "label": p.label,
             "repo": p.repo,
             "github": p.github,
-            "added_by": p.added_by,
             "branch": p.branch,
-            "source": p.source,
+            "origin": p.origin,
             "session": w.name if w else p.name,
         }
     cards = []
@@ -582,8 +588,7 @@ def build_state(c: cfg.Config, lst: lists.PersonalList | None = None) -> dict:
             "name": s.name,
             "label": s.label,
             "workspace": isinstance(s, cfg.Workspace),
-            "source": getattr(s, "source", "") if isinstance(s, cfg.Workspace) else "",
-            "added_by": getattr(s, "added_by", "") if isinstance(s, cfg.Workspace) else "",
+            "catalog": s.catalog if isinstance(s, cfg.Workspace) else "",
             "members": [projects[m.name] for m in members],
         })
     return {"generated": int(time.time()), "domain": c.domain, "config": cfg.config_path().name,
@@ -807,6 +812,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._helper({"op": "agents_session", "login": self._login(), "name": name})
         if path == "/api/projects/repos":
             return self._helper({"op": "repos", "login": self._login()})
+        if path == "/api/catalog":               # the catalog, for Add repository (anyone signed in)
+            return self._helper({"op": "catalog", "login": self._login()})
+        if path == "/api/admin/catalog":         # Settings → Catalog: every entry, removed ones too
+            return self._helper({"op": "catalog_admin", **self._actor()})
         if path == "/api/projects/copies":
             return self._helper({"op": "copies", "login": self._login()})
         if path == "/api/watch/poll":
@@ -1002,7 +1011,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": "user management isn't running here (tinyguy-provision)"}, 503)
         except (OSError, ValueError) as e:
             return self._json({"ok": False, "error": f"the account helper didn't answer: {e}"}, 502)
+        if payload.get("op") in self.LIST_OPS and resp.get("ok") and getattr(self, "state", None) is not None:
+            self.state.forget(self._login())          # the page's next /api/state shows the change
         return self._json(resp, 200 if resp.get("ok", True) else 400)
+
+    # Operations that change the person's own list.
+    LIST_OPS = {"project_add", "project_remove", "group_create", "group_update", "group_remove"}
 
     POSTS = {
         "/api/welcome/account": lambda self, b: {"op": "welcome", "login": self._login(), "code": b.get("code", "")},
@@ -1019,13 +1033,19 @@ class Handler(BaseHTTPRequestHandler):
                                                 "id": b.get("id", ""), "shared": bool(b.get("shared"))},
         "/api/github/share": lambda self, b: {"op": "github_share", **self._actor(), "login": self._login(),
                                               "id": b.get("id", ""), "shared": bool(b.get("shared"))},
+        # Groups: each person's own, of their own copies.
         "/api/groups/create": lambda self, b: {"op": "group_create", "login": self._login(), "label": b.get("label", ""),
                                                "projects": b.get("projects", [])},
-        "/api/groups/update": lambda self, b: {"op": "group_update", **self._actor(), "login": self._login(),
+        "/api/groups/update": lambda self, b: {"op": "group_update", "login": self._login(),
                                                "name": b.get("name", ""), "label": b.get("label", ""),
                                                "add": b.get("add", ""), "remove": b.get("remove", "")},
-        "/api/groups/remove": lambda self, b: {"op": "group_remove", **self._actor(), "login": self._login(),
-                                               "name": b.get("name", "")},
+        "/api/groups/remove": lambda self, b: {"op": "group_remove", "login": self._login(), "name": b.get("name", "")},
+        # The catalog (Settings → Catalog): admins.
+        "/api/admin/catalog/add": lambda self, b: {"op": "catalog_add", **self._actor(), "repo": b.get("repo", ""),
+                                                   "label": b.get("label", ""), "branch": b.get("branch", "")},
+        "/api/admin/catalog/update": lambda self, b: {"op": "catalog_update", **self._actor(), "repo": b.get("repo", ""),
+                                                      **{k: b[k] for k in ("label", "branch") if k in b}},
+        "/api/admin/catalog/remove": lambda self, b: {"op": "catalog_remove", **self._actor(), "repo": b.get("repo", "")},
         # Doppler tokens: their own things (named, owned, private or shared, applied to repositories)
         "/api/doppler/add": lambda self, b: {"op": "doppler_add", "login": self._login(), "name": b.get("name", ""),
                                              "token": b.get("token", ""), "shared": bool(b.get("shared")),
@@ -1049,12 +1069,11 @@ class Handler(BaseHTTPRequestHandler):
         "/api/admin/role": lambda self, b: {"op": "set_role", **self._actor(), "login": b.get("login", ""),
                                             "new_role": b.get("role", "")},
         "/api/admin/revoke": lambda self, b: {"op": "revoke", **self._actor(), "login": b.get("login", "")},
-        # Projects: anyone with an account, as themselves (their own GitHub login).
-        "/api/projects/add": lambda self, b: {"op": "project_add", "login": self._login(), "repo": b.get("repo", ""),
-                                              "branch": b.get("branch", ""), "name": b.get("name", ""),
-                                              "label": b.get("label", "")},
-        "/api/projects/remove": lambda self, b: {"op": "project_remove", **self._actor(), "login": self._login(),
-                                                 "name": b.get("name", "")},
+        # Their list: anyone with an account, as themselves (their own GitHub login).
+        "/api/projects/add": lambda self, b: {"op": "project_add", "login": self._login(), "from": b.get("from", ""),
+                                              "repo": b.get("repo", ""), "branch": b.get("branch", ""),
+                                              "name": b.get("name", ""), "label": b.get("label", "")},
+        "/api/projects/remove": lambda self, b: {"op": "project_remove", "login": self._login(), "name": b.get("name", "")},
         "/api/projects/clone": lambda self, b: {"op": "clone", "login": self._login(), "name": b.get("name", "")},
         "/api/projects/repo-check": lambda self, b: {"op": "repo_check", "login": self._login(), "repo": b.get("repo", "")},
         "/api/projects/rc": lambda self, b: {"op": "rc", "login": self._login(), "name": b.get("name", ""),

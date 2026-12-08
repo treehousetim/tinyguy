@@ -1,10 +1,11 @@
-"""Load and validate this machine's config file.
+"""Load and validate this machine's config file, and the catalog.
 
 Every Tiny Guy is multi-user: people sign in with their Tailscale login and work in
 their own Linux account; the machine account (admin_account, "tinyguy") runs the
-dashboard. A project is a repository on the machine's list: each person gets their
-own copy of it (~/projects/<name> in their account), its own Claude and dev site.
-Everything that names a path or a session goes through here, so the validation
+dashboard. The catalog is the repositories anyone on the machine can add to their own
+list (admins keep it: Settings → Catalog); each person's list (lib/tinyguy/lists.py) holds
+their copies (~/projects/<name> in their account), each with its own agent terminal and
+dev site. Everything that names a path or a session goes through here, so the validation
 rules live in one place.
 
 Which file: /etc/tinyguy/config.toml, this machine's own config (outside the repository,
@@ -14,14 +15,25 @@ checks. Machines set up before that file existed name a file in the repository's
 folder in /etc/tinyguy/machine ("<name>" means config/<name>.toml), or use
 config/projects.toml; install.sh copies that file to /etc/tinyguy/config.toml on the
 next upgrade.
+
+The catalog: /etc/tinyguy/catalog.d/<owner>__<name>.toml, one file per repository, and
+/etc/tinyguy/catalog-groups.d/<name>.toml, one per group of repositories; the account
+helper writes them. Earlier releases kept one shared list instead: [[project]] and
+[[workspace]] in config.toml, /etc/tinyguy/projects.d and /etc/tinyguy/groups.d.
+load_legacy() reads that list; migration 0003 (`python3 -m tinyguy.lists import-legacy`)
+copies it into the catalog and each person's list. [[project]] and [[workspace]] in
+config.toml are still accepted, read as catalog entries, until install.sh's last step
+removes them (migrate_catalog).
 """
 
 from __future__ import annotations
 
 import contextlib
 import fcntl
+import json
 import os
 import re
+import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,17 +48,20 @@ TEMPLATE_CONFIG = CONFIG_DIR / "TEMPLATE.toml.example"
 MACHINE_FILE = Path(os.environ.get("TINYGUY_MACHINE_FILE", "/etc/tinyguy/machine"))
 # This machine's own config, outside the repository.
 MACHINE_CONFIG = Path(os.environ.get("TINYGUY_MACHINE_CONFIG", "/etc/tinyguy/config.toml"))
-# Projects added on the machine (the dashboard's "Add project", through the root
-# helper): one TOML file each, same keys as a [[project]] in the config file.
-# Not in git: the machine's deploy key is read-only. `dev projects export` prints them.
+# Earlier releases' shared list, read only by load_legacy(): the projects added on the
+# dashboard (one TOML file each, the keys of a [[project]]) and the groups made there.
 PROJECTS_D = Path(os.environ.get("TINYGUY_PROJECTS_D", "/etc/tinyguy/projects.d"))
-# Groups made on the dashboard (meta-repositories), beside the config's [[workspace]] ones.
 GROUPS_D = Path(os.environ.get("TINYGUY_GROUPS_D", "/etc/tinyguy/groups.d"))
+# The catalog (the account helper writes it): one file per repository, one per group.
+CATALOG_D = Path(os.environ.get("TINYGUY_CATALOG_D", "/etc/tinyguy/catalog.d"))
+CATALOG_GROUPS_D = Path(os.environ.get("TINYGUY_CATALOG_GROUPS_D", "/etc/tinyguy/catalog-groups.d"))
 PROJECTS_DIR = Path(os.environ.get("TINYGUY_PROJECTS", Path.home() / "projects"))
 
 # Project names become directory names, systemd instance names and tmux session
 # names, so they are held to a strict set of characters.
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
+# A GitHub repository, owner/name (the config's [[project]] repo key has always taken this).
+REPO_RE = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 # A git branch name, held to what git allows (git check-ref-format) and no more.
 BRANCH_RE = re.compile(r"^(?!-)(?!.*\.\.)(?!.*//)(?!.*@\{)(?!.*\.lock$)(?!.*/$)(?!.*\.$)[A-Za-z0-9._/-]{1,200}$")
@@ -58,12 +73,16 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class Project:
+    """A copy: a repository on a person's list under a name (~/projects/<name> in their
+    account). load_legacy() gives earlier releases' shared-list entries in the same shape."""
     name: str
     repo: str
     label: str
-    added_by: str = ""         # projects.d: the Tailscale login that added it
+    added_by: str = ""         # the shared list (load_legacy): the Tailscale login that added it
     branch: str = ""           # where a new copy starts ("" = default branch); switch freely after
-    source: str = ""           # the file it came from (config file or projects.d/<name>.toml)
+    source: str = ""           # the shared list (load_legacy): config file or projects.d/<name>.toml
+    origin: str = ""           # on a person's list: catalog, github, list, given:<login> or migrated
+    added: int = 0             # on a person's list: when it was added (Unix time)
 
     @property
     def path(self) -> Path:
@@ -92,9 +111,10 @@ class Workspace:
     name: str
     label: str
     members: list[Project]
-    source: str = ""                # the config file, or groups.d/<name>.toml (made on the dashboard)
-    added_by: str = ""              # groups.d: the Tailscale login that made it
-    formerly: tuple[str, ...] = ()  # earlier names (folders renamed on each person's next sync)
+    source: str = ""                # the shared list (load_legacy): the config file, or groups.d/<name>.toml
+    added_by: str = ""              # the shared list (load_legacy): the Tailscale login that made it
+    formerly: tuple[str, ...] = ()  # earlier names (the folder is renamed on the person's next sync)
+    catalog: str = ""               # the catalog group it came from ("" = none): its hand-written files
 
     @property
     def path(self) -> Path:
@@ -103,6 +123,41 @@ class Workspace:
     @property
     def tmux_session(self) -> str:
         return "claude-" + re.sub(r"[.:]", "_", self.name)
+
+
+@dataclass(frozen=True)
+class CatalogEntry:
+    """A repository in the catalog: anyone may add a copy of it to their list. `branch` is
+    where a copy added from the catalog starts ("" = the repository's default branch). A
+    removed entry (removed_at set: its file stays, as a tombstone) can't be added from the
+    catalog; copies people have keep working."""
+    repo: str
+    label: str
+    branch: str = ""
+    added_by: str = ""
+    source: str = ""           # catalog.d/<file>, or the config file ([[project]]: read-only)
+    removed_at: int = 0
+    removed_by: str = ""
+    added: int = 0
+
+    @property
+    def removed(self) -> bool:
+        return bool(self.removed_at)
+
+    @property
+    def read_only(self) -> bool:
+        """From config.toml's [[project]]: the dashboard doesn't change it."""
+        return not self.source.startswith("catalog.d/")
+
+
+@dataclass(frozen=True)
+class CatalogGroup:
+    """Several catalog repositories worked on together: where a person's group starts."""
+    name: str
+    label: str
+    repos: tuple[str, ...]
+    added_by: str = ""
+    source: str = ""           # catalog-groups.d/<file>, or the config file ([[workspace]])
 
 
 @dataclass(frozen=True)
@@ -194,8 +249,10 @@ class PluginsConfig:
 @dataclass(frozen=True)
 class Config:
     domain: str
-    projects: list[Project]
-    workspaces: list[Workspace] = field(default_factory=list)
+    # The catalog (catalog.d, then config.toml's [[project]] not already there) and its groups
+    # (catalog-groups.d, [[workspace]]). Removed entries are in it too (tombstones).
+    catalog: tuple[CatalogEntry, ...] = ()
+    catalog_groups: tuple[CatalogGroup, ...] = ()
     # The dashboard's HTTPS name. Default tinyguy.<domain>, inside the dev sites'
     # wildcard; a machine whose sites live one level down (domain =
     # "tinyguy.example.com") sets it to that name itself, which then gets its own
@@ -227,40 +284,21 @@ class Config:
         head, _, rest = self.dashboard_fqdn.partition(".")
         return rest == self.domain and bool(HOST_RE.fullmatch(head))
 
-    def project(self, name: str) -> Project:
-        for p in self.projects:
-            if p.name == name:
-                return p
-        raise KeyError(name)
-
-    def workspace_of(self, project: str) -> Workspace | None:
-        for w in self.workspaces:
-            if any(m.name == project for m in w.members):
-                return w
+    def catalog_entry(self, repo: str, include_removed: bool = False) -> CatalogEntry | None:
+        """The catalog's entry for <repo> (compared without regard to case), or None. A
+        removed one only with include_removed (admin views)."""
+        for e in self.catalog:
+            if e.repo.lower() == repo.lower() and (include_removed or not e.removed):
+                return e
         return None
 
     @property
-    def sessions(self) -> list[Project | Workspace]:
-        """One entry per Claude session: each workspace (in place of its
-        members, at the first member's position) and every project outside one."""
-        out: list[Project | Workspace] = []
-        for p in self.projects:
-            w = self.workspace_of(p.name)
-            if w is None:
-                out.append(p)
-            elif w not in out:
-                out.append(w)
-        return out
+    def catalog_repos(self) -> list[str]:
+        """The catalog's repositories that aren't removed, in catalog order."""
+        return [e.repo for e in self.catalog if not e.removed]
 
-    def session(self, name: str) -> Project | Workspace:
-        """The session called <name>; a workspace member's name gives its workspace."""
-        for s in self.sessions:
-            if s.name == name:
-                return s
-        w = self.workspace_of(name)
-        if w is not None:
-            return w
-        raise KeyError(name)
+    def catalog_group(self, name: str) -> CatalogGroup | None:
+        return next((g for g in self.catalog_groups if g.name == name), None)
 
 
 def config_path(machine_file: Path | None = None, machine_config: Path | None = None) -> Path:
@@ -287,42 +325,68 @@ def config_path(machine_file: Path | None = None, machine_config: Path | None = 
     return path
 
 
-def load(path: Path | str | None = None, projects_d: Path | None = None) -> Config:
-    """This machine's config. With no path, also the projects in PROJECTS_D (an
-    explicit path, as in tests and `render check`, reads only that file)."""
-    extra_dir = projects_d if projects_d is not None else (None if path else PROJECTS_D)
+def _read_toml(path: Path) -> dict:
+    try:
+        with open(path, "rb") as fh:
+            return tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise ConfigError(f"{path}: {e}") from None
+
+
+def _read_dir(folder: Path | None, label: str) -> list[dict]:
+    """Every *.toml in <folder> (sorted by name), each with _source = <label>/<file>."""
+    out = []
+    if folder is not None and folder.is_dir():
+        for f in sorted(folder.glob("*.toml")):
+            d = _read_toml(f)
+            d["_source"] = f"{label}/{f.name}"
+            out.append(d)
+    return out
+
+
+def load(path: Path | str | None = None, catalog_d: Path | None = None,
+         catalog_groups_d: Path | None = None) -> Config:
+    """This machine's config and the catalog. With no path, the catalog is CATALOG_D and
+    CATALOG_GROUPS_D; an explicit path (tests, `render check`) reads only that file, unless
+    catalog_d is given (its groups: catalog_groups_d, else the catalog-groups.d beside it)."""
+    dirs = path is None or catalog_d is not None
     path = Path(path) if path else config_path()
-    with open(path, "rb") as fh:
-        raw = tomllib.load(fh)
-    for p in raw.get("project", []):
+    raw = _read_toml(path)
+    for key in ("project", "workspace"):
+        for x in raw.get(key, []) if isinstance(raw.get(key), list) else []:
+            if isinstance(x, dict):
+                x.setdefault("_source", path.name)
+    entries: list[dict] = []
+    groups: list[dict] = []
+    if dirs:
+        cd = CATALOG_D if catalog_d is None else catalog_d
+        cgd = catalog_groups_d or (CATALOG_GROUPS_D if catalog_d is None else cd.parent / "catalog-groups.d")
+        entries, groups = _read_dir(cd, "catalog.d"), _read_dir(cgd, "catalog-groups.d")
+    return parse(raw, entries, groups)
+
+
+def load_legacy(path: Path | str | None = None, projects_d: Path | None = None,
+                groups_d: Path | None = None, strict: bool = True) -> tuple[list[Project], list[Workspace]]:
+    """Earlier releases' shared list, read the way they read it: config.toml's [[project]]
+    and [[workspace]], then projects.d and groups.d (PROJECTS_D and GROUPS_D, or the ones
+    given). Every name unique, every group of two or more of the list's projects; anything
+    else is a ConfigError, as it was. Not strict (`lists import-legacy`): a group member that
+    isn't on the list is left out (a groups.d group of [[project]] entries install.sh has since
+    removed from config.toml), and a group left with none is too."""
+    path = Path(path) if path else config_path()
+    raw = _read_toml(path)
+    parse(raw)                                     # the rest of the file is as valid as it was
+    projects = [x for x in raw.get("project", []) if isinstance(x, dict)]
+    for p in projects:
         p.setdefault("_source", path.name)
-    if extra_dir is not None and extra_dir.is_dir():
-        extra = []
-        for f in sorted(extra_dir.glob("*.toml")):
-            try:
-                with open(f, "rb") as fh:
-                    p = tomllib.load(fh)
-            except (OSError, tomllib.TOMLDecodeError) as e:
-                raise ConfigError(f"{f}: {e}") from None
-            p["_source"] = f"projects.d/{f.name}"
-            extra.append(p)
-        raw = {**raw, "project": list(raw.get("project", [])) + extra}
-    for w in raw.get("workspace", []):
+    workspaces = [x for x in raw.get("workspace", []) if isinstance(x, dict)]
+    for w in workspaces:
         w.setdefault("_source", path.name)
-    groups_d = GROUPS_D if extra_dir is not None and projects_d is None else (
-        projects_d.parent / "groups.d" if projects_d is not None else None)
-    if groups_d is not None and groups_d.is_dir():
-        extra = []
-        for f in sorted(groups_d.glob("*.toml")):
-            try:
-                with open(f, "rb") as fh:
-                    g = tomllib.load(fh)
-            except (OSError, tomllib.TOMLDecodeError) as e:
-                raise ConfigError(f"{f}: {e}") from None
-            g["_source"] = f"groups.d/{f.name}"
-            extra.append(g)
-        raw = {**raw, "workspace": list(raw.get("workspace", [])) + extra}
-    return parse(raw)
+    projects += _read_dir(PROJECTS_D if projects_d is None else projects_d, "projects.d")
+    gd = groups_d if groups_d is not None else (projects_d.parent / "groups.d" if projects_d is not None else GROUPS_D)
+    workspaces += _read_dir(gd, "groups.d")
+    ps = _parse_projects(projects)
+    return ps, _parse_workspaces(workspaces, ps, strict=strict)
 
 
 @contextlib.contextmanager
@@ -340,12 +404,75 @@ def config_lock(config: Path | None = None):
         os.close(fd)
 
 
-def group_file(name: str, groups_d: Path | None = None) -> Path:
-    return (groups_d or GROUPS_D) / f"{name}.toml"
+# ------------------------------------------------------------------ the catalog's files
+def catalog_file(repo: str, catalog_d: Path | None = None) -> Path:
+    """catalog.d/<owner>__<name>.toml, in lower case (one file per repository, however its
+    name is spelled)."""
+    return (CATALOG_D if catalog_d is None else catalog_d) / f"{repo.replace('/', '__').lower()}.toml"
 
 
-def project_file(name: str, projects_d: Path | None = None) -> Path:
-    return (projects_d or PROJECTS_D) / f"{name}.toml"
+def catalog_group_file(name: str, catalog_groups_d: Path | None = None) -> Path:
+    return (CATALOG_GROUPS_D if catalog_groups_d is None else catalog_groups_d) / f"{name}.toml"
+
+
+def toml_string(value: str) -> str:
+    """A TOML basic string (json.dumps writes the escapes TOML reads; characters outside the
+    BMP as themselves, since TOML refuses surrogate pairs)."""
+    return json.dumps(str(value), ensure_ascii=False)
+
+
+def catalog_toml(e: CatalogEntry) -> str:
+    """A catalog.d file's text."""
+    out = ("# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\n"
+           f"repo = {toml_string(e.repo)}\nlabel = {toml_string(e.label)}\n")
+    if e.branch:
+        out += f"branch = {toml_string(e.branch)}\n"
+    out += f"added_by = {toml_string(e.added_by)}\nadded = {int(e.added)}\n"
+    if e.removed_at:
+        out += f"removed_at = {int(e.removed_at)}\nremoved_by = {toml_string(e.removed_by)}\n"
+    return out
+
+
+def catalog_group_toml(g: CatalogGroup) -> str:
+    """A catalog-groups.d file's text."""
+    return ("# Tiny Guy's catalog: a group of repositories worked on together.\n"
+            f"name = {toml_string(g.name)}\nlabel = {toml_string(g.label)}\n"
+            f"repos = [{', '.join(toml_string(r) for r in g.repos)}]\nadded_by = {toml_string(g.added_by)}\n")
+
+
+def write_file(path: Path, text: str, mode: int = 0o644) -> None:
+    """Write a file in place at once (a file beside it, renamed), making its folder (755)."""
+    path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(text)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def catalog_from_projects(projects: list[Project], source: str = "") -> list[CatalogEntry]:
+    """One catalog entry per repository among <projects> (compared without regard to case;
+    the first spelling is kept). Its label: the first project on the default branch (one
+    named after the repository first), else the repository's own name. Its branch: "" when
+    any project is on the default branch, the branch they all name when they name the same
+    one, else ""."""
+    by_repo: dict[str, list[Project]] = {}
+    for p in projects:
+        by_repo.setdefault(p.repo.lower(), []).append(p)
+    out = []
+    for ps in by_repo.values():
+        repo, short = ps[0].repo, ps[0].repo.split("/")[1]
+        plain = [p for p in ps if not p.branch]
+        named = next((p for p in plain if p.name.lower() == short.lower()), None)
+        label = (named or plain[0]).label if plain else short
+        branches = {p.branch for p in ps}
+        branch = "" if plain or len(branches) != 1 else branches.pop()
+        out.append(CatalogEntry(repo, label, branch, ps[0].added_by, source or ps[0].source))
+    return out
 
 
 DNS_KEYS = {"provider", "caddy_module", "caddy_dns"}
@@ -530,7 +657,119 @@ def parse_upgrade(up) -> dict:
     return {"channel": up.get("channel", "release"), "auto": up.get("auto", False)}
 
 
-def parse(raw: dict) -> Config:
+def _parse_projects(items) -> list[Project]:
+    """[[project]] entries (and earlier releases' projects.d files): each name unique, repo
+    owner/name, branch a git branch name. Machine-site keys from before (host, upstream,
+    static, env, build, built, run, proxy_host) are ignored: older files still have them."""
+    if not isinstance(items, list):
+        raise ConfigError("project must be a list of tables: [[project]]")
+    projects: list[Project] = []
+    seen_names: set[str] = set()
+    for i, p in enumerate(items):
+        if not isinstance(p, dict):
+            raise ConfigError(f"project #{i + 1} must be a table: [[project]]")
+        name = p.get("name", "")
+        where = f"project #{i + 1} ({name or '?'})"
+        if not isinstance(name, str) or not NAME_RE.fullmatch(name):
+            raise ConfigError(f"{where}: name may only use letters, digits, '.', '_' and '-'")
+        if name in seen_names:
+            raise ConfigError(f"{where}: duplicate name")
+        seen_names.add(name)
+        repo = p.get("repo", "")
+        if not isinstance(repo, str) or not REPO_RE.fullmatch(repo):
+            raise ConfigError(f"{where}: repo must be owner/name")
+        branch = p.get("branch", "")
+        if branch and (not isinstance(branch, str) or not BRANCH_RE.fullmatch(branch)):
+            raise ConfigError(f"{where}: branch {branch!r} isn't a git branch name")
+        projects.append(Project(name, repo, str(p.get("label") or name), str(p.get("added_by", "")), branch,
+                                str(p.get("_source", ""))))
+    return projects
+
+
+def _parse_workspaces(items, projects: list[Project], strict: bool = True) -> list[Workspace]:
+    """[[workspace]] entries (and earlier releases' groups.d files): each name unique and not
+    a project's, two or more of <projects>, each in one group. Not strict (config.toml's own,
+    read as catalog groups): a member that isn't one of <projects> (it was in projects.d) is
+    left out, and a group left with none is too."""
+    if not isinstance(items, list):
+        raise ConfigError("workspace must be a list of tables: [[workspace]]")
+    by_name = {p.name: p for p in projects}
+    workspaces: list[Workspace] = []
+    taken: dict[str, str] = {}
+    for i, w in enumerate(items):
+        if not isinstance(w, dict):
+            raise ConfigError(f"workspace #{i + 1} must be a table: [[workspace]]")
+        name = w.get("name", "")
+        where = f"workspace #{i + 1} ({name or '?'})"
+        if not isinstance(name, str) or not NAME_RE.fullmatch(name):
+            raise ConfigError(f"{where}: name may only use letters, digits, '.', '_' and '-'")
+        if name in by_name or any(x.name == name for x in workspaces):
+            raise ConfigError(f"{where}: name is already used by a project or workspace")
+        members = w.get("projects", [])
+        if not isinstance(members, list) or len(members) < 2:
+            raise ConfigError(f"{where}: projects must list at least two project names")
+        found = []
+        for m in members:
+            if m not in by_name:
+                if strict:
+                    raise ConfigError(f"{where}: {m!r} is not a project")
+                continue
+            if m in taken:
+                raise ConfigError(f"{where}: {m!r} is already in workspace {taken[m]}")
+            taken[m] = name
+            found.append(by_name[m])
+        if not found:
+            continue
+        formerly = tuple(x for x in w.get("formerly", []) if isinstance(x, str) and NAME_RE.fullmatch(x))
+        workspaces.append(Workspace(name, str(w.get("label") or name), found,
+                                    str(w.get("_source", "")), str(w.get("added_by", "")), formerly))
+    return workspaces
+
+
+def _int(v, where: str, key: str) -> int:
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+        raise ConfigError(f"{where}: {key} must be a whole number of seconds")
+    return v
+
+
+def parse_catalog_entry(d: dict) -> CatalogEntry:
+    """A catalog.d file's table. Keys it doesn't know are left alone (a later release's)."""
+    where = d.get("_source") or "catalog entry"
+    repo = d.get("repo", "")
+    if not isinstance(repo, str) or not REPO_RE.fullmatch(repo):
+        raise ConfigError(f"{where}: repo must be owner/name")
+    branch = d.get("branch", "")
+    if branch and (not isinstance(branch, str) or not BRANCH_RE.fullmatch(branch)):
+        raise ConfigError(f"{where}: branch {branch!r} isn't a git branch name")
+    for k in ("label", "added_by", "removed_by"):
+        if not isinstance(d.get(k, ""), str):
+            raise ConfigError(f"{where}: {k} must be a string")
+    return CatalogEntry(repo, d.get("label") or repo.split("/")[1], branch, d.get("added_by", ""),
+                        str(d.get("_source", "")), _int(d.get("removed_at", 0), where, "removed_at"),
+                        d.get("removed_by", ""), _int(d.get("added", 0), where, "added"))
+
+
+def parse_catalog_group(d: dict) -> CatalogGroup:
+    """A catalog-groups.d file's table."""
+    where = d.get("_source") or "catalog group"
+    name = d.get("name", "")
+    if not isinstance(name, str) or not NAME_RE.fullmatch(name):
+        raise ConfigError(f"{where}: name may only use letters, digits, '.', '_' and '-'")
+    repos = d.get("repos", [])
+    if not isinstance(repos, list) or not repos or not all(isinstance(r, str) and REPO_RE.fullmatch(r) for r in repos):
+        raise ConfigError(f"{where}: repos must list one or more repositories (owner/name)")
+    for k in ("label", "added_by"):
+        if not isinstance(d.get(k, ""), str):
+            raise ConfigError(f"{where}: {k} must be a string")
+    return CatalogGroup(name, d.get("label") or name, tuple(dict.fromkeys(repos)), d.get("added_by", ""),
+                        str(d.get("_source", "")))
+
+
+def parse(raw: dict, catalog: list[dict] | None = None, catalog_groups: list[dict] | None = None) -> Config:
+    """The config file's tables (<raw>), and the catalog's files (catalog.d's and
+    catalog-groups.d's tables, each with _source). [[project]] / [[workspace]] in <raw> are
+    catalog entries and groups too, after the files' (a repository or group name that has a
+    file is read from its file)."""
     domain = raw.get("domain")
     parse_upgrade(raw.get("upgrade", {}))
     if not isinstance(domain, str) or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
@@ -549,51 +788,26 @@ def parse(raw: dict) -> Config:
                         or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", mail_domain)):
         raise ConfigError("mail_domain must be a domain name such as example.com")
 
-    # A project's machine-site keys from before (host, upstream, static, env, build, built,
-    # run, proxy_host) are ignored: older files and projects.d entries still have them.
-    projects: list[Project] = []
-    seen_names: set[str] = set()
-    for i, p in enumerate(raw.get("project", [])):
-        name = p.get("name", "")
-        where = f"project #{i + 1} ({name or '?'})"
-        if not NAME_RE.fullmatch(name):
-            raise ConfigError(f"{where}: name may only use letters, digits, '.', '_' and '-'")
-        if name in seen_names:
-            raise ConfigError(f"{where}: duplicate name")
-        seen_names.add(name)
-        repo = p.get("repo", "")
-        if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", repo):
-            raise ConfigError(f"{where}: repo must be owner/name")
-        branch = p.get("branch", "")
-        if branch and (not isinstance(branch, str) or not BRANCH_RE.fullmatch(branch)):
-            raise ConfigError(f"{where}: branch {branch!r} isn't a git branch name")
-        projects.append(Project(name, repo, p.get("label") or name, str(p.get("added_by", "")), branch,
-                                str(p.get("_source", ""))))
-    by_name = {p.name: p for p in projects}
-    workspaces: list[Workspace] = []
-    taken: dict[str, str] = {}
-    for i, w in enumerate(raw.get("workspace", [])):
-        name = w.get("name", "")
-        where = f"workspace #{i + 1} ({name or '?'})"
-        if not NAME_RE.fullmatch(name):
-            raise ConfigError(f"{where}: name may only use letters, digits, '.', '_' and '-'")
-        if name in by_name or any(x.name == name for x in workspaces):
-            raise ConfigError(f"{where}: name is already used by a project or workspace")
-        members = w.get("projects", [])
-        if not isinstance(members, list) or len(members) < 2:
-            raise ConfigError(f"{where}: projects must list at least two project names")
-        for m in members:
-            if m not in by_name:
-                raise ConfigError(f"{where}: {m!r} is not a project")
-            if m in taken:
-                raise ConfigError(f"{where}: {m!r} is already in workspace {taken[m]}")
-            taken[m] = name
-        formerly = tuple(x for x in w.get("formerly", []) if isinstance(x, str) and NAME_RE.fullmatch(x))
-        workspaces.append(Workspace(name, w.get("label") or name, [by_name[m] for m in members],
-                                    str(w.get("_source", "")), str(w.get("added_by", "")), formerly))
-    return Config(domain, projects, workspaces, dashboard_host, admin_account, mail_domain,
-                  parse_dns(raw.get("dns")), parse_agents(raw.get("agents")), parse_plugins(raw.get("plugins")),
-                  parse_reboot(raw.get("reboot")))
+    # The catalog: its files first, then config.toml's [[project]] / [[workspace]] (accepted
+    # until install.sh removes them; migration 0003 copied them into files).
+    projects = _parse_projects(raw.get("project", []))
+    workspaces = _parse_workspaces(raw.get("workspace", []), projects, strict=False)
+    entries: dict[str, CatalogEntry] = {}
+    for d in catalog or []:
+        e = parse_catalog_entry(d)
+        entries.setdefault(e.repo.lower(), e)
+    for e in catalog_from_projects(projects):
+        entries.setdefault(e.repo.lower(), e)
+    groups: dict[str, CatalogGroup] = {}
+    for d in catalog_groups or []:
+        g = parse_catalog_group(d)
+        groups.setdefault(g.name, g)
+    for w in workspaces:
+        groups.setdefault(w.name, CatalogGroup(w.name, w.label, tuple({m.repo.lower(): m.repo for m in reversed(w.members)}.values())[::-1],
+                                               w.added_by, w.source))
+    return Config(domain, tuple(entries.values()), tuple(groups.values()), dashboard_host, admin_account,
+                  mail_domain, parse_dns(raw.get("dns")), parse_agents(raw.get("agents")),
+                  parse_plugins(raw.get("plugins")), parse_reboot(raw.get("reboot")))
 
 
 # ------------------------------------------------------------------ rewriting one table
@@ -748,15 +962,103 @@ def migrate_agents(path: Path | None = None, check: bool = False) -> str:
     return f"renamed [agents] gemini to agy in {path} (the previous file is {path.name}.bak)"
 
 
+# ------------------------------------------------------------------ [[project]] / [[workspace]]: the catalog
+LEGACY_LIST_KEYS = ("project", "workspace")
+_ARRAY_NAME_RE = re.compile(r"^\s*\[\[\s*([A-Za-z0-9_.\"' -]+?)\s*\]\]")
+
+
+def strip_legacy_list_text(text: str) -> str | None:
+    """<text> (the machine's config) without its [[project]] and [[workspace]] tables (their
+    header lines and their keys, sub-tables such as [project.env] included). Comments, blank
+    lines and everything else stay as they are, byte for byte. None when it has none.
+    ConfigError when the result wouldn't load as the same file without those two keys."""
+    before = tomllib.loads(text)
+    if not any(k in before for k in LEGACY_LIST_KEYS):
+        return None
+    out = []
+    inside = False
+    for line, kind in _toml_lines(text):
+        if kind == "array" or kind.startswith("header:"):
+            m = _ARRAY_NAME_RE.match(line)
+            name = (m.group(1).replace('"', "").replace("'", "").replace(" ", "") if m else kind[7:]) if kind == "array" \
+                else kind[7:]
+            inside = name.split(".")[0] in LEGACY_LIST_KEYS
+            if inside:
+                continue
+        elif inside and kind in ("key", "more"):
+            continue
+        out.append(line)
+    new = "".join(out)
+    try:
+        after = tomllib.loads(new)
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"without [[project]] and [[workspace]] the file wouldn't load ({e}); remove them by hand") from None
+    if after != {k: v for k, v in before.items() if k not in LEGACY_LIST_KEYS}:
+        raise ConfigError("without [[project]] and [[workspace]] the file would read differently; remove them by hand")
+    return new
+
+
+def legacy_list_missing(text: str, catalog_d: Path | None = None, catalog_groups_d: Path | None = None) -> list[str]:
+    """config.toml's [[project]] repositories without a catalog.d file, and its [[workspace]]
+    names without a catalog-groups.d file (what removing them would lose)."""
+    raw = tomllib.loads(text)
+    missing = []
+    for p in raw.get("project", []) if isinstance(raw.get("project"), list) else []:
+        repo = p.get("repo", "") if isinstance(p, dict) else ""
+        if isinstance(repo, str) and REPO_RE.fullmatch(repo) and not catalog_file(repo, catalog_d).is_file():
+            missing.append(repo)
+        elif not (isinstance(repo, str) and REPO_RE.fullmatch(repo)):
+            missing.append(f"project {p.get('name', '?') if isinstance(p, dict) else '?'}")
+    for w in raw.get("workspace", []) if isinstance(raw.get("workspace"), list) else []:
+        name = w.get("name", "") if isinstance(w, dict) else ""
+        if not (isinstance(name, str) and NAME_RE.fullmatch(name) and catalog_group_file(name, catalog_groups_d).is_file()):
+            missing.append(f"group {name or '?'}")
+    return list(dict.fromkeys(missing))
+
+
+def migrate_catalog(path: Path | None = None, check: bool = False, catalog_d: Path | None = None,
+                    catalog_groups_d: Path | None = None) -> str:
+    """install.sh's last step, once every other step has worked: config.toml's [[project]]
+    and [[workspace]] tables removed (the catalog has them: catalog.d, catalog-groups.d),
+    under the config lock, the previous file kept as config.toml.lists.bak (mode 600).
+    Refused while one of them isn't in the catalog yet. Safe to run again."""
+    path = path or MACHINE_CONFIG
+    if not path.is_file():
+        return ""
+    if check:                      # read only: no lock (it is root's)
+        text = path.read_text()
+        if strip_legacy_list_text(text) is None:
+            return ""
+        missing = legacy_list_missing(text, catalog_d, catalog_groups_d)
+        return (f"would remove [[project]] and [[workspace]] from {path} (the catalog has them)" if not missing
+                else f"[[project]] / [[workspace]] in {path} stay: not in the catalog yet: {', '.join(missing)}")
+    with config_lock(path):
+        text = path.read_text()
+        new = strip_legacy_list_text(text)
+        if new is None:
+            return ""
+        missing = legacy_list_missing(text, catalog_d, catalog_groups_d)
+        if missing:
+            raise ConfigError(f"[[project]] / [[workspace]] stay in {path}: not in the catalog yet: {', '.join(missing)} "
+                              "(python3 -m tinyguy.lists import-legacy copies them)")
+        for target, body, mode in ((path.with_name(path.name + ".lists.bak"), text, 0o600), (path, new, 0o644)):
+            tmp = target.with_name(f".{target.name}.tinyguy-new")
+            tmp.write_text(body)
+            os.chmod(tmp, mode)
+            os.replace(tmp, target)
+    return (f"removed [[project]] and [[workspace]] from {path}: they are in the catalog (Settings → Catalog); "
+            f"the previous file is {path.name}.lists.bak")
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
     import sys
     ap = argparse.ArgumentParser(prog="tinyguy-config")
-    ap.add_argument("what", choices=["migrate-agents"])
+    ap.add_argument("what", choices=["migrate-agents", "migrate-catalog"])
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
     try:
-        note = migrate_agents(check=a.check)
+        note = migrate_agents(check=a.check) if a.what == "migrate-agents" else migrate_catalog(check=a.check)
     except ConfigError as e:
         print(f"NOT OK: {e}", file=sys.stderr)
         return 1

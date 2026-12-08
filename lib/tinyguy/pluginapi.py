@@ -63,7 +63,11 @@ def agents() -> list[dict]:
 def sessions() -> list[dict]:
     """The agent terminals of the person it runs as (their list), one per copy or group:
     [{name, label, tmux}]."""
-    return [{"name": s.name, "label": s.label, "tmux": s.tmux_session} for s in _lists.load_mine(_config()).sessions]
+    try:
+        mine = _lists.load_mine()
+    except (OSError, _lists.ListError) as e:
+        raise Refused(f"your list doesn't load: {e}") from None
+    return [{"name": s.name, "label": s.label, "tmux": s.tmux_session} for s in mine.sessions]
 
 
 def is_on(plugin_id: str) -> bool:

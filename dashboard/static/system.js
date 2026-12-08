@@ -5,7 +5,7 @@
 "use strict";
 
 // The page's tabs (the WAI-ARIA tabs pattern): one tab per section, each with its own
-// address (/settings#personal, #machine, #dns, #upgrades, #mail, #agents, #plugins, and
+// address (/settings#personal, #catalog, #machine, #dns, #upgrades, #mail, #agents, #plugins, and
 // #plugin-<id> for a plugin's system-tab panel), so the back button goes to the tab before.
 // An address naming something inside a tab (/settings#doppler) shows that tab and scrolls to
 // it. /admin/system redirects here with ?tab=machine (its first tab), kept only when the

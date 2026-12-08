@@ -7,18 +7,59 @@ goes through a PersonalList: the account helper (provision.py `_list`), the dash
 /api/state (the helper's `my_list`), bin/claude-term, `render workspace` / `render groups`,
 the clone job and plugin handlers (`load_mine`).
 
-Where a list comes from: the machine's shared list (config.load(): config.toml's
-[[project]] / [[workspace]], projects.d and groups.d). Every person's list holds the same
-copies and groups, and the catalog (`catalog_repos`) is its distinct repositories.
+Where a list is kept: /var/lib/tinyguy/lists/<account>.json (LISTS_DIR), outside the
+person's home, because the account helper trusts it: which repository's option values and
+Doppler and GitHub token links a copy gets. The folder is root's (711); each file is
+root:<the person's own group> 640, written at once (a file beside it, renamed) by the
+account helper only, under lists/.lock. The person's own processes read it; other accounts
+and the dashboard's account can't (the dashboard asks the helper). A person without a file
+has an empty list.
+
+The file (version 1):
+    {"version": 1,
+     "copies": [{"name": "web", "repo": "Org/web", "branch": "", "label": "Web app",
+                 "origin": "catalog", "added": 1765000000}],
+     "groups": [{"name": "shop", "label": "Shop", "copies": ["web", "api"],
+                 "catalog": "shop", "formerly": []}]}
+Names (config.NAME_RE) are unique among copies and groups together (both are folders in
+~/projects). A group holds one or more of the list's copies; a copy is in one group at most.
+origin: catalog, github (added from the person's own GitHub), list (New copy of a
+repository already on it), given:<login> (an admin gave it) or migrated (from earlier
+releases' shared list, by migration 0003).
+
+The catalog (config.load(): catalog.d) is the repositories anyone may add. Earlier releases
+kept one shared list; import_legacy() (migration 0003, and `python3 -m tinyguy.lists
+import-legacy`, which install.sh runs at its end) copies it into the catalog and gives each
+person the copies and groups they have folders for.
 """
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
+import grp
+import json
 import os
 import pwd
-from dataclasses import dataclass
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 from . import config as cfg
+
+LISTS_DIR = Path(os.environ.get("TINYGUY_LISTS_DIR", "/var/lib/tinyguy/lists"))
+VERSION = 1
+# Which earlier-release entries import_legacy has looked at, per account (a person whose home
+# couldn't be read isn't in it, and is looked at again next time).
+MARKER = ".legacy-imported.json"
+ORIGINS = ("catalog", "github", "list", "migrated")
+
+
+class ListError(ValueError):
+    """A list file that can't be read or written; the message says why."""
 
 
 @dataclass(frozen=True)
@@ -73,10 +114,7 @@ class PersonalList:
     def repos(self) -> list[str]:
         """The distinct repositories of the copies, in list order (compared without regard
         to case; the first spelling is kept)."""
-        seen: dict[str, str] = {}
-        for p in self.copies:
-            seen.setdefault(p.repo.lower(), p.repo)
-        return list(seen.values())
+        return distinct(p.repo for p in self.copies)
 
     @property
     def names(self) -> set[str]:
@@ -87,47 +125,164 @@ class PersonalList:
         """The copies of <repo> (compared without regard to case), in list order."""
         return [p for p in self.copies if p.repo.lower() == repo.lower()]
 
+    # ------------------------------------------------------------ changes (new lists)
+    def with_copy(self, p: cfg.Project) -> "PersonalList":
+        if p.name in self.names:
+            raise ListError(f"there is already a copy or group called {p.name}")
+        return replace(self, copies=self.copies + (p,))
+
+    def without_copy(self, name: str) -> "PersonalList":
+        if self.workspace_of(name) is not None:
+            raise ListError(f"{name} is in a group; take it out first")
+        return replace(self, copies=tuple(p for p in self.copies if p.name != name))
+
+    def with_group(self, w: cfg.Workspace, old_name: str = "") -> "PersonalList":
+        """<w> added, or in place of the group called <old_name>. ListError when the list
+        would break the rules."""
+        groups = tuple(w if x.name == old_name else x for x in self.groups) if old_name else self.groups + (w,)
+        out = replace(self, groups=groups)
+        check(out)
+        return out
+
+    def without_group(self, name: str) -> "PersonalList":
+        return replace(self, groups=tuple(w for w in self.groups if w.name != name))
+
     # ------------------------------------------------------------ to and from JSON
-    # The helper's `my_list` answer, which the dashboard reads (it runs as the machine
-    # account and asks the helper for a person's list).
     def as_dict(self) -> dict:
-        return {"account": self.unix,
-                "copies": [{"name": p.name, "repo": p.repo, "label": p.label, "branch": p.branch,
-                            "added_by": p.added_by, "source": p.source} for p in self.copies],
+        """The list file's content (and the helper's `my_list` answer, with "account")."""
+        return {"version": VERSION, "account": self.unix,
+                "copies": [{"name": p.name, "repo": p.repo, "branch": p.branch, "label": p.label,
+                            "origin": p.origin, "added": int(p.added)} for p in self.copies],
                 "groups": [{"name": w.name, "label": w.label, "copies": [m.name for m in w.members],
-                            "source": w.source, "added_by": w.added_by, "formerly": list(w.formerly)}
-                           for w in self.groups]}
+                            "catalog": w.catalog, "formerly": list(w.formerly)} for w in self.groups]}
 
     @classmethod
-    def from_dict(cls, d: dict) -> "PersonalList":
-        """as_dict's answer read back. A copy or group whose name isn't one (config.NAME_RE),
-        and a group member that isn't a copy on the list, are left out."""
+    def from_dict(cls, d: dict, unix: str = "") -> "PersonalList":
+        """as_dict's answer read back (the dashboard reads the helper's `my_list` with it). A
+        copy or group whose name isn't one (config.NAME_RE), and a group member that isn't a
+        copy on the list, are left out. parse() is the strict reader of the files."""
         copies = []
         for x in d.get("copies") or []:
             if not isinstance(x, dict) or not cfg.NAME_RE.fullmatch(str(x.get("name", ""))):
                 continue
-            copies.append(cfg.Project(str(x["name"]), str(x.get("repo", "")), str(x.get("label") or x["name"]),
-                                      str(x.get("added_by", "")), str(x.get("branch", "")), str(x.get("source", ""))))
+            copies.append(_copy(x))
         by_name = {p.name: p for p in copies}
         groups = []
         for x in d.get("groups") or []:
             if not isinstance(x, dict) or not cfg.NAME_RE.fullmatch(str(x.get("name", ""))):
                 continue
             members = [by_name[n] for n in x.get("copies") or [] if n in by_name]
-            groups.append(cfg.Workspace(str(x["name"]), str(x.get("label") or x["name"]), members,
-                                        str(x.get("source", "")), str(x.get("added_by", "")),
-                                        tuple(str(n) for n in x.get("formerly") or [])))
-        return cls(str(d.get("account", "")), tuple(copies), tuple(groups))
-
-    @classmethod
-    def from_config(cls, unix: str, c: cfg.Config) -> "PersonalList":
-        """<unix>'s list, from the machine's shared list in <c>."""
-        return cls(unix, tuple(c.projects), tuple(c.workspaces))
+            groups.append(_group(x, members))
+        return cls(unix or str(d.get("account", "")), tuple(copies), tuple(groups))
 
 
-def load(unix: str, c: cfg.Config | None = None) -> PersonalList:
-    """<unix>'s list (<c>: the machine's config, already loaded)."""
-    return PersonalList.from_config(unix, cfg.load() if c is None else c)
+def _copy(x: dict) -> cfg.Project:
+    added = x.get("added", 0)
+    return cfg.Project(str(x["name"]), str(x.get("repo", "")), str(x.get("label") or x["name"]),
+                       branch=str(x.get("branch", "") or ""), origin=str(x.get("origin", "")),
+                       added=added if isinstance(added, int) and not isinstance(added, bool) else 0)
+
+
+def _group(x: dict, members: list[cfg.Project]) -> cfg.Workspace:
+    return cfg.Workspace(str(x["name"]), str(x.get("label") or x["name"]), members,
+                         formerly=tuple(str(n) for n in x.get("formerly") or [] if cfg.NAME_RE.fullmatch(str(n))),
+                         catalog=str(x.get("catalog", "") or ""))
+
+
+def distinct(repos) -> list[str]:
+    """Each repository once, compared without regard to case (the first spelling kept)."""
+    seen: dict[str, str] = {}
+    for r in repos:
+        seen.setdefault(r.lower(), r)
+    return list(seen.values())
+
+
+def check(lst: PersonalList) -> None:
+    """ListError unless <lst> keeps the rules (the module docstring)."""
+    seen: set[str] = set()
+    for p in lst.copies:
+        if not cfg.NAME_RE.fullmatch(p.name):
+            raise ListError(f"{p.name!r} isn't a name (letters, digits, '.', '_' and '-')")
+        if not cfg.REPO_RE.fullmatch(p.repo):
+            raise ListError(f"{p.name}: {p.repo!r} isn't a repository (owner/name)")
+        if p.branch and not cfg.BRANCH_RE.fullmatch(p.branch):
+            raise ListError(f"{p.name}: {p.branch!r} isn't a git branch name")
+        if p.name in seen:
+            raise ListError(f"two copies are called {p.name}")
+        seen.add(p.name)
+    copies = {p.name for p in lst.copies}
+    taken: dict[str, str] = {}
+    for w in lst.groups:
+        if not cfg.NAME_RE.fullmatch(w.name):
+            raise ListError(f"{w.name!r} isn't a name (letters, digits, '.', '_' and '-')")
+        if w.name in seen:
+            raise ListError(f"a copy or another group is called {w.name} too")
+        seen.add(w.name)
+        if not w.members:
+            raise ListError(f"group {w.name} has no copies")
+        for m in w.members:
+            if m.name not in copies:
+                raise ListError(f"group {w.name}: {m.name} isn't a copy on the list")
+            if m.name in taken:
+                raise ListError(f"{m.name} is in two groups ({taken[m.name]} and {w.name})")
+            taken[m.name] = w.name
+
+
+def parse(text: str, unix: str) -> PersonalList:
+    """A list file's text: ListError when it isn't a list file this release reads (a newer
+    version, a copy or group that breaks the rules)."""
+    try:
+        d = json.loads(text)
+    except ValueError as e:
+        raise ListError(f"not JSON ({e})") from None
+    if not isinstance(d, dict) or d.get("version") != VERSION:
+        raise ListError(f"not a version {VERSION} list (version {d.get('version') if isinstance(d, dict) else '?'})")
+    raw_copies, raw_groups = d.get("copies", []), d.get("groups", [])
+    if not isinstance(raw_copies, list) or not isinstance(raw_groups, list) \
+            or not all(isinstance(x, dict) and isinstance(x.get("name"), str) for x in raw_copies + raw_groups):
+        raise ListError("copies and groups must be lists of {name, ...}")
+    copies = [_copy(x) for x in raw_copies]
+    by_name = {p.name: p for p in copies}
+    groups = []
+    for x in raw_groups:
+        names = x.get("copies")
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            raise ListError(f"group {x['name']}: copies must be a list of names")
+        missing = [n for n in names if n not in by_name]
+        if missing:
+            raise ListError(f"group {x['name']}: {', '.join(missing)} isn't a copy on the list")
+        groups.append(_group(x, [by_name[n] for n in names]))
+    lst = PersonalList(unix, tuple(copies), tuple(groups))
+    check(lst)
+    return lst
+
+
+def dumps(lst: PersonalList) -> str:
+    d = lst.as_dict()
+    del d["account"]
+    return json.dumps(d, indent=1, ensure_ascii=False) + "\n"
+
+
+def list_file(unix: str, lists_dir: Path | None = None) -> Path:
+    if not unix or "/" in unix or unix.startswith("."):
+        raise ListError(f"{unix!r} isn't an account name")
+    return (LISTS_DIR if lists_dir is None else lists_dir) / f"{unix}.json"
+
+
+def load(unix: str, lists_dir: Path | None = None) -> PersonalList:
+    """<unix>'s list; an empty one when they have no file. ListError when the file can't be
+    read (another account's, as anyone but root and them) or isn't a list."""
+    f = list_file(unix, lists_dir)
+    try:
+        text = f.read_text()
+    except FileNotFoundError:
+        return PersonalList(unix)
+    except OSError as e:
+        raise ListError(f"{f}: {e.strerror or e}") from None
+    try:
+        return parse(text, unix)
+    except ListError as e:
+        raise ListError(f"{f}: {e}") from None
 
 
 def me() -> str:
@@ -138,13 +293,299 @@ def me() -> str:
         return os.environ.get("USER", "")
 
 
-def load_mine(c: cfg.Config | None = None) -> PersonalList:
+def load_mine(lists_dir: Path | None = None) -> PersonalList:
     """The list of the account this process runs as (claude-term, render, the clone job,
     plugin handlers)."""
-    return load(me(), c)
+    return load(me(), lists_dir)
 
 
-def catalog_repos(c: cfg.Config) -> list[str]:
-    """The catalog: the repositories anyone can have a copy of, distinct (compared without
-    regard to case; the first spelling is kept)."""
-    return PersonalList.from_config("", c).repos
+@contextlib.contextmanager
+def locked(lists_dir: Path | None = None):
+    """lists/.lock, held while a list is read, changed and written (the account helper)."""
+    d = LISTS_DIR if lists_dir is None else lists_dir
+    prepare(d)
+    fd = os.open(d / ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def prepare(d: Path) -> None:
+    """The lists folder: made when missing; root's, 711, when this is root."""
+    d.mkdir(mode=0o711, parents=True, exist_ok=True)
+    if os.geteuid() == 0:
+        st = d.lstat()
+        if st.st_uid != 0 or st.st_mode & 0o7777 != 0o711:
+            os.chown(d, 0, 0)
+            os.chmod(d, 0o711)
+
+
+def own_group(unix: str) -> int | None:
+    """The gid of <unix>'s own group: their primary group, named after them, with no other
+    member and no other account's primary group. None when they have none."""
+    try:
+        pw = pwd.getpwnam(unix)
+        g = grp.getgrgid(pw.pw_gid)
+    except KeyError:
+        return None
+    if g.gr_name != unix or any(m != unix for m in g.gr_mem):
+        return None
+    if any(x.pw_gid == pw.pw_gid and x.pw_name != unix for x in pwd.getpwall()):
+        return None
+    return pw.pw_gid
+
+
+def save(lst: PersonalList, lists_dir: Path | None = None) -> Path:
+    """Write <lst> to its file, at once. As root (the account helper, migrations): the file
+    is root:<the person's own group> 640; a person without a group of their own gets
+    root:root 640 and an ACL entry that lets them read it (setfacl). Run by anyone else
+    (tests), it is that account's, 640. The caller holds locked()."""
+    check(lst)
+    d = LISTS_DIR if lists_dir is None else lists_dir
+    prepare(d)
+    f = list_file(lst.unix, d)
+    root = os.geteuid() == 0
+    gid = own_group(lst.unix) if root else None
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=f".{f.name}.")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(dumps(lst))
+        if root:
+            os.chown(tmp, 0, gid if gid is not None else 0)
+        os.chmod(tmp, 0o640)
+        if root and gid is None:
+            r = subprocess.run(["setfacl", "-m", f"u:{lst.unix}:r", tmp], capture_output=True, text=True,
+                               check=False, timeout=30)
+            if r.returncode:
+                raise ListError(f"{lst.unix} has no group of their own, and setfacl didn't let them read "
+                                f"their list: {(r.stderr.strip() or 'failed')[:200]}")
+        os.replace(tmp, f)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    return f
+
+
+def free_name(lst: PersonalList, base: str, on_disk=()) -> str:
+    """<base>, else <base>-2, -3 ...: the first name not on <lst> (a copy's or a group's) and
+    not in <on_disk> (folders already in their ~/projects)."""
+    used = lst.names | set(on_disk)
+    base = (base or "copy")[:60].rstrip("-.") or "copy"
+    name, n = base, 2
+    while name in used:
+        name, n = f"{base}-{n}", n + 1
+    return name
+
+
+def every_list(lists_dir: Path | None = None) -> list[PersonalList]:
+    """Every list file's list (root: the account helper). A file that isn't a list is left
+    out (the helper reports it to its person when they ask for theirs)."""
+    d = LISTS_DIR if lists_dir is None else lists_dir
+    out = []
+    for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+        try:
+            out.append(parse(f.read_text(), f.stem))
+        except (OSError, ListError):
+            continue
+    return out
+
+
+def repos_in_use(c: cfg.Config | None = None, lists_dir: Path | None = None) -> list[str]:
+    """Every repository something on this machine is for: the catalog's (not removed) and
+    every person's list's; sorted, each once (compared without regard to case)."""
+    c = cfg.load() if c is None else c
+    repos = list(c.catalog_repos)
+    for lst in every_list(lists_dir):
+        repos += lst.repos
+    return sorted(distinct(repos), key=str.lower)
+
+
+# ---------------------------------------------------------------- earlier releases' shared list
+def legacy_id(x: cfg.Project | cfg.Workspace) -> str:
+    """How the marker names an entry of the shared list."""
+    if isinstance(x, cfg.Workspace):
+        return f"group:{x.name}"
+    return f"copy:{x.name}:{x.repo.lower()}"
+
+
+def plan_import(projects: list[cfg.Project], workspaces: list[cfg.Workspace], lst: PersonalList,
+                folders: set[str], done: set[str], now: int = 0) -> tuple[PersonalList, set[str]]:
+    """One person's list after the shared list's entries not in <done> are looked at:
+    each entry whose ~/projects/<name> they have (<folders>) becomes a copy (origin migrated)
+    unless its name is taken on <lst>; each group becomes one of theirs with the members
+    they have folders for (one is enough), unless its name is taken. Returns the list and
+    the entries looked at (to add to the marker). Changes nothing else on <lst>."""
+    seen = set()
+    for p in projects:
+        i = legacy_id(p)
+        if i in done:
+            continue
+        seen.add(i)
+        if p.name in folders and p.name not in lst.names:
+            lst = replace(lst, copies=lst.copies + (cfg.Project(p.name, p.repo, p.label, branch=p.branch,
+                                                                 origin="migrated", added=now),))
+    for w in workspaces:
+        i = legacy_id(w)
+        if i in done:
+            continue
+        seen.add(i)
+        if w.name in lst.names:
+            continue
+        mine = {p.name: p for p in lst.copies}
+        members = [mine[m.name] for m in w.members
+                   if m.name in folders and m.name in mine and mine[m.name].repo.lower() == m.repo.lower()
+                   and lst.workspace_of(m.name) is None]
+        if members:
+            lst = replace(lst, groups=lst.groups + (cfg.Workspace(w.name, w.label, members, formerly=w.formerly,
+                                                                  catalog=w.name),))
+    check(lst)
+    return lst, seen
+
+
+def plan_catalog(projects: list[cfg.Project], workspaces: list[cfg.Workspace], have_files: set[str],
+                 have_groups: set[str], now: int = 0) -> tuple[list[cfg.CatalogEntry], list[cfg.CatalogGroup]]:
+    """The catalog.d and catalog-groups.d files to write for the shared list: one per
+    repository (catalog_from_projects) whose file (lower case, in <have_files>) isn't there
+    yet, one per group whose name isn't in <have_groups>."""
+    entries = [replace(e, source="", added=now) for e in cfg.catalog_from_projects(projects)
+               if cfg.catalog_file(e.repo, Path(".")).name not in have_files]
+    groups = [cfg.CatalogGroup(w.name, w.label, tuple(distinct(m.repo for m in w.members)), w.added_by)
+              for w in workspaces if w.name not in have_groups]
+    return entries, groups
+
+
+def _people(c: cfg.Config) -> list[str]:
+    """The accounts to make lists for: everyone on the user list whose account exists, and
+    the machine account (the owner works as it before any admin is listed)."""
+    from . import users as usr
+    out = []
+    for u in usr.Registry.load().users:
+        if u.unix not in out:
+            out.append(u.unix)
+    if c.admin_account not in out:
+        out.append(c.admin_account)
+    exists = []
+    for unix in out:
+        try:
+            pwd.getpwnam(unix)
+            exists.append(unix)
+        except KeyError:
+            continue
+    return exists
+
+
+def _folders(unix: str, names: list[str]) -> set[str]:
+    """Which ~/projects/<name> are folders, as <unix> sees them (following links)."""
+    from . import provision
+    home = pwd.getpwnam(unix).pw_dir
+    kinds = provision.run_as(unix, provision.u_kinds, [f"{home}/projects/{n}" for n in names], timeout=60)
+    return {n for n, k in zip(names, kinds) if k == "dir"}
+
+
+def read_marker(lists_dir: Path | None = None) -> dict[str, list[str]]:
+    f = (LISTS_DIR if lists_dir is None else lists_dir) / MARKER
+    try:
+        d = json.loads(f.read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: [str(x) for x in v] for k, v in d.items() if isinstance(v, list)} if isinstance(d, dict) else {}
+
+
+def import_legacy(config: Path | None = None, check_only: bool = False, log=print,
+                  lists_dir: Path | None = None, catalog_d: Path | None = None,
+                  catalog_groups_d: Path | None = None, folders=None) -> str:
+    """Earlier releases' shared list into the catalog and each person's list (migration
+    0003; install.sh's catch-up). Nothing is deleted or moved, in anyone's home or in
+    /etc/tinyguy; config.toml, projects.d and groups.d stay as they are. Safe to run again:
+    what it did before, it doesn't do again. folders(unix, names): tests' stand-in for
+    looking in a person's ~/projects as them."""
+    path = config or (cfg.MACHINE_CONFIG if cfg.MACHINE_CONFIG.is_file() else None)
+    if path is None:
+        try:
+            path = cfg.config_path()
+        except cfg.ConfigError:
+            return "no config file: nothing to import"
+    # Not strict: once install.sh has removed [[project]] from config.toml, a groups.d group
+    # may name projects that were there (the catalog and the marker have them already).
+    projects, workspaces = cfg.load_legacy(path, strict=False)
+    if not projects and not workspaces:
+        return "no repositories on the earlier shared list"
+    cd = cfg.CATALOG_D if catalog_d is None else catalog_d
+    cgd = cfg.CATALOG_GROUPS_D if catalog_groups_d is None else catalog_groups_d
+    c = cfg.load(path, catalog_d=cd, catalog_groups_d=cgd)
+    now = int(time.time())
+    have = {f.name for f in cd.glob("*.toml")} if cd.is_dir() else set()
+    have_groups = {f.stem for f in cgd.glob("*.toml")} if cgd.is_dir() else set()
+    entries, groups = plan_catalog(projects, workspaces, have, have_groups, now)
+    notes = []
+    if check_only:
+        if entries or groups:
+            notes.append(f"would add {len(entries)} repositories and {len(groups)} groups to the catalog")
+    else:
+        for e in entries:
+            cfg.write_file(cfg.catalog_file(e.repo, cd), cfg.catalog_toml(e))
+        for g in groups:
+            cfg.write_file(cfg.catalog_group_file(g.name, cgd), cfg.catalog_group_toml(g))
+        if entries or groups:
+            notes.append(f"catalog: added {len(entries)} repositories and {len(groups)} groups")
+    if check_only and folders is None and os.geteuid() != 0:
+        notes.append("people's lists: looked at when this runs as root")
+        return "; ".join(notes)
+    folders = folders or _folders
+    names = list(dict.fromkeys([p.name for p in projects] + [w.name for w in workspaces]))
+    lists_done = 0
+    with (contextlib.nullcontext() if check_only else locked(lists_dir)):
+        marker = read_marker(lists_dir)
+        changed_marker = False
+        for unix in _people(c):
+            done = set(marker.get(unix, []))
+            if all(legacy_id(x) in done for x in [*projects, *workspaces]):
+                continue
+            try:
+                have_folders = folders(unix, names)
+                lst = load(unix, lists_dir)
+            except Exception as e:  # noqa: BLE001  (their home or list unreadable: looked at again next time)
+                log(f"  {unix}: not imported ({e}); the next upgrade tries again")
+                continue
+            new, seen = plan_import(projects, workspaces, lst, have_folders, done, now)
+            if check_only:
+                if new != lst:
+                    notes.append(f"would add {len(new.copies) - len(lst.copies)} copies and "
+                                 f"{len(new.groups) - len(lst.groups)} groups to {unix}'s list")
+                continue
+            if new != lst:
+                save(new, lists_dir)
+                lists_done += 1
+                log(f"  {unix}: {len(new.copies) - len(lst.copies)} copies, {len(new.groups) - len(lst.groups)} groups")
+            marker[unix] = sorted(done | seen)
+            changed_marker = True
+        if changed_marker:
+            d = LISTS_DIR if lists_dir is None else lists_dir
+            cfg.write_file(d / MARKER, json.dumps(marker, indent=1, sort_keys=True) + "\n", 0o600)
+    if lists_done:
+        notes.append(f"lists: {lists_done} people's lists")
+    return "; ".join(notes) or "nothing to import (done before)"
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="tinyguy-lists")
+    ap.add_argument("what", choices=["import-legacy"])
+    ap.add_argument("--check", action="store_true")
+    a = ap.parse_args(argv)
+    if not a.check and os.geteuid() != 0:
+        print("NOT OK: import-legacy writes the catalog and people's lists: run it as root", file=sys.stderr)
+        return 1
+    try:
+        print(import_legacy(check_only=a.check, log=lambda line: print(line, file=sys.stderr)))
+    except (cfg.ConfigError, ListError, OSError) as e:
+        print(f"NOT OK: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

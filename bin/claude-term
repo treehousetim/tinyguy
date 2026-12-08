@@ -76,8 +76,8 @@ import sys
 from tinyguy import config, lists
 c = config.load()
 try:
-    s = lists.load_mine(c).session(sys.argv[1])
-except KeyError:
+    s = lists.load_mine().session(sys.argv[1])
+except (KeyError, lists.ListError):
     sys.exit(3)
 if not c.agents.on(sys.argv[2]):
     sys.exit(4)
