@@ -60,7 +60,7 @@ class Recipe:
     command: str = ""               # command: the dev server, in the foreground, on $PORT
     migrate: str = ""               # compose/scripts: run after up (and from the Migrate button)
     compose_files: list[str] = field(default_factory=list)   # relative to the copy
-    project_name: str = ""          # a compose project name its scripts hard-code (every copy shares it)
+    project_name: str = ""          # rule 2: the name its up script hard-codes; in the file: accepted, not used
     site_service: str = ""          # compose/scripts: the service serving the site
     proxy_host: bool = False        # send Host: 127.0.0.1:<port> (dev servers that check Host)
     needs: list[str] = field(default_factory=list)            # docker, doppler, node
@@ -79,7 +79,7 @@ class Recipe:
         health path (standard: say which page answers when the site works)."""
         out = ["[serve]"]
         for k in ("dir", "static", "command", "up", "down", "prepare", "prepare_when", "migrate", "compose_files",
-                  "project_name", "site_service", "proxy_host", "doppler"):
+                  "site_service", "proxy_host", "doppler"):
             v = getattr(self, k)
             if v in ("", [], False) or k in self.implied or (k == "dir" and v == "."):
                 continue
@@ -317,7 +317,8 @@ def script_project(text: str) -> str:
 def fixed_project(copy: Path, r: Recipe) -> tuple[str, str]:
     """(name, where it's set) when every copy of the repository gets the same compose
     project name: a literal name in its up or down command (or the script that command
-    runs), else the file's project_name. ("", "") when each copy can have its own."""
+    runs), else the name rule 2 read from its up script. A .tinyguy.toml's project_name isn't
+    used. ("", "") when each copy can have its own."""
     base = copy / r.dir
     for key, cmd in (("up", r.up), ("down", r.down)):
         name = script_project(cmd)
@@ -335,8 +336,8 @@ def fixed_project(copy: Path, r: Recipe) -> tuple[str, str]:
                 name = script_project(_read(f))
                 if name:
                     return name, (Path(r.dir) / w).as_posix().removeprefix("./")
-    if r.project_name:
-        return r.project_name, f"project_name in {RECIPE_FILE}" if r.source == RECIPE_FILE else r.source
+    if r.project_name and r.source != RECIPE_FILE:
+        return r.project_name, r.source
     return "", ""
 
 
@@ -1082,7 +1083,7 @@ def describe(copy: Path) -> dict:
     r = detect(copy)
     out = {"recipe": asdict(r), "toml": r.to_toml() if r.kind != "none" else "",
            "configured": r.kind != "none", "from_file": r.source == RECIPE_FILE, "rules": list(RULES),
-           "ignored": r.ignored}
+           "ignored": r.ignored, "project_name_unused": r.source == RECIPE_FILE and bool(r.project_name)}
     if r.kind in ("compose", "scripts"):
         info = compose_services(copy, r)
         services = info.get("services", {})

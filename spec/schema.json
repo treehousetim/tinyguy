@@ -147,7 +147,7 @@
         },
         "project_name": {
           "$ref": "#/$defs/line",
-          "description": "A compose project name the repository's scripts set: every copy uses it."
+          "description": "Accepted and ignored by hosts: each copy's compose project name is its own, unless the up or down script hard-codes one, which hosts read from the script."
         },
         "site_service": {
           "$ref": "#/$defs/line",

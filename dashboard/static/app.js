@@ -929,6 +929,9 @@ async function toggleRecipe(card, repo, reload = false) {
   row("Needs", (rc.needs || []).join(", "));
   panel.append(dl);
   if (cp && cp.warning) panel.append(el("p", { class: "rc-note", text: cp.warning }));
+  if (d.project_name_unused) panel.append(el("p", { class: "muted", text: cp && cp.shared
+    ? `project_name isn't used: every copy uses the name set in ${cp.shared}`
+    : "project_name isn't used: each copy has its own project name" }));
   if (d.ports && d.ports.length) {
     const t = el("table", { class: "users ports" }, el("thead", {}, el("tr", {}, el("th", { text: "Service" }), el("th", { text: "Container port" }), el("th", { text: "Copy's port" }))));
     const tb = el("tbody");

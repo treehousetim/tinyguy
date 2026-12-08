@@ -1857,8 +1857,23 @@ class CopyComposeProjectTests(unittest.TestCase):
         c = self.copy("api", {"compose.yaml": "services: {}\n",
                               ".tinyguy.toml": '[serve]\nup = "docker compose -p api up -d"\n'})
         self.assertEqual(srv.fixed_project(c, srv.detect(c)), ("api", "the up command, docker compose -p api up -d"))
+        # a file's project_name is accepted and not used: the copy's own name, said on the gear
         c = self.copy("shop", {"compose.yaml": "services: {}\n", ".tinyguy.toml": '[serve]\nproject_name = "shop"\n'})
-        self.assertEqual(srv.fixed_project(c, srv.detect(c)), ("shop", "project_name in .tinyguy.toml"))
+        r = srv.detect(c)
+        self.assertEqual((r.error, r.project_name), ("", "shop"))
+        self.assertEqual(srv.fixed_project(c, r), ("", ""))
+        self.assertEqual(srv.project_name(self.home, "shop-2", c, r), ("shop-2", ""))
+        self.assertNotIn("project_name", r.to_toml())
+        with mock.patch.object(srv, "compose_services", return_value={}), mock.patch.object(srv.Path, "home", return_value=self.home):
+            d = srv.describe(c)
+        self.assertEqual((d["project_name_unused"], d["compose_project"]["name"]), (True, "shop"))
+        # a script's hard-coded name still wins over it, and is warned about
+        c = self.copy("shop3", {"compose.yaml": "services: {}\n", "up.sh": "docker compose -p shopdev up -d\n",
+                                ".tinyguy.toml": '[serve]\nup = "./up.sh"\nproject_name = "shop"\n'})
+        self.assertEqual(srv.fixed_project(c, srv.detect(c)), ("shopdev", "up.sh"))
+        c = self.copy("plain", {"compose.yaml": "services: {}\n"})
+        with mock.patch.object(srv, "compose_services", return_value={}), mock.patch.object(srv.Path, "home", return_value=self.home):
+            self.assertFalse(srv.describe(c)["project_name_unused"])
         c = self.copy("site", {"compose.yaml": "services: {}\n", "up.sh": 'docker compose -p "${COMPOSE_PROJECT_NAME:-x}" up -d\n'})
         self.assertEqual(srv.fixed_project(c, srv.detect(c)), ("", ""))
         # the gear: the name, where it's set, and the warning; container names stay as they are

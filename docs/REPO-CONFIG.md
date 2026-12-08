@@ -114,13 +114,15 @@ Rarely needed; each is worked out when not set:
 |---|---|
 | `compose_files` | The compose files, from the repository's top level. Default: `compose.yaml` / `docker-compose.yml` (or `.yml`/`.yaml`) in `dir`. |
 | `site_service` | The compose service that serves the site (its first published port goes on `$PORT`). Default: the one publishing 80 or 443, else the first that publishes a port. |
-| `project_name` | A compose project name the repository's scripts set, when the Tiny Guy can't read it from `up` / `down`. Every copy then uses it, and the gear warns. Without it, each copy's project name is its own. |
 | `proxy_host` | `true` sends `Host: 127.0.0.1:<port>` upstream: dev servers that refuse unknown host names (Vite, Astro). |
 | `prepare_when` | `always`, `never`, `images` (only when an image the compose files use isn't built yet), or `missing:<path>`. |
 | `kind` | `command`, `scripts` or `compose`, to set the kind explicitly. |
 | `needs` | `docker`, `node`, `doppler`: worked out from the setup; checked before starting. |
 
 Unknown keys are an error, except names that start with `x-` ([other hosts' settings](#spec-version-and-other-hosts-settings)).
+`project_name` is accepted and hosts ignore it: it named a compose project that the
+repository's scripts set, and hosts read that name from the scripts
+([One Docker, two copies](#one-docker-two-copies)). The gear says it isn't used.
 All paths are inside the repository (no `/…`, no `..`).
 
 Every command gets, as environment variables, and so does the copy's Claude:
@@ -148,7 +150,7 @@ Hosts warn when a script hard-codes a project name.
   every copy then shares project `X`, and starting one copy replaces the containers of the other.
   Tiny Guy uses `X` for the copy's logs and Stop, leaves `container_name` as the compose files set
   it, and warns on the repository card's gear and in the copy's start log. It reads the name from
-  the `up` and `down` commands and the scripts they run, and from `project_name`. A name from a
+  the `up` and `down` commands and the scripts they run. A name from a
   variable (`-p "${COMPOSE_PROJECT_NAME:-web}"`) isn't a hard-coded one.
 
 A copy that an earlier Tiny Guy started has its containers under the project name compose chose

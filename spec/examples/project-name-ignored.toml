@@ -1,0 +1,3 @@
+[serve]
+up = "./up.sh"
+project_name = "shop"
