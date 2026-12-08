@@ -6,13 +6,16 @@ their text here. Formats:
 
 - php-fpm: PHP's Fatal error, Parse error, Recoverable fatal error and Warning lines
   (an error_log file, or PHP messages in php-fpm's own output), with their stack traces,
-  and the FPM master's WARNING / ERROR / ALERT lines;
+  the FPM master's WARNING / ERROR / ALERT / EMERG lines, and slowlog entries;
 - nginx: the error log's [error], [crit], [alert] and [emerg] lines;
 - json-lines: one JSON object per line whose level / severity / levelname is error or
   higher (a name, or a number: 50 and up as pino and Bunyan write it, 400 and up as
   Monolog does);
-- plain: lines containing ERROR, FATAL or Exception, with the stack-trace lines after
-  them, and Python tracebacks.
+- plain: lines containing ERROR, FATAL, CRITICAL or Exception, with the stack-trace lines
+  after them, and Python tracebacks.
+
+Each entry is fatal, error or warning, as the levels table in docs/REPO-CONFIG.md says
+(tests/test_errors.py checks that the table and this code agree).
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 FORMATS = ("php-fpm", "nginx", "json-lines", "plain")
+LEVELS = ("fatal", "error", "warning")
 MAX_LINE = 4000          # characters of a line kept
 MAX_DETAIL = 40          # stack-trace lines kept per entry
 MAX_GROUPS = 200
@@ -31,7 +35,7 @@ MAX_GROUPS = 200
 @dataclass
 class Entry:
     message: str
-    level: str                      # warning | error | critical | fatal
+    level: str                      # one of LEVELS
     time: float | None = None       # seconds since the epoch; None when the line has no time
     detail: list[str] = field(default_factory=list)
 
@@ -97,12 +101,39 @@ FPM_LINE = re.compile(r"^(?:\[[^\]]*\]\s+)?(WARNING|ERROR|ALERT|EMERG):\s+(.*)$"
 FPM_STDERR = re.compile(r'^\[pool [^\]]+\] child \d+ said into std(?:err|out): "(.*?)"?(?: \.\.\.)?$')
 PHP_TRACE = re.compile(r"^(Stack trace:|#\d+ |\s+thrown in |PHP Stack trace:|PHP\s+\d+\. |\{main\})")
 FPM_ACCESS = re.compile(r"^\S+ -\s+\S* ?\d{2}/[A-Z][a-z]{2}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4} \"")
+FPM_LEVEL = {"WARNING": "warning", "ERROR": "error", "ALERT": "fatal", "EMERG": "fatal"}
+# A pool's child killed: on a signal, or after request_terminate_timeout ("..., terminating").
+FPM_KILLED = re.compile(r"\bchild \d+ exited on signal \d+|\bchild \d+, script .*, terminating$")
+# A slowlog entry (request_slowlog_timeout): a header, the script, then its PHP frames.
+#   [08-Dec-2026 20:52:14]  [pool www] pid 7
+#   script_filename = /var/www/html/slow.php
+#   [0x0000ffff8fc15150] usleep() /var/www/html/slow.php:3
+SLOW_HEAD = re.compile(r"^\[(\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2})\]\s+\[pool [^\]]+\] pid \d+$")
+SLOW_SCRIPT = re.compile(r"^script_filename = (.+)$")
+SLOW_FRAME = re.compile(r"^\[0x[0-9a-fA-F]+\] \S")
+SLOW_MESSAGE = "still running after request_slowlog_timeout: "
 
 
 def _php_fpm(lines: list[tuple[float | None, str]]) -> list[Entry]:
     out: list[Entry] = []
     cur: Entry | None = None
+    slow = False                    # in a slowlog entry
+    slow_time: float | None = None
     for stamp, line in lines:
+        head = SLOW_HEAD.match(line)
+        if head:
+            slow, slow_time, cur = True, stamp or when(head.group(1)), None
+            continue
+        if slow:
+            m = SLOW_SCRIPT.match(line)
+            if m and cur is None:
+                cur = Entry(SLOW_MESSAGE + m.group(1).strip(), "warning", slow_time)
+                out.append(cur)
+                continue
+            if cur and SLOW_FRAME.match(line):
+                cur.add(line)
+                continue
+            slow, cur = False, None
         t = stamp or when(line[:40])
         text = without_time(line)
         fpm = FPM_LINE.match(text)
@@ -121,8 +152,8 @@ def _php_fpm(lines: list[tuple[float | None, str]]) -> list[Entry]:
             continue
         cur = None
         if fpm and not inner:       # the FPM master's own WARNING / ERROR / ALERT / EMERG
-            level = {"WARNING": "warning", "ERROR": "error"}.get(fpm.group(1), "critical")
-            out.append(Entry(fpm.group(2).strip(), level, t))
+            msg = fpm.group(2).strip()
+            out.append(Entry(msg, "fatal" if FPM_KILLED.search(msg) else FPM_LEVEL[fpm.group(1)], t))
     return out
 
 
@@ -134,17 +165,17 @@ def _nginx(lines: list[tuple[float | None, str]]) -> list[Entry]:
     for stamp, line in lines:
         m = NGINX.match(line)
         if m:
-            level = {"error": "error", "crit": "critical"}.get(m.group(2), "fatal")
+            level = "error" if m.group(2) == "error" else "fatal"
             out.append(Entry(m.group(3).strip(), level, stamp or when(m.group(1))))
     return out
 
 
-JSON_LEVELS = {"error": "error", "err": "error", "severe": "error", "critical": "critical", "crit": "critical",
-               "alert": "critical", "fatal": "fatal", "emergency": "fatal", "emerg": "fatal", "panic": "fatal"}
+JSON_LEVELS = {"error": "error", "err": "error", "severe": "error", "critical": "fatal", "crit": "fatal",
+               "alert": "fatal", "fatal": "fatal", "emergency": "fatal", "emerg": "fatal", "panic": "fatal"}
 
 
 def json_level(value) -> str:
-    """error / critical / fatal for a level of error or higher, else ""."""
+    """error or fatal for a level of error or higher, else ""."""
     if isinstance(value, bool):
         return ""
     if isinstance(value, str):
@@ -156,7 +187,7 @@ def json_level(value) -> str:
         if 50 <= value < 100:               # pino, Bunyan: 50 error, 60 fatal
             return "fatal" if value >= 60 else "error"
         if value >= 400:                    # Monolog: 400 error, 500 critical, 550 alert, 600 emergency
-            return "fatal" if value >= 600 else "critical" if value >= 500 else "error"
+            return "fatal" if value >= 500 else "error"
     return ""
 
 
@@ -215,7 +246,8 @@ def _json_lines(lines: list[tuple[float | None, str]]) -> list[Entry]:
     return out
 
 
-PLAIN = re.compile(r"\bERROR\b|\bFATAL\b|Exception")
+PLAIN = re.compile(r"\bERROR\b|\bFATAL\b|\bCRITICAL\b|Exception")
+PLAIN_FATAL = re.compile(r"\bFATAL\b|\bCRITICAL\b")
 PLAIN_TRACE = re.compile(r"^(\s|#\d+ |\[stacktrace\]|Stack trace:|Caused by:|\"\}|\.\.\. \d+ more)")
 TRACEBACK = "Traceback (most recent call last):"
 
@@ -250,7 +282,8 @@ def _plain(lines: list[tuple[float | None, str]]) -> list[Entry]:
             continue
         m = PLAIN.search(line)
         if m:
-            cur = Entry(without_time(line).strip(), "fatal" if "FATAL" in line else "error", stamp or when(line[:40]))
+            cur = Entry(without_time(line).strip(), "fatal" if PLAIN_FATAL.search(line) else "error",
+                        stamp or when(line[:40]))
             out.append(cur)
             continue
         if cur and PLAIN_TRACE.match(line):

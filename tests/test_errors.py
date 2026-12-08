@@ -35,8 +35,8 @@ class FormatTests(unittest.TestCase):
         g = groups("php-fpm-docker.log", "php-fpm", stamped=True)
         msgs = [(x["count"], x["level"], x["message"][:60]) for x in g]
         self.assertEqual(msgs, [
-            (2, "warning", "[pool www] child 8 exited on signal 15 (SIGTERM) after 1.010"),
-            (2, "warning", "[pool www] child 8, script '/var/www/html/slow.php' (request"),
+            (2, "fatal", "[pool www] child 8 exited on signal 15 (SIGTERM) after 1.010"),   # a child killed
+            (2, "fatal", "[pool www] child 8, script '/var/www/html/slow.php' (request"),   # ... terminating
             (2, "fatal", "Fatal error: Uncaught RuntimeException: Payment gateway time"),
             (1, "fatal", "Fatal error: Uncaught Error: Call to undefined function unde"),
             (1, "warning", "Warning: Undefined array key \"missing\" in /var/www/html/warn"),
@@ -76,7 +76,7 @@ class FormatTests(unittest.TestCase):
     def test_nginx(self):
         g = groups("nginx.log", "nginx")
         self.assertEqual([(x["count"], x["level"], x["message"][:28]) for x in g], [
-            (1, "critical", 'open() "/var/cache/nginx/cli'),
+            (1, "fatal", 'open() "/var/cache/nginx/cli'),                   # [crit]
             (2, "error", "recv() failed (104: Connecti"),
             (1, "error", "connect() failed (111: Conne"),
             (1, "error", 'open() "/var/www/html/missin'),
@@ -91,7 +91,7 @@ class FormatTests(unittest.TestCase):
             "out of memory": "fatal",                                                 # pino 60
             "charge failed: gateway timeout": "error",                                # slog "ERROR"
             "SQLSTATE[HY000] [2002] Connection refused": "error",                     # Monolog 400
-            "Queue worker stopped": "critical",                                       # Monolog 500
+            "Queue worker stopped": "fatal",                                          # Monolog 500 (CRITICAL)
             "job 17 failed": "error",                                                 # levelname
         })
         pino = next(x for x in g if x["message"].startswith("database"))
@@ -110,16 +110,125 @@ class FormatTests(unittest.TestCase):
     def test_plain(self):
         g = groups("plain.log", "plain")
         self.assertEqual([(x["count"], x["level"], x["message"][:36]) for x in g], [
-            (1, "error", "local.ERROR: SQLSTATE[HY000] [2002] "),       # Laravel / Monolog's line format
+            (1, "fatal", "local.CRITICAL: Queue worker stopped"),     # Laravel / Monolog's line format
+            (1, "error", "local.ERROR: SQLSTATE[HY000] [2002] "),
             (2, "error", "ERROR worker: job 18 failed"),              # Python logging.exception, twice
             (1, "fatal", 'FATAL: password authentication faile'),     # no time: after those with one
             (1, "error", "ValueError: invalid literal for int("),   # a traceback on its own
         ])
-        self.assertEqual(g[0]["detail"], ["[stacktrace]", "#0 {main}", '"} '.rstrip()])
-        self.assertEqual(g[1]["detail"], ["Traceback (most recent call last):", '  File "/srv/worker.py", line 7, in <module>',
+        self.assertEqual(g[1]["detail"], ["[stacktrace]", "#0 {main}", '"} '.rstrip()])
+        self.assertEqual(g[2]["detail"], ["Traceback (most recent call last):", '  File "/srv/worker.py", line 7, in <module>',
                                           "KeyError: 'user_id'"])
-        self.assertEqual(g[3]["detail"][0], "Traceback (most recent call last):")
-        self.assertNotIn("CRITICAL", json.dumps(g))       # plain: ERROR, FATAL or Exception only
+        self.assertEqual(g[4]["detail"][0], "Traceback (most recent call last):")
+        self.assertNotIn("WARNING", json.dumps(g))        # plain: ERROR, FATAL, CRITICAL or Exception only
+
+    def test_plain_critical(self):
+        """Monolog's CRITICAL (Laravel's log file), with its stack trace, and Python logging's."""
+        line = ('production.CRITICAL: Payment provider unreachable {"exception":"[object] '
+                '(GuzzleHttp\\\\Exception\\\\ConnectException(code: 0): cURL error 7 at /var/www/html/vendor/guzzlehttp/'
+                'guzzle/src/Handler/CurlFactory.php:275)')
+        text = (f'[2026-12-08 20:21:07] {line}\n'
+                '[stacktrace]\n'
+                '#0 /var/www/html/app/Payments.php(41): GuzzleHttp\\\\Client->post()\n'
+                '#1 {main}\n'
+                '"} \n'
+                f'[2026-12-08 20:21:08] {line}\n'
+                '2026-12-08 20:21:09,001 CRITICAL app: disk full\n'
+                '[2026-12-08 20:21:10] production.INFO: CRITICALITY is a word, not a level\n')
+        g = errorlog.group([("laravel.log", "plain", errorlog.parse(text, "plain"))])
+        self.assertEqual([(x["count"], x["level"], x["message"][:50]) for x in g], [
+            (1, "fatal", "CRITICAL app: disk full"),
+            (2, "fatal", "production.CRITICAL: Payment provider unreachable "),
+        ])
+        self.assertEqual(g[1]["detail"], [])                                       # the latest one's
+        first = errorlog.parse(text, "plain")[0]
+        self.assertEqual(first.detail[:2], ["[stacktrace]", "#0 /var/www/html/app/Payments.php(41): GuzzleHttp\\\\Client->post()"])
+        self.assertEqual(first.time, 1796761267.0)
+
+    def test_php_fpm_slowlog(self):
+        """A slowlog entry, from php-fpm 8.3 in Docker (request_slowlog_timeout = 1s, slowlog
+        = /proc/self/fd/2, a script that sleeps 1.6 s), requested twice."""
+        g = groups("php-fpm-slowlog.log", "php-fpm", stamped=True)
+        self.assertEqual([(x["count"], x["level"], x["message"][:70]) for x in g], [
+            (2, "warning", "still running after request_slowlog_timeout: /var/www/html/slow.php"),
+            (2, "warning", "[pool www] child 8, script '/var/www/html/slow.php' (request: \"GET /sl"),   # executing too slow
+        ])
+        self.assertEqual(g[0]["detail"], ["[0x0000ffff8fc15150] usleep() /var/www/html/slow.php:3",
+                                          "[0x0000ffff8fc150f0] wait_for_gateway() /var/www/html/slow.php:8",
+                                          "[0x0000ffff8fc15080] charge() /var/www/html/slow.php:11"])
+        self.assertAlmostEqual(g[0]["last_seen"], 1796763136.403, places=2)     # Docker's time
+        # a slowlog file: the same entries, with the header's time
+        text = "\n".join(line.split(" ", 1)[1] if line[:2] == "20" else line
+                         for line in (DATA / "php-fpm-slowlog.log").read_text().splitlines())
+        e = [x for x in errorlog.parse(text, "php-fpm") if x.message.startswith("still")]
+        self.assertEqual([(x.time, len(x.detail)) for x in e], [(1796763134.0, 3), (1796763136.0, 3)])
+        # a header without script_filename is no entry; the lines after it are read as usual
+        e = errorlog.parse("[08-Dec-2026 20:52:14]  [pool www] pid 7\n[08-Dec-2026 20:52:15] ERROR: x\n", "php-fpm")
+        self.assertEqual([(x.level, x.message) for x in e], [("error", "x")])
+
+    # A line for each name in the levels table of docs/REPO-CONFIG.md, by format.
+    LEVEL_SAMPLES = {
+        "php-fpm": {
+            "PHP Fatal error": "[08-Dec-2026 20:19:42 UTC] PHP Fatal error:  Uncaught Error: x in /a.php:2",
+            "PHP Parse error": "[08-Dec-2026 20:19:42 UTC] PHP Parse error:  syntax error in /a.php on line 2",
+            "ALERT": "[08-Dec-2026 20:19:42] ALERT: [pool www] unable to allocate memory",
+            "EMERG": "[08-Dec-2026 20:19:42] EMERG: unable to read the configuration",
+            "exited on signal": "[08-Dec-2026 20:19:42] WARNING: [pool www] child 9 exited on signal 11 (SIGSEGV - core "
+                                "dumped) after 2.1 seconds from start",
+            "terminating": "[08-Dec-2026 20:19:42] WARNING: [pool www] child 7, script '/a.php' (request: \"GET /a.php\") "
+                           "execution timed out (1.25 sec), terminating",
+            "PHP Recoverable fatal error": "[08-Dec-2026 20:19:42 UTC] PHP Recoverable fatal error:  Object of class X "
+                                           "could not be converted to string in /a.php on line 3",
+            "ERROR": "[08-Dec-2026 20:19:42] ERROR: unable to bind listening socket for address '9000'",
+            "PHP Warning": "NOTICE: PHP message: PHP Warning:  Undefined variable $x in /a.php on line 2",
+            "WARNING": "[08-Dec-2026 20:19:42] WARNING: [pool www] server reached pm.max_children setting (5), "
+                       "consider raising it",
+            "script_filename = …": "[08-Dec-2026 20:19:42]  [pool www] pid 7\nscript_filename = /a.php\n"
+                                   "[0x00007f0a1c615150] sleep() /a.php:3",
+        },
+        "nginx": {
+            "[emerg]": "2026/12/08 20:19:42 [emerg] 1#1: bind() to 0.0.0.0:80 failed (98: Address in use)",
+            "[alert]": "2026/12/08 20:19:42 [alert] 1#1: worker process 22 exited on signal 9",
+            "[crit]": "2026/12/08 20:19:42 [crit] 21#21: *9 open() \"/x\" failed (13: Permission denied)",
+            "[error]": "2026/12/08 20:19:42 [error] 26#26: *5 open() \"/x\" failed (2: No such file or directory)",
+        },
+        "json-lines": {
+            **{name: json.dumps({"level": name, "msg": "x"}) for name in
+               ("fatal", "panic", "emergency", "emerg", "alert", "critical", "crit", "error", "err", "severe")},
+            **{str(n): json.dumps({"level": n, "msg": "x"}) for n in (60, 99, 500, 50, 59, 400, 499)},
+        },
+        "plain": {
+            "FATAL": "FATAL: password authentication failed",
+            "CRITICAL": "[2026-12-08 20:21:07] production.CRITICAL: Queue worker stopped",
+            "ERROR": "[2026-12-08 20:21:07] production.ERROR: job failed",
+            "Exception": "java.lang.IllegalStateException: closed",
+            "Traceback (most recent call last):": "Traceback (most recent call last):\n  File \"/a.py\", line 1\n"
+                                                  "KeyError: 'x'",
+        },
+    }
+
+    def test_levels_table(self):
+        """docs/REPO-CONFIG.md's levels table and the parser agree: every name in a cell has a
+        line here, and that line is an entry of the cell's level."""
+        import re
+        doc = (ROOT / "docs" / "REPO-CONFIG.md").read_text()
+        section = doc.split("### Levels\n", 1)[1].split("\n#", 1)[0]
+        rows = [r.strip().strip("|").split(" | ") for r in section.splitlines() if r.startswith("| `")]
+        header = next(r for r in section.splitlines() if r.startswith("| Format"))
+        self.assertEqual(re.findall(r"`([^`]+)`", header), list(errorlog.LEVELS))
+        self.assertEqual([re.findall(r"`([^`]+)`", r[0])[0] for r in rows], list(errorlog.FORMATS))
+        for row in rows:
+            fmt = re.findall(r"`([^`]+)`", row[0])[0]
+            samples = self.LEVEL_SAMPLES[fmt]
+            names = []
+            for level, cell in zip(errorlog.LEVELS, row[1:]):
+                for name in re.findall(r"`([^`]+)`", cell):
+                    names.append(name)
+                    with self.subTest(fmt=fmt, name=name):
+                        self.assertEqual([e.level for e in errorlog.parse(samples[name], fmt)], [level])
+                if "none" in cell:
+                    self.assertEqual(cell.strip(), "none")
+            self.assertEqual(sorted(names), sorted(samples), fmt)
 
     def test_normalize(self):
         n = errorlog.normalize

@@ -79,7 +79,7 @@
       "description": "One line: text, a number or true/false."
     },
     "reservedName": {
-      "description": "Names Tiny Guy sets itself: not allowed in [env], [options] or [secrets]. COMPOSE_PROFILES is the one COMPOSE_ name allowed: the compose profiles a copy starts.",
+      "description": "Names Tiny Guy sets itself: not allowed in [env], [options] or [secrets]. COMPOSE_PROFILES is the one COMPOSE_ name an option may have (optionOnlyName).",
       "anyOf": [
         {
           "enum": [
@@ -110,6 +110,12 @@
         {
           "pattern": "^(PORT_|COMPOSE_(?!PROFILES$)|TINYGUY_)"
         }
+      ]
+    },
+    "optionOnlyName": {
+      "description": "Names allowed in [options] only, not in [env] or [secrets]: COMPOSE_PROFILES, the compose profiles a copy starts.",
+      "enum": [
+        "COMPOSE_PROFILES"
       ]
     },
     "serve": {
@@ -373,7 +379,14 @@
       "type": "object",
       "propertyNames": {
         "not": {
-          "$ref": "#/$defs/reservedName"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/reservedName"
+            },
+            {
+              "$ref": "#/$defs/optionOnlyName"
+            }
+          ]
         }
       },
       "patternProperties": {
@@ -586,7 +599,14 @@
       "type": "object",
       "propertyNames": {
         "not": {
-          "$ref": "#/$defs/reservedName"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/reservedName"
+            },
+            {
+              "$ref": "#/$defs/optionOnlyName"
+            }
+          ]
         }
       },
       "patternProperties": {
@@ -608,7 +628,7 @@
         "json-lines",
         "plain"
       ],
-      "description": "How error entries are picked out: php-fpm (PHP fatal errors and warnings, the FPM pool's WARNING and ERROR lines), nginx ([error], [crit], [alert], [emerg]), json-lines (objects whose level, severity or levelname is error or higher), plain (lines containing ERROR, FATAL or Exception, with their stack-trace lines)."
+      "description": "How error entries are picked out: php-fpm (PHP fatal errors and warnings, PHP-FPM's WARNING, ERROR, ALERT and EMERG lines, slowlog entries), nginx ([error], [crit], [alert], [emerg]), json-lines (objects whose level, severity or levelname is error or higher), plain (lines containing ERROR, FATAL, CRITICAL or Exception, with their stack-trace lines). Each entry is fatal, error or warning, by the levels table in docs/REPO-CONFIG.md."
     },
     "errors": {
       "description": "Where a copy's errors appear: files in the repository and compose services' output. A host reads them when someone looks, picks out error entries by format and groups repeats. Hosts may set ERRORS_URL and ERRORS_TOKEN for an app to post errors to; an app works without them.",

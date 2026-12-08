@@ -1,0 +1,13 @@
+{
+  "errors": [
+    {
+      "occurred_at": "2026-12-08 14:19:36-06:00",
+      "level": "critical",
+      "message": "Queue worker stopped",
+      "line": "17",
+      "trace": "#0 {main}",
+      "source": "worker",
+      "request": "POST /checkout"
+    }
+  ]
+}

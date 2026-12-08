@@ -1,0 +1,3 @@
+# COMPOSE_PROFILES is an option only: [env] refuses it.
+[env]
+COMPOSE_PROFILES = "search"

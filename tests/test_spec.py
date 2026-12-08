@@ -106,7 +106,16 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(len(reserved), 2)
         for table in ("env", "options", "secrets"):
             self.assertEqual(self.defs[table]["patternProperties"].keys() - {"^x-"}, {srv.OPTION_NAME_RE.pattern})
-            self.assertEqual(self.defs[table]["propertyNames"], {"not": {"$ref": "#/$defs/reservedName"}})
+        self.assertEqual(self.defs["options"]["propertyNames"], {"not": {"$ref": "#/$defs/reservedName"}})
+        # options only (COMPOSE_PROFILES): [env] and [secrets] refuse them too
+        self.assertEqual(set(self.defs["optionOnlyName"]["enum"]), srv.UNRESERVED)
+        for table in ("env", "secrets"):
+            self.assertEqual(self.defs[table]["propertyNames"],
+                             {"not": {"anyOf": [{"$ref": "#/$defs/reservedName"}, {"$ref": "#/$defs/optionOnlyName"}]}})
+        for name in srv.UNRESERVED:
+            self.assertTrue(srv.option_allowed(name))
+            self.assertFalse(srv.env_name_ok(name))
+        self.assertTrue(srv.env_name_ok("LOG_LEVEL"))
 
     def test_checks(self):
         check = self.defs["check"]
@@ -150,6 +159,100 @@ class SchemaTests(unittest.TestCase):
             with self.subTest(t.get("description", "")[:30]):
                 self.assertIn("^x-", t["patternProperties"])
                 self.assertIs(t["additionalProperties"], False)
+
+
+class ErrorsReportTests(unittest.TestCase):
+    """spec/errors-report.schema.json, the body an app sends to ERRORS_URL, on its examples
+    (spec/errors-report-examples/), with a validator for the keywords the schema uses."""
+
+    schema = json.loads((SPEC / "errors-report.schema.json").read_text())
+    EXAMPLES = SPEC / "errors-report-examples"
+    KEYWORDS = {"$schema", "$id", "$defs", "$ref", "title", "description", "type", "required", "properties",
+                "items", "enum", "maxItems", "minLength", "minimum", "pattern"}
+    TYPES = {"object": dict, "array": list, "string": str, "integer": int}
+
+    def check(self, value, node: dict, at: str = "") -> list[str]:
+        """The places where value doesn't fit node: ["errors[0].level", ...]."""
+        import re
+        if "$ref" in node:
+            return self.check(value, self.schema["$defs"][node["$ref"].removeprefix("#/$defs/")], at)
+        t = node.get("type")
+        if t and (not isinstance(value, self.TYPES[t]) or isinstance(value, bool)):
+            return [at]
+        if "enum" in node and value not in node["enum"]:
+            return [at]
+        if isinstance(value, str) and (len(value) < node.get("minLength", 0)
+                                       or "pattern" in node and not re.search(node["pattern"], value)):
+            return [at]
+        if isinstance(value, int) and value < node.get("minimum", value):
+            return [at]
+        out = []
+        if isinstance(value, list):
+            if len(value) > node.get("maxItems", len(value)):
+                out.append(at)
+            for i, v in enumerate(value):
+                out += self.check(v, node.get("items", {}), f"{at}[{i}]")
+        if isinstance(value, dict):
+            out += [f"{at}.{k}".lstrip(".") for k in node.get("required", []) if k not in value]
+            for k, sub in node.get("properties", {}).items():
+                if k in value:
+                    out += self.check(value[k], sub, f"{at}.{k}".lstrip("."))
+        return out
+
+    def test_the_validator_knows_every_keyword(self):
+        def walk(node):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if k in ("properties", "$defs"):
+                        for sub in v.values():
+                            walk(sub)
+                    else:
+                        self.assertIn(k, self.KEYWORDS)
+                        walk(v)
+        walk(self.schema)
+        self.assertEqual(self.schema["$schema"], "https://json-schema.org/draft/2020-12/schema")
+
+    def test_the_fields(self):
+        report = self.schema["$defs"]["report"]
+        self.assertEqual(report["required"], ["event_id", "occurred_at", "level", "message"])
+        self.assertEqual(set(report["properties"]), {"event_id", "occurred_at", "level", "message", "kind", "file",
+                                                     "line", "trace", "previous", "source", "request", "user", "context"})
+        self.assertEqual(report["properties"]["level"]["enum"], ["fatal", "error", "warning", "notice"])
+        self.assertEqual(report["properties"]["source"]["enum"], ["server", "cli", "browser"])
+        self.assertEqual(set(self.schema["$defs"]["frame"]["properties"]), {"file", "line", "function", "class"})
+        self.assertEqual(set(self.schema["$defs"]["previous"]["properties"]), {"kind", "message", "file", "line", "trace"})
+        self.assertEqual(self.schema["properties"]["errors"]["maxItems"], 50)
+        self.assertNotIn("additionalProperties", json.dumps(self.schema))     # a host ignores fields it doesn't know
+
+    def test_valid_example(self):
+        body = json.loads((self.EXAMPLES / "valid.json").read_text())
+        self.assertEqual(self.check(body, self.schema), [])
+        self.assertLess(len(json.dumps(body).encode()), 1_000_000)
+        self.assertIn("release", body["errors"][0])                           # a field the schema doesn't name
+
+    def test_invalid_example(self):
+        body = json.loads((self.EXAMPLES / "invalid.json").read_text())
+        self.assertEqual(sorted(self.check(body, self.schema)), [
+            "errors[0].event_id",           # missing
+            "errors[0].level",              # critical isn't a level
+            "errors[0].line",               # text
+            "errors[0].occurred_at",        # not UTC
+            "errors[0].request",            # not an object
+            "errors[0].source",             # not server, cli or browser
+            "errors[0].trace",              # not a list
+        ])
+
+    def test_limits(self):
+        one = json.loads((self.EXAMPLES / "valid.json").read_text())["errors"][1]
+        self.assertEqual(self.check({"errors": [one] * 50}, self.schema), [])
+        self.assertEqual(self.check({"errors": [one] * 51}, self.schema), ["errors"])
+        self.assertEqual(self.check({}, self.schema), ["errors"])
+        for t in ("2026-12-08T20:19:36Z", "2026-12-08T20:19:36.123456Z", "2026-12-08T20:19:36+00:00"):
+            self.assertEqual(self.check({**one, "occurred_at": t}, self.schema["$defs"]["report"]), [], t)
+        for t in ("2026-12-08T14:19:36-06:00", "2026-12-08 20:19:36Z", "1796761176", ""):
+            self.assertEqual(self.check({**one, "occurred_at": t}, self.schema["$defs"]["report"]), ["occurred_at"], t)
+        self.assertEqual(self.check({**one, "event_id": ""}, self.schema["$defs"]["report"]), ["event_id"])
+        self.assertEqual(self.check({**one, "line": True}, self.schema["$defs"]["report"]), ["line"])
 
 
 class OtherHostsTests(unittest.TestCase):
@@ -211,6 +314,19 @@ class OtherHostsTests(unittest.TestCase):
         self.assertEqual(sorted(opts), ["C"])
         self.assertIn("options.A: label must be text", err)
         self.assertIn("options.B: choices must be a list of text", err)
+
+    def test_compose_profiles_is_an_option_only(self):
+        """[env] and [secrets] refuse it as they do Tiny Guy's own names; [options] declares it."""
+        for name in ("COMPOSE_PROFILES", "PORT", "COMPOSE_FILE"):
+            with self.subTest(name):
+                self.assertEqual(self.detect(f'[env]\n{name} = "search"\n').error,
+                                 f"env: {name} isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)")
+                self.assertEqual(self.detect(f'[secrets]\n{name} = "x"\n').error,
+                                 f"secrets: {name} isn't allowed (UPPER_CASE, and not one the host sets "
+                                 "itself)")
+        (self.copy / srv.RECIPE_FILE).write_text('[options.COMPOSE_PROFILES]\nchoices = ["", "search"]\ndefault = ""\n')
+        self.assertEqual(sorted(srv.declared_options(self.copy)[0]), ["COMPOSE_PROFILES"])
+        self.assertEqual(srv.detect(self.copy).error, "")
 
     def test_a_refused_file_refuses_its_options_too(self):
         (self.copy / srv.RECIPE_FILE).write_text('spec = 2\n[options.A]\ndefault = "1"\n')

@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/treehousetim/tinyguy/main/spec/errors-report.schema.json",
+  "title": "Errors sent to ERRORS_URL, spec 1",
+  "description": "The body of the request an app sends to report its errors (docs/REPO-CONFIG.md, What an app sends to ERRORS_URL): POST $ERRORS_URL with Authorization: Bearer $ERRORS_TOKEN and Content-Type: application/json. Not covered here: the body is at most 1 MB. Any 2xx response means accepted. A host may accept more fields, and ignores fields it doesn't know. When ERRORS_URL or ERRORS_TOKEN is unset or empty, the app sends nothing and keeps working.",
+  "type": "object",
+  "required": [
+    "errors"
+  ],
+  "properties": {
+    "errors": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "$ref": "#/$defs/report"
+      }
+    }
+  },
+  "$defs": {
+    "report": {
+      "description": "One error.",
+      "type": "object",
+      "required": [
+        "event_id",
+        "occurred_at",
+        "level",
+        "message"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique to this error. A retry with the same event_id does nothing."
+        },
+        "occurred_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|\\+00:00)$",
+          "description": "When it happened: ISO 8601, in UTC."
+        },
+        "level": {
+          "enum": [
+            "fatal",
+            "error",
+            "warning",
+            "notice"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "description": "The exception class or error type."
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "trace": {
+          "$ref": "#/$defs/trace"
+        },
+        "previous": {
+          "type": "array",
+          "description": "The exceptions that caused it.",
+          "items": {
+            "$ref": "#/$defs/previous"
+          }
+        },
+        "source": {
+          "enum": [
+            "server",
+            "cli",
+            "browser"
+          ]
+        },
+        "request": {
+          "type": "object",
+          "description": "The request it happened in, with secrets redacted by the app."
+        },
+        "user": {
+          "type": "object",
+          "description": "Who it happened to, with secrets redacted by the app."
+        },
+        "context": {
+          "type": "object",
+          "description": "Anything else the app adds, with secrets redacted by the app."
+        }
+      }
+    },
+    "trace": {
+      "type": "array",
+      "description": "The frames, innermost first, with no arguments.",
+      "items": {
+        "$ref": "#/$defs/frame"
+      }
+    },
+    "frame": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "function": {
+          "type": "string"
+        },
+        "class": {
+          "type": "string"
+        }
+      }
+    },
+    "previous": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "trace": {
+          "$ref": "#/$defs/trace"
+        }
+      }
+    }
+  }
+}

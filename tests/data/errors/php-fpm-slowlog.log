@@ -1,0 +1,24 @@
+2026-12-08T20:52:08.945191375Z [08-Dec-2026 20:52:08] NOTICE: fpm is running, pid 1
+2026-12-08T20:52:08.945475375Z [08-Dec-2026 20:52:08] NOTICE: ready to handle connections
+2026-12-08T20:52:14.704965503Z [08-Dec-2026 20:52:14] WARNING: [pool www] child 7, script '/var/www/html/slow.php' (request: "GET /slow.php") executing too slow (1.075764 sec), logging
+2026-12-08T20:52:14.705288128Z [08-Dec-2026 20:52:14] NOTICE: child 7 stopped for tracing
+2026-12-08T20:52:14.705302211Z [08-Dec-2026 20:52:14] NOTICE: about to trace 7
+2026-12-08T20:52:14.705308170Z 
+2026-12-08T20:52:14.705311545Z [08-Dec-2026 20:52:14]  [pool www] pid 7
+2026-12-08T20:52:14.705314961Z script_filename = /var/www/html/slow.php
+2026-12-08T20:52:14.705318753Z [0x0000ffff8fc15150] usleep() /var/www/html/slow.php:3
+2026-12-08T20:52:14.705322878Z [0x0000ffff8fc150f0] wait_for_gateway() /var/www/html/slow.php:8
+2026-12-08T20:52:14.705326795Z [0x0000ffff8fc15080] charge() /var/www/html/slow.php:11
+2026-12-08T20:52:14.705330086Z [08-Dec-2026 20:52:14] NOTICE: finished trace of 7
+2026-12-08T20:52:15.233942962Z 172.17.0.1 -  08/Dec/2026:20:52:13 +0000 "GET /slow.php" 200
+2026-12-08T20:52:16.402425754Z [08-Dec-2026 20:52:16] WARNING: [pool www] child 8, script '/var/www/html/slow.php' (request: "GET /slow.php") executing too slow (1.102849 sec), logging
+2026-12-08T20:52:16.402803462Z [08-Dec-2026 20:52:16] NOTICE: child 8 stopped for tracing
+2026-12-08T20:52:16.402824254Z [08-Dec-2026 20:52:16] NOTICE: about to trace 8
+2026-12-08T20:52:16.403042254Z 
+2026-12-08T20:52:16.403060004Z [08-Dec-2026 20:52:16]  [pool www] pid 8
+2026-12-08T20:52:16.403064921Z script_filename = /var/www/html/slow.php
+2026-12-08T20:52:16.403068296Z [0x0000ffff8fc15150] usleep() /var/www/html/slow.php:3
+2026-12-08T20:52:16.403072462Z [0x0000ffff8fc150f0] wait_for_gateway() /var/www/html/slow.php:8
+2026-12-08T20:52:16.403075879Z [0x0000ffff8fc15080] charge() /var/www/html/slow.php:11
+2026-12-08T20:52:16.403079046Z [08-Dec-2026 20:52:16] NOTICE: finished trace of 8
+2026-12-08T20:52:16.904050629Z 172.17.0.1 -  08/Dec/2026:20:52:15 +0000 "GET /slow.php" 200

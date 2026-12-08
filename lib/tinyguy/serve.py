@@ -495,7 +495,7 @@ def parse_env(raw) -> dict[str, str]:
         raise ValueError("[env] must be a table of NAME = \"value\"")
     out = {}
     for k, v in raw.items():
-        if not option_name_ok(k):
+        if not env_name_ok(k):
             raise ValueError(f"env: {k} isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)")
         if isinstance(v, bool):
             v = "true" if v else "false"
@@ -562,7 +562,7 @@ def parse_secrets(raw, env: dict | None = None, options=None) -> dict[str, str]:
         raise ValueError('[secrets] must be a table of NAME = "description"')
     out = {}
     for k, v in raw.items():
-        if not option_allowed(k):
+        if not option_allowed(k) or not env_name_ok(k):
             raise ValueError(f"secrets: {k} isn't allowed (UPPER_CASE, and not one the host sets itself)")
         if not isinstance(v, str) or not v.strip() or _BAD_VALUE_CHARS.search(v):
             raise ValueError(f"secrets: {k} must have a one-line description")
@@ -968,12 +968,19 @@ RESERVED_OPTIONS = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "PWD", "
 RESERVED_PREFIXES = ("PORT_", "COMPOSE_", "TINYGUY_")
 # The one COMPOSE_ name a copy may set: which of the compose files' profiles start (up,
 # migrate, the logs). Stop stops every profile's containers (COMPOSE_PROFILES=* for down).
+# An option only: [env] and [secrets] refuse it (env_name_ok).
 UNRESERVED = {"COMPOSE_PROFILES"}
 
 
 def option_name_ok(name: str) -> bool:
     return bool(OPTION_NAME_RE.fullmatch(name)) and name not in RESERVED_OPTIONS and (
         name in UNRESERVED or not name.startswith(RESERVED_PREFIXES))
+
+
+def env_name_ok(name: str) -> bool:
+    """A name in [env] or [secrets]: an option's name, except the UNRESERVED ones, which are
+    options only (an option, or a person's own variable on their copy)."""
+    return option_name_ok(name) and name not in UNRESERVED
 
 
 # Variables that make a shell, an interpreter, a loader or a tool run other code or read

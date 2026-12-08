@@ -1,0 +1,47 @@
+{
+  "errors": [
+    {
+      "event_id": "0b7d4c55-9a1e-4c55-9a1e-2b3c4d5e6f70",
+      "occurred_at": "2026-12-08T20:19:36.978Z",
+      "level": "fatal",
+      "message": "Uncaught RuntimeException: Payment gateway timeout for order 1042",
+      "kind": "RuntimeException",
+      "file": "/var/www/html/app/Payments.php",
+      "line": 3,
+      "trace": [
+        {"file": "/var/www/html/app/Payments.php", "line": 3, "function": "charge", "class": "App\\Payments"},
+        {"file": "/var/www/html/app/Checkout.php", "line": 41, "function": "submit", "class": "App\\Checkout"},
+        {"file": "/var/www/html/public/index.php", "line": 12, "function": "{main}"}
+      ],
+      "previous": [
+        {
+          "kind": "GuzzleHttp\\Exception\\ConnectException",
+          "message": "cURL error 28: Operation timed out after 5000 milliseconds",
+          "file": "/var/www/html/vendor/guzzlehttp/guzzle/src/Handler/CurlFactory.php",
+          "line": 210,
+          "trace": [{"file": "/var/www/html/app/Payments.php", "line": 2, "function": "post", "class": "GuzzleHttp\\Client"}]
+        }
+      ],
+      "source": "server",
+      "request": {"method": "POST", "url": "/checkout", "headers": {"cookie": "[redacted]"}},
+      "user": {"id": 7},
+      "context": {"order": 1042},
+      "release": "2026.12.08-3"
+    },
+    {
+      "event_id": "c1f0e2d4-1b2a-4f6e-8d3c-5a4b3c2d1e0f",
+      "occurred_at": "2026-12-08T20:20:41+00:00",
+      "level": "warning",
+      "message": "Undefined array key \"missing\"",
+      "source": "cli"
+    },
+    {
+      "event_id": "browser-1796761241-17",
+      "occurred_at": "2026-12-08T20:20:41Z",
+      "level": "error",
+      "message": "TypeError: Cannot read properties of undefined (reading 'total')",
+      "kind": "TypeError",
+      "source": "browser"
+    }
+  ]
+}

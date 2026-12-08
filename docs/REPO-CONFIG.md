@@ -175,7 +175,8 @@ SITE_ORIGIN = "${COPY_SHOP_SITE_URL}"
 LOG_LEVEL = "info"
 ```
 
-Names are `UPPER_CASE`, and can't be Tiny Guy's own. The values are committed with the
+Names are `UPPER_CASE`, and can't be Tiny Guy's own. `COMPOSE_PROFILES` can't be an `[env]`
+name either: it is an option only ([Optional services](#optional-services)). The values are committed with the
 repository, so put secrets in [`[secrets]`](#secrets-values-the-repository-needs-and-doesnt-hold).
 
 ## `[links]`: where to go on the site
@@ -256,7 +257,7 @@ MAIL_API_TOKEN = "Sending token for the mail service's sandbox"
 
 | | |
 |---|---|
-| Name | `UPPER_CASE` (letters, digits, `_`), as for `[env]`. Not a name the host sets itself (`PORT`, `SITE_URL`, `SEED_DIR`, `COMPOSE_*`, …) and not one on the denied list (`DENIED_OPTIONS`). A name can't also be in `[env]` or `[options]`. |
+| Name | `UPPER_CASE` (letters, digits, `_`), as for `[env]`. Not a name the host sets itself (`PORT`, `SITE_URL`, `SEED_DIR`, `COMPOSE_*`, …), not `COMPOSE_PROFILES` (an option only) and not one on the denied list (`DENIED_OPTIONS`). A name can't also be in `[env]` or `[options]`. |
 | Value | A description: one line, not empty, saying what the secret is and where it comes from. People read it when they supply the value. |
 
 **Where the values come from.** The host keeps them outside the repository, and decides how
@@ -360,7 +361,10 @@ passes it to every command it runs for the copy (`prepare`, `install`, `up`, `mi
 logs) and to the copy's Claude, so `docker compose` in those starts and shows the profiles'
 services. Stop runs `down` with `COMPOSE_PROFILES=*`, so it stops every profile's services the
 copy started, also after the option has changed. `COMPOSE_PROFILES` is the one `COMPOSE_` name
-an option or `[env]` may have; Tiny Guy sets `COMPOSE_FILE` and `COMPOSE_PROJECT_NAME` itself.
+an option may have, and it is an option only: `[env]` and `[secrets]` refuse it with the same
+error as Tiny Guy's own names (`env: COMPOSE_PROFILES isn't allowed …`). Tiny Guy sets
+`COMPOSE_FILE` and `COMPOSE_PROJECT_NAME` itself. Tiny Guy releases v0.18.19 to v0.18.24 accept
+`COMPOSE_PROFILES` in `[env]` and `[secrets]`.
 
 **Without compose** (a `command` dev server, or scripts that start their own processes), a
 plain option does the same: declare it, and have the start script read it.
@@ -499,8 +503,16 @@ reset = "docker compose exec -T app ./reset"
 the repository. The host sets it after the first start that runs `seed` successfully or, with no
 `seed` command, after the first start that succeeds. The host clears it when it removes the
 copy's data (its volumes) or the copy, so the next start seeds again. `reset` leaves it set.
-A repository whose copies need fresh data on demand provides `reset`; without it, a copy's data
-starts over only when the host removes the copy's data (its volumes).
+
+`seed` is what the host runs on a copy's first start, and `reset` is what it runs when asked.
+People and agents can run any other data commands in the copy themselves, with the copy's
+environment, and the host doesn't track them: `reset` discards that data, and data every copy
+should have belongs in `seed` or a seed file. A repository whose copies need fresh data on demand
+provides `reset`; without it, a copy's data starts over only when the host removes the copy's
+data (its volumes).
+
+Setup that isn't data and must happen before `up` (an `.env` file, an app key, folder
+permissions) goes in `prepare` or `install`, written so that running it again changes nothing.
 
 A full start runs `prepare`, `install`, `up` and `migrate`, then `seed` when the copy has no
 marker.
@@ -610,29 +622,118 @@ format = "plain"
 
 | Format | Error entries |
 |---|---|
-| `php-fpm` | PHP's `Fatal error`, `Parse error`, `Recoverable fatal error` and `Warning` lines (an `error_log` file, or `PHP message:` lines in PHP-FPM's output), with the stack trace after them, and PHP-FPM's own `WARNING`, `ERROR`, `ALERT` and `EMERG` lines. |
+| `php-fpm` | PHP's `Fatal error`, `Parse error`, `Recoverable fatal error` and `Warning` lines (an `error_log` file, or `PHP message:` lines in PHP-FPM's output), with the stack trace after them; PHP-FPM's own `WARNING`, `ERROR`, `ALERT` and `EMERG` lines; and slowlog entries (below). |
 | `nginx` | The error log's `[error]`, `[crit]`, `[alert]` and `[emerg]` lines. |
 | `json-lines` | One JSON object per line whose `level`, `severity` or `levelname` is error or higher: `error`, `err`, `severe`, `critical`, `crit`, `alert`, `fatal`, `emergency`, `emerg` or `panic` (any case), or a number from 50 to 99 (pino, Bunyan) or of 400 and more (Monolog). The message is `message` or `msg`, followed by `err.message` or `error` when there is one; the time is `time`, `timestamp`, `@timestamp`, `ts`, `datetime`, `date` or `asctime` (a number is seconds, or milliseconds when it is over 10¹¹); the stack trace is `stack`, `stack_trace`, `exc_info`, `err.stack`, `error.stack` or `exception`. |
-| `plain` | Lines containing `ERROR`, `FATAL` or `Exception`, and the stack-trace lines after them (indented lines, `#0 …`, `[stacktrace]`, `Caused by:`); a Python traceback is one entry, with its last line as the message. |
+| `plain` | Lines containing `ERROR`, `FATAL`, `CRITICAL` or `Exception`, and the stack-trace lines after them (indented lines, `#0 …`, `[stacktrace]`, `Caused by:`); a Python traceback is one entry, with its last line as the message. |
 
-**What a Tiny Guy does with it.** A copy's **Errors** button, on its Site line, opens a list it
-reads from the sources at that moment, as the person whose copy it is: the last 2 MB of each file,
-and of each service's output. Repeats are grouped: the same message once numbers, ids and hex
-values are taken out (a file's line number, `index.php:3`, stays). Each group shows the latest
-message, its source, when it was last seen and how many times it appears, newest first; a time
-without a zone is read as UTC. Nothing reads the logs in the background. While the copy's site
-is running, or has failed, the copy shows **Errors: N since it started** when there were errors
-since it last started, and nothing when there were none.
+**PHP-FPM's slowlog.** With `request_slowlog_timeout` set, PHP-FPM writes an entry to its
+`slowlog` for each request still running after that time: a header line, the script, then the
+PHP frames running at that moment, innermost first.
+
+```
+[08-Dec-2026 20:52:14]  [pool www] pid 7
+script_filename = /var/www/html/slow.php
+[0x0000ffff8fc15150] usleep() /var/www/html/slow.php:3
+[0x0000ffff8fc150f0] wait_for_gateway() /var/www/html/slow.php:8
+[0x0000ffff8fc15080] charge() /var/www/html/slow.php:11
+```
+
+The `php-fpm` format reads each one as a warning, `still running after request_slowlog_timeout:
+/var/www/html/slow.php`, with the frames as its stack trace, and groups repeats as it does other
+entries. A slowlog file is a source of its own in `files` (`slowlog = /proc/self/fd/2` in the pool
+puts the entries in the service's output instead).
+
+### Levels
+
+Each entry is `fatal`, `error` or `warning`. Every host gives a line the same level:
+
+| Format | `fatal` | `error` | `warning` |
+|---|---|---|---|
+| `php-fpm` | `PHP Fatal error` and `PHP Parse error`; PHP-FPM's `ALERT` and `EMERG` lines; a pool's line that a child `exited on signal`, or that a request timed out and its child is `terminating` | `PHP Recoverable fatal error`; PHP-FPM's `ERROR` lines | `PHP Warning`; PHP-FPM's other `WARNING` lines; a slowlog entry (`script_filename = …`) |
+| `nginx` | `[emerg]`, `[alert]` and `[crit]` | `[error]` | none |
+| `json-lines` | `fatal`, `panic`, `emergency`, `emerg`, `alert`, `critical` and `crit`; a number from `60` to `99` (pino, Bunyan), or of `500` and more (Monolog) | `error`, `err` and `severe`; a number from `50` to `59`, or from `400` to `499` | none |
+| `plain` | Lines containing `FATAL` or `CRITICAL` | Lines containing `ERROR` or `Exception`; a Python traceback on its own (`Traceback (most recent call last):`) | none |
+
+A line that matches more than one level takes the highest (`ERROR … CRITICAL` is `fatal`). A
+group shows the level of its latest entry.
+
+### What an app sends to `ERRORS_URL`
+
+A host may give a copy `ERRORS_URL` and `ERRORS_TOKEN`, for the app to send its own errors to.
+This is the request an app sends; Tiny Guy doesn't set `ERRORS_URL` or receive anything.
+
+```
+POST $ERRORS_URL
+Authorization: Bearer $ERRORS_TOKEN
+Content-Type: application/json
+
+{"errors": [
+  {
+    "event_id": "0b7d4c55-9a1e-4c55-9a1e-2b3c4d5e6f70",
+    "occurred_at": "2026-12-08T20:19:36.978Z",
+    "level": "fatal",
+    "message": "Uncaught RuntimeException: Payment gateway timeout for order 1042",
+    "kind": "RuntimeException",
+    "file": "/var/www/html/app/Payments.php",
+    "line": 3,
+    "trace": [
+      {"file": "/var/www/html/app/Checkout.php", "line": 41, "function": "charge",
+       "class": "App\\Payments"}
+    ],
+    "source": "server",
+    "request": {"method": "POST", "url": "/checkout"}
+  }
+]}
+```
+
+The body is `{"errors": [report, …]}`: at most 50 reports, and at most 1 MB. Any 2xx response
+means the host accepted them.
+
+| Field | |
+|---|---|
+| `event_id` | **Required.** Text, unique to this error. A retry with the same `event_id` does nothing. |
+| `occurred_at` | **Required.** When it happened: ISO 8601, in UTC (`2026-12-08T20:19:36.978Z`). |
+| `level` | **Required.** `fatal`, `error`, `warning` or `notice`. |
+| `message` | **Required.** Text. |
+| `kind` | The exception class or error type (`RuntimeException`, `TypeError`). |
+| `file`, `line` | Where it was raised: text, and a whole number. |
+| `trace` | A list of frames, `{file, line, function, class}`, innermost first. No arguments. |
+| `previous` | The exceptions that caused it: a list of `{kind, message, file, line, trace}`. |
+| `source` | `server`, `cli` or `browser`. |
+| `request`, `user`, `context` | Objects. The app redacts secrets (passwords, tokens, cookies) from them before sending. |
+
+A host may accept more fields, and ignores fields it doesn't know. When `ERRORS_URL` or
+`ERRORS_TOKEN` is unset or empty, the app sends nothing and keeps working.
+[`spec/errors-report.schema.json`](https://github.com/treehousetim/tinyguy/blob/main/spec/errors-report.schema.json)
+is the request body as JSON Schema.
+
+`ERRORS_URL` and `ERRORS_TOKEN` are the host's own: they can't be options, `[env]` names or
+secrets. A host that sets `ERRORS_URL` may leave out a `php-fpm` source's `PHP message:` lines,
+which the app reports itself.
+
+### On a Tiny Guy
+
+A copy's **Errors** button, on its Site line, opens a list it reads from the sources at that
+moment, as the person whose copy it is: the last 2 MB of each file, and of each service's output.
+Repeats are grouped: the same message once numbers, ids and hex values are taken out (a file's
+line number, `index.php:3`, stays). Each group shows the latest message, its level and source,
+when it was last seen and how many times it appears, newest first; a time without a zone is read
+as UTC. Nothing reads the logs in the background. While the copy's site is running, or has
+failed, the copy shows **Errors: N since it started** when there were errors since it last
+started, and nothing when there were none.
 
 The copy's Claude, and anyone in a terminal, reads the same list with `dev errors <copy>`
 (`--since-start`: only since the site last started; `--json`: the list as JSON). Claude is
 told at its start where the copy's errors are written and about `dev errors`, beside its checks.
 
-**`ERRORS_URL` and `ERRORS_TOKEN`** can't be options or `[env]` names. A host may set them for
-an app to post its errors to; Tiny Guy doesn't. An app works without them.
+Tiny Guy doesn't set `ERRORS_URL` or `ERRORS_TOKEN`.
 
 Tiny Guy releases before v0.18.24 refuse a file with an `[errors]` table (an unknown top-level
-table).
+table). Tiny Guy v0.18.24 gives `critical` as a fourth level (nginx's `[crit]`, PHP-FPM's
+`ALERT` and `EMERG`, and `critical`, `crit`, `alert` and Monolog's 500 to 599 in JSON lines),
+reads a pool's line about a killed child as `warning`, and doesn't read slowlog entries or
+`CRITICAL` in `plain`.
 
 ## Examples
 
@@ -749,9 +850,16 @@ repository has spec 1 as files a program can check:
   `x-` names, dotted from the top level, in any order. A file that is refused:
   `{"valid": false, "error_contains": "unknown key"}`, where the error message includes that
   text (Tiny Guy's wording). Each example is checked with a compose file in its `dir`.
+- [`spec/errors-report.schema.json`](https://github.com/treehousetim/tinyguy/blob/main/spec/errors-report.schema.json):
+  JSON Schema (draft 2020-12) for the body an app sends to `ERRORS_URL`
+  (What an app sends to `ERRORS_URL`, under [`[errors]`](#errors-where-errors-appear)), with a valid and an
+  invalid body in
+  [`spec/errors-report-examples/`](https://github.com/treehousetim/tinyguy/tree/main/spec/errors-report-examples).
+  The 1 MB limit on the body isn't in it.
 
 Tiny Guy's tests read every example with Tiny Guy's own parser and check its result, and
-check that the schema and the parser have the same keys.
+check that the schema and the parser have the same keys. They check the two error report bodies
+against `spec/errors-report.schema.json` (its required fields, types and allowed values).
 
 ## Writing one for a repository
 
