@@ -212,7 +212,7 @@ and the wizard walks them through:
 1. **Account**: their Linux account (from their login, e.g. `alice`), home folder
    private (750), their own web terminal and rootless Docker, Claude Code installed.
 2. **GitHub token**: fine-grained, for the owner of the repositories they'll work on (an
-   organization, or themselves), Contents, Pull requests, Actions and Workflows read and write,
+   organization, or themselves), Contents, Pull requests, Issues, Actions and Workflows read and write,
    Commit statuses read. The wizard shows the exact settings and which of the server's
    repositories the token reaches. A token that reaches none of them is accepted; they can add
    their own repositories with **Add repository**. More tokens, one per owner: Settings → GitHub tokens.

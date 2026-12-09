@@ -24,6 +24,7 @@ function ghHowto(s) {
       el("ul", {},
         perm("Contents", "Read and write (commits, branches, tags and releases)"),
         perm("Pull requests", "Read and write"),
+        perm("Issues", "Read and write (reading issues and commenting on them, for the issues plugin)"),
         perm("Actions", "Read and write (see CI runs, re-run or cancel them)"),
         el("li", {}, b("Workflows"), ": Read and write (without it GitHub refuses any push that changes ",
           el("code", { text: ".github/workflows/" }), ")"),
