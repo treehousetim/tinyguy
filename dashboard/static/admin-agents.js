@@ -157,7 +157,9 @@
     if (!canAct()) return;
     busy(button, true, "Starting…");
     const before = (await jobState() || {}).started ?? 0;
-    const r = await api("/api/admin/agents/update", { agent: a.id, version });
+    // An agent whose installer installs only the newest version (exact: false) is sent no
+    // version: the helper refuses one and installs the newest it reads itself.
+    const r = await api("/api/admin/agents/update", { agent: a.id, version: a.exact === false ? "" : version });
     busy(button, false);
     if (!r.ok) { say($("#m-agents"), r.error, "bad"); return; }
     const notes = (r.notes || []).join(" ");
