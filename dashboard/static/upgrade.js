@@ -44,11 +44,15 @@
     }
     box.hidden = false;
     const newest = avail[0];
-    const notes = el("div", { class: "upgrade-notes", hidden: "" },
-      ...avail.map((r) => el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
-        typeof tgMarkdown === "function" ? tgMarkdown(r.notes || "(no notes)") : el("pre", { text: r.notes || "(no notes)" }))));
+    const notes = el("div", { class: "upgrade-notes", hidden: "" });      // built when first opened
     const showNotes = el("button", { type: "button", class: "rc-switch", text: "Release notes" });
-    showNotes.addEventListener("click", () => { notes.hidden = !notes.hidden; });
+    showNotes.addEventListener("click", () => {
+      if (!notes.childElementCount) {
+        notes.append(...avail.map((r) => el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
+          typeof tgMarkdown === "function" ? tgMarkdown(r.notes || "(no notes)") : el("pre", { text: r.notes || "(no notes)" }))));
+      }
+      notes.hidden = !notes.hidden;
+    });
     const go = el("button", { type: "button", class: "primary", text: `Upgrade to ${newest.tag}` });
     go.addEventListener("click", async () => {
       go.disabled = true; go.textContent = "Starting…";

@@ -144,10 +144,25 @@ let tgAddSystemTab = null;
     const notes = $("#upgrade-notes");
     notes.replaceChildren();
     if (avail.length) {
-      const list = el("div", { class: "upgrade-notes", hidden: "" },
-        ...avail.map((r) => el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
-          typeof tgMarkdown === "function" ? tgMarkdown(r.notes || "(no notes)") : el("pre", { text: r.notes || "(no notes)" }))));
-      notes.append(el("button", { type: "button", text: `Release notes (${avail.length})`, onclick: () => { list.hidden = !list.hidden; } }), list);
+      // Built when first opened, 5 releases at a time (More adds the next 5).
+      const list = el("div", { class: "upgrade-notes", hidden: "" });
+      const PAGE = 5;
+      let shown = 0;
+      const more = el("button", { type: "button", text: "More" });
+      const addPage = () => {
+        more.remove();
+        for (const r of avail.slice(shown, shown + PAGE)) {
+          list.append(el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
+            typeof tgMarkdown === "function" ? tgMarkdown(r.notes || "(no notes)") : el("pre", { text: r.notes || "(no notes)" })));
+        }
+        shown = Math.min(avail.length, shown + PAGE);
+        if (shown < avail.length) { more.textContent = `More (${avail.length - shown})`; list.append(more); }
+      };
+      more.addEventListener("click", addPage);
+      notes.append(el("button", { type: "button", text: `Release notes (${avail.length})`, onclick: () => {
+        if (!shown) addPage();
+        list.hidden = !list.hidden;
+      } }), list);
     }
     $("#up-auto").checked = !!s.auto;
     for (const r of document.querySelectorAll("#f-upgrade [name=channel]")) r.checked = r.value === (s.channel || "release");
