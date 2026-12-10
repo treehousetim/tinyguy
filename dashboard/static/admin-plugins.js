@@ -282,6 +282,9 @@
       if (!s || !s.ok) continue;
       if (s.running || (before !== null && s.started === before) || !s.finished) { showJob(s, text); continue; }
       following = false;
+      // A plugin installed, updated, turned on or off, or removed changes the dashboard's
+      // buttons, panels and tabs: the page is loaded again to show them (a failure stays shown).
+      if (!s.error && s.kind !== "check") { location.reload(); return; }
       await load();
       showJob(s);
       return;
