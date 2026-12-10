@@ -99,14 +99,14 @@
       acts.append(toggle, rm);
     }
     const blocked = (info.blocked || {})[pid] || [];
-    return el("div", { class: "agent-setting plugin" }, head,
+    return el("div", { class: "plugin-card" }, head,
       blocked.length ? el("div", { class: "msg bad", text: `Unlinked because a program of that name is on root's PATH: ${blocked.join(", ")}.` }) : null,
       el("div", { class: "muted dns-help", text: m.description || "" }),
       p.error ? el("div", { class: "msg bad", text: p.error }) : null,
       p.compatible === false ? el("div", { class: "msg bad", text: `It needs Tiny Guy ${m.requires} or newer.` }) : null,
       p.previous ? el("div", { class: "muted dns-help", text: `The previous version, ${p.previous}, is kept until this one is turned on without a failure.` }) : null,
-      el("div", { class: "dns-help", text: "When it is on, it:" }), points(m.points), acts,
-      el("div", { id: `plugin-job-${pid}`, hidden: true }), settingsForm(pid, p));
+      el("div", { class: "dns-help", text: "When it is on, it:" }), points(m.points), settingsForm(pid, p),
+      el("div", { class: "plugin-card-foot" }, acts, el("div", { id: `plugin-job-${pid}`, hidden: true })));
   }
 
   // ---------------------------------------------------------------- available
@@ -118,7 +118,7 @@
   function availableCard(source, p) {
     const usable = p.versions.filter((v) => v.compatible && !v.moved && !v.error);
     const have = (info.installed || {})[p.id];
-    const box = el("div", { class: "agent-setting plugin" },
+    const box = el("div", { class: "plugin-card" },
       el("div", { class: "agent-version-line" }, el("b", { text: p.name }), el("span", { class: "muted", text: ` (${p.id})` }),
         have ? el("span", { class: "badge", text: `installed: ${have.version}` }) : null),
       el("div", { class: "muted dns-help", text: p.description }));
@@ -148,8 +148,9 @@
         `Installing ${p.name} ${sel.value}…`, `avail-${p.id}`);
     });
     if (p.path_moved) box.append(el("div", { class: "msg bad", text: `Its folder in the source changed (from ${p.pinned_path}/ to ${p.path}/) since this machine first saw it: refused.` }));
-    box.append(el("label", { for: id }, "Version ", sel), detail, el("div", { class: "dns-actions" }, go),
-      el("div", { id: `plugin-job-avail-${p.id}`, hidden: true }));
+    box.append(el("label", { for: id }, "Version ", sel), detail,
+      el("div", { class: "plugin-card-foot" }, el("div", { class: "dns-actions" }, go),
+        el("div", { id: `plugin-job-avail-${p.id}`, hidden: true })));
     show();
     return box;
   }
@@ -208,7 +209,7 @@
     $("#plugins-requested").replaceChildren(...(info.requests || []).map(requestCard));
     const sources = (info.index && info.index.sources) || [];
     $("#plugins-available").replaceChildren(...(sources.length ? sources.flatMap((s) => [
-      el("h4", {}, el("code", { text: s.url })),
+      el("h4", { class: "plugin-grid-head" }, el("code", { text: s.url })),
       s.error ? el("div", { class: "msg bad", text: s.error }) : null,
       ...(s.plugins || []).map((p) => availableCard(s, p))]).filter(Boolean)
       : [el("span", { class: "muted", text: "Not checked yet: Check now fetches the sources." })]));
