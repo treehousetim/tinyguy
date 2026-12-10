@@ -81,7 +81,8 @@ curl -s -H "$AUTH" $TG/me
 ```
 ```json
 {"login": "alice@example.com", "unix": "alice", "role": "member",
- "token": {"name": "laptop", "scopes": ["read", "control", "agents"], "expires": "2027-03-10T00:00:00Z"}}
+ "token": {"name": "laptop", "scopes": ["read", "control", "agents"], "expires": 1804636800,
+           "login": "alice@example.com"}}
 ```
 
 **List your copies:**
@@ -90,10 +91,10 @@ curl -s -H "$AUTH" $TG/me
 curl -s -H "$AUTH" $TG/copies
 ```
 ```json
-[{"name": "shop", "repo": "acme/shop", "branch": "main", "dirty": 2, "ahead": 1,
-  "last_commit": {"hash": "4f1c2ab", "subject": "Cart totals", "when": "2026-12-09T16:02:11Z"},
-  "site": {"state": "running", "url": "https://shop-alice.dev.example.com"},
-  "agents": {"claude": "running", "codex": "stopped", "grok": "off", "agy": "off"}}]
+{"copies": [{"name": "shop", "repo": "acme/shop", "label": "", "branch": "main", "cloned": true,
+             "dirty": 2, "ahead": 1,
+             "last_commit": {"hash": "4f1c2ab", "subject": "Cart totals", "when": "2026-12-09T16:02:11Z"},
+             "site": {"state": "active", "url": "https://shop-alice.dev.example.com"}}]}
 ```
 
 **Make a branch** (from the current one, or `from`) and switch to it. Refused while the copy
@@ -101,7 +102,7 @@ has uncommitted changes:
 
 ```sh
 curl -s -H "$AUTH" -H 'Content-Type: application/json' \
-  -d '{"name": "fix-totals"}' $TG/copies/shop/branches
+  -d '{"branch": "fix-totals"}' $TG/copies/shop/branches
 ```
 
 **Start the copy's site** (`start`, `stop` or `restart`), then read its state:
@@ -145,15 +146,15 @@ All under `/api/v1`. The scope each needs is in brackets.
 
 | | |
 |---|---|
-| `GET /me` [read] | whom the call runs as: login, account, role, `acting_as`, and the token's name, scopes and expiry |
+| `GET /me` [read] | whom the call runs as: login, account (`unix`), role, `acting_as`, and the token's name, scopes, expiry (seconds since 1970) and person |
 | `GET /jobs/{id}` [read] | a long job's state (Jobs, below) |
-| `GET /copies` [read] | your copies: repository, branch, uncommitted changes, commits not pushed, the last commit, the site, the agents, the group, and when a removed one was removed |
+| `GET /copies` [read] | `{"copies": [...]}`: repository, branch, uncommitted changes, commits not pushed, the last commit, the site, the group, and when a removed one was removed (the agents: `GET /copies/{name}/agents`) |
 | `GET /copies/{name}` [read] | one copy, with more detail |
 | `POST /copies` [control] | add a copy to your list and clone it: `{"from": "catalog"\|"list"\|"github", "repo", "branch"?, "name"?}`; a job |
 | `DELETE /copies/{name}` [control] | remove your copy (the same as **Remove my copy**: only when nothing in it would be lost): `{"removed": true, "delete_on"}`, or `409` with what blocks it |
 | `GET /copies/{name}/status` [read] | changed files, commits not pushed on each branch, the stash count |
 | `GET /copies/{name}/branches` [read] | the copy's branches |
-| `POST /copies/{name}/branches` [control] | `{"name", "from"?}`: make a branch and switch to it |
+| `POST /copies/{name}/branches` [control] | `{"branch", "from"?}`: make a branch and switch to it |
 | `POST /copies/{name}/checkout` [control] | `{"branch"}`: switch branches |
 | `POST /copies/{name}/pull` [control] | pull the current branch |
 | `GET /copies/{name}/site` [read] | the site's state, address, health and ports |
@@ -177,19 +178,22 @@ All under `/api/v1`. The scope each needs is in brackets.
 Work that can take minutes (cloning a copy, running checks) answers `202` with a job:
 
 ```json
-{"job": "j_8c41…"}
+{"job": "8c41d0e2b7a95f13"}
 ```
 
 Ask for it until it's done:
 
 ```sh
-curl -s -H "$AUTH" $TG/jobs/j_8c41…
+curl -s -H "$AUTH" $TG/jobs/8c41d0e2b7a95f13
 ```
 ```json
-{"state": "running", "output_tail": "…the last lines of its output…", "result": null}
+{"id": "8c41d0e2b7a95f13", "kind": "checks_run", "state": "running", "started": 1765380000,
+ "finished": null, "output_tail": "…the last lines of its output…", "result": null}
 ```
 
-`state` is `running`, `done` or `failed`. `result` is the job's result once it's done.
+`state` is `running`, `done` or `failed`. `result` is the job's result once it's done; a failed
+job's `result` is an error body (Errors, below). Only the person a job ran as can read it. A
+job is kept for an hour after it ends, and not across a restart of the dashboard.
 
 ## Errors
 
@@ -205,9 +209,11 @@ A refused or failed call has an HTTP status and a body like this:
 | 401 | `unauthorized` | no token, or a token that is unknown, expired or revoked |
 | 403 | `forbidden` | the token lacks the endpoint's scope, or Act-As isn't allowed |
 | 404 | `not_found` | no such endpoint, copy, agent or job |
+| 405 | `bad_request` | the endpoint doesn't take this method |
 | 409 | `conflict` | the copy's state doesn't allow it (removing a copy that holds unpushed work answers `blocked`, with the counts of what blocks it) |
-| 422 | `refused` | the account helper refused it; `message` is its reason, as it gave it |
+| 400 | `refused` | the account helper refused it; `message` is its reason, as it gave it |
 | 503 | `unavailable` | a part of the machine the call needs isn't running |
+| 500 | `internal` | a fault in Tiny Guy; the dashboard's log has the details |
 
 ## Act-As (admins)
 
@@ -225,13 +231,15 @@ curl -s -H "$AUTH" -H "Act-As: bob@example.com" $TG/copies
 - **Refused** (`403`): acting as another admin, as a revoked person, or as a login without an
   account.
 - **What stays the person's own.** The same things the dashboard's **Impersonate** leaves out:
-  SSH keys, secret values, and what Remove my copy's dialog shows (the changed files, commits
+  SSH keys, API tokens, GitHub tokens, setting secret values, and what Remove my copy's dialog shows (the changed files, commits
   and diffs, `copy_check`, `copy_files`, `copy_diff`). `DELETE /copies/{name}` under Act-As
   answers `409` with the counts only.
 - **On the record.** Every call is written to the audit log
   (`journalctl -t tinyguy-users`): `as=<person> op=<what> by=<admin> via token <name>`.
-- **The person sees it.** Their Settings → Personal shows when an admin last acted as them,
-  who, and what was done.
+- **The person sees it.** Their Settings → Personal → API tokens shows when an admin last acted
+  as them, who, with which token, and what was called (`GET /copies`), and the 9 calls before
+  it.
+- The dashboard's **Impersonate** (View as) follows the same rule: it refuses another admin.
 - Each response to a call that ran as someone carries `"acting_as": "<login>"`.
 
 ## MCP
@@ -315,7 +323,7 @@ Restart Claude Desktop after changing it.
 | `get_copy` | `GET /copies/{name}` | read |
 | `create_copy` | `POST /copies` | control |
 | `remove_copy` | `DELETE /copies/{name}` | control |
-| `copy_status` | `GET /copies/{name}/status` | read |
+| `get_status` | `GET /copies/{name}/status` | read |
 | `list_branches` | `GET /copies/{name}/branches` | read |
 | `create_branch` | `POST /copies/{name}/branches` | control |
 | `checkout` | `POST /copies/{name}/checkout` | control |
@@ -330,6 +338,6 @@ Restart Claude Desktop after changing it.
 | `get_errors` | `GET /copies/{name}/errors` | read |
 | `set_remote_control` | `POST /copies/{name}/rc` | control |
 | `list_agents` | `GET /copies/{name}/agents` | read |
-| `agent_action` | `POST /copies/{name}/agents/{agent}` | agents |
-| `send_prompt` | `POST /copies/{name}/agents/{agent}/prompt` | agents |
-| `read_screen` | `GET /copies/{name}/agents/{agent}/screen` | read |
+| `start_stop_agent` | `POST /copies/{name}/agents/{agent}` | agents |
+| `prompt_agent` | `POST /copies/{name}/agents/{agent}/prompt` | agents |
+| `read_agent_screen` | `GET /copies/{name}/agents/{agent}/screen` | read |

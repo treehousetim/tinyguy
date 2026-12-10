@@ -52,19 +52,10 @@ from tinyguy import provision  # noqa: E402
 from tinyguy import reboot as rb  # noqa: E402
 import sysmon  # noqa: E402
 import api_v1  # noqa: E402
-import api_v1_sites  # noqa: E402,F401  (each module adds its routes to api_v1 when imported)
-for _m in ("api_v1_copies", "api_v1_agents"):
-    try:
-        __import__(_m)
-    except ModuleNotFoundError as _e:
-        if _e.name != _m:
-            raise
-try:
-    import mcp  # noqa: E402
-except ModuleNotFoundError as _e:
-    if _e.name != "mcp":
-        raise
-    mcp = None
+import api_v1_copies  # noqa: E402,F401  (each module adds its routes to api_v1 when imported)
+import api_v1_sites  # noqa: E402,F401
+import api_v1_agents  # noqa: E402,F401
+import mcp  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
 # install.sh sets it (/etc/tinyguy/listen.env); `make dashboard` uses loopback TCP for development.
@@ -1546,16 +1537,13 @@ class Handler(BaseHTTPRequestHandler):
                 return True
             return False
         n = content_length(self.headers)
-        if n < 0 or n > api_v1.MAX_BODY:
+        if n < 0 or n > (mcp.MAX_BODY if canonical_path(self.path).startswith("/mcp") else api_v1.MAX_BODY):
             self._send_api(413 if n > 0 else 400, {"error": {"code": "bad_request",
                                                              "message": "The request body is too large or its length isn't a number."}})
             self.close_connection = True
             return True
         raw = self.rfile.read(n) if n else b""
         if canonical_path(self.path).startswith("/mcp"):
-            if mcp is None:
-                self._send_api(404, {"error": {"code": "not_found", "message": "MCP isn't served here."}})
-                return True
             status, extra, obj = mcp.handle(self.command, self.headers, raw)
             if obj is None:
                 self._send(status, b"", "application/json", extra)

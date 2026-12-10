@@ -60,7 +60,7 @@ async function apiTokensSection() {
   if (!list) return;
   const r = await api("/api/tokens");
   if (r.ok === false) { list.replaceChildren(); say(msg, r.error, "bad"); $("#f-api-add").hidden = true; return; }
-  $("#api-admin-scope").hidden = !r.scopes.includes("admin");
+  $("#api-scope-adm").hidden = !r.scopes.includes("admin");
   apiActed($("#api-acted"), r.acted);
   list.replaceChildren(...(r.tokens.length ? r.tokens.map((t) => apiTokenRow(t, msg))
     : [el("p", { class: "muted", text: "No tokens yet." })]));

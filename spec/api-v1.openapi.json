@@ -183,7 +183,7 @@
             ]
           }
         ],
-        "summary": "Your copies",
+        "summary": "Your copies: repository, branch, changes, commits ahead, last commit and site",
         "x-mcp-tool": "list_copies"
       },
       "post": {
@@ -199,7 +199,7 @@
               "schema": {
                 "properties": {
                   "branch": {
-                    "description": "Branch to check out",
+                    "description": "the branch the copy starts on (default: the repository's)",
                     "type": "string"
                   },
                   "from": {
@@ -207,11 +207,11 @@
                     "type": "string"
                   },
                   "name": {
-                    "description": "The copy's name",
+                    "description": "the copy's name (default: made from the repository)",
                     "type": "string"
                   },
                   "repo": {
-                    "description": "The repository",
+                    "description": "owner/name, or its GitHub address",
                     "type": "string"
                   }
                 },
@@ -265,7 +265,7 @@
             ]
           }
         ],
-        "summary": "Add a copy to your list and clone it (a job)",
+        "summary": "Make a new copy: put a repository on your list and clone it (a job)",
         "x-mcp-tool": "create_copy"
       }
     },
@@ -326,7 +326,7 @@
             ]
           }
         ],
-        "summary": "Remove your copy, when nothing in it would be lost",
+        "summary": "Remove a copy (it is kept until cleanup deletes it). Refused with 409 while it has work that isn't on GitHub",
         "x-mcp-tool": "remove_copy"
       },
       "get": {
@@ -385,7 +385,7 @@
             ]
           }
         ],
-        "summary": "One copy, with more detail",
+        "summary": "One copy, with its git status",
         "x-mcp-tool": "get_copy"
       }
     },
@@ -446,13 +446,13 @@
             ]
           }
         ],
-        "summary": "Each agent turned on: installed, running, quiet seconds",
+        "summary": "The coding agents turned on on this machine, in a copy's or group's agent terminal: each one's installed, running, and seconds since its window's screen last changed (null when it isn't running).",
         "x-mcp-tool": "list_agents"
       }
     },
     "/api/v1/copies/{name}/agents/{agent}": {
       "post": {
-        "operationId": "agent_action",
+        "operationId": "start_stop_agent",
         "parameters": [
           {
             "$ref": "#/components/parameters/ActAs"
@@ -535,13 +535,13 @@
             ]
           }
         ],
-        "summary": "Start or stop an agent",
-        "x-mcp-tool": "agent_action"
+        "summary": "Start or stop one agent's window in a copy's or group's agent terminal. Starting one that runs already changes nothing. Claude's window isn't stopped while Remote Control is on.",
+        "x-mcp-tool": "start_stop_agent"
       }
     },
     "/api/v1/copies/{name}/agents/{agent}/prompt": {
       "post": {
-        "operationId": "send_prompt",
+        "operationId": "prompt_agent",
         "parameters": [
           {
             "$ref": "#/components/parameters/ActAs"
@@ -571,15 +571,15 @@
               "schema": {
                 "properties": {
                   "lines": {
-                    "description": "Lines of screen to return (80 unless set)",
+                    "description": "lines of the screen to return, 1 to 2000 (default 80)",
                     "type": "integer"
                   },
                   "text": {
-                    "description": "The prompt",
+                    "description": "what to type, 1 to 16000 characters",
                     "type": "string"
                   },
                   "wait": {
-                    "description": "Seconds to wait for the window to go quiet (at most 600)",
+                    "description": "seconds to wait for the agent to finish, 0 to 600 (default 0: return right after Enter)",
                     "type": "integer"
                   }
                 },
@@ -632,13 +632,13 @@
             ]
           }
         ],
-        "summary": "Type a prompt into the agent's window; optionally wait for it to go quiet",
-        "x-mcp-tool": "send_prompt"
+        "summary": "Type text into an agent's window and press Enter (each newline becomes a space). With wait, wait until the window's screen stays the same for 3 seconds (quiet: true) or wait seconds pass (quiet: false), then return its last lines.",
+        "x-mcp-tool": "prompt_agent"
       }
     },
     "/api/v1/copies/{name}/agents/{agent}/screen": {
       "get": {
-        "operationId": "read_screen",
+        "operationId": "read_agent_screen",
         "parameters": [
           {
             "$ref": "#/components/parameters/ActAs"
@@ -662,12 +662,12 @@
             }
           },
           {
-            "description": "How many lines (80 unless set)",
+            "description": "lines to return, 1 to 2000 (default 80)",
             "in": "query",
             "name": "lines",
             "required": false,
             "schema": {
-              "description": "How many lines (80 unless set)",
+              "description": "lines to return, 1 to 2000 (default 80)",
               "type": "integer"
             }
           }
@@ -712,8 +712,8 @@
             ]
           }
         ],
-        "summary": "The last lines of the agent's window",
-        "x-mcp-tool": "read_screen"
+        "summary": "The last lines of an agent's window, as text, and the seconds since its screen last changed. Nothing is typed.",
+        "x-mcp-tool": "read_agent_screen"
       }
     },
     "/api/v1/copies/{name}/branches": {
@@ -773,7 +773,7 @@
             ]
           }
         ],
-        "summary": "The copy's branches",
+        "summary": "The repository's branches on GitHub, with the copy's current one",
         "x-mcp-tool": "list_branches"
       },
       "post": {
@@ -797,92 +797,12 @@
             "application/json": {
               "schema": {
                 "properties": {
-                  "from": {
-                    "description": "The branch to start from",
+                  "branch": {
+                    "description": "the new branch's name",
                     "type": "string"
                   },
-                  "name": {
-                    "description": "The new branch",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "name"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "The result, as JSON."
-          },
-          "400": {
-            "$ref": "#/components/responses/E400"
-          },
-          "401": {
-            "$ref": "#/components/responses/E401"
-          },
-          "403": {
-            "$ref": "#/components/responses/E403"
-          },
-          "404": {
-            "$ref": "#/components/responses/E404"
-          },
-          "409": {
-            "$ref": "#/components/responses/E409"
-          },
-          "422": {
-            "$ref": "#/components/responses/E422"
-          },
-          "503": {
-            "$ref": "#/components/responses/E503"
-          }
-        },
-        "security": [
-          {
-            "bearer": [
-              "control"
-            ]
-          }
-        ],
-        "summary": "Make a branch and switch to it",
-        "x-mcp-tool": "create_branch"
-      }
-    },
-    "/api/v1/copies/{name}/checkout": {
-      "post": {
-        "operationId": "checkout",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/ActAs"
-          },
-          {
-            "description": "The copy's name, or a group's name.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "branch": {
-                    "description": "The branch",
+                  "from": {
+                    "description": "the branch to start from (default: where the copy is)",
                     "type": "string"
                   }
                 },
@@ -935,7 +855,87 @@
             ]
           }
         ],
-        "summary": "Switch branches",
+        "summary": "Make a branch in a copy and switch to it. Refused with uncommitted changes",
+        "x-mcp-tool": "create_branch"
+      }
+    },
+    "/api/v1/copies/{name}/checkout": {
+      "post": {
+        "operationId": "checkout",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActAs"
+          },
+          {
+            "description": "The copy's name, or a group's name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "branch": {
+                    "description": "the branch",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "branch"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result, as JSON."
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "control"
+            ]
+          }
+        ],
+        "summary": "Switch a copy to a branch (a remote branch is made local). git refuses when changes would be lost",
         "x-mcp-tool": "checkout"
       }
     },
@@ -996,7 +996,7 @@
             ]
           }
         ],
-        "summary": "The copy's checks and their last results",
+        "summary": "A copy's checks and their last results",
         "x-mcp-tool": "get_checks"
       }
     },
@@ -1023,7 +1023,7 @@
               "schema": {
                 "properties": {
                   "check": {
-                    "description": "One check's name",
+                    "description": "one check's name (default: all)",
                     "type": "string"
                   }
                 },
@@ -1073,7 +1073,7 @@
             ]
           }
         ],
-        "summary": "Run one check or all of them (a job)",
+        "summary": "Run a copy's checks (all, or one) as a job",
         "x-mcp-tool": "run_checks"
       }
     },
@@ -1094,12 +1094,12 @@
             }
           },
           {
-            "description": "Only errors since the site last started",
+            "description": "only those since the copy last started",
             "in": "query",
             "name": "since_start",
             "required": false,
             "schema": {
-              "description": "Only errors since the site last started",
+              "description": "only those since the copy last started",
               "type": "boolean"
             }
           }
@@ -1144,7 +1144,7 @@
             ]
           }
         ],
-        "summary": "The site's errors",
+        "summary": "A copy's errors, grouped",
         "x-mcp-tool": "get_errors"
       }
     },
@@ -1165,12 +1165,12 @@
             }
           },
           {
-            "description": "How many lines (200 unless set)",
+            "description": "how many lines, 1 to 5000 (default 200)",
             "in": "query",
             "name": "lines",
             "required": false,
             "schema": {
-              "description": "How many lines (200 unless set)",
+              "description": "how many lines, 1 to 5000 (default 200)",
               "type": "integer"
             }
           }
@@ -1215,7 +1215,7 @@
             ]
           }
         ],
-        "summary": "The site's log",
+        "summary": "The end of a copy's site log",
         "x-mcp-tool": "get_logs"
       }
     },
@@ -1276,7 +1276,7 @@
             ]
           }
         ],
-        "summary": "Run the repository's migrations",
+        "summary": "Run a copy's migrate command",
         "x-mcp-tool": "migrate"
       }
     },
@@ -1337,7 +1337,7 @@
             ]
           }
         ],
-        "summary": "Pull the current branch",
+        "summary": "git pull --ff-only in a copy, with your GitHub access",
         "x-mcp-tool": "pull"
       }
     },
@@ -1364,7 +1364,7 @@
               "schema": {
                 "properties": {
                   "on": {
-                    "description": "true or false",
+                    "description": "true to turn it on, false to turn it off",
                     "type": "boolean"
                   }
                 },
@@ -1417,7 +1417,7 @@
             ]
           }
         ],
-        "summary": "Turn Claude Code's Remote Control on or off",
+        "summary": "Turn a copy's Remote Control on or off",
         "x-mcp-tool": "set_remote_control"
       }
     },
@@ -1444,7 +1444,7 @@
               "schema": {
                 "properties": {
                   "confirm": {
-                    "description": "The copy's name",
+                    "description": "the copy's name, to confirm",
                     "type": "string"
                   }
                 },
@@ -1497,7 +1497,7 @@
             ]
           }
         ],
-        "summary": "Reset the copy's data",
+        "summary": "Reset a copy's data; confirm must be the copy's name",
         "x-mcp-tool": "reset_data"
       }
     },
@@ -1558,7 +1558,7 @@
             ]
           }
         ],
-        "summary": "The site's state, address, health and ports",
+        "summary": "A copy's site: state, address, health and ports",
         "x-mcp-tool": "get_site"
       },
       "post": {
@@ -1636,13 +1636,13 @@
             ]
           }
         ],
-        "summary": "Start, stop or restart the site",
+        "summary": "Start, stop or restart a copy's site",
         "x-mcp-tool": "set_site"
       }
     },
     "/api/v1/copies/{name}/status": {
       "get": {
-        "operationId": "copy_status",
+        "operationId": "get_status",
         "parameters": [
           {
             "$ref": "#/components/parameters/ActAs"
@@ -1697,8 +1697,8 @@
             ]
           }
         ],
-        "summary": "Changed files, commits not pushed, stash count",
-        "x-mcp-tool": "copy_status"
+        "summary": "A copy's changed files with their status, unpushed commits per branch and stash count",
+        "x-mcp-tool": "get_status"
       }
     },
     "/api/v1/jobs/{id}": {
@@ -1758,7 +1758,7 @@
             ]
           }
         ],
-        "summary": "A long job's state, output tail and result",
+        "summary": "A background job's state (running, done or failed), the end of its output, and its result.",
         "x-mcp-tool": "get_job"
       }
     },
@@ -1810,7 +1810,7 @@
             ]
           }
         ],
-        "summary": "Whom the call runs as",
+        "summary": "Who the token belongs to, and who this call runs as.",
         "x-mcp-tool": "whoami"
       }
     }

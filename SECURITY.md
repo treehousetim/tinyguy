@@ -102,18 +102,26 @@ protections assume that, and are these:
   has the scope its endpoint needs, and that its person is active on the user list; the role
   is read from the user list at that moment, so removing an admin's role takes effect at
   once, and revoking a person refuses their tokens. A person has at most 20 tokens.
-- **API access: tailnet only, the token decides whom.** `/api/v1/` and `/mcp` are on the
-  dashboard's address, so only the tailnet reaches them, like the dashboard. A token is not a
-  way in from elsewhere: it is checked in addition to the tailnet. A call acts as the token's
+- **API access: a tailnet device, and the token decides whom.** `/api/v1/` and `/mcp` are on
+  the dashboard's address, which only the tailnet reaches. Caddy sends them to `/auth` like
+  every other request, with the browser's identity headers dropped first. For these two paths
+  (judged on the same decoded, lower-case, cleaned path Caddy routes on) `/auth` checks only the
+  device: a tailnet address that `tailscale whois` knows, not the machine's own addresses, and
+  no request from another origin. It doesn't require the device's login to be invited, and it
+  passes no person's identity: its answer names the role `api` and no login or account. The
+  dashboard then takes the caller from the `Authorization: Bearer` token alone, through the
+  helper, on every call; with no valid token it answers `401`. A request `/auth` let through
+  with the role `api` gets nothing but the API and MCP from the dashboard (any other path:
+  `403`). The browser's View as never applies to these paths. A call acts as the token's
   person, with that person's account and copies, never with more.
 - **Act-As: admins only, never as another admin, one call at a time.** An admin's token may
   send `Act-As: <login>` (the `act_as` argument in MCP). Refused: a token whose person isn't
   an admin, acting as another admin, as a revoked person, or as a login without an account.
   Nothing is remembered between calls. The same things stay the person's own as under the
-  browser's Impersonate: SSH keys, secret values and what Remove my copy's dialog shows (the
-  files, commits and diffs). Every such call is written to the audit log (`as=<person>
-  op=<what> by=<admin> via token <name>`), and the person sees the last ten on Settings →
-  Personal. The browser's Impersonate also refuses another admin.
+  browser's Impersonate: SSH keys, API tokens, GitHub tokens, setting secret values and what
+  Remove my copy's dialog shows (the files, commits and diffs). Every such call is written to the audit log (`as=<person>
+  op=<what> by=<admin> via token <name>`, and each helper operation it makes), and the person
+  sees the last ten on Settings → Personal → API tokens. The browser's Impersonate also refuses another admin.
 - **MCP: the same authentication.** `/mcp` takes the same bearer token and runs each tool
   through the same code as its REST endpoint, with the same scopes and Act-As rules. The tool
   list holds only the tools the token's scopes allow; a call to any other is refused.
