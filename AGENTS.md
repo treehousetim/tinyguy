@@ -16,10 +16,14 @@ Rules for anyone changing this repository, people and coding agents alike.
 
 ## 2. Tests
 
-- Unit tests: `python3 -m unittest discover -s tests`.
-- The installer in a throwaway Debian 13 container: `tests/container/run.sh`, and again
-  with no coding agents: `TG_AGENTS=none tests/container/run.sh`.
-- A change to a page is checked in a real browser, not only by its tests.
+- While working, run only the tests for the area of the change (for example
+  `python3 -m unittest tests.test_sshkeys`). CI runs the whole suite on every push; a
+  release waits for CI, not for a full local run.
+- No container runs, browser checks or other manual checks unless the person asks for them.
+  Tim tests releases himself.
+- The full commands, when asked for: unit tests `python3 -m unittest discover -s tests`; the
+  installer in a throwaway Debian 13 container `tests/container/run.sh`, and with no coding
+  agents `TG_AGENTS=none tests/container/run.sh`.
 
 ## 3. Upgrade safety
 
