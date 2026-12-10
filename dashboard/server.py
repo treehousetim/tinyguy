@@ -660,13 +660,15 @@ def panel_csp(files_serve: bool = False, google_fonts: bool = False) -> str:
 
 
 # A file of a person's copy (the files route): a sandboxed document with an opaque origin,
-# its own scripts and styles inline or from this origin, no network.
+# its own scripts and styles inline or from this origin, no network. No frame-ancestors: the
+# file is framed by a plugin panel, whose sandbox gives it an opaque origin, and a browser
+# compares each ancestor's origin with 'self' (which an opaque origin never matches).
 def files_csp(google_fonts: bool = False) -> str:
     g_style, g_font = (f" {GOOGLE_STYLES}", f" {GOOGLE_FONTS}") if google_fonts else ("", "")
     return ("default-src 'none'; script-src 'self' 'unsafe-inline'; "
             f"style-src 'self' 'unsafe-inline'{g_style}; font-src 'self' data:{g_font}; "
             "img-src 'self' data: blob:; media-src 'self'; connect-src 'none'; frame-src 'self'; "
-            "frame-ancestors 'self'; base-uri 'self'; form-action 'none'; sandbox allow-scripts")
+            "base-uri 'self'; form-action 'none'; sandbox allow-scripts")
 
 
 FILES_CSP = files_csp()

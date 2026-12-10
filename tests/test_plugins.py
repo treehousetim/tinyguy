@@ -1117,7 +1117,7 @@ class FileTests(PluginCase):
         self.assertIn("font-src 'self' data: https://fonts.gstatic.com;", fonts)
         self.assertEqual(srv.FILES_CSP, "default-src 'none'; script-src 'self' 'unsafe-inline'; "
                          "style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; "
-                         "media-src 'self'; connect-src 'none'; frame-src 'self'; frame-ancestors 'self'; "
+                         "media-src 'self'; connect-src 'none'; frame-src 'self'; "
                          "base-uri 'self'; form-action 'none'; sandbox allow-scripts")
         g = srv.files_csp(True)
         self.assertIn("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;", g)

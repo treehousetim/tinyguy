@@ -132,7 +132,7 @@ Content-Security-Policy (the Google hosts only with `google_fonts`):
 ```
 default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' [https://fonts.googleapis.com];
 font-src 'self' data: [https://fonts.gstatic.com]; img-src 'self' data: blob:; media-src 'self'; connect-src 'none';
-frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'none'; sandbox allow-scripts
+frame-src 'self'; base-uri 'self'; form-action 'none'; sandbox allow-scripts
 ```
 
 A panel of a plugin with `serve = true` may frame these files (`frame-src 'self'`) and show

@@ -287,8 +287,9 @@ protections assume that, and are these:
     and 8 on the machine run at once. The file is sent as a sandboxed document with an opaque
     origin: `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self'
     'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self';
-    connect-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self';
-    form-action 'none'; sandbox allow-scripts`, with `nosniff`. That plugin's panels may
+    connect-src 'none'; frame-src 'self'; base-uri 'self'; form-action 'none';
+    sandbox allow-scripts`, with `nosniff`. It has no `frame-ancestors`: its parent is the
+    plugin's sandboxed panel, whose opaque origin never matches `'self'`. That plugin's panels may
     frame these (`frame-src 'self'`). With `google_fonts = true`, its panels and files may
     also load stylesheets from fonts.googleapis.com and fonts from fonts.gstatic.com (Google
     receives those requests, with the person's address); the admin sees both before
