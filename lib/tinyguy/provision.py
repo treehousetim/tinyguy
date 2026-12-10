@@ -203,6 +203,7 @@ from . import cleanup
 from . import config as cfg
 from . import dnsjob
 from . import dnsprovider
+from . import foldertrust as ft
 from . import lists
 from . import mail
 from . import pluginapply as pa
@@ -1073,11 +1074,32 @@ rm -rf "$HOME/.local/share/claude"
 
     def ensure_person_agents(self, u: usr.User, c: cfg.Config) -> list[str]:
         """The agents installed per person (Claude Code, Grok Build, Antigravity CLI), the
-        plugins' files for the turned-on agents, and the agents' own update checks turned off."""
+        plugins' files for the turned-on agents, the agents' own update checks turned off,
+        and the turned-on agents' folder trust for the copies that qualify."""
         return [self.ensure_claude(u.unix, on=c.agents.claude),
                 self.ensure_grok(u.unix, c.agents.grok, ag.wanted(ag.AGENTS["grok"], c)),
                 self.ensure_agy(u.unix, c.agents.agy, ag.wanted(ag.AGENTS["agy"], c)),
-                *self.sync_plugins(u, c), self.sync_update_settings(u, c)]
+                *self.sync_plugins(u, c), self.sync_update_settings(u, c), self.folder_trust(u, c)]
+
+    def folder_trust(self, u: usr.User | str, c: cfg.Config, names: list[str] | None = None) -> str:
+        """The turned-on agents' folder trust (Claude Code, Codex CLI, Grok Build) recorded
+        for their copies and groups that qualify (lib/tinyguy/foldertrust.py), as them, in
+        their home folder. <names>: only these copies and groups. One line for the output."""
+        unix = u if isinstance(u, str) else u.unix
+        agents = ft.agents_on(c)
+        if not agents:
+            return "folder trust: no turned-on agent keeps one"
+        try:
+            want = ft.folders(c, self._list(unix), names)
+        except Refused as e:
+            return f"NOT OK: folder trust: {e}"
+        if self.dry_run:
+            return f"folder trust: {len(want)} folder(s) for {', '.join(ft.LABELS[a] for a in agents)}"
+        try:
+            res = run_as(unix, ft.u_trust, str(self._home(unix)), want, agents, timeout=60)
+        except (AsUserError, Refused) as e:
+            return f"NOT OK: folder trust: {e}"
+        return ("NOT OK: " if res["kept"] else "") + ft.summary(res)
 
     def agents_people_versions(self, c: cfg.Config) -> dict:
         """{login: {agent: version}} for the agents installed per person (Claude Code, and
@@ -3448,6 +3470,10 @@ cd "$HOME"
 mv "$work" "$final" || fail "couldn't move it into place"
 # A new copy has no seed marker (lib/tinyguy/serve.py): its first start seeds it.
 rm -f "$HOME/.config/tinyguy/serve/$name/seeded"
+# The agents' folder trust for it, when it qualifies (lib/tinyguy/foldertrust.py), before
+# anything starts an agent in it.
+PYTHONPATH="${TINYGUY_REPO:-}/lib" python3 -m tinyguy.foldertrust mine "$name" >/dev/null 2>&1 \
+  || echo "TINYGUY-NOTE the agents' folder trust wasn't recorded, so each agent asks whether you trust this folder"
 # In a group: the copy joins the group's folder, and the group's Claude is its Claude.
 grp=$(PYTHONPATH="${TINYGUY_REPO:-}/lib" python3 -c 'import sys
 from tinyguy import lists

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import config as cfg
 from . import dnsprovider
+from . import foldertrust
 from . import lists
 
 # The machine account's ~/.local/state/tinyguy, which the edge Caddy mounts as /etc/edge-gen
@@ -233,6 +234,18 @@ def sync(c: cfg.Config, dashboard_file: Path = DASHBOARD_FILE, tls_dns_file: Pat
     return changes
 
 
+def _trust(c: cfg.Config, mine: lists.PersonalList, names: list[str]) -> None:
+    """The agents' folder trust for a group's folder and its copies, where they move or are
+    made (lib/tinyguy/foldertrust.py); a line when something was recorded or left."""
+    try:
+        res = foldertrust.mine(c, mine, names)
+    except (OSError, TimeoutError) as e:
+        print(f"folder trust: {e}", file=sys.stderr)
+        return
+    if res["kept"] or any(res["written"].values()):
+        print(foldertrust.summary(res))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tinyguy-render")
     ap.add_argument("what", choices=["sync", "dashboard", "check", "domain", "dashboard-host", "path", "users",
@@ -260,12 +273,17 @@ def main(argv: list[str] | None = None) -> int:
     if a.what == "ungroup":         # name and its members given (the definition may be gone already)
         for line in ungroup(a.name, a.members):
             print(line)
+        try:                        # the copies, back in ~/projects
+            _trust(c, lists.load_mine(), a.members)
+        except (lists.ListError, OSError):
+            pass
         return 0
     if a.what == "groups":          # every group you have a member copy of (after a clone)
         for w in mine.groups:
             if any((m.path / ".git").is_dir() for m in w.members):
                 for line in sync_workspace(w):
                     print(line)
+                _trust(c, mine, [w.name])
         return 0
     if a.what == "workspace":
         # One workspace's folder in the running account's ~/projects (each person
@@ -279,6 +297,7 @@ def main(argv: list[str] | None = None) -> int:
             return 3
         for line in sync_workspace(w):
             print(line)
+        _trust(c, mine, [w.name])
         return 0
     if a.what == "check":
         print(f"ok: {path.name}: {len(c.catalog_repos)} repositories in the catalog, "

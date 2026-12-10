@@ -277,6 +277,18 @@ What it doesn't protect against:
 - **A repository's own settings in its Claude session.** A repository's `.tinyguy.toml`
   `[env]` reaches that person's site and Claude session as written. It affects only the
   person who copied the repository.
+- **Folder trust for the catalog's repositories.** Tiny Guy records the coding agents' "Do
+  you trust the files in this folder?" answer as yes for a person's copy of a catalog
+  repository (added from the catalog, or a New copy while the repository is a catalog entry),
+  a copy an admin gave them, and a copy from the earlier shared list, and for a group's folder
+  whose copies are all of these (Claude Code's `~/.claude.json`, Codex CLI's
+  `~/.codex/config.toml`, Grok Build's `~/.grok/trusted_folders.toml`, written as the person;
+  lib/tinyguy/foldertrust.py). So in that person's copy, the repository's own `.claude`
+  settings, hooks and MCP servers (and Codex CLI's and Grok Build's project configuration,
+  hooks and MCP servers) load and run when the agent starts, with no prompt. An admin who adds
+  a repository to the catalog or gives it to someone decides this for everyone who copies it.
+  A repository a person adds from GitHub keeps the prompt. Tiny Guy never removes an answer it
+  recorded, so a copy stays trusted after its entry is removed from the catalog.
 - **A compromised GitHub account.** Upgrades trust what the repository's GitHub account
   publishes as a release (on `main`); release tags aren't signed. Machines with
   `[upgrade] auto = true` (the Settings page's **Install new releases automatically**) install a

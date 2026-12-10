@@ -63,6 +63,16 @@ OLD_STATE = {
             "groups.d/kaw.toml": 'name = "kaw"\nlabel = "KAW"\nprojects = ["kawmeetup-app-2", "web"]\n',
         },
     },
+    # v0.18.30: the catalog and each person's list; no folder trust recorded for anyone
+    "0004-folder-trust": {
+        "config": "[agents]\nagy = false\n",
+        "files": {
+            "catalog.d/org__web.toml": 'repo = "Org/web"\nlabel = "Web"\n',
+            "lists/tg-no-such-account.json": json.dumps({"version": 1, "copies": [
+                {"name": "web", "repo": "Org/web", "branch": "", "label": "Web", "origin": "catalog",
+                 "added": 1765000000}], "groups": []}),
+        },
+    },
 }
 
 
@@ -106,7 +116,16 @@ def check_0003(t, text):
     t.assertEqual(c.catalog_group("kaw").repos, ("tim/KAWMEETUP-APP", "Org/web"))
 
 
-CHECKS = {"0001-messaging-plugin": check_0001, "0002-gemini-to-agy": check_0002, "0003-personal-lists": check_0003}
+def check_0004(t, text):
+    # nothing outside people's home folders changes; a person without an account is skipped
+    config, files = old_state("0004-folder-trust")
+    t.assertEqual(text, BASE + "\n" + config)
+    for rel, body in files.items():
+        t.assertEqual((TMP / rel).read_text(), body)
+
+
+CHECKS = {"0001-messaging-plugin": check_0001, "0002-gemini-to-agy": check_0002, "0003-personal-lists": check_0003,
+          "0004-folder-trust": check_0004}
 
 
 def ids():

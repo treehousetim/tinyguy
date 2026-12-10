@@ -89,6 +89,20 @@ your list" and **Add repository**.
   `config.toml.lists.bak`). projects.d and groups.d stay as they were. A `[[project]]` added
   to config.toml afterwards is read as a catalog entry, and copied into the catalog by the
   next upgrade.
+- **Folder trust.** Claude Code, Codex CLI and Grok Build ask "Do you trust the files in this
+  folder?" the first time they start in a folder. Tiny Guy answers yes for you, in your own
+  settings files, for these copies: one added from the catalog, one an admin gave you, one
+  from the earlier shared list, and a New copy of a repository that is in the catalog (not
+  removed). It does the same for a group's folder when every copy in the group is one of
+  these. A copy you added from GitHub keeps the question, and so does a New copy of a
+  repository that isn't in the catalog. The answer is recorded when the copy is cloned, when
+  a group's folder is made or its copies move, when an admin saves the Agents tab, and once
+  for the copies you had when the machine upgraded to this release. It goes in
+  `~/.claude.json` (`projects["<folder>"].hasTrustDialogAccepted`), `~/.codex/config.toml`
+  (`[projects."<folder>"] trust_level = "trusted"`) and `~/.grok/trusted_folders.toml`, for
+  the agents that are turned on (nothing in `~/.claude.json` while Claude Code is off). Tiny
+  Guy only adds these answers; it never removes one. Antigravity CLI (`agy`) keeps its own
+  answer in a form Tiny Guy can't write, so it still asks.
 
 ### Removing your copy
 
