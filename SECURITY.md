@@ -82,7 +82,7 @@ protections assume that, and are these:
     `/etc/ssh/sshd_config.d/30-tinyguy-people.conf`, which adds each active person with at least
     one key to sshd's `AllowUsers` and sets the rules above for them alone; while it is off, or
     nobody has a key, the file doesn't exist and sshd lets in only the machine account and
-    root. Each new file is checked with `sshd -t`, and with `sshd -T` for each person and for
+    root. Each file it writes is checked with `sshd -t`, and with `sshd -T` for each person and for
     the machine account and root, before sshd reloads; a failed check puts the previous file
     back.
   - **Revoking a person** (`dev users revoke`, the Users page) deletes their keys and takes

@@ -401,6 +401,10 @@ class HelperTests(unittest.TestCase):
     def test_the_switch_lets_in_active_people_with_a_key(self):
         self.ask("ssh_key_add", key=line(seed=1))
         self.assertIn("admins only", self.admin("ssh_settings", role="member", enabled=True)["error"])
+        # "admin" in the request isn't enough: the user list says pat is a member
+        for op, kw in (("ssh_settings", {"enabled": True}), ("ssh_get", {}), ("ssh_remove", {"account": "pat", "id": "x"})):
+            with self.assertRaises(provision.Refused):
+                self.h.handle({"op": op, "actor": "pat@example.com", "role": "admin", **kw})
         self.assertIn("true or false", self.admin("ssh_settings", enabled="yes")["error"])
         r = self.admin("ssh_settings", enabled=True)
         self.assertEqual(r, {"ok": True, "enabled": True, "allowed": ["pat"]})

@@ -5063,7 +5063,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
     def op_ssh_get(self, req: dict) -> dict:
         """Settings → Machine → SSH for people: the switch, everyone's keys (each active person,
         and anyone else with a key file), and who sshd lets in now."""
-        self._admin(req)
+        self._catalog_admin(req)        # an admin on the user list, not only in the request
         s = sshkeys.read_settings(self.ssh_settings)
         have = set(sshkeys.accounts_with_keys(self.ssh_keys_dir))
         allowed = sshkeys.current(self.ssh_conf)
@@ -5080,7 +5080,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         return out
 
     def op_ssh_settings(self, req: dict) -> dict:
-        actor = self._admin(req)
+        actor = self._catalog_admin(req).login
         on = req.get("enabled")
         if not isinstance(on, bool):
             raise Refused("enabled must be true or false")
@@ -5099,7 +5099,7 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         return out
 
     def op_ssh_remove(self, req: dict) -> dict:
-        actor = self._admin(req)
+        actor = self._catalog_admin(req).login
         unix = str(req.get("account", ""))
         if not usr.UNIX_RE.fullmatch(unix):
             raise Refused("there is no such account")
