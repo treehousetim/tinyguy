@@ -103,7 +103,7 @@ AGENTS: dict[str, Agent] = {a.id: a for a in (
     Agent("agy", "agy", ("agy",), "person", "", "1.5.25",
           "agy", "Choose Google OAuth; open the link it prints, sign in, and paste the code it shows back here.",
           "A Google account (Google AI Pro and Ultra included), or a Google Cloud project.",
-          (".gemini/antigravity-cli/antigravity-oauth-token",), (), ".gemini/AGENTS.md", False, True,
+          (".gemini/antigravity-cli/antigravity-oauth-token",), (), ".gemini/AGENTS.md", False, False,
           (("AGY_CLI_DISABLE_AUTO_UPDATE", "true"), ("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")), exact=False,
           full_label="agy (Antigravity CLI)"),
 )}

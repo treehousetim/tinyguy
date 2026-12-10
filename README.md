@@ -397,10 +397,8 @@ password is in the password manager (docs/NEW-SERVER.md).
 
 ## Agents
 
-> **Codex CLI and Antigravity CLI are untested on real accounts** until people use them.
-> Antigravity CLI has been installed in a Debian container and run up to its sign-in link;
-> no one has signed in with it through Tiny Guy yet. Claude Code and Grok Build are used
-> with real accounts.
+> **Codex CLI is untested on real accounts** until people use it. Claude Code, Grok Build and
+> agy (Antigravity CLI) are used with real accounts.
 
 > **Gemini CLI isn't one of Tiny Guy's agents.** Since June 18, 2026 it doesn't serve
 > personal Google accounts (Google AI Pro and Ultra, and the no-cost Gemini Code Assist for
