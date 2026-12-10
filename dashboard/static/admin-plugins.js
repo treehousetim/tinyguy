@@ -103,7 +103,7 @@
       el("div", { class: "muted plugin-origin", text: `Commit ${short(p.commit)} · from ${p.source}` +
         (p.installed ? ` · installed ${fmtTime(p.installed)}${p.by ? ` by ${p.by}` : ""}` : "") }),
       blocked.length ? el("div", { class: "msg bad", text: `Unlinked because a program of that name is on root's PATH: ${blocked.join(", ")}.` }) : null,
-      el("div", { class: "muted dns-help", text: m.description || "" }),
+      el("div", { class: "muted dns-help" }, `${m.description || ""} `, readMore(m)),
       p.error ? el("div", { class: "msg bad", text: p.error }) : null,
       p.compatible === false ? el("div", { class: "msg bad", text: `It needs Tiny Guy ${m.requires} or newer.` }) : null,
       p.previous ? el("div", { class: "muted dns-help", text: `The previous version, ${p.previous}, is kept until this one is turned on without a failure.` }) : null,
@@ -111,6 +111,13 @@
   }
 
   // ---------------------------------------------------------------- available
+  // The plugin's page (its folder in the source, where the host shows its README), https only.
+  function readMore(m) {
+    const url = (m || {}).homepage || "";
+    return /^https:\/\//.test(url) ? el("a", { class: "plugin-read-more", href: url, target: "_blank", rel: "noopener noreferrer",
+      text: "Read more" }) : null;
+  }
+
   function versionLabel(v) {
     const why = v.moved ? " (moved since this machine first saw it: refused)" : v.error ? " (invalid)" : !v.compatible ? ` (needs Tiny Guy ${(v.manifest || {}).requires})` : "";
     return `${v.version}${why}`;
@@ -122,9 +129,12 @@
     const v = p.versions.find((x) => x.compatible && !x.moved && !x.error);
     const have = (info.installed || {})[p.id];
     const head = el("header", { class: "plugin-card-head" }, el("b", { text: p.name }));
-    const body = el("div", { class: "plugin-card-body" }, el("div", { class: "muted dns-help", text: `${p.description} (${p.id})` }));
+    const desc = el("div", { class: "muted dns-help", text: `${p.description} (${p.id}) ` });
+    const body = el("div", { class: "plugin-card-body" }, desc);
     const box = el("div", { class: "plugin-card" }, head,
       el("div", { class: "plugin-card-job", id: `plugin-job-avail-${p.id}`, hidden: true }), body);
+    const more = readMore((v || p.versions[0] || {}).manifest);
+    if (more) desc.append(more);
     if (p.path_moved) body.append(el("div", { class: "msg bad", text: `Its folder in the source changed (from ${p.pinned_path}/ to ${p.path}/) since this machine first saw it: refused.` }));
     if (have) {        // its card under Installed has its version, Update and the rest
       head.append(el("span", { class: "badge ok plugin-card-btns", text: "installed" }));
