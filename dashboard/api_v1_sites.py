@@ -2,7 +2,8 @@
 
 Each handler calls the account helper op the dashboard's own buttons call
 (copies, serve, site_log, migrate, reset, checks, checks_run, errors, rc), as the
-person the call runs as."""
+person the call runs as. Remote Control's state comes from rc_status
+(lib/tinyguy/remotecontrol.py)."""
 from __future__ import annotations
 
 from api_v1 import ApiError, route
@@ -100,6 +101,36 @@ def errors(ctx, params, body):
     since = str(params.get("since_start", "")).lower() in ("1", "true", "yes")
     r = ctx.helper({"op": "errors", "name": params["name"], "since_start": since})
     return 200, {k: v for k, v in r.items() if k != "ok"}
+
+
+RC_FIELDS = ("on", "state", "session_name", "agent", "started_at", "last_activity", "url", "group")
+
+
+def _rc_entry(e: dict) -> dict:
+    return {k: e[k] for k in RC_FIELDS if k in e}
+
+
+@route("GET", "/copies/{name}/rc", scope="read", mcp="get_remote_control",
+       summary="A copy's or group's Remote Control: on; state (connected: Claude runs with Remote Control and "
+               "its screen changed in the last 5 minutes; idle: it runs and its screen hasn't changed for "
+               "longer; offline: on, with no such Claude running; off); session_name, the name the Claude app "
+               "shows; agent; started_at and last_activity (seconds since 1970); url, the session on claude.ai, "
+               "when Claude Code's files show it; group, for a copy in a group (the group's Claude is its Claude)")
+def rc_get(ctx, params, body):
+    r = ctx.helper({"op": "rc_status", "name": params["name"]})
+    e = (r.get("sessions") or {}).get(params["name"])
+    if e is None:
+        raise ApiError(404, "not_found", f"you have no copy or group called {params['name']}")
+    return 200, _rc_entry(e)
+
+
+@route("GET", "/remote-control", scope="read", mcp="list_remote_control",
+       summary="Every Remote Control that is on, across your copies and groups: each one's name, kind "
+               "(copy or group) and the fields of GET /copies/{name}/rc")
+def rc_list(ctx, params, body):
+    r = ctx.helper({"op": "rc_status"})
+    return 200, {"sessions": [{"name": n, "kind": e.get("kind", "copy"), **_rc_entry(e)}
+                              for n, e in (r.get("sessions") or {}).items() if e.get("on")]}
 
 
 @route("POST", "/copies/{name}/rc", scope="control", mcp="set_remote_control",

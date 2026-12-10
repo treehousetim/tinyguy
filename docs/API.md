@@ -57,7 +57,7 @@ A token has one or more scopes. A call needs the scope its endpoint names.
 
 | Scope | Allows |
 |---|---|
-| `read` | Everything that only reads: your copies, their status and branches, sites, logs, checks, errors, agents and their screens, jobs, `GET /me`. |
+| `read` | Everything that only reads: your copies, their status and branches, sites, logs, checks, errors, Remote Control, agents and their screens, jobs, `GET /me`. |
 | `control` | Changing copies and sites: making a copy, removing one, making and switching branches, pulling, starting and stopping a site, migrating, resetting, running checks, Remote Control. |
 | `agents` | Starting and stopping coding agents, and sending them prompts. |
 | `admin` | Admins only. No endpoint uses it yet. |
@@ -148,7 +148,7 @@ All under `/api/v1`. The scope each needs is in brackets.
 |---|---|
 | `GET /me` [read] | whom the call runs as: login, account (`unix`), role, `acting_as`, and the token's name, scopes, expiry (seconds since 1970) and person |
 | `GET /jobs/{id}` [read] | a long job's state (Jobs, below) |
-| `GET /copies` [read] | `{"copies": [...]}`: repository, branch, uncommitted changes, commits not pushed, the last commit, the site, the group, and when a removed one was removed (the agents: `GET /copies/{name}/agents`) |
+| `GET /copies` [read] | `{"copies": [...]}`: repository, branch, uncommitted changes, commits not pushed, the last commit, the site, the group, Remote Control (`remote_control`, the fields of `GET /copies/{name}/rc`), and when a removed one was removed (the agents: `GET /copies/{name}/agents`) |
 | `GET /copies/{name}` [read] | one copy, with more detail |
 | `POST /copies` [control] | add a copy to your list and clone it: `{"from": "catalog"\|"list"\|"github", "repo", "branch"?, "name"?}`; a job |
 | `DELETE /copies/{name}` [control] | remove your copy (the same as **Remove my copy**: only when nothing in it would be lost): `{"removed": true, "delete_on"}`, or `409` with what blocks it |
@@ -165,13 +165,53 @@ All under `/api/v1`. The scope each needs is in brackets.
 | `GET /copies/{name}/checks` [read] | the copy's checks and their last results |
 | `POST /copies/{name}/checks/run` [control] | `{"check"?}`: run one check, or all of them; a job |
 | `GET /copies/{name}/errors` [read] | the site's errors, `?since_start=true` for those since it last started |
+| `GET /copies/{name}/rc` [read] | a copy's or group's Remote Control (Remote Control, below) |
 | `POST /copies/{name}/rc` [control] | `{"on": true\|false}`: Claude Code's Remote Control |
+| `GET /remote-control` [read] | `{"sessions": [...]}`: every Remote Control of yours that is on, copies and groups |
 | `GET /copies/{name}/agents` [read] | each agent turned on: installed, running, seconds its window has been quiet |
 | `POST /copies/{name}/agents/{agent}` [agents] | `{"action": "start"\|"stop"}` |
 | `POST /copies/{name}/agents/{agent}/prompt` [agents] | `{"text", "wait"?, "lines"?}` (above) |
 | `GET /copies/{name}/agents/{agent}/screen` [read] | the last lines of the agent's window, `?lines=80` |
 
 `{agent}` is `claude`, `codex`, `grok` or `agy`, among those an admin turned on.
+
+## Remote Control
+
+Remote Control runs a copy's (or group's) Claude so the Claude app and claude.ai/code show
+it. `GET /copies/{name}/rc` takes a copy's or a group's name:
+
+```sh
+curl -s -H "$AUTH" $TG/copies/shop/rc
+```
+```json
+{"on": true, "state": "idle", "session_name": "tg-tim-shop", "agent": "claude",
+ "started_at": 1765380000, "last_activity": 1765383600,
+ "url": "https://claude.ai/code/session_01AbC…"}
+```
+
+| Field | |
+|---|---|
+| `on` | Remote Control is turned on for it |
+| `state` | `connected`: Claude runs with Remote Control and its screen changed in the last 5 minutes. `idle`: it runs and its screen hasn't changed for 5 minutes or more. `offline`: Remote Control is on and no Claude with Remote Control runs (it is starting, restarting after an exit, or stopped). `off`: Remote Control is off |
+| `session_name` | the session's name in the Claude app: the running Claude's; with none running, the name its next start gives |
+| `agent` | `claude` |
+| `started_at` | when the running Claude started (seconds since 1970); left out when none runs |
+| `last_activity` | when Claude's window last changed on screen (seconds since 1970); left out when the window isn't there |
+| `url` | the session on claude.ai, read from Claude Code's own files for the folder; left out when they don't show it for the running Claude |
+| `group` | for a copy in a group: the group, whose Claude is this copy's Claude |
+
+`state` says whether Claude runs, and how recently its screen changed. Whether the Claude app or
+claude.ai has the session open isn't known on the machine.
+
+**Session names** are `tg-<account>-<copy or group>`, at most 64 characters, so two people's
+copies of the same repository, and your own repeat copies, have different names. Claude takes
+its name when it starts: a Claude that started under an earlier release keeps the name it
+started with (`session_name` shows it) until it starts again, when Remote Control is turned
+off and on, or the machine restarts.
+
+`GET /remote-control` lists every copy and group of yours with Remote Control on, each with
+its `name`, `kind` (`copy` or `group`) and the fields above. It lists only your own; an admin
+sees another person's with Act-As.
 
 ## Jobs
 
@@ -336,7 +376,9 @@ Restart Claude Desktop after changing it.
 | `get_checks` | `GET /copies/{name}/checks` | read |
 | `run_checks` | `POST /copies/{name}/checks/run` | control |
 | `get_errors` | `GET /copies/{name}/errors` | read |
+| `get_remote_control` | `GET /copies/{name}/rc` | read |
 | `set_remote_control` | `POST /copies/{name}/rc` | control |
+| `list_remote_control` | `GET /remote-control` | read |
 | `list_agents` | `GET /copies/{name}/agents` | read |
 | `start_stop_agent` | `POST /copies/{name}/agents/{agent}` | agents |
 | `prompt_agent` | `POST /copies/{name}/agents/{agent}/prompt` | agents |

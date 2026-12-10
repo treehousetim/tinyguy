@@ -186,6 +186,10 @@ Their list and the catalog (any active person; each uses their *own* GitHub logi
   clone         {login, name}                  -> gh repo clone into their ~/projects/<name>
                                                   (then Remote Control for it, if they're logged in to Claude)
   rc            {login, name, on}              -> Remote Control for their copy on / off / (on=restart) restart
+  rc_status     {login, name?}                 -> Remote Control of each of their copies and groups (or of one):
+                                                  on, state, session name, when its Claude started, the last
+                                                  screen change, the claude.ai address when Claude Code's
+                                                  files show it (lib/tinyguy/remotecontrol.py)
   serve         {login, name, on}              -> their copy's dev site on / off / restart (ports, route, service)
   site_log      {login, name, lines?}          -> the last `lines` (200; 1-5000) of its site's log, read as them
                                                   (journalctl --user, as the copy's Logs terminal)
@@ -257,6 +261,7 @@ from . import pluginapply as pa
 from . import pluginjob
 from . import plugins as pl
 from . import reboot as rb
+from . import remotecontrol as rcs
 from . import serve as srv
 from . import sshkeys
 from . import users as usr
@@ -719,7 +724,7 @@ class Helper:
                      # helper's own (at most CALL_SLOTS at once)
                      "plugin_call", "ssh_keys", "ssh_get", "site_log",
                      # read the person's tmux windows, as them
-                     "agent_list", "agent_screen"}
+                     "agent_list", "agent_screen", "rc_status"}
     # Operations that change only what is their own (a copy's data, the seed folders), for
     # minutes at a time: they don't hold the change lock (op_reset takes it to start a copy).
     # cleanup_run runs for minutes: it takes the change lock for each copy it deletes.
@@ -3719,6 +3724,29 @@ esac
         state = self.rc_set(u, name, on)
         audit("rc", f"name={name} {on} -> {state}", u.login)
         return {"ok": True, "name": name, "rc": state}
+
+    def op_rc_status(self, req: dict) -> dict:
+        """Remote Control of each copy and group on their list, or of the one called name
+        (remotecontrol.describe), read as them. A copy in a group carries the group's name:
+        the group's Claude is that copy's."""
+        u = self._active(req)
+        lst = self._list(u)
+        kinds = {p.name: "copy" for p in lst.copies}
+        kinds.update({w.name: "group" for w in lst.groups})
+        name = str(req.get("name", "") or "")
+        if name and name not in kinds:
+            return {"ok": False, "code": "not_found", "error": f"you have no copy or group called {name}"}
+        names = [name] if name else list(kinds)
+        facts = {} if self.dry_run or not names else run_as(u.unix, rcs.u_facts, str(self._home(u)), names, timeout=30)
+        now = int(time.time())
+        out = {}
+        for n in names:
+            e = {"name": n, "kind": kinds[n], **rcs.describe(u.unix, n, facts.get(n) or {}, now)}
+            g = lst.workspace_of(n) if kinds[n] == "copy" else None
+            if g is not None:
+                e["group"] = g.name
+            out[n] = e
+        return {"ok": True, "account": u.unix, "sessions": out}
 
     # Get my copy runs as its own background job (a transient systemd unit, as the
     # person), so it survives a closed tab, a reload, and a restart of this helper. It

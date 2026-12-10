@@ -436,7 +436,7 @@ Every change is logged with who made it: `journalctl -t tinyguy-users`.
 ## Groups
 
 A **group** is a set of your copies worked on together by **one Claude**, with one Remote
-Control name (`tg-<group>`). Groups are on each person's own list: making, renaming or
+Control name (`tg-<account>-<group>`). Groups are on each person's own list: making, renaming or
 ungrouping one moves only your own copies.
 
 - **Make one** on the dashboard: **New group** (beside Add repository), then a name and two or

@@ -183,7 +183,7 @@
             ]
           }
         ],
-        "summary": "Your copies: repository, branch, changes, commits ahead, last commit and site",
+        "summary": "Your copies: repository, branch, changes, commits ahead, last commit, site and Remote Control",
         "x-mcp-tool": "list_copies"
       },
       "post": {
@@ -1342,6 +1342,65 @@
       }
     },
     "/api/v1/copies/{name}/rc": {
+      "get": {
+        "operationId": "get_remote_control",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActAs"
+          },
+          {
+            "description": "The copy's name, or a group's name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result, as JSON."
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "A copy's or group's Remote Control: on; state (connected: Claude runs with Remote Control and its screen changed in the last 5 minutes; idle: it runs and its screen hasn't changed for longer; offline: on, with no such Claude running; off); session_name, the name the Claude app shows; agent; started_at and last_activity (seconds since 1970); url, the session on claude.ai, when Claude Code's files show it; group, for a copy in a group (the group's Claude is its Claude)",
+        "x-mcp-tool": "get_remote_control"
+      },
       "post": {
         "operationId": "set_remote_control",
         "parameters": [
@@ -1812,6 +1871,58 @@
         ],
         "summary": "Who the token belongs to, and who this call runs as.",
         "x-mcp-tool": "whoami"
+      }
+    },
+    "/api/v1/remote-control": {
+      "get": {
+        "operationId": "list_remote_control",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActAs"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result, as JSON."
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Every Remote Control that is on, across your copies and groups: each one's name, kind (copy or group) and the fields of GET /copies/{name}/rc",
+        "x-mcp-tool": "list_remote_control"
       }
     }
   },

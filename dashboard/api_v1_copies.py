@@ -39,11 +39,26 @@ def _entry(name: str, item: dict, live: dict, git: dict, group: str) -> dict:
     return out
 
 
+def _remote_control(ctx) -> dict:
+    """Each copy's Remote Control (the helper's rc_status), without the name, kind and group
+    the copy's entry has already; {} when it can't be read, so the copies are listed without it."""
+    try:
+        sessions = ctx.helper({"op": "rc_status"}).get("sessions") or {}
+    except ApiError:
+        return {}
+    return {n: {k: v for k, v in e.items() if k not in ("name", "kind", "group")} for n, e in sessions.items()}
+
+
 def _all(ctx) -> dict:
     items, groups = _mine(ctx)
     live = ctx.helper({"op": "copies"}).get("copies") or {}
     git = ctx.helper({"op": "copies_git"}).get("copies") or {}
-    return {n: _entry(n, i, live.get(n) or {}, git.get(n) or {}, groups.get(n, "")) for n, i in items.items()}
+    rc = _remote_control(ctx)
+    out = {n: _entry(n, i, live.get(n) or {}, git.get(n) or {}, groups.get(n, "")) for n, i in items.items()}
+    for n, e in out.items():
+        if n in rc:
+            e["remote_control"] = rc[n]
+    return out
 
 
 def _one(ctx, name: str) -> dict:
@@ -54,7 +69,7 @@ def _one(ctx, name: str) -> dict:
 
 
 @route("GET", "/copies", scope="read", mcp="list_copies",
-       summary="Your copies: repository, branch, changes, commits ahead, last commit and site")
+       summary="Your copies: repository, branch, changes, commits ahead, last commit, site and Remote Control")
 def copies(ctx, params, body):
     return 200, {"copies": list(_all(ctx).values())}
 

@@ -53,22 +53,15 @@ printf '\033]0;%s · %s\007' "$agent" "$name"
 want_shell=0
 trap 'want_shell=1' INT
 # Remote Control: on while ~/.config/tinyguy/rc/<name> exists
-# (the dashboard's switch). Named tg-<first 4 of the GitHub org>-<branch>, where a
-# ticket branch (PROJ-258-remove-…) gives its number and any other branch its first 5
-# characters, plus the copy's number for repeat copies (web-2 -> -2). For example-org:
-# tg-exam-main, tg-exam-258, tg-exam-main-2. The branch is read at each start, so a
-# restart after switching branches renames it.
+# (the dashboard's switch). Named tg-<account>-<copy or group>, at most 64 characters
+# (lib/tinyguy/remotecontrol.py session_name makes the same one), so each person's
+# copies have names of their own in the Claude app: tg-tim-shop, tg-ana-shop-2. The
+# name is given when Claude starts; a running Claude keeps the name it started with.
 rc_args() {
   [ -f "$HOME/.config/tinyguy/rc/$name" ] || return 0
-  local org b n
-  # A workspace (a plain folder, not a clone): tg-<workspace>, e.g. tg-shop.
-  if ! git rev-parse --git-dir >/dev/null 2>&1; then printf '%s\0' --remote-control "tg-$name"; return 0; fi
-  org=$(git remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/]+)/[^/]+$#\1#')
-  b=$(git branch --show-current 2>/dev/null); [ -n "$b" ] || b=$(git rev-parse --short HEAD 2>/dev/null)
-  if [[ $b =~ ^[A-Za-z]+-([0-9]+) ]]; then n="tg-${org:0:4}-${BASH_REMATCH[1]}"
-  else n="tg-${org:0:4}-${b:0:5}"; fi
-  [[ $name =~ -([0-9]+)$ ]] && n+="-${BASH_REMATCH[1]}"
-  printf '%s\0' --remote-control "$n"
+  local n
+  n="tg-$(id -un)-$name"
+  printf '%s\0' --remote-control "${n:0:64}"
 }
 while true; do
   rc=()
