@@ -789,16 +789,23 @@ button.errors-link { border: 0; background: none; padding: 0; font: inherit; col
   grid-template-columns: repeat(auto-fill, minmax(min(100%, max(320px, calc(50% - 6px))), 1fr)); margin: 6px 0 14px; }
 .plugin-grid > .muted, .plugin-grid-head { grid-column: 1 / -1; }
 .plugin-grid-head { margin: 6px 0 0; }
-.plugin-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px;
+/* a card: the title bar (name, version, state), the buttons, then what it is and does */
+.plugin-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
-.plugin-card .agent-version-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-.plugin-card-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
-.plugin-card-foot .dns-actions { margin: 0; }
+.plugin-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 10px 14px;
+  background: var(--bg); border-bottom: 1px solid var(--border); }
+.plugin-card-head b { font-size: 15px; }
+.plugin-card-version { font-family: var(--mono, ui-monospace, monospace); font-size: 13px; color: var(--muted); }
+.plugin-card-head .badge { margin-left: auto; }
+.plugin-card-acts { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.plugin-card-acts .dns-actions { margin: 0; }
+.plugin-card-acts label { display: inline-flex; align-items: center; gap: 6px; }
+.plugin-card-body { padding: 8px 14px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .plugin-points { margin: 4px 0 8px; padding-left: 20px; font-size: 13px; }
 .plugin-settings fieldset { margin: 6px 0; }
 .plugin-sources { margin: 4px 0 8px; padding-left: 20px; }
 .plugin-sources li { margin: 4px 0; overflow-wrap: anywhere; }
-.plugin-origin, .plugin-request, .plugin-card .agent-version-line { overflow-wrap: anywhere; min-width: 0; }
+.plugin-origin, .plugin-request, .plugin-card-head { overflow-wrap: anywhere; min-width: 0; }
 .plugin-request { margin: 8px 0; }
 #plugins-card button:disabled { opacity: .5; cursor: not-allowed; }
 #plugins-card button:disabled:hover { border-color: var(--border); }

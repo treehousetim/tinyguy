@@ -75,11 +75,9 @@
   function installedCard(pid, p) {
     const m = p.manifest || { name: pid, points: [] };
     const update = (info.updates || []).find((u) => u.id === pid);
-    const head = el("div", { class: "agent-version-line" },
-      el("b", { text: `${m.name} ${p.version}` }),
-      el("span", { class: p.on ? "badge ok" : "badge", text: p.on ? "on" : "off" }),
-      el("span", { class: "muted plugin-origin", text: ` commit ${short(p.commit)} · from ${p.source}` +
-        (p.installed ? ` · installed ${fmtTime(p.installed)}${p.by ? ` by ${p.by}` : ""}` : "") }));
+    const head = el("header", { class: "plugin-card-head" },
+      el("b", { text: m.name }), el("span", { class: "plugin-card-version", text: p.version }),
+      el("span", { class: p.on ? "badge ok" : "badge", text: p.on ? "on" : "off" }));
     const acts = el("div", { class: "dns-actions" });
     if (update) {      // an update: only that, until it is installed
       const up = el("button", { type: "button", class: "primary", text: `Update to ${update.newest}`, disabled: !canAct(),
@@ -100,13 +98,16 @@
     }
     const blocked = (info.blocked || {})[pid] || [];
     return el("div", { class: "plugin-card" }, head,
+      el("div", { class: "plugin-card-acts" }, acts, el("div", { id: `plugin-job-${pid}`, hidden: true })),
+      el("div", { class: "plugin-card-body" },
+      el("div", { class: "muted plugin-origin", text: `Commit ${short(p.commit)} · from ${p.source}` +
+        (p.installed ? ` · installed ${fmtTime(p.installed)}${p.by ? ` by ${p.by}` : ""}` : "") }),
       blocked.length ? el("div", { class: "msg bad", text: `Unlinked because a program of that name is on root's PATH: ${blocked.join(", ")}.` }) : null,
       el("div", { class: "muted dns-help", text: m.description || "" }),
       p.error ? el("div", { class: "msg bad", text: p.error }) : null,
       p.compatible === false ? el("div", { class: "msg bad", text: `It needs Tiny Guy ${m.requires} or newer.` }) : null,
       p.previous ? el("div", { class: "muted dns-help", text: `The previous version, ${p.previous}, is kept until this one is turned on without a failure.` }) : null,
-      el("div", { class: "dns-help", text: "When it is on, it:" }), points(m.points), settingsForm(pid, p),
-      el("div", { class: "plugin-card-foot" }, acts, el("div", { id: `plugin-job-${pid}`, hidden: true })));
+      el("div", { class: "dns-help", text: "When it is on, it:" }), points(m.points), settingsForm(pid, p)));
   }
 
   // ---------------------------------------------------------------- available
@@ -118,11 +119,17 @@
   function availableCard(source, p) {
     const usable = p.versions.filter((v) => v.compatible && !v.moved && !v.error);
     const have = (info.installed || {})[p.id];
+    const newest = (usable[0] || p.versions[0] || {}).version;
     const box = el("div", { class: "plugin-card" },
-      el("div", { class: "agent-version-line" }, el("b", { text: p.name }), el("span", { class: "muted", text: ` (${p.id})` }),
-        have ? el("span", { class: "badge", text: `installed: ${have.version}` }) : null),
-      el("div", { class: "muted dns-help", text: p.description }));
-    if (!p.versions.length) { box.append(el("div", { class: "muted dns-help", text: "No release yet (no tag such as " + `${p.path}/v1.0.0).` })); return box; }
+      el("header", { class: "plugin-card-head" }, el("b", { text: p.name }),
+        newest ? el("span", { class: "plugin-card-version", text: newest }) : null,
+        have ? el("span", { class: "badge", text: `installed: ${have.version}` }) : null));
+    const body = el("div", { class: "plugin-card-body" }, el("div", { class: "muted dns-help", text: `${p.description} (${p.id})` }));
+    if (!p.versions.length) {
+      body.append(el("div", { class: "muted dns-help", text: "No release yet (no tag such as " + `${p.path}/v1.0.0).` }));
+      box.append(body);
+      return box;
+    }
     const id = `pv-${p.id}-${Math.abs(hash(source.url))}`;
     const sel = el("select", { id }, ...p.versions.map((v) => el("option", { value: v.version, text: versionLabel(v),
       disabled: v.moved || !!v.error || !v.compatible })));
@@ -147,10 +154,11 @@
       act(go, "/api/admin/plugins/install", { id: p.id, source: source.url, version: sel.value, commit: v.commit },
         `Installing ${p.name} ${sel.value}…`, `avail-${p.id}`);
     });
-    if (p.path_moved) box.append(el("div", { class: "msg bad", text: `Its folder in the source changed (from ${p.pinned_path}/ to ${p.path}/) since this machine first saw it: refused.` }));
-    box.append(el("label", { for: id }, "Version ", sel), detail,
-      el("div", { class: "plugin-card-foot" }, el("div", { class: "dns-actions" }, go),
-        el("div", { id: `plugin-job-avail-${p.id}`, hidden: true })));
+    if (p.path_moved) body.append(el("div", { class: "msg bad", text: `Its folder in the source changed (from ${p.pinned_path}/ to ${p.path}/) since this machine first saw it: refused.` }));
+    body.append(detail);
+    box.append(el("div", { class: "plugin-card-acts" },
+      el("div", { class: "dns-actions" }, el("label", { for: id }, "Version ", sel), go),
+      el("div", { id: `plugin-job-avail-${p.id}`, hidden: true })), body);
     show();
     return box;
   }
