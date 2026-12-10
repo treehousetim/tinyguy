@@ -3374,6 +3374,28 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual([r["tag"] for r in rel], ["v0.10.0", "v0.2.0"])  # newest first, by number
         self.assertIn("/repos/o/r/releases", seen[0])
 
+    def test_fetch_releases_asks_again_with_the_etag(self):
+        import io
+        import urllib.error
+        from tinyguy import upgrade as up
+        body = json.dumps([{"tag_name": "v0.2.0", "body": "two", "html_url": "u2"}]).encode()
+        class R(io.BytesIO):
+            headers = {"ETag": '"abc"'}
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        sent = []
+        def unchanged(req, timeout):
+            sent.append(req.get_header("If-none-match"))
+            raise urllib.error.HTTPError(req.full_url, 304, "Not Modified", {}, None)
+        with tempfile.TemporaryDirectory() as d:
+            cache = Path(d) / "releases.json"
+            up.fetch_releases("o/r", opener=lambda req, timeout: R(body), cache=cache)
+            rel = up.fetch_releases("o/r", opener=unchanged, cache=cache)
+            self.assertEqual(sent, ['"abc"'])
+            self.assertEqual([r["tag"] for r in rel], ["v0.2.0"])     # the kept list
+            with self.assertRaises(urllib.error.HTTPError):               # another repository: nothing kept for it
+                up.fetch_releases("o/other", opener=unchanged, cache=cache)
+
     def test_migrations_run_in_order_once(self):
         from tinyguy import upgrade as up
         with tempfile.TemporaryDirectory() as d:

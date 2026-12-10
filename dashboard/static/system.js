@@ -142,6 +142,10 @@ let tgAddSystemTab = null;
     go.textContent = label;
     go.dataset.label = label;
     const notes = $("#upgrade-notes");
+    // the same releases as on the last check: the notes stay as they are (open, and with More's pages)
+    const sig = avail.map((r) => r.tag).join(" ");
+    if (sig === notesFor) { finishUpgrade(s); return; }
+    notesFor = sig;
     notes.replaceChildren();
     if (avail.length) {
       // Read (/api/upgrade/notes) and built when first opened, 5 releases at a time (More adds the next 5).
@@ -167,6 +171,10 @@ let tgAddSystemTab = null;
         if (!shown) addPage();
       } }), list);
     }
+    finishUpgrade(s);
+  }
+  let notesFor = null;
+  function finishUpgrade(s) {
     $("#up-auto").checked = !!s.auto;
     for (const r of document.querySelectorAll("#f-upgrade [name=channel]")) r.checked = r.value === (s.channel || "release");
     $("#up-main-warn").hidden = s.channel !== "main";
@@ -199,14 +207,24 @@ let tgAddSystemTab = null;
     }
   }
 
-  $("#b-upgrade-check").addEventListener("click", async (e) => {
-    busy(e.target, true, "Checking…");
+  // The check for new releases: when the Upgrades tab is shown, then every 30 seconds while it
+  // is shown and the page is visible (nothing runs in a background tab or a locked phone).
+  // GitHub's answer is asked for with its ETag (upgrade.fetch_releases), so an unchanged list
+  // isn't counted in its hourly limit.
+  const upCard = $("#upgrade-card");
+  let lastCheck = 0, checking = false;
+  async function checkNow() {
+    if (checking || following || upCard.hidden || document.hidden) return;
+    checking = true; lastCheck = Date.now();
     const r = await api("/api/admin/upgrade/check", {});
-    busy(e.target, false);
+    checking = false;
     if (!r.ok) { say($("#m-upgrade"), r.error, "bad"); return; }
-    say($("#m-upgrade"), r.check_error ? `The check failed: ${r.check_error}` : "Checked.", r.check_error ? "bad" : "ok");
     loadUpgrade();
-  });
+  }
+  const checkIfDue = () => { if (Date.now() - lastCheck >= 30 * 1000) checkNow(); };
+  new MutationObserver(() => { if (!upCard.hidden) checkIfDue(); }).observe(upCard, { attributes: true, attributeFilter: ["hidden"] });
+  document.addEventListener("visibilitychange", checkIfDue);
+  setInterval(checkIfDue, 5 * 1000);
 
   $("#b-upgrade-go").addEventListener("click", async (e) => {
     const before = ((await upgradeState()) || {}).started || 0;

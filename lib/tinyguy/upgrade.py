@@ -99,17 +99,41 @@ def github_repo(root: Path = cfg.REPO_ROOT) -> str:
     return f"{m[1]}/{m[2]}"
 
 
-def fetch_releases(repo: str, opener=urllib.request.urlopen) -> list[dict]:
-    """The repository's published releases, newest first: {tag, name, notes, url, date}."""
-    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=100",
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "tinyguy-upgrade"})
+def fetch_releases(repo: str, opener=urllib.request.urlopen, cache: Path | None = None) -> list[dict]:
+    """The repository's published releases, newest first: {tag, name, notes, url, date}.
+    GitHub's answer is kept in <cache> (next to STATE) with its ETag and asked for again with
+    If-None-Match: an unchanged list (304) isn't counted in GitHub's hourly limit, so the
+    Upgrades page can check every 30 seconds."""
+    cache = cache or STATE.with_name("upgrade-releases.json")
+    try:
+        kept = json.loads(cache.read_text())
+        if kept.get("repo") != repo:
+            kept = {}
+    except (OSError, ValueError):
+        kept = {}
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "tinyguy-upgrade"}
+    if kept.get("etag"):
+        headers["If-None-Match"] = kept["etag"]
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=100", headers=headers)
     try:
         with opener(req, timeout=30) as r:
             data = json.load(r)
+            etag = (getattr(r, "headers", None) or {}).get("ETag", "")
     except urllib.error.HTTPError as e:
-        if e.code == 404:
+        if e.code == 304 and isinstance(kept.get("data"), list):
+            data, etag = kept["data"], ""
+        elif e.code == 404:
             raise UpgradeError(f"GitHub has no public repository {repo} (a private one needs no release check)") from None
-        raise
+        else:
+            raise
+    if etag:
+        try:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cache.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"repo": repo, "etag": etag, "data": data}))
+            os.replace(tmp, cache)
+        except OSError:
+            pass
     out = []
     for x in data:
         if x.get("draft") or x.get("prerelease") or not parse_tag(x.get("tag_name", "")):

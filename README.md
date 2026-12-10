@@ -142,8 +142,9 @@ Admins also see these tabs (`/admin/system#<tab>` goes to `/settings#<tab>`):
   domain or the dashboard's name, edit `/etc/tinyguy/config.toml`, run `dev upgrade`, then
   create the DNS records (`dev dns --apply`, or **Create records**).
 - **DNS and certificates** ([below](#dns-providers)).
-- **Upgrades**: this machine's version, the newest release and when it was last checked;
-  **Check now**; **Upgrade to vX.Y.Z** when a newer release is available; the `[upgrade]`
+- **Upgrades**: this machine's version, the newest release and when it was last checked
+  (the tab checks when it is opened, then every 30 seconds while it is shown and the page is
+  visible); **Upgrade to vX.Y.Z** when a newer release is available; the `[upgrade]`
   settings (**Install new releases automatically** is `auto`, **Follow** is `channel`),
   saved to the config file with the previous file kept as `config.toml.bak` (root, 600);
   and the last upgrade: when it finished, and on failure its error and output.
