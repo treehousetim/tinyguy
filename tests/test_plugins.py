@@ -101,10 +101,27 @@ def manifest(version="1.0.0", commands='"tg-hello", "tg-hi"', **swap) -> str:
 
 
 HANDLE = f"""#!{sys.executable}
-import json, os, sys, time
+import base64, json, os, sys, time
 call = json.load(sys.stdin)
 action = call["request"]["action"]
-if action == "badge":
+if action == "file":
+    path = call["request"]["path"]
+    if path == "big.png":
+        print(json.dumps({{"ok": True, "type": "image/png", "data": base64.b64encode(b"x" * (15 * 1024 * 1024 + 3)).decode()}}))
+    elif path == "page.xml":
+        print(json.dumps({{"ok": True, "type": "text/xml", "data": ""}}))
+    elif path == "nonsense.png":
+        print(json.dumps({{"ok": True, "type": "image/png", "data": "not base64!"}}))
+    else:
+        f = os.path.join(call["context"]["copy"]["path"], path)
+        if not os.path.isfile(f):
+            print(json.dumps({{"error": "no such file"}}))
+        else:
+            with open(f, "rb") as fh:
+                data = fh.read()
+            kind = {{"html": "text/html", "png": "image/png", "css": "text/css"}}[f.rsplit(".", 1)[1]]
+            print(json.dumps({{"ok": True, "type": kind, "data": base64.b64encode(data).decode()}}))
+elif action == "badge":
     print(json.dumps({{"count": 3}}))
 elif action == "env":
     print(json.dumps({{"env": sorted(os.environ), "cwd": os.getcwd(), "context": call["context"], "plugin": call["plugin"]}}))
@@ -252,7 +269,7 @@ class ManifestTests(unittest.TestCase):
                       "Actions for admins only: reset", "Has settings for admins: \"Greeting\", \"Shout\"."):
             self.assertIn(words, points)
         for line in m.extension_points():                     # each one a sentence starting with a verb
-            self.assertRegex(line, r"^(Adds|Shows|Runs|Has|Does) ")
+            self.assertRegex(line, r"^(Adds|Shows|Runs|Reads|Loads|Has|Does) ")
             self.assertTrue(line.endswith("."), line)
         self.assertEqual(m.files_needed(), [("bin/tg-hello", True), ("bin/tg-hi", True), ("agent/skill.md", False),
                                             ("agent/hello.md", False), ("panel/index.html", False), ("handle", True)])
@@ -300,6 +317,45 @@ class ManifestTests(unittest.TestCase):
                 pl.parse_manifest(text)
         with self.assertRaisesRegex(pl.PluginError, "catalog says"):
             pl.parse_manifest(manifest(), expect_id="other")
+
+    def test_files(self):
+        m = pl.parse_manifest(manifest())
+        self.assertEqual((m.files_serve, m.google_fonts), (False, False))
+        self.assertEqual(m.summary()["files"], {"serve": False, "google_fonts": False})
+        m = pl.parse_manifest(manifest() + "\n[files]\nserve = true\ngoogle_fonts = true\n")
+        self.assertEqual((m.files_serve, m.google_fonts), (True, True))
+        self.assertEqual(m.summary()["files"], {"serve": True, "google_fonts": True})
+        points = " ".join(m.extension_points())
+        self.assertIn("Reads files from people's copies: its handler, run as the person", points)
+        self.assertIn("Loads fonts from Google Fonts (fonts.googleapis.com, fonts.gstatic.com)", points)
+        for line in m.extension_points():
+            self.assertRegex(line, r"^(Adds|Shows|Runs|Reads|Loads|Has|Does) ")
+        self.assertTrue(pl.parse_manifest(manifest() + "\n[files]\ngoogle_fonts = true\n").google_fonts)
+        no_handle = manifest().replace('[handle]\nadmin_actions = ["reset"]\n', '').replace('badge_action = "badge"\n', '')
+        bad = {
+            "not a bool": manifest() + '\n[files]\nserve = "yes"\n',
+            "unknown key": manifest() + "\n[files]\nserve = true\nall = true\n",
+            "not a table": manifest().replace('id = "hello"', 'id = "hello"\nfiles = true'),
+            "serve without handle": no_handle + "\n[files]\nserve = true\n",
+            "file admin-only": manifest().replace('admin_actions = ["reset"]', 'admin_actions = ["reset", "file"]')
+                               + "\n[files]\nserve = true\n",
+        }
+        for why, text in bad.items():
+            with self.subTest(why), self.assertRaises(pl.PluginError):
+                pl.parse_manifest(text)
+
+    def test_file_paths(self):
+        for ok in ("a.html", "components/Cover/preview.html", "a b/c (1).png", "x/y/z.woff2", "README"):
+            self.assertEqual(pl.file_rel(ok), ok)
+        for bad in ("", "/etc/passwd", "../x", "a/../b", "a/./b", ".", "..", "a//b", "a/", ".git/config",
+                    "a/.env", "a\\b", "a\x00b", "a\nb", "x" * 1025, "/".join(["a"] * 33), None, 3):
+            with self.subTest(bad):
+                self.assertIsNone(pl.file_rel(bad))
+        self.assertEqual(pl.file_type("Text/HTML; charset=latin1"), "text/html; charset=utf-8")
+        self.assertEqual(pl.file_type("application/javascript"), "text/javascript; charset=utf-8")
+        self.assertEqual(pl.file_type("font/woff2"), "font/woff2")
+        for bad in ("text/xml", "application/octet-stream", "image/svg", "", None, "x" * 200):
+            self.assertIsNone(pl.file_type(bad))
 
     def test_choice_setting_and_settings_check(self):
         m = pl.parse_manifest(manifest() + '\n[settings.mode]\ntype = "choice"\ndefault = "a"\nlabel = "Mode"\n'
@@ -944,12 +1000,174 @@ class CallTests(PluginCase):
         self.assertEqual(pa.handler_command(pw, Path("/x/handle"), "u", False), ["/x/handle"])
         self.assertFalse(pa.use_scope())                         # not root here: run directly
 
+    def test_the_copy_a_call_is_about(self):
+        copy = {"name": "web", "label": "web", "path": str(self.home / "projects" / "web")}
+        self.assertEqual(self.call("env", name="web")["answer"]["context"]["copy"], copy)
+        self.assertIsNone(self.call("env")["answer"]["context"]["copy"])
+        r = self.h.handle({"op": "plugin_call", "login": "pat@example.com", "id": "hello",
+                           "request": {"action": "env", "copy": "web"}})
+        self.assertEqual(r["answer"]["context"]["copy"], copy)
+        with self.assertRaisesRegex(provision.Refused, "no copy called"):
+            self.h.handle({"op": "plugin_call", "login": "pat@example.com", "id": "hello",
+                           "request": {"action": "env", "copy": "someone-elses"}})
+
     def test_badge_calls_are_not_audited(self):
         with mock.patch.object(provision, "audit") as audit:
             self.assertEqual(self.call("badge", name="web")["answer"], {"count": 3})
             audit.assert_not_called()
             self.call("ok")
             self.assertIn("call id=hello action=ok", audit.call_args[0][1])
+
+
+# ------------------------------------------------------------------ the files route
+class FileTests(PluginCase):
+    """[files] serve = true: plugin_file (the helper) and GET /plugins/<id>/<version>/files/<copy>/<path>."""
+
+    def setUp(self):
+        super().setUp()
+        self.src.release("1.0.0", text=manifest() + "\n[files]\nserve = true\n")
+        self.install(on=True)
+        self.copy = self.home / "projects" / "web"
+        (self.copy / "components" / "Cover").mkdir(parents=True)
+        (self.copy / "components" / "Cover" / "preview.html").write_text("<!doctype html><p>Cover</p>")
+        import server
+        self.server = server
+
+    def file(self, path, copy="web", login="pat@example.com", version="1.0.0"):
+        return self.h.handle({"op": "plugin_file", "login": login, "id": "hello", "version": version,
+                              "copy": copy, "path": path})
+
+    def test_a_file_of_the_persons_own_copy(self):
+        import base64
+        r = self.file("components/Cover/preview.html")
+        self.assertEqual((r["ok"], r["type"]), (True, "text/html; charset=utf-8"))
+        self.assertEqual(base64.b64decode(r["data"]), b"<!doctype html><p>Cover</p>")
+        self.assertEqual(self.file("missing.html"), {"ok": False, "error": "no such file"})
+
+    def test_refusals(self):
+        for path in ("../x", "/etc/passwd", ".git/config", "a/../../b", "a\\b", "", "a//b"):
+            with self.subTest(path), self.assertRaisesRegex(provision.Refused, "isn't a file's path"):
+                self.file(path)
+        with self.assertRaisesRegex(provision.Refused, "no copy called"):
+            self.file("components/Cover/preview.html", copy="someone-elses")      # not on their list
+        with self.assertRaisesRegex(provision.Refused, "isn't a copy's name"):
+            self.file("x.html", copy="../web")
+        with self.assertRaises(provision.Refused):
+            self.file("components/Cover/preview.html", login="stranger@example.com")
+        with self.assertRaisesRegex(provision.Refused, "isn't the installed version"):
+            self.file("components/Cover/preview.html", version="0.9.0")
+        with self.assertRaisesRegex(provision.Refused, "larger than 15 MB"):
+            self.file("big.png")
+        with self.assertRaisesRegex(provision.Refused, "no file of an allowed type"):
+            self.file("page.xml")
+        with self.assertRaisesRegex(provision.Refused, "isn't base64"):
+            self.file("nonsense.png")
+        self.op("plugins_on", id="hello", on=False)
+        with self.assertRaisesRegex(provision.Refused, "isn't on"):
+            self.file("components/Cover/preview.html")
+
+    def test_a_plugin_that_doesnt_declare_files(self):
+        self.src.release("1.1.0")
+        self.op("plugins_update", id="hello", version="1.1.0", commit=self.commit_of("1.1.0"))
+        self.assertEqual(self.job()["error"], "", self.job()["output"])
+        with self.assertRaisesRegex(provision.Refused, "serves no files"):
+            self.file("components/Cover/preview.html", version="1.1.0")
+
+    def test_a_person_waits_for_a_slot(self):
+        h = self.h
+        with mock.patch.object(provision.Helper, "FILE_WAIT", 0.2):
+            with h._file_slot("pat@example.com"), h._file_slot("pat@example.com"), \
+                    h._file_slot("pat@example.com"), h._file_slot("pat@example.com"):
+                with self.assertRaisesRegex(provision.Refused, "files of yours"):
+                    with h._file_slot("pat@example.com"):
+                        pass
+                with h._file_slot("alice@example.com"):
+                    pass
+        self.assertEqual(h._files_by_login, {})
+
+    def test_route_paths(self):
+        fr = self.server.files_request
+        self.assertEqual(fr("/plugins/hello/1.0.0/files/web/components/Cover/preview.html"),
+                         {"id": "hello", "version": "1.0.0", "copy": "web", "path": "components/Cover/preview.html"})
+        self.assertEqual(fr("/plugins/hello/1.0.0/files/web/a%20b/c.png")["path"], "a b/c.png")
+        for path in ("/plugins/hello/1.0.0/files/web/..%2fsecret", "/plugins/hello/1.0.0/files/web/%2e%2e/x",
+                     "/plugins/hello/1.0.0/files/web/.git/config", "/plugins/hello/1.0.0/files/web//etc/passwd",
+                     "/plugins/hello/1.0.0/files/web/a%5cb", "/plugins/hello/1.0.0/files/web/a%00b",
+                     "/plugins/hello/1.0.0/files/web/%ff.png", "/plugins/hello/1.0.0/files/.web/x.html",
+                     "/plugins/hello/1.0.0/files/web/", "/plugins/hello/current/files/web/x.html"):
+            with self.subTest(path):
+                self.assertIsNone(fr(path))
+        self.assertFalse(self.server.path_allowed("invited", "/plugins/hello/1.0.0/files/web/x.html"))
+        self.assertTrue(self.server.path_allowed("member", "/plugins/hello/1.0.0/files/web/x.html"))
+        self.assertTrue(self.server.path_allowed("member", "/plugins/view/hello"))
+
+    def test_csps(self):
+        srv = self.server
+        self.assertEqual(srv.panel_csp(False, False), srv.PANEL_CSP)      # other plugins' panels: unchanged
+        self.assertEqual(srv.PANEL_CSP, "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                         "img-src 'self' data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; "
+                         "form-action 'none'; sandbox allow-scripts")
+        files = srv.panel_csp(True, False)
+        self.assertIn("frame-src 'self'", files)
+        self.assertIn("img-src 'self' data:;", files)
+        self.assertNotIn("fonts.g", files)
+        self.assertIn("sandbox allow-scripts", files)
+        fonts = srv.panel_csp(True, True)
+        self.assertIn("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;", fonts)
+        self.assertIn("font-src 'self' data: https://fonts.gstatic.com;", fonts)
+        self.assertEqual(srv.FILES_CSP, "default-src 'none'; script-src 'self' 'unsafe-inline'; "
+                         "style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; "
+                         "media-src 'self'; connect-src 'none'; frame-src 'self'; frame-ancestors 'self'; "
+                         "base-uri 'self'; form-action 'none'; sandbox allow-scripts")
+        g = srv.files_csp(True)
+        self.assertIn("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;", g)
+        self.assertIn("font-src 'self' data: https://fonts.gstatic.com;", g)
+        for csp in (files, fonts, srv.FILES_CSP, g):
+            self.assertNotIn("allow-same-origin", csp)
+            self.assertIn("connect-src 'none'", csp)
+
+    def http(self, path, login="pat@example.com"):
+        handler = type("H", (self.server.Handler,), {})
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        import http.client
+        conf = self.h.config()
+
+        def helper(payload, timeout=0):
+            try:
+                return self.h.handle(payload)
+            except provision.Refused as e:
+                return {"ok": False, "error": str(e)}
+        with mock.patch.object(self.server.cfg, "load", lambda *a, **k: conf), \
+                mock.patch.object(self.server.provision, "request", helper):
+            conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=30)
+            conn.request("GET", path, headers={"X-Tailnet-User": login, "X-Tinyguy-Role": "member"})
+            r = conn.getresponse()
+            body = r.read()
+            conn.close()
+        return r, body
+
+    def test_http(self):
+        r, body = self.http("/plugins/hello/1.0.0/files/web/components/Cover/preview.html")
+        self.assertEqual((r.status, body), (200, b"<!doctype html><p>Cover</p>"))
+        self.assertEqual(r.getheader("Content-Type"), "text/html; charset=utf-8")
+        self.assertEqual(r.getheader("Content-Security-Policy"), self.server.FILES_CSP)
+        self.assertEqual(r.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(r.getheader("Cache-Control"), "private, max-age=10")
+        self.assertIsNone(r.getheader("Cross-Origin-Resource-Policy"))
+        r, _ = self.http("/plugins/hello/1.0.0/panel/index.html")          # its panel may frame them
+        self.assertEqual(r.getheader("Content-Security-Policy"), self.server.panel_csp(True, False))
+        for path in ("/plugins/hello/1.0.0/files/web/missing.html", "/plugins/hello/1.0.0/files/web/..%2f..%2fx",
+                     "/plugins/hello/1.0.0/files/other/x.html", "/plugins/hello/1.0.0/files/web/big.png"):
+            with self.subTest(path):
+                self.assertEqual(self.http(path)[0].status, 404)
+        r, _ = self.http("/plugins/hello/1.0.0/files/web/components/Cover/preview.html", login="stranger@example.com")
+        self.assertEqual(r.status, 404)
+        r, body = self.http("/plugins/view/hello")
+        self.assertEqual(r.status, 200)
+        self.assertIn(b"plugin-view.js", body)
 
 
 # ------------------------------------------------------------------ the dashboard's side
@@ -1016,7 +1234,8 @@ class PanelTests(PluginCase):
             got = json.loads(r.read())
             self.assertEqual(got["panels"], [{"plugin": "hello", "name": "Hello", "version": "1.0.0",
                                               "location": "agent-terminal", "label": "Hello",
-                                              "src": "/plugins/hello/1.0.0/panel/index.html", "badge": "badge"}])
+                                              "src": "/plugins/hello/1.0.0/panel/index.html", "badge": "badge",
+                                              "index": 0}])
             conn.close()
 
     def test_system_tab_pages_are_for_admins(self):
@@ -1126,6 +1345,44 @@ console.log(JSON.stringify({ posted, fetched, opened, attrs: frame.attrs, remove
         self.assertEqual(got["opened"], ["agy", "codex"])
         self.assertTrue(got["removed"])
         self.assertEqual(got["attrs"]["allow"], "clipboard-write")
+
+    def test_fullscreen_and_context(self):
+        got = self.run_js(r"""
+const shapes = {
+  bare: tgPanelMessage({ tg: "tg.v1", id: 1, type: "fullscreen" }),
+  state: tgPanelMessage({ tg: "tg.v1", id: 2, type: "fullscreen", state: "card:Button" }),
+  long: tgPanelMessage({ tg: "tg.v1", id: 3, type: "fullscreen", state: "x".repeat(201) }),
+  control: tgPanelMessage({ tg: "tg.v1", id: 4, type: "fullscreen", state: "a\nb" }),
+  number: tgPanelMessage({ tg: "tg.v1", id: 5, type: "fullscreen", state: 7 }),
+};
+const full = [];
+const panel = { plugin: "design-system", name: "Design system", version: "1.0.0", label: "Design", index: 1,
+  src: "/plugins/design-system/1.0.0/panel/index.html" };
+const first = tgMountPanel({ append() {} }, panel, { session: "web", copy: "web", view: "card", state: "colors",
+  context: () => ({ login: "pat@example.com", location: "card" }), fullscreen: (st) => full.push(st) });
+const src = frame.src;
+const send = (data) => listeners[0]({ data, source: frameWin, origin: "null" });
+send({ tg: "tg.v1", id: 1, type: "context" });
+send({ tg: "tg.v1", id: 2, type: "fullscreen", state: "card:Cover" });
+const ctx1 = posted[0][0].value;
+posted.length = 0;
+first.close();                                         // the stub's frames are one object
+tgMountPanel({ append() {} }, panel, { session: "", context: () => ({ location: "system-tab" }) });
+listeners[0]({ data: { tg: "tg.v1", id: 3, type: "fullscreen" }, source: frameWin, origin: "null" });
+console.log(JSON.stringify({ shapes, full, src, ctx1, last: posted.map(([m]) => m),
+  view: tgViewUrl(panel, "web", "card:Cover #2"), hash: tgStateHash("") }));
+""")
+        self.assertEqual(got["shapes"]["bare"], {"type": "fullscreen", "id": 1, "state": ""})
+        self.assertEqual(got["shapes"]["state"], {"type": "fullscreen", "id": 2, "state": "card:Button"})
+        for k in ("long", "control", "number"):
+            self.assertIsNone(got["shapes"][k], k)
+        self.assertEqual(got["full"], ["card:Cover"])
+        self.assertEqual(got["src"], "/plugins/design-system/1.0.0/panel/index.html#colors")
+        self.assertEqual((got["ctx1"]["copy"], got["ctx1"]["view"]), ("web", "card"))
+        ctx2 = next(m for m in got["last"] if m.get("id") == 3)
+        self.assertEqual((ctx2["ok"], ctx2["error"]), (False, "this panel is already full screen"))
+        self.assertEqual(got["view"], "/plugins/view/design-system?copy=web&panel=1#card:Cover%20%232")
+        self.assertEqual(got["hash"], "")
 
     def test_rate_limits_and_notes(self):
         got = self.run_js(r"""

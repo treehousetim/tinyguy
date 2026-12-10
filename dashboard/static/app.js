@@ -1863,6 +1863,9 @@ function panelContext(name, label, location) {
     session: name ? { name, label } : null, agents: agentsInfo.agents.map((a) => ({ id: a.id, label: a.label })) };
 }
 
+// The copy a panel is about: <name> when it is a copy on your list ("" for a group).
+const panelCopy = (name) => ((lastState && lastState.projects) || []).some((x) => x.name === name) ? name : "";
+
 function openCardPanel(p, name, label, opener) {
   const box = el("div", { class: "plugin-dialog-body" });
   const note = el("div", { class: "msg plugin-note", hidden: true, "aria-live": "polite" });
@@ -1877,10 +1880,14 @@ function openCardPanel(p, name, label, opener) {
   back.addEventListener("click", done);
   document.addEventListener("keydown", esc);
   document.body.append(back, dlg);
-  host = tgMountPanel(box, p, { session: name, context: () => panelContext(name, label, "card"),
-    openAgent: (id) => { if (!agentsInfo.agents.some((a) => a.id === id)) return false; done(); openAgent(name, label, id); return true; },
+  const copy = panelCopy(name);
+  const openIt = (id) => { if (!agentsInfo.agents.some((a) => a.id === id)) return false; done(); openAgent(name, label, id); return true; };
+  host = tgMountPanel(box, p, { session: name, copy, view: "card", context: () => panelContext(name, label, "card"),
+    openAgent: openIt,
     notify: (text) => panelNote(note, text), resize: (h) => { host.frame.style.height = `${h}px`; },
-    gone: (why) => panelNote(note, why, "bad") });
+    gone: (why) => panelNote(note, why, "bad"),
+    fullscreen: (state) => tgOpenFull(p, label, state, { session: name, copy, context: () => panelContext(name, label, "card"),
+      openAgent: openIt }) });
   close.focus();
 }
 
@@ -1918,14 +1925,19 @@ function openSidePanel(p, name) {
   aside.hidden = false;
   $("#frames").classList.add("side-open");
   $("#terminals").classList.add("side-open");       // the compose row and key bar type into the terminal: hidden
-  const host = tgMountPanel(body, p, { session: name, context: () => panelContext(name, t ? t.label : name, "agent-terminal"),
-    openAgent: (id) => {
-      if (!agentsInfo.agents.some((a) => a.id === id) || !open.has(name)) return false;
-      activate(name); selectAgent(name, id);
-      if (narrow()) closeSidePanel(false);
-      return true;
-    },
-    notify: (text) => panelNote(note, text), gone: (why) => { side = null; panelNote(note, why, "bad"); } });
+  const label = t ? t.label : name;
+  const copy = panelCopy(name);
+  const openIt = (id) => {
+    if (!agentsInfo.agents.some((a) => a.id === id) || !open.has(name)) return false;
+    activate(name); selectAgent(name, id);
+    if (narrow()) closeSidePanel(false);
+    return true;
+  };
+  const host = tgMountPanel(body, p, { session: name, copy, view: "agent-terminal",
+    context: () => panelContext(name, label, "agent-terminal"), openAgent: openIt,
+    notify: (text) => panelNote(note, text), gone: (why) => { side = null; panelNote(note, why, "bad"); },
+    fullscreen: (state) => tgOpenFull(p, label, state, { session: name, copy,
+      context: () => panelContext(name, label, "agent-terminal"), openAgent: openIt }) });
   side = { panel: p, name, host };
   renderAgentTabs();
   heading.focus();

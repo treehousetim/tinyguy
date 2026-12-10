@@ -306,10 +306,11 @@
       const section = tgAddSystemTab(`plugin-${p.plugin}`, p.label);
       const note = el("div", { class: "msg", hidden: true, "aria-live": "polite" });
       section.append(el("h2", { text: p.label }), el("p", { class: "muted", text: `The ${p.name} plugin's page.` }));
-      const host = tgMountPanel(section, p, { session: "",
-        context: () => ({ login: me.login || "", role: me.role || "", location: "system-tab", session: null, agents: [] }),
+      const context = () => ({ login: me.login || "", role: me.role || "", location: "system-tab", session: null, agents: [] });
+      const host = tgMountPanel(section, p, { session: "", view: "system-tab", context,
         notify: (text) => say(note, text), resize: (h) => { host.frame.style.height = `${h}px`; },
-        gone: (why) => say(note, why, "bad") });
+        gone: (why) => say(note, why, "bad"),
+        fullscreen: (state) => tgOpenFull(p, "", state, { session: "", context }) });
       host.frame.classList.add("sys-plugin-frame");
       section.append(note);
     }

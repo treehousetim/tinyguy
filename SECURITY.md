@@ -271,10 +271,28 @@ protections assume that, and are these:
     `sandbox` directive gives the page an opaque origin even when it is opened on its own, so
     it can't read the dashboard, its cookies or its API, and it has no network. It talks to
     the dashboard only with a fixed set of postMessage messages (tg.v1: call, context,
-    openAgent, notify, resize); the dashboard reads a message only from that panel's own
+    openAgent, notify, resize, fullscreen); the dashboard reads a message only from that panel's own
     frame, with the opaque origin, in one of those shapes, at most a burst of 10 calls and 2
     a second, 4 waiting, and one note every 5 seconds, shown as the plugin's; it closes a
-    panel that navigates its frame elsewhere.
+    panel that navigates its frame elsewhere. A full-screen panel (fullscreen) is the same
+    sandboxed frame over the page, or on a page of its own (`/plugins/view/<id>`).
+  - **files** (`[files] serve = true`): `GET /plugins/<id>/<version>/files/<copy>/<path>`
+    (members and admins) goes to the root helper's `plugin_file`, which answers only for a
+    plugin that is on, at its installed version, declaring it, and only for a copy on the
+    asking person's own list; the path is relative, with no `..`, `.` or empty part, no part
+    starting with a dot, no backslash and no control characters. The plugin's handler reads
+    the file as the person (the handle rules below; its answer may be up to about 20 MB, the
+    file in base64), and Tiny Guy checks the answer: a media type from a fixed list (no
+    `application/octet-stream`, no XML) and at most 15 MB. At most 4 reads for one person
+    and 8 on the machine run at once. The file is sent as a sandboxed document with an opaque
+    origin: `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self'
+    'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self';
+    connect-src 'none'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self';
+    form-action 'none'; sandbox allow-scripts`, with `nosniff`. That plugin's panels may
+    frame these (`frame-src 'self'`). With `google_fonts = true`, its panels and files may
+    also load stylesheets from fonts.googleapis.com and fonts from fonts.gstatic.com (Google
+    receives those requests, with the person's address); the admin sees both before
+    installing. Every other plugin's panels keep the CSP above.
   - **handle**: a program the dashboard calls for a panel, through the root helper's
     `plugin_call`. It runs as the person using the panel (their uid, gid and groups; cwd
     `/`; umask 077; an environment of their own names, a system PATH and where Tiny Guy is,

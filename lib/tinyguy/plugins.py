@@ -19,6 +19,9 @@ What a plugin may do is the extension points its manifest declares, and nothing 
                   each person's home folder, as the person
     panels        static pages shown in a sandboxed frame on the dashboard
     handle        a program the dashboard calls for its panels, run as the person asking
+    files         serve: files of the person's own copy, read by the handler's "file" action,
+                  served at /plugins/<id>/<version>/files/<copy>/<path> for frames inside its
+                  panels; google_fonts: its panels and those files may load Google Fonts
     settings      values an admin sets (bool, choice, text), passed to the plugin
 
 user_services and hooks are reserved names for a later plugin API: a manifest that uses
@@ -68,6 +71,21 @@ TEMPLATE_VARS = ("agents", "person", "args")                     # and settings.
 RESERVED = ("user_services", "hooks")
 MAX_MANIFEST = 64 * 1024
 MAX_TEXT_SETTING = 200
+# [files] serve: what the handler's "file" action may answer for the files route. A file's
+# media type (the handler names it) is one of FILE_TYPES; the type served is the value there.
+FILE_ACTION = "file"
+MAX_FILE = 15 * 1024 * 1024                                     # bytes of one file
+MAX_FILE_ANSWER = (MAX_FILE + 2) // 3 * 4 + 64 * 1024            # its answer: the file in base64, and JSON
+MAX_FILE_PATH = 1024
+FILE_TYPES = {
+    "text/html": "text/html; charset=utf-8", "text/css": "text/css; charset=utf-8",
+    "text/javascript": "text/javascript; charset=utf-8", "application/javascript": "text/javascript; charset=utf-8",
+    "application/json": "application/json; charset=utf-8", "text/markdown": "text/markdown; charset=utf-8",
+    "text/plain": "text/plain; charset=utf-8", "image/svg+xml": "image/svg+xml", "image/png": "image/png",
+    "image/jpeg": "image/jpeg", "image/gif": "image/gif", "image/webp": "image/webp", "image/avif": "image/avif",
+    "font/woff2": "font/woff2", "font/woff": "font/woff", "font/ttf": "font/ttf", "font/otf": "font/otf",
+    "video/mp4": "video/mp4", "video/webm": "video/webm", "application/pdf": "application/pdf",
+}
 
 ROOT = Path(os.environ.get("TINYGUY_PLUGINS_DIR", "/opt/tinyguy/plugins"))
 STATE = Path(os.environ.get("TINYGUY_PLUGINS_STATE", "/var/lib/tinyguy/plugins.json"))
@@ -170,6 +188,8 @@ class Manifest:
     handle: bool = False
     admin_actions: tuple[str, ...] = ()
     settings: tuple[Setting, ...] = ()
+    files_serve: bool = False       # [files] serve
+    google_fonts: bool = False      # [files] google_fonts
     raw: dict = field(default_factory=dict, compare=False, repr=False)
 
     def files_needed(self) -> list[tuple[str, bool]]:
@@ -203,6 +223,12 @@ class Manifest:
             extra = f" Actions for admins only: {', '.join(self.admin_actions)}." if self.admin_actions else ""
             out.append("Runs its handler (the program handle) as the person using a panel, with what the panel "
                        "sends, for at most 20 seconds." + extra)
+        if self.files_serve:
+            out.append("Reads files from people's copies: its handler, run as the person, reads a file of their own "
+                       "copy (at most 15 MB) for a frame inside its panels.")
+        if self.google_fonts:
+            out.append("Loads fonts from Google Fonts (fonts.googleapis.com, fonts.gstatic.com) in its panels and the "
+                       "files they show; Google receives those requests from the person's browser.")
         if self.settings:
             labels = ", ".join(f"\"{st.label}\"" for st in self.settings)
             out.append(("Has one setting for admins: " if len(self.settings) == 1 else "Has settings for admins: ") + labels + ".")
@@ -219,6 +245,7 @@ class Manifest:
                 "commands": list(self.commands), "admin_actions": list(self.admin_actions),
                 "panels": [{"location": p.location, "label": p.label, "page": p.page, "badge": p.badge_action}
                            for p in self.panels],
+                "files": {"serve": self.files_serve, "google_fonts": self.google_fonts},
                 "settings": [{"key": s.key, "type": s.type, "default": s.default, "label": s.label,
                               "choices": list(s.choices)} for s in self.settings]}
 
@@ -367,7 +394,7 @@ def parse_manifest(text: str, expect_id: str = "") -> Manifest:
         if r in raw:
             raise PluginError(f"plugin.toml: {r} is reserved for a later plugin API; this Tiny Guy provides API {API}")
     _keys("plugin.toml", raw, ("id", "name", "version", "description", "license", "homepage", "requires",
-                               "commands", "agent_files", "panels", "handle", "settings"),
+                               "commands", "agent_files", "panels", "handle", "files", "settings"),
           ("id", "name", "version", "description", "license", "homepage", "requires"))
     pid = raw["id"]
     if not isinstance(pid, str) or not ID_RE.fullmatch(pid):
@@ -405,12 +432,23 @@ def parse_manifest(text: str, expect_id: str = "") -> Manifest:
         h = _keys("[handle]", raw["handle"], ("admin_actions",))
         admin_actions = _list("[handle] admin_actions", h.get("admin_actions", []), ACTION_RE, 50)
         handle = True
+    files_serve, google_fonts = False, False
+    if "files" in raw:
+        f = _keys("[files]", raw["files"], ("serve", "google_fonts"))
+        if not all(isinstance(v, bool) for v in f.values()):
+            raise PluginError("[files]: serve and google_fonts are true or false")
+        files_serve, google_fonts = f.get("serve", False), f.get("google_fonts", False)
+        if files_serve and not handle:
+            raise PluginError("[files] serve = true needs [handle]: its \"file\" action reads the files")
+        if files_serve and FILE_ACTION in admin_actions:
+            raise PluginError("[files] serve = true: the \"file\" action can't be an admin-only action")
     agent_files = _agent_files(pid, raw.get("agent_files", []), commands)
     panels = _panels(raw.get("panels", []), handle, lambda a: a not in admin_actions)
     settings = _settings(raw.get("settings", {}))
     return Manifest(pid, _text("plugin.toml name", raw["name"], 60), version,
                     _text("plugin.toml description", raw["description"], 300), lic, homepage,
-                    m.group(1), api, commands, agent_files, panels, handle, admin_actions, settings, raw)
+                    m.group(1), api, commands, agent_files, panels, handle, admin_actions, settings,
+                    files_serve, google_fonts, raw)
 
 
 def compatible(m: Manifest, tinyguy: tuple[int, int, int] | None = None) -> bool:
@@ -580,3 +618,24 @@ def safe_rel(rel: str) -> PurePosixPath | None:
     if not parts or any(x in ("", ".", "..") or "\x00" in x for x in parts):
         return None
     return PurePosixPath(*parts)
+
+
+def file_rel(path) -> str | None:
+    """A file path in a copy, as the files route takes it (already %-decoded), or None: relative
+    (no leading /), no backslash, no empty, . or .. part, no part starting with a dot, no
+    control characters; at most MAX_FILE_PATH characters and 32 parts."""
+    if not isinstance(path, str) or not 0 < len(path) <= MAX_FILE_PATH or "\\" in path:
+        return None
+    if any(ord(ch) < 32 or ord(ch) == 127 or 0xD800 <= ord(ch) <= 0xDFFF for ch in path):
+        return None
+    parts = path.split("/")
+    if len(parts) > 32 or any(not x or x.startswith(".") or len(x) > 255 for x in parts):
+        return None
+    return path
+
+
+def file_type(ctype) -> str | None:
+    """The type the files route serves for a handler's media type (FILE_TYPES), or None."""
+    if not isinstance(ctype, str) or len(ctype) > 100:
+        return None
+    return FILE_TYPES.get(ctype.split(";", 1)[0].strip().lower())

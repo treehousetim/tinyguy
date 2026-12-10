@@ -9,7 +9,10 @@ in front of it:
   GET  /api/whoami    JSON: the tailnet identity Caddy's /auth check resolved
   GET  /api/system    JSON: live system metrics with 5 minutes of history (visualizer)
   GET  /api/reboot    JSON: everyone's notice of a coming restart (lib/tinyguy/reboot.py)
-  GET  /plugins/<id>/<version>/panel/...   a turned-on plugin's panel files (PANEL_CSP)
+  GET  /plugins/<id>/<version>/panel/...   a turned-on plugin's panel files (PANEL_CSP, panel_csp)
+  GET  /plugins/<id>/<version>/files/<copy>/<path>   a file of the person's own copy, read by the
+                      plugin's handler as them ([files] serve = true; FILES_CSP)
+  GET  /plugins/view/<id>?copy=&panel=   one panel of a plugin, the whole window (plugin-view.html)
   GET  /*             the static page in ./static
 
 Who may use it is decided by Tailscale identity, not a password: /auth asks
@@ -157,7 +160,7 @@ PATH_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("/api/impersonate", ("admin",)),
     ("/printers", ("admin", "member")),  # the Printers page
     ("/settings", ("admin", "member")),  # Settings: Personal for everyone, the System tabs for admins
-    ("/plugins", ("admin", "member")),   # plugins' panel files (sandboxed: PANEL_CSP)
+    ("/plugins", ("admin", "member")),   # plugins' panel files and copies' files (sandboxed), a panel's own page
     ("/welcome", ("invited", "admin", "member")),
     ("/docs", ("invited", "admin", "member")),        # the documentation (the ☰ menu's only page for invited people)
     ("/api/version", ("invited", "admin", "member")), # the version at the foot of the ☰ menu
@@ -638,6 +641,65 @@ PANEL_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
                ".jpg": "image/jpeg", ".webp": "image/webp", ".json": "application/json"}
 PANEL_PATH_RE = re.compile(r"/plugins/([a-z][a-z0-9-]{1,40})/([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})/(panel/[A-Za-z0-9._/-]{1,200})")
 PANEL_MAX = 5 * 1024 * 1024
+GOOGLE_STYLES, GOOGLE_FONTS = "https://fonts.googleapis.com", "https://fonts.gstatic.com"
+
+
+def panel_csp(files_serve: bool = False, google_fonts: bool = False) -> str:
+    """A panel's CSP: PANEL_CSP, and for a plugin with [files] serve = true, frames of this
+    origin (the files route); with google_fonts, Google Fonts' stylesheets and fonts."""
+    if not files_serve and not google_fonts:
+        return PANEL_CSP
+    style = "style-src 'self' 'unsafe-inline'" + (f" {GOOGLE_STYLES}" if google_fonts else "")
+    out = ["default-src 'none'", "script-src 'self'", style, "img-src 'self' data:"]
+    if google_fonts:
+        out.append(f"font-src 'self' data: {GOOGLE_FONTS}")
+    if files_serve:
+        out.append("frame-src 'self'")
+    out += ["connect-src 'none'", "frame-ancestors 'self'", "base-uri 'none'", "form-action 'none'", "sandbox allow-scripts"]
+    return "; ".join(out)
+
+
+# A file of a person's copy (the files route): a sandboxed document with an opaque origin,
+# its own scripts and styles inline or from this origin, no network.
+def files_csp(google_fonts: bool = False) -> str:
+    g_style, g_font = (f" {GOOGLE_STYLES}", f" {GOOGLE_FONTS}") if google_fonts else ("", "")
+    return ("default-src 'none'; script-src 'self' 'unsafe-inline'; "
+            f"style-src 'self' 'unsafe-inline'{g_style}; font-src 'self' data:{g_font}; "
+            "img-src 'self' data: blob:; media-src 'self'; connect-src 'none'; frame-src 'self'; "
+            "frame-ancestors 'self'; base-uri 'self'; form-action 'none'; sandbox allow-scripts")
+
+
+FILES_CSP = files_csp()
+FILES_PATH_RE = re.compile(r"/plugins/([a-z][a-z0-9-]{1,40})/([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})/files/"
+                           r"([A-Za-z0-9][A-Za-z0-9._-]{0,62})/([^?#]{1,3072})")
+VIEW_PATH_RE = re.compile(r"/plugins/view/([a-z][a-z0-9-]{1,40})/?")
+
+
+def files_request(path: str) -> dict | None:
+    """What a /plugins/<id>/<version>/files/<copy>/<path> address asks for ({id, version, copy,
+    path}, the path %-decoded and checked: plugins.file_rel), or None."""
+    from tinyguy import plugins as pl
+    m = FILES_PATH_RE.fullmatch(path)
+    if not m:
+        return None
+    try:
+        rel = pl.file_rel(unquote(m[4], errors="strict"))
+    except UnicodeDecodeError:
+        return None
+    return {"id": m[1], "version": m[2], "copy": m[3], "path": rel} if rel else None
+
+
+def plugin_flags(pid: str, version: str, c: "cfg.Config", st: dict, root: Path | None = None) -> tuple[bool, bool] | None:
+    """([files] serve, google_fonts) of a turned-on plugin at its installed <version>; None
+    for any other."""
+    from tinyguy import plugins as pl
+    if pid not in pl.on_plugins(c, st) or st["installed"][pid].get("version") != version:
+        return None
+    try:
+        m = pl.installed_manifest(pid, version, root)
+    except pl.PluginError:
+        return None
+    return m.files_serve, m.google_fonts
 
 
 def requested_plugins(index: dict, st: dict) -> list[str]:
@@ -823,6 +885,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-Tinyguy-Role", "") != "admin":
                 return self._json({"ok": False, "error": "admins only"}, 403)
             return self._json({"ok": True, **pluginjob.read_job()})
+        if VIEW_PATH_RE.fullmatch(path):       # one panel, the whole window (plugin-view.js)
+            return self._static("/plugin-view.html")
+        if FILES_PATH_RE.fullmatch(path):
+            return self._copy_file(path)
         if path.startswith("/plugins/"):
             return self._plugin_file(path)
         if path == "/api/agents/status":
@@ -1010,26 +1076,60 @@ class Handler(BaseHTTPRequestHandler):
                 m = pl.installed_manifest(pid, version)
             except pl.PluginError:
                 continue
-            for p in m.panels:
+            for i, p in enumerate(m.panels):
                 if p.location == "system-tab" and not admin:
                     continue
                 out.append({"plugin": pid, "name": m.name, "version": version, "location": p.location,
-                            "label": p.label, "src": f"/plugins/{pid}/{version}/{p.page}", "badge": p.badge_action})
+                            "label": p.label, "src": f"/plugins/{pid}/{version}/{p.page}", "badge": p.badge_action,
+                            "index": i})
         return {"ok": True, "panels": out}
 
     def _plugin_file(self, path: str):
         from tinyguy import plugins as pl
         try:
-            found = panel_file(path, cfg.load(), pl.read_state_or_empty(),
-                               admin=self.headers.get("X-Tinyguy-Role", "") == "admin")
+            c, st = cfg.load(), pl.read_state_or_empty()
+            found = panel_file(path, c, st, admin=self.headers.get("X-Tinyguy-Role", "") == "admin")
+            flags = plugin_flags(path.split("/")[2], path.split("/")[3], c, st) if found else None
         except (OSError, cfg.ConfigError, pl.PluginError):
-            found = None
-        if found is None:
+            found = flags = None
+        if found is None or flags is None:
             return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
         f, ctype = found
         # No Cross-Origin-Resource-Policy: the panel's own document has an opaque origin, so
         # same-origin would stop it loading its scripts and styles. PANEL_CSP keeps it sandboxed.
-        self._send(200, f.read_bytes(), ctype, {"Content-Security-Policy": PANEL_CSP})
+        self._send(200, f.read_bytes(), ctype, {"Content-Security-Policy": panel_csp(*flags)})
+
+    def _copy_file(self, path: str):
+        """The files route: the plugin's handler reads the file as the person (the helper's
+        plugin_file, which checks the plugin, the version, the copy and the answer), sent as a
+        sandboxed document (FILES_CSP). 404 for anything refused."""
+        import base64
+        from tinyguy import plugins as pl
+        want = files_request(path)
+        try:
+            flags = plugin_flags(want["id"], want["version"], cfg.load(), pl.read_state_or_empty()) if want else None
+        except (OSError, cfg.ConfigError, pl.PluginError):
+            flags = None
+        if flags is None or not flags[0]:
+            return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+        actor = self.headers.get("X-Tinyguy-Actor", "")
+        if actor:               # an admin acting as this person: on the record
+            self._audit(f"as={self._login()} op=plugin_file id={want['id']} copy={want['copy']} by={actor}")
+        try:
+            r = provision.request({"op": "plugin_file", "login": self._login(), **want}, timeout=60)
+        except (OSError, ValueError):
+            r = {}
+        ctype = pl.file_type(r.get("type")) if r.get("ok") else None
+        try:
+            body = base64.b64decode(r.get("data") or "", validate=True) if ctype else b""
+        except ValueError:
+            ctype = None
+        if ctype is None or len(body) > pl.MAX_FILE:
+            return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+        # No Cross-Origin-Resource-Policy, as for panel files: the panel's document, which loads
+        # these, has an opaque origin.
+        self._send(200, body, ctype, {"Content-Security-Policy": files_csp(flags[1]),
+                                      "Cache-Control": "private, max-age=10"})
 
     def _display_name(self, login: str) -> str:
         """The person's name for the profile menu: Tailscale's display name for the device

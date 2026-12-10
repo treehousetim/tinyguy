@@ -216,7 +216,10 @@ function termKeyData(key, { ctrl = false, appCursor = false } = {}) {
     if (on && !pushed) { history.pushState({ tgTerminal: true }, ""); pushed = true; }
     else if (!on && pushed) { pushed = false; if (history.state && history.state.tgTerminal) history.back(); }
   }
-  addEventListener("popstate", () => { if (pushed) { pushed = false; layout.classList.add("list-view"); fullScreen(); } });
+  // (Back from a full-screen plugin panel over the terminal lands on the terminal's own entry: it stays.)
+  addEventListener("popstate", () => {
+    if (pushed && !(history.state && history.state.tgTerminal)) { pushed = false; layout.classList.add("list-view"); fullScreen(); }
+  });
   new MutationObserver(fullScreen).observe(layout, { attributes: true, attributeFilter: ["class"] });
   narrow.addEventListener("change", fullScreen);
   fullScreen();

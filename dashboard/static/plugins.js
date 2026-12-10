@@ -7,10 +7,13 @@
 // The page talks to the dashboard only with postMessage, in a fixed set of messages, tg.v1:
 //   {tg: "tg.v1", id, type: "call", request: {action, ...}}  -> its plugin's handler, run as the
 //                                                              person (POST /api/plugins/call)
-//   {tg: "tg.v1", id, type: "context"}                       -> login, role, session, agents, theme
+//   {tg: "tg.v1", id, type: "context"}                       -> login, role, session, copy, view, agents,
+//                                                              theme, plugin
 //   {tg: "tg.v1", id, type: "openAgent", agent}              -> show that agent's tab
 //   {tg: "tg.v1", id, type: "notify", text}                  -> a short note under the panel
 //   {tg: "tg.v1", id, type: "resize", height}                -> the frame's height (card panels)
+//   {tg: "tg.v1", id, type: "fullscreen", state?}            -> the same panel over the whole page, its
+//                                                              page loaded with #<state> (tgOpenFull)
 // Each is answered {tg: "tg.v1", id, type: "reply", ok, value | error}. The dashboard also
 // sends {tg: "tg.v1", type: "event", name: "context", value} when the context changes.
 // A message counts only when it comes from the panel's own frame (event.source), with the
@@ -21,7 +24,8 @@
 "use strict";
 
 const TG_PROTOCOL = "tg.v1";
-const TG_TYPES = ["call", "context", "openAgent", "notify", "resize"];
+const TG_TYPES = ["call", "context", "openAgent", "notify", "resize", "fullscreen"];
+const TG_MAX_STATE = 200;                // characters of a fullscreen message's state
 const TG_MAX_MESSAGE = 16384;            // characters of a message, as JSON
 const TG_MAX_INFLIGHT = 4;               // calls a panel may have waiting at once
 const TG_CALL_BURST = 10, TG_CALL_RATE = 2;   // calls: a burst of 10, then 2 a second
@@ -59,6 +63,11 @@ function tgPanelMessage(data) {
   if (type === "openAgent") {
     return typeof data.agent === "string" && /^[a-z]{1,20}$/.test(data.agent) ? { type, id, agent: data.agent } : null;
   }
+  if (type === "fullscreen") {
+    const st = data.state === undefined || data.state === null ? "" : data.state;
+    if (typeof st !== "string" || st.length > TG_MAX_STATE || /[\u0000-\u001f\u007f]/.test(st)) return null;
+    return { type, id, state: st };
+  }
   if (type === "notify") {
     const text = typeof data.text === "string" ? data.text.replace(/[\u0000-\u001f\u007f]/g, " ").trim() : "";
     return text && text.length <= 200 ? { type, id, text } : null;
@@ -78,10 +87,14 @@ function tgTheme() {
 
 const tgHosts = new Set();
 
-// Show <panel> ({plugin, name, version, label, src}) in <box>. <opts>:
+// Show <panel> ({plugin, name, version, label, src, index}) in <box>. <opts>:
 //   session: the copy's or group's name the panel is about ("" for none)
+//   copy: the copy's name ("" for none: a group, or a Settings tab)
+//   view: "card" | "agent-terminal" | "system-tab" | "full" (the context's view)
+//   state: the place to open the page at (its address gets #<state>; "" for none)
 //   context(): the rest of the context ({login, role, agents, session: {name, label}, location})
 //   openAgent(id) -> true when it opened; notify(text); resize(height); gone(why)
+//   fullscreen(state): open the panel full screen (no fullscreen: the panel's message is refused)
 // Returns {frame, refresh() (sends the context again), close()}.
 function tgMountPanel(box, panel, opts) {
   const frame = document.createElement("iframe");
@@ -91,11 +104,15 @@ function tgMountPanel(box, panel, opts) {
   frame.setAttribute("referrerpolicy", "no-referrer");
   frame.setAttribute("title", `${panel.label} (the ${panel.name} plugin)`);
   frame.className = "plugin-frame";
-  frame.src = panel.src;
+  frame.src = panel.src + tgStateHash(opts.state);
   let loads = 0, inflight = 0, closed = false, lastNote = -Infinity;
   const calls = tgBucket(TG_CALL_BURST, TG_CALL_RATE, opts.now);
   const now = opts.now || (() => Date.now());
-  const context = () => ({ ...opts.context(), theme: tgTheme(), plugin: { id: panel.plugin, version: panel.version } });
+  const context = () => {
+    const c = opts.context();
+    return { ...c, copy: opts.copy || null, view: opts.view || c.location || "card", theme: tgTheme(),
+      plugin: { id: panel.plugin, version: panel.version } };
+  };
   const post = (msg) => { if (!closed && frame.contentWindow) frame.contentWindow.postMessage({ tg: TG_PROTOCOL, ...msg }, "*"); };
   const reply = (id, ok, v) => post(ok ? { id, type: "reply", ok: true, value: v } : { id, type: "reply", ok: false, error: String(v) });
 
@@ -126,6 +143,11 @@ function tgMountPanel(box, panel, opts) {
         if (now() - lastNote < TG_NOTIFY_GAP) { reply(m.id, false, "one note every 5 seconds"); return; }
         lastNote = now();
         if (opts.notify) opts.notify(`${panel.name}: ${m.text}`, panel);
+        reply(m.id, true, null);
+      }
+      else if (m.type === "fullscreen") {
+        if (!opts.fullscreen) { reply(m.id, false, "this panel is already full screen"); return; }
+        opts.fullscreen(m.state);
         reply(m.id, true, null);
       }
       else { if (opts.resize) opts.resize(m.height); reply(m.id, true, null); }
@@ -166,4 +188,70 @@ async function tgPanelBadge(panel, session) {
     const n = r.ok && r.answer ? r.answer.count : null;
     return Number.isInteger(n) && n >= 0 ? Math.min(n, 999) : null;
   } catch { return null; }
+}
+
+// "#<state>" for a panel's address ("" for none): the characters a fragment can't hold escaped
+// (a page reads it with decodeURIComponent(location.hash.slice(1))).
+function tgStateHash(state) {
+  return state ? `#${encodeURI(state).replace(/#/g, "%23")}` : "";
+}
+
+// The address of a panel on a page of its own: /plugins/view/<id>?copy=&panel=<index>#<state>.
+function tgViewUrl(panel, copy, state) {
+  const q = new URLSearchParams({ copy: copy || "", panel: String(panel.index || 0) });
+  return `/plugins/view/${encodeURIComponent(panel.plugin)}?${q}${tgStateHash(state)}`;
+}
+
+// A panel full screen, in this tab over the whole page (a fullscreen message): <opts> as
+// tgMountPanel's (session, copy, context, openAgent), with <label> (what it is about: the copy's
+// or group's name) and <state>. Esc, the ✕ and, on a phone, the back gesture close it. Returns
+// {close()}.
+function tgOpenFull(panel, label, state, opts) {
+  const mk = (tag, attrs = {}, text = "") => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text) e.textContent = text;
+    return e;
+  };
+  const opener = document.activeElement;
+  const title = label ? `${panel.label} · ${label}` : panel.label;
+  const dlg = mk("div", { class: "plugin-full", role: "dialog", "aria-modal": "true", "aria-label": title });
+  const close = mk("button", { type: "button", class: "icon-btn", "aria-label": `Close ${panel.label}` }, "✕");
+  const tab = mk("a", { href: tgViewUrl(panel, opts.copy, state), target: "_blank", rel: "noopener",
+    class: "plugin-full-tab" }, "Open in a new tab");
+  const head = mk("header");
+  const tools = mk("div", { class: "plugin-full-tools" });
+  tools.append(tab, close);
+  head.append(mk("h2", {}, title), tools);
+  const body = mk("div", { class: "plugin-full-body" });
+  const note = mk("div", { class: "msg plugin-note", "aria-live": "polite" });
+  note.hidden = true;
+  dlg.append(head, body, note);
+  let host = null, done = false, pushed = false;
+  const say = (text, kind = "") => { note.textContent = text; note.className = `msg plugin-note ${kind}`; note.hidden = !text; };
+  function finish(fromHistory) {
+    if (done) return;
+    done = true;
+    if (host) host.close();
+    dlg.remove();
+    window.removeEventListener("keydown", esc, true);
+    window.removeEventListener("popstate", pop);
+    if (pushed && !fromHistory && history.state && history.state.tgPanelFull) history.back();
+    if (opener && opener.focus) opener.focus();
+  }
+  // Esc closes only this (captured before the card dialog under it sees it).
+  const esc = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } };
+  const pop = () => { if (pushed) finish(true); };
+  close.addEventListener("click", () => finish(false));
+  window.addEventListener("keydown", esc, true);
+  document.body.append(dlg);
+  // A history entry, so the back gesture or button closes it as it does the full-screen terminal.
+  history.pushState({ tgPanelFull: true }, "");
+  pushed = true;
+  window.addEventListener("popstate", pop);
+  host = tgMountPanel(body, panel, { ...opts, view: "full", state, fullscreen: null, resize: null,
+    openAgent: opts.openAgent ? (id) => { const ok = opts.openAgent(id); if (ok) finish(false); return ok; } : null,
+    notify: (text) => say(text), gone: (why) => say(why, "bad") });
+  close.focus();
+  return { close: () => finish(false) };
 }

@@ -92,6 +92,8 @@ Operations
                 (plugins_*: admins; lib/tinyguy/pluginjob.py does the work, in tinyguy-plugins-job)
   plugin_call   {login, id, name?, request}    -> a turned-on plugin's handler, run as that person, with
                                                   request (a panel's call); admin_actions need an admin
+  plugin_file   {login, id, version, copy, path} -> the files route: the handler's "file" action, run as that
+                                                  person, for a file of their own copy ([files] serve = true)
   doppler_list  {login, role}                   -> Doppler tokens they can see (theirs, shared; admins: all names)
   doppler_add   {login, name, token, shared, repos} -> a new token, checked against what each repository reads
   doppler_update {login, id, name?, shared?, repos?} -> its owner changes it
@@ -224,6 +226,7 @@ Their list and the catalog (any active person; each uses their *own* GitHub logi
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import dataclasses
 import grp
@@ -722,7 +725,7 @@ class Helper:
                      "errors", "copy_check", "copy_files", "copy_diff", "cleanup_get", "copies_git", "git_status", "copy_blockers",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
-                     "plugin_call", "ssh_keys", "ssh_get", "site_log",
+                     "plugin_call", "plugin_file", "ssh_keys", "ssh_get", "site_log",
                      # read the person's tmux windows, as them
                      "agent_list", "agent_screen", "rc_status"}
     # Operations that change only what is their own (a copy's data, the seed folders), for
@@ -1690,6 +1693,15 @@ systemd-run --user --quiet --unit="$u" --description="Tiny Guy agent terminals (
     _call_slots = threading.BoundedSemaphore(CALL_SLOTS)
     _calls_by_login: dict = {}
     _calls_lock = threading.Lock()
+    # The files route (plugin_file): a page loads many files at once, so a read waits up to
+    # FILE_WAIT seconds for a slot of its own (FILE_SLOTS machine-wide, FILES_PER_LOGIN for one
+    # person) instead of being refused, and never takes a slot of plugin_call's.
+    FILE_SLOTS = 8
+    FILES_PER_LOGIN = 4
+    FILE_WAIT = 30.0
+    _file_slots = threading.BoundedSemaphore(FILE_SLOTS)
+    _files_by_login: dict = {}
+    _files_cond = threading.Condition()
 
     @_config_writer
     def save_plugins_config(self, change, what: str, detail: str = "", actor: str = "plugins job") -> bool:
@@ -1900,9 +1912,7 @@ systemd-run --user --quiet --unit="$u" --description="Tiny Guy agent terminals (
         if action in m.admin_actions and u.role != "admin":
             raise Refused("admins only")
         payload = {"api": pl.API, "plugin": {"id": pid, "version": rec["version"]}, "request": request,
-                   "context": {"login": u.login, "unix": u.unix, "role": u.role, "session": self._call_session(u, c, req),
-                               "settings": pl.effective_settings(m, st["settings"].get(pid)),
-                               "agents": [{"id": a.id, "label": a.label} for a in ag.turned_on(c)]}}
+                   "context": self._call_context(u, c, m, st, req, request.get("copy"))}
         with self._call_slot(u.login):
             try:
                 answer = pa.call_handler(u.unix, pid, pl.plugin_dir(pid, rec["version"], self.plugin_where.root), payload)
@@ -1914,6 +1924,110 @@ systemd-run --user --quiet --unit="$u" --description="Tiny Guy agent terminals (
         if isinstance(answer.get("error"), str):
             return {"ok": False, "error": clean_label(answer["error"], 500)}
         return {"ok": True, "answer": answer}
+
+    def _call_context(self, u: usr.User, c: cfg.Config, m: pl.Manifest, st: dict, req: dict, copy) -> dict:
+        """What a handler is told about the call: the person, their role, the session, the copy,
+        the plugin's settings and the turned-on agents. The copy ({name, label, path}): <copy>
+        when it is a string (it must name a copy on the person's list), else the session's name
+        when that is a copy (not a group), else None."""
+        return {"login": u.login, "unix": u.unix, "role": u.role, "session": self._call_session(u, c, req),
+                "copy": self._call_copy(u, copy if isinstance(copy, str) else str(req.get("name") or "")),
+                "settings": pl.effective_settings(m, st["settings"].get(m.id)),
+                "agents": [{"id": a.id, "label": a.label} for a in ag.turned_on(c)]}
+
+    def _call_copy(self, u: usr.User, name: str) -> dict | None:
+        """The person's copy <name> as a handler sees it ({name, label, path}); None for "" or a
+        group's name; Refused for a name that is neither on their list."""
+        if not name:
+            return None
+        lst = self._list(u)
+        try:
+            p = lst.copy(str(name))
+        except KeyError:
+            if lst.group(str(name)) is not None:
+                return None
+            raise Refused(f"you have no copy called {name} on your list") from None
+        return {"name": p.name, "label": p.label, "path": str(self._home(u) / "projects" / p.name)}
+
+    def op_plugin_file(self, req: dict) -> dict:
+        """The files route (GET /plugins/<id>/<version>/files/<copy>/<path>): a file of the
+        person's own copy, read by the plugin's handler run as them (plugin_call's rules, the
+        request {action: "file", copy, path}), only for a turned-on plugin at its installed
+        <version> that declares [files] serve = true. The answer is checked: a media type of
+        plugins.FILE_TYPES and at most plugins.MAX_FILE bytes, in base64. A handler's refusal
+        ({"error"}) is {"ok": false} (the route answers 404)."""
+        u = self._active(req)
+        pid = self._plugin_id(req, installed=False)
+        c, st = self.config(), pl.read_state(self.plugin_where.state)
+        if pid not in pl.on_plugins(c, st):
+            raise Refused(f"the plugin {pid} isn't on")
+        rec = st["installed"][pid]
+        if req.get("version") != rec["version"]:
+            raise Refused(f"{pid} {req.get('version')!s:.20} isn't the installed version")
+        try:
+            m = pl.installed_manifest(pid, rec["version"], self.plugin_where.root)
+        except pl.PluginError as e:
+            raise Refused(str(e)) from None
+        if not (m.handle and m.files_serve) or pl.FILE_ACTION in m.admin_actions:
+            raise Refused(f"{pid} serves no files")
+        copy = req.get("copy")
+        if not isinstance(copy, str) or not cfg.NAME_RE.fullmatch(copy):
+            raise Refused("that isn't a copy's name")
+        path = pl.file_rel(req.get("path"))
+        if path is None:
+            raise Refused("that isn't a file's path in a copy")
+        try:
+            self._list(u).copy(copy)                     # their own copy (a group's name is none)
+        except KeyError:
+            raise Refused(f"you have no copy called {copy} on your list") from None
+        request = {"action": pl.FILE_ACTION, "copy": copy, "path": path}
+        payload = {"api": pl.API, "plugin": {"id": pid, "version": rec["version"]}, "request": request,
+                   "context": self._call_context(u, c, m, st, {"name": copy}, copy)}
+        with self._file_slot(u.login):
+            try:
+                answer = pa.call_handler(u.unix, pid, pl.plugin_dir(pid, rec["version"], self.plugin_where.root),
+                                         payload, cap=pl.MAX_FILE_ANSWER)
+            except pl.PluginError as e:
+                audit("plugins", f"file id={pid} failed", u.login)
+                raise Refused(str(e)) from None
+        if isinstance(answer.get("error"), str):
+            return {"ok": False, "error": clean_label(answer["error"], 500)}
+        ctype, data = pl.file_type(answer.get("type")), answer.get("data")
+        if answer.get("ok") is not True or ctype is None or not isinstance(data, str):
+            raise Refused(f"the {pid} plugin's handler answered with no file of an allowed type")
+        if len(data) > (pl.MAX_FILE + 2) // 3 * 4:
+            raise Refused(f"the {pid} plugin's handler answered with a file larger than 15 MB")
+        try:
+            size = len(base64.b64decode(data, validate=True))
+        except ValueError:
+            raise Refused(f"the {pid} plugin's handler answered with data that isn't base64") from None
+        if size > pl.MAX_FILE:
+            raise Refused(f"the {pid} plugin's handler answered with a file larger than 15 MB")
+        return {"ok": True, "type": ctype, "data": data}
+
+    @contextlib.contextmanager
+    def _file_slot(self, login: str):
+        """One of FILES_PER_LOGIN file reads for <login> and one of FILE_SLOTS machine-wide,
+        waiting up to FILE_WAIT seconds for both; Refused when that runs out."""
+        deadline = time.monotonic() + self.FILE_WAIT
+        with self._files_cond:
+            if not self._files_cond.wait_for(lambda: self._files_by_login.get(login, 0) < self.FILES_PER_LOGIN,
+                                             self.FILE_WAIT):
+                raise Refused("too many files of yours being read; try again in a moment")
+            self._files_by_login[login] = self._files_by_login.get(login, 0) + 1
+        try:
+            if not self._file_slots.acquire(timeout=max(0.0, deadline - time.monotonic())):
+                raise Refused("too many files being read; try again in a moment")
+            try:
+                yield
+            finally:
+                self._file_slots.release()
+        finally:
+            with self._files_cond:
+                self._files_by_login[login] -= 1
+                if not self._files_by_login[login]:
+                    del self._files_by_login[login]
+                self._files_cond.notify_all()
 
     @contextlib.contextmanager
     def _call_slot(self, login: str):
@@ -6079,13 +6193,13 @@ def request(payload: dict, path: Path = SOCKET, timeout: float = 900) -> dict:
         s.settimeout(timeout)
         s.connect(str(path))
         s.sendall((json.dumps(payload) + "\n").encode())
-        buf = b""
+        buf = bytearray()           # an answer can be megabytes (plugin_file): not copied for every piece
         while not buf.endswith(b"\n"):
             chunk = s.recv(65536)
             if not chunk:
                 break
             buf += chunk
-    return json.loads(buf or b'{"ok": false, "error": "no answer from the helper"}')
+    return json.loads(bytes(buf) or b'{"ok": false, "error": "no answer from the helper"}')
 
 
 def request_stream(payload: dict, src, size: int, path: Path = SOCKET, timeout: float = 600) -> dict:
