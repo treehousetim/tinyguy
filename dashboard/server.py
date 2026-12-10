@@ -910,6 +910,10 @@ class Handler(BaseHTTPRequestHandler):
                                  "ref": q.get("ref", ""), "path": q.get("path", "")})
         if path == "/api/admin/cleanup":       # Settings → Machine → Cleanup
             return self._helper({"op": "cleanup_get", **self._actor()})
+        if path == "/api/ssh/keys":            # Settings → Personal → SSH keys
+            return self._helper({"op": "ssh_keys", "login": self._login()})
+        if path == "/api/admin/ssh":           # Settings → Machine → SSH for people
+            return self._helper({"op": "ssh_get", **self._actor()})
         if path == "/api/projects/recipe":
             repo = (parse_qs(urlsplit(self.path).query).get("repo") or [""])[0]
             return self._helper({"op": "recipe", "login": self._login(), "repo": repo})
@@ -1019,6 +1023,8 @@ class Handler(BaseHTTPRequestHandler):
     # Operations that may take longer than the helper's usual 15 minutes (a reset loading a
     # large database dump; a cleanup run deleting several copies).
     HELPER_TIMEOUTS = {"reset": 2 * 3600 + 60, "cleanup_run": 2 * 3600 + 60}
+    # Changes only the person makes, never an admin viewing the dashboard as them (View as).
+    OWN_POSTS = {"/api/ssh/keys/add", "/api/ssh/keys/remove"}
     REMOVE_READS = {"/api/projects/remove-check": "copy_check", "/api/projects/remove-files": "copy_files",
                     "/api/projects/remove-diff": "copy_diff"}
 
@@ -1113,6 +1119,13 @@ class Handler(BaseHTTPRequestHandler):
         "/api/admin/cleanup/settings": lambda self, b: {"op": "cleanup_settings", **self._actor(), "on": b.get("on"),
                                                         "grace_days": b.get("grace_days")},
         "/api/admin/cleanup/run": lambda self, b: {"op": "cleanup_run", **self._actor()},
+        # SSH keys: each person's own (not while an admin views the page as them); admins: the
+        # switch, and anyone's key out
+        "/api/ssh/keys/add": lambda self, b: {"op": "ssh_key_add", "login": self._login(), "key": b.get("key", "")},
+        "/api/ssh/keys/remove": lambda self, b: {"op": "ssh_key_remove", "login": self._login(), "id": b.get("id", "")},
+        "/api/admin/ssh/settings": lambda self, b: {"op": "ssh_settings", **self._actor(), "enabled": b.get("enabled")},
+        "/api/admin/ssh/remove": lambda self, b: {"op": "ssh_remove", **self._actor(), "account": b.get("account", ""),
+                                                  "id": b.get("id", "")},
         "/api/projects/clone": lambda self, b: {"op": "clone", "login": self._login(), "name": b.get("name", "")},
         "/api/projects/repo-check": lambda self, b: {"op": "repo_check", "login": self._login(), "repo": b.get("repo", "")},
         "/api/projects/rc": lambda self, b: {"op": "rc", "login": self._login(), "name": b.get("name", ""),
@@ -1366,6 +1379,8 @@ class Handler(BaseHTTPRequestHandler):
         make = self.POSTS.get(path)
         if make is None:
             return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+        if path in self.OWN_POSTS and self.headers.get("X-Tinyguy-Actor", ""):
+            return self._json({"ok": False, "error": "Only the person themselves can add or remove their SSH keys."}, 403)
         # JSON only: a cross-site form can't send it (and /auth already refused other origins).
         if not self.headers.get("Content-Type", "").startswith("application/json"):
             return self._json({"ok": False, "error": "send JSON"}, 415)

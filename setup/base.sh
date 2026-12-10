@@ -6,7 +6,7 @@
 #   setup/base.sh --admin <user> [--firmware] [--check]
 #
 #   --admin <user>  the machine's admin account (in sudo + docker; gets Claude Code while it's on;
-#                   the only non-root SSH login), e.g. tinyguy.
+#                   the only non-root SSH login besides people an admin lets in), e.g. tinyguy.
 #   --exit-node     make it a Tailscale exit node (IPv4 + IPv6 forwarding, advertised).
 #                   Stays on for later runs; approve it once in the Tailscale admin console.
 #   --firmware      also install pending firmware updates (fwupd). They apply at the
@@ -18,7 +18,9 @@
 #      the coding agents turned on in [agents] that are installed for the whole machine
 #   2. network: Wi-Fi power saving off (it caused 100-280 ms pings and dropouts);
 #      every onboard Ethernet port set to DHCP (preferred over Wi-Fi when plugged in)
-#   3. SSH: no RSA anywhere, keys only, MaxAuthTries 3, only root + the admin user
+#   3. SSH: no RSA anywhere, keys only, MaxAuthTries 3, root + the admin user (with their own
+#      ~/.ssh/authorized_keys). People with keys are let in by 30-tinyguy-people.conf, which
+#      the account helper writes (lib/tinyguy/sshkeys.py) and this script leaves alone.
 #   4. kernel/network hardening (sysctl), automatic security updates, disk health (smartd);
 #      safe restarts into a new kernel (lib/tinyguy/reboot.py: GRUB's saved entry, a kernel
 #      tried for one start, panic=10, the hardware watchdog when there is one, the units)
@@ -235,6 +237,10 @@ ssh_changed=0; backup=$(mktemp -d)
 cp -a /etc/ssh/sshd_config.d/. "$backup/" 2>/dev/null || true
 install_file "$FILES/ssh/05-no-rsa.conf" /etc/ssh/sshd_config.d/05-no-rsa.conf && ssh_changed=1 || true
 install_file "$FILES/ssh/10-hardening.conf" /etc/ssh/sshd_config.d/10-hardening.conf && ssh_changed=1 || true
+# AllowUsers here names the admin and root. sshd adds every AllowUsers line together, so the
+# account helper's 30-tinyguy-people.conf adds people to this list without this file changing,
+# and running this again never takes them off. On a failed sshd -t, below, every file in
+# sshd_config.d (that one included) goes back to what it was.
 extra=/etc/ssh/sshd_config.d/20-hardening-extra.conf
 if [ -f "$extra" ] && ! grep -qE "managed by (Tiny Guy|tinyguy-management)" "$extra"; then
   note "$extra was written by hand: left alone (tinyguy has extra rules there)"

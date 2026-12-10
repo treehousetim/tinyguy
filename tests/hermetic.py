@@ -85,6 +85,9 @@ PATHS = {
     "TINYGUY_REBOOT_NOTICE": TMP / "reboot-notice.json",
     "TINYGUY_CLEANUP": TMP / "cleanup.json",            # not created: cleanup is off
     "TINYGUY_CLEANUP_LAST": TMP / "cleanup-last.json",
+    "TINYGUY_SSH": TMP / "ssh.json",                    # not created: SSH for people is off
+    "TINYGUY_SSH_KEYS": TMP / "ssh-keys",               # not created: nobody has a key
+    "TINYGUY_SSH_PEOPLE_CONF": TMP / "sshd_config.d" / "30-tinyguy-people.conf",
 }
 for name, path in PATHS.items():
     os.environ[name] = str(path)

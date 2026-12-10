@@ -97,7 +97,20 @@ Operations
   invite        {actor, role=admin, login, admin?, account?, email?} -> new invite + the text to send
                 (email: also email it to the login, when this machine sends mail)
   set_role      {actor, role=admin, login, new_role}
-  revoke        {actor, role=admin, login}
+  revoke        {actor, role=admin, login}   (also deletes their SSH keys and takes them off sshd's list)
+
+SSH for people, keys only (lib/tinyguy/sshkeys.py: the key rules, the files, the sshd drop-in)
+  ssh_keys      {login}                        -> their SSH keys, whether SSH for people is on, and
+                                                  the account and host they log in as
+  ssh_key_add   {login, key}                   -> a public key into their key file (/etc/tinyguy/ssh/
+                                                  <account>); refused unless sshkeys.parse accepts it
+                                                  and nobody on the machine has it already
+  ssh_key_remove {login, id}                   -> one of their keys out (id: its SHA256 fingerprint)
+  ssh_get       {actor, role}                  -> the switch, everyone's keys, who sshd lets in (admins)
+  ssh_settings  {actor, role, enabled}         -> SSH for people on or off (/var/lib/tinyguy/ssh.json)
+  ssh_remove    {actor, role, account, id}     -> anyone's key out (admins)
+                (each change writes 30-tinyguy-people.conf again: the active people with a key,
+                while the switch is on; checked with sshd -t and sshd -T before sshd reloads)
 
 Their list and the catalog (any active person; each uses their *own* GitHub login, from the wizard)
   my_list       {login}                        -> their list (lib/tinyguy/lists.py): copies and groups, for
@@ -211,6 +224,7 @@ from . import pluginjob
 from . import plugins as pl
 from . import reboot as rb
 from . import serve as srv
+from . import sshkeys
 from . import users as usr
 
 SOCKET = Path(os.environ.get("TINYGUY_PROVISION_SOCKET", "/run/tinyguy/provision.sock"))
@@ -630,6 +644,9 @@ class Helper:
                                  else cfg.CATALOG_GROUPS_D if catalog_d is None else self.catalog_d.parent / "catalog-groups.d")
         self.lists_dir = lists.LISTS_DIR if lists_dir is None else lists_dir
         self.cleanup_settings, self.cleanup_last = cleanup.SETTINGS, cleanup.LAST    # (tests: temporary ones)
+        # SSH for people: the key files' folder, the switch, the sshd drop-in, sshd (tests: fakes)
+        self.ssh_keys_dir, self.ssh_settings, self.ssh_conf = sshkeys.KEYS_DIR, sshkeys.SETTINGS, sshkeys.PEOPLE_CONF
+        self.sshd = sshkeys.Sshd()
         self.dry_run = dry_run      # tests: decide everything, run nothing
         # The DNS section's files (tests: temporary ones, which dns_set writes even in dry_run).
         f = dns_files or {}
@@ -665,7 +682,7 @@ class Helper:
                      "errors", "copy_check", "copy_files", "copy_diff", "cleanup_get",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
-                     "plugin_call"}
+                     "plugin_call", "ssh_keys", "ssh_get"}
     # Operations that change only what is their own (a copy's data, the seed folders), for
     # minutes at a time: they don't hold the change lock (op_reset takes it to start a copy).
     # cleanup_run runs for minutes: it takes the change lock for each copy it deletes.
@@ -4941,6 +4958,15 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
                 self._save_tokens(tokens)
                 self._relink(c, tokens)
             done.append(f"Doppler tokens made private: {', '.join(t['name'] for t in shared)}")
+        keys = sshkeys.read_keys(u.unix, self.ssh_keys_dir)
+        if keys:
+            sshkeys.write_keys(u.unix, [], self.ssh_keys_dir)
+            audit("ssh-key", f"remove account={u.unix} " + " ".join(k.fingerprint for k in keys) + " (revoked)",
+                  "revoke")
+            done.append(f"SSH keys deleted: {len(keys)}")
+        problem = self.ssh_sync("revoke")
+        if problem:
+            done.append(f"SSH: {problem}")
         if self.dry_run or not account_exists(u.unix):
             return done
         uid = pwd.getpwnam(u.unix).pw_uid
@@ -4954,6 +4980,130 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
             subprocess.run(cmd, check=False, capture_output=True, timeout=120)
         done.append("account locked; terminal, clone and check jobs, user services and processes stopped")
         return done
+
+    # ----------------------------------------------------------- SSH for people (lib/tinyguy/sshkeys.py)
+    def ssh_should(self) -> list[str]:
+        """The accounts sshd should let in besides the machine account and root: while SSH for
+        people is on, each active person with at least one key."""
+        if not sshkeys.read_settings(self.ssh_settings).people:
+            return []
+        have = set(sshkeys.accounts_with_keys(self.ssh_keys_dir))
+        return sorted(u.unix for u in self.registry().users if u.status == "active" and u.unix in have)
+
+    def ssh_sync(self, actor: str) -> str:
+        """30-tinyguy-people.conf written again for ssh_should(), checked, and sshd reloaded
+        (sshkeys.apply). Returns "" or what went wrong (the previous file is then in place)."""
+        want = self.ssh_should()
+        before = sshkeys.current(self.ssh_conf)
+        try:
+            changed = sshkeys.apply(want, self.config().admin_account, self.sshd, self.ssh_conf, self.ssh_keys_dir)
+        except sshkeys.SshdError as e:
+            audit("ssh-allow", f"failed want={','.join(want) or '-'}: {e}", actor)
+            return str(e)
+        except OSError as e:
+            audit("ssh-allow", f"failed want={','.join(want) or '-'}: {e}", actor)
+            return f"the SSH settings weren't written: {e}"
+        if changed:
+            audit("ssh-allow", f"accounts={','.join(want) or '-'} before={','.join(before) or '-'}", actor)
+        return ""
+
+    def _ssh_host(self) -> str:
+        """The host people log in to: the dashboard's name, which is the machine's tailnet address."""
+        return self.config().dashboard_fqdn
+
+    def op_ssh_keys(self, req: dict) -> dict:
+        u = self._active(req)
+        return {"ok": True, "enabled": sshkeys.read_settings(self.ssh_settings).people,
+                "login": {"account": u.unix, "host": self._ssh_host()},
+                "keys": [k.public() for k in sshkeys.read_keys(u.unix, self.ssh_keys_dir)]}
+
+    def op_ssh_key_add(self, req: dict) -> dict:
+        u = self._active(req)
+        try:
+            key = sshkeys.parse(req.get("key", ""), int(time.time()))
+        except sshkeys.KeyError_ as e:
+            raise Refused(str(e)) from None
+        mine = sshkeys.read_keys(u.unix, self.ssh_keys_dir)
+        owner = sshkeys.owner_of(key, self.ssh_keys_dir)
+        if owner == u.unix:
+            raise Refused("You added this key already. To log in from another device, make a key on that "
+                          "device and paste its .pub file.")
+        if owner:
+            raise Refused("This key is on another person's account here. Each person logs in with a key of their "
+                          "own: make a new key (Make a key, below) and paste its .pub file.")
+        if len(mine) >= sshkeys.MAX_KEYS:
+            raise Refused(f"You have {sshkeys.MAX_KEYS} keys, the most one person can have. Remove one you don't "
+                          "use, then add this one.")
+        sshkeys.write_keys(u.unix, [*mine, key], self.ssh_keys_dir)
+        audit("ssh-key", f"add account={u.unix} {key.fingerprint} type={key.type}", u.login)
+        out = {"ok": True, "key": key.public()}
+        problem = self.ssh_sync(u.login)
+        if problem:
+            out["warning"] = f"The key is saved, but sshd's settings couldn't be changed to let you in: {problem}"
+        return out
+
+    def _ssh_remove(self, unix: str, kid: str, actor: str) -> dict:
+        keys = sshkeys.read_keys(unix, self.ssh_keys_dir)
+        gone = [k for k in keys if k.id == kid]
+        if not gone:
+            raise Refused("That key isn't there: it was removed already.")
+        rest = [k for k in keys if k.id != kid]
+        sshkeys.write_keys(unix, rest, self.ssh_keys_dir)
+        audit("ssh-key", f"remove account={unix} {gone[0].fingerprint}", actor)
+        out = {"ok": True}
+        problem = self.ssh_sync(actor)
+        if problem:
+            out["warning"] = f"The key is removed, but sshd's settings couldn't be changed: {problem}"
+        return out
+
+    def op_ssh_key_remove(self, req: dict) -> dict:
+        u = self._active(req)
+        return self._ssh_remove(u.unix, str(req.get("id", "")), u.login)
+
+    def op_ssh_get(self, req: dict) -> dict:
+        """Settings → Machine → SSH for people: the switch, everyone's keys (each active person,
+        and anyone else with a key file), and who sshd lets in now."""
+        self._admin(req)
+        s = sshkeys.read_settings(self.ssh_settings)
+        have = set(sshkeys.accounts_with_keys(self.ssh_keys_dir))
+        allowed = sshkeys.current(self.ssh_conf)
+        people = [{"login": u.login, "account": u.unix, "status": u.status, "allowed": u.unix in allowed,
+                   "keys": [k.public() for k in sshkeys.read_keys(u.unix, self.ssh_keys_dir)]}
+                  for u in sorted(self.registry().users, key=lambda x: x.login)
+                  if u.status == "active" or u.unix in have]
+        out = {"ok": True, "enabled": s.people, "changed_by": s.changed_by, "changed_at": s.changed_at,
+               "host": self._ssh_host(), "allowed": allowed, "people": people}
+        should = self.ssh_should()
+        if allowed != should:
+            out["problem"] = (f"sshd lets in {', '.join(allowed) or 'none of the people'}; it should let in "
+                              f"{', '.join(should) or 'none of them'}. Saving the switch writes sshd's settings again.")
+        return out
+
+    def op_ssh_settings(self, req: dict) -> dict:
+        actor = self._admin(req)
+        on = req.get("enabled")
+        if not isinstance(on, bool):
+            raise Refused("enabled must be true or false")
+        before = sshkeys.read_settings(self.ssh_settings)
+        sshkeys.write_settings(sshkeys.Settings(people=on, changed_by=actor, changed_at=int(time.time())),
+                               self.ssh_settings)
+        problem = self.ssh_sync(actor)
+        if problem and on:            # nobody was let in: the switch goes back
+            sshkeys.write_settings(before, self.ssh_settings)
+            audit("ssh-settings", f"people=True refused: {problem}", actor)
+            raise Refused(f"SSH for people stays {'on' if before.people else 'off'}: {problem}")
+        audit("ssh-settings", f"people={on}", actor)
+        out = {"ok": True, "enabled": on, "allowed": sshkeys.current(self.ssh_conf)}
+        if problem:
+            out["warning"] = problem
+        return out
+
+    def op_ssh_remove(self, req: dict) -> dict:
+        actor = self._admin(req)
+        unix = str(req.get("account", ""))
+        if not usr.UNIX_RE.fullmatch(unix):
+            raise Refused("there is no such account")
+        return self._ssh_remove(unix, str(req.get("id", "")), actor)
 
     # ----------------------------------------------------------- removing a copy, and cleanup
     # lib/tinyguy/cleanup.py: what blocks removing a copy and what it would lose (read as the
@@ -5514,7 +5664,11 @@ def main() -> int:
         h.write_routes(cfg.load(), h._serve_db())
         return 0
     c = cfg.load()
-    serve(Helper(), pwd.getpwnam(c.admin_account).pw_uid)
+    h = Helper()
+    problem = h.ssh_sync("tinyguy-provision start")      # sshd's list of people, from the files
+    if problem:
+        log.warning("SSH for people: %s", problem)
+    serve(h, pwd.getpwnam(c.admin_account).pw_uid)
     return 0
 
 
