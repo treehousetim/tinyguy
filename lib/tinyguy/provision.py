@@ -148,6 +148,15 @@ Their list and the catalog (any active person; each uses their *own* GitHub logi
   copy_remove   {login, name}                  -> Remove my copy: refused while anything would be lost;
                                                   else its site stops and the copy is marked for cleanup
   copy_keep     {login, name}                  -> Keep: the mark comes off
+  copy_blockers {login, name}                  -> the counts of what blocks removing a copy (working changes,
+                                                  unpushed commits per branch, stash), never the files; read as them
+  copies_git    {login}                        -> each cloned copy's branch, commits ahead of its upstream and
+                                                  last commit (the API's copy list; lib/tinyguy/copygit.py)
+  git_status    {login, name}                  -> a copy's changed files, unpushed commits per branch, stash
+  git_branch    {login, name, branch, from}    -> a new branch (from a branch, or where the copy is), switched to;
+                                                  refused with uncommitted changes
+  git_checkout  {login, name, branch}          -> switch to a branch (git refuses when changes would be lost)
+  git_pull      {login, name}                  -> git pull --ff-only, with their GitHub access
   cleanup_get   {actor, role}                  -> cleanup's settings, its last run, the copies waiting (admins)
   cleanup_settings {actor, role, on, grace_days} -> turn cleanup on or off, the grace period (admins)
   cleanup_run   {actor, role} | {scheduled}    -> delete marked copies past their grace period, leftovers
@@ -217,6 +226,7 @@ from . import agentjob
 from . import agents as ag
 from . import cleanup
 from . import config as cfg
+from . import copygit
 from . import dnsjob
 from . import dnsprovider
 from . import foldertrust as ft
@@ -682,14 +692,14 @@ class Helper:
                      "copies", "options_get", "github_list", "secrets_list",
                      "watch_sessions", "list", "recipe", "upgrade_check", "dns_get", "system_get", "mail_status",
                      "agents_get", "agents_status", "agents_session", "plugins_list", "reboot_get", "checks",
-                     "errors", "copy_check", "copy_files", "copy_diff", "cleanup_get",
+                     "errors", "copy_check", "copy_files", "copy_diff", "cleanup_get", "copies_git", "git_status", "copy_blockers",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
                      "plugin_call", "ssh_keys", "ssh_get", "site_log"}
     # Operations that change only what is their own (a copy's data, the seed folders), for
     # minutes at a time: they don't hold the change lock (op_reset takes it to start a copy).
     # cleanup_run runs for minutes: it takes the change lock for each copy it deletes.
-    UNLOCKED_OPS = {"reset", "seed_list", "seed_remove", "cleanup_run"}
+    UNLOCKED_OPS = {"reset", "seed_list", "seed_remove", "cleanup_run", "git_branch", "git_checkout", "git_pull"}
     _change_lock = threading.Lock()
     _cleanup_lock = threading.Lock()       # one cleanup run at a time
     _seed_lock = threading.Lock()          # one seed file upload at a time
@@ -5165,6 +5175,14 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         return {"ok": True, "copies": [copy], "blocked": bool(d.get("blocked")),
                 "cleanup": self._cleanup_public(p.removed_at)}
 
+    def op_copy_blockers(self, req: dict) -> dict:
+        """What blocks removing my copy, as counts only (cleanup.blockers): the API's answer to
+        a refused removal, which an admin acting as them may see."""
+        u, p, _ = self._my_copy(req)
+        if self.dry_run:
+            return {"ok": True, "exists": True, "git": True, "working": 0, "branches": {}, "stash": 0, "blocked": False}
+        return {"ok": True, **run_as(u.unix, cleanup.u_blockers, str(self._home(u)), p.name, timeout=180)}
+
     def _git_item(self, req: dict, kinds: tuple[str, ...]) -> tuple[usr.User, cfg.Project, str, str]:
         u, p, _ = self._my_copy(req)
         kind, ref = str(req.get("kind", "")), str(req.get("ref", ""))
@@ -5250,6 +5268,62 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
                 box[0] = box[0].with_removed(p.name, 0)
             audit("copy-keep", f"name={p.name} account={u.unix}", u.login)
         return {"ok": True}
+
+    # ----------------------------------------------------------- a copy's git (lib/tinyguy/copygit.py), as the person
+    def _git_copy(self, req: dict) -> tuple[usr.User, cfg.Project]:
+        u, p, _ = self._my_copy(req)
+        if p.removed_at:
+            raise Refused(f"{p.name} is removed: Keep it first")
+        if not self.dry_run and not self._kinds(u, [self._home(u) / "projects" / p.name / ".git"])[0]:
+            raise Refused(f"you have no cloned ~/projects/{p.name}")
+        return u, p
+
+    @staticmethod
+    def _git_result(r: dict) -> dict:
+        if r.get("error"):
+            raise Refused(r["error"])
+        return {"ok": True, **r}
+
+    def op_copies_git(self, req: dict) -> dict:
+        u = self._active(req)
+        if self.dry_run:
+            return {"ok": True, "copies": {}}
+        names = [p.name for p in self._list(u).copies]
+        return {"ok": True, "copies": run_as(u.unix, copygit.u_overview, str(self._home(u)), names, timeout=120)}
+
+    def op_git_status(self, req: dict) -> dict:
+        u, p = self._git_copy(req)
+        if self.dry_run:
+            return {"ok": True, "branch": "main", "detached": False, "upstream": "", "ahead": 0, "behind": 0, "files": [],
+                    "changed": 0, "truncated": False, "unpushed": {}, "stash": 0, "last_commit": {}}
+        return self._git_result(run_as(u.unix, copygit.u_status, str(self._home(u)), p.name, timeout=60))
+
+    def op_git_branch(self, req: dict) -> dict:
+        u, p = self._git_copy(req)
+        branch, start = str(req.get("branch", "")), str(req.get("from", "") or "")
+        if self.dry_run:
+            return {"ok": True, "branch": branch}
+        r = self._git_result(run_as(u.unix, copygit.u_branch_create, str(self._home(u)), p.name, branch, start, timeout=130))
+        audit("git-branch", f"name={p.name} branch={branch} from={start or '(here)'} account={u.unix}", u.login)
+        return r
+
+    def op_git_checkout(self, req: dict) -> dict:
+        u, p = self._git_copy(req)
+        branch = str(req.get("branch", ""))
+        if self.dry_run:
+            return {"ok": True, "branch": branch}
+        r = self._git_result(run_as(u.unix, copygit.u_checkout, str(self._home(u)), p.name, branch, timeout=130))
+        audit("git-checkout", f"name={p.name} branch={branch} account={u.unix}", u.login)
+        return r
+
+    def op_git_pull(self, req: dict) -> dict:
+        u, p = self._git_copy(req)
+        if self.dry_run:
+            return {"ok": True, "branch": "main", "output": "", "changed": False}
+        token = self._gh_ready(u, p.repo).get("GH_TOKEN", "")
+        r = self._git_result(run_as(u.unix, copygit.u_pull, str(self._home(u)), p.name, token, timeout=620))
+        audit("git-pull", f"name={p.name} account={u.unix}", u.login)
+        return r
 
     def op_cleanup_get(self, req: dict) -> dict:
         """Settings → Machine → Cleanup: on or off, the grace period, the last run, and the
