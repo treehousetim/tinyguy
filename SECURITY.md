@@ -56,6 +56,40 @@ protections assume that, and are these:
   not only in the request). Every set, remove, share and unshare is recorded in the audit log
   with the repository and the name, never the value; the Settings page shows that a value is
   set and when, never the value.
+- **SSH for people: keys only, written by the root helper, off until an admin turns it on.**
+  A person logs in over SSH as their own account, with the public keys they add on Settings →
+  Personal → SSH keys.
+  - **Keys only.** For people, sshd takes a key and nothing else: `AuthenticationMethods
+    publickey`, with password, keyboard-interactive and host-based logins off. The accepted
+    types are Ed25519, ECDSA (P-256, P-384, P-521) and the security key types
+    (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`); RSA and DSA are
+    refused, as they are for every login on the machine (`05-no-rsa.conf`). A key is refused
+    when its data isn't a well-formed key of the type it names, when options stand in front
+    of it (`command=`, `from=` and the like), and when it is already on anyone's list. A
+    private key pasted by mistake is refused and not kept. A person has at most 20 keys.
+  - **Who controls the keys.** A person's keys are in `/etc/tinyguy/ssh/<account>` (root:root
+    644, in a folder root:root 755), written only by the root helper (`ssh_key_add`,
+    `ssh_key_remove`, `ssh_remove`), each change recorded in its audit log. For people, sshd
+    reads only that file (`AuthorizedKeysFile /etc/tinyguy/ssh/%u`, no `AuthorizedKeysCommand`,
+    no principals file), so a key a person puts in their own `~/.ssh/authorized_keys` logs
+    nobody in. A person adds and removes only their own keys; an admin can remove anyone's.
+  - **Forwarding.** People get local forwarding (`ssh -L`) only: no remote forwarding, Unix
+    socket forwarding or tunnels.
+  - **The switch.** Settings → Machine → SSH for people, off by default:
+    `/var/lib/tinyguy/ssh.json` (root, 644), no file meaning off. Only the root helper writes
+    it (`ssh_settings`), for an admin (on the user list, not only in the request), recorded in
+    its audit log. While it is on, the helper writes
+    `/etc/ssh/sshd_config.d/30-tinyguy-people.conf`, which adds each active person with at least
+    one key to sshd's `AllowUsers` and sets the rules above for them alone; while it is off, or
+    nobody has a key, the file doesn't exist and sshd lets in only the machine account and
+    root. Each new file is checked with `sshd -t`, and with `sshd -T` for each person and for
+    the machine account and root, before sshd reloads; a failed check puts the previous file
+    back.
+  - **Revoking a person** (`dev users revoke`, the Users page) deletes their keys and takes
+    them off sshd's `AllowUsers`; their running sessions end with the rest of their processes.
+  - **The machine account and root** keep their own `~/.ssh/authorized_keys` and their place on
+    `AllowUsers` (`20-hardening-extra.conf`, from setup/base.sh). SSH for people doesn't read
+    or change their keys, and the switch doesn't affect them.
 - **Admins and users.** Each person keeps their own list of copies: they add repositories
   from the catalog or from their own GitHub, and manage their own copies, groups, tokens and
   options. The catalog, inviting people, printers, upgrades, and option values that reach

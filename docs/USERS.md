@@ -15,8 +15,8 @@ overrides it. A person's account is always named from their Tailscale login
 | Anyone else on the tailnet | | | a refusal that names their login, so they can ask for an invite |
 
 The **Settings** page is at `/settings`. Its **Personal** tab is everyone's: GitHub tokens, Doppler
-tokens, the name and email for your commits, and whether Claude is logged in (`/settings#github`,
-`#doppler`, `#git`, `#claude` go to each). A member sees only that, without tabs. Admins also get
+tokens, SSH keys, the name and email for your commits, and whether Claude is logged in
+(`/settings#github`, `#doppler`, `#ssh-keys`, `#git`, `#claude` go to each). A member sees only that, without tabs. Admins also get
 the **Catalog** tab (the repositories anyone can add: below) and the System tabs: **Machine** (its
 names and version), **DNS and certificates**, **Upgrades**,
 **Email**, **Agents** (the coding agents besides Claude Code) and **Plugins** (docs/PLUGINS.md). Each
@@ -211,6 +211,107 @@ opens beside the terminal, the whole screen on a phone; a number on the button c
 waits for you, such as unanswered asks) or under a copy's agent buttons. **Messages between
 agents** is the messaging plugin: its **Messages** panel lists the messages between the
 agents in that terminal and pauses them there (docs/PLUGINS.md).
+
+## SSH
+
+Each person can log in to the machine over SSH as their own Linux account, from a terminal on
+their computer or an SSH app on their phone, with the keys they add on Settings → Personal →
+**SSH keys** (`/settings#ssh-keys`). Keys only: SSH refuses passwords. SSH logins are off
+until an admin turns them on (below); keys added before that are kept.
+
+- **Accepted keys:** Ed25519 (`ssh-ed25519`), ECDSA (`ecdsa-sha2-nistp256`, `-nistp384`,
+  `-nistp521`) and the hardware security key types (`sk-ssh-ed25519@openssh.com`,
+  `sk-ecdsa-sha2-nistp256@openssh.com`). Paste the public key: the one line from the `.pub`
+  file. RSA and DSA keys are refused, and so is a line with options in front of the key
+  (`command=`, `from=` and the like), more than one line, a key already on your list, and a
+  key someone else on the machine added (the message doesn't say who). Each refusal says what
+  to paste instead. A person has at most 20 keys.
+- **A private key pasted by mistake** (text starting with `-----BEGIN`) is refused and not
+  kept. It has been shown, so make a new key and add that one.
+- **Your list** shows each key's type, its comment (the text after the key, such as
+  `you@laptop`), its SHA256 fingerprint and when you added it.
+
+### Making a key and logging in
+
+The section's guide, under **Add a key**, has these steps with your account and the machine's
+name filled in, and a **Copy** button on each command.
+
+**Make a key**, one on each device you log in from:
+
+- **Mac or Linux:** in Terminal, `ssh-keygen -t ed25519 -C "my laptop"` (put your email or the
+  device's name in the quotes; your list shows it). Press Enter to keep the file it offers,
+  `~/.ssh/id_ed25519`, and type a passphrase twice: someone who copies the key file off the
+  device can't use it without the passphrase. Copy the public key with
+  `pbcopy < ~/.ssh/id_ed25519.pub` (Mac), or show it with `cat ~/.ssh/id_ed25519.pub` (Linux)
+  and copy the line it prints. Paste it in **Add a key** and select **Add**. The file to paste
+  is always the one ending in `.pub`; the file without `.pub` is your private key, and it stays
+  on the device.
+- **Windows** (PowerShell; Windows 10 and 11 include OpenSSH): `ssh-keygen -t ed25519`, Enter
+  for the file it offers, a passphrase, then
+  `Get-Content $env:USERPROFILE\.ssh\id_ed25519.pub | Set-Clipboard` and paste it. If
+  PowerShell doesn't find `ssh-keygen`, add OpenSSH Client in Settings, under Optional
+  features.
+- **iPhone or iPad:** an SSH app that makes keys, such as Termius or Blink Shell. Make a new
+  Ed25519 key in the app, copy its public key and paste it. Log in from the same app.
+- **Android:** Termius, the same way; or Termux: `pkg install openssh`, then the Linux steps.
+- **A hardware security key** (YubiKey and similar): `ssh-keygen -t ed25519-sk`, and paste
+  `~/.ssh/id_ed25519_sk.pub`. Each login then needs the security key plugged in and touched.
+
+**Log in:**
+
+- Your device has to be on the tailnet (Tailscale running and signed in), as for the
+  dashboard.
+- `ssh <account>@<machine>`, where `<machine>` is the dashboard's address without
+  `https://`.
+- The first time, ssh asks `Are you sure you want to continue connecting
+  (yes/no/[fingerprint])?`: answer `yes`. ssh saves the machine's key in `~/.ssh/known_hosts`
+  and doesn't ask again. If it later warns that the remote host identification has changed,
+  don't connect, and ask an admin.
+- To log in with a short name (`ssh tinyguy`), add this to `~/.ssh/config` (on Windows,
+  `%USERPROFILE%\.ssh\config`):
+
+  ```
+  Host tinyguy
+    HostName <machine>
+    User <account>
+    IdentityFile ~/.ssh/id_ed25519
+  ```
+- `Permission denied (publickey)` means the machine accepted none of the keys your device
+  offered: the key isn't on your list, SSH logins are off, or `IdentityFile` names another
+  file.
+
+An SSH login is a shell as your account, the same as **My terminal** on the dashboard: your
+home folder, your copies in `~/projects`, your tokens and your own rootless Docker. Local port
+forwarding (`ssh -L 8080:127.0.0.1:<port> …`, to reach a copy's site on its loopback port) works;
+remote forwarding (`-R`) and tunnels don't.
+
+### Removing a key
+
+**Remove** on a key's row (a second click confirms) takes it off your list, and that key logs
+nobody in from then on. Remove a key when you lose the device it is on, or stop using it.
+
+### Admins: SSH for people
+
+Settings → Machine → **SSH for people**:
+
+- **Let people log in over SSH with their keys** turns SSH logins for people on or off, for
+  the whole machine; **Save** applies it. It is off on every machine until an admin turns it
+  on. While it is off, people can add and remove keys, and none of them logs anyone in.
+- **Everyone's keys** lists each person with keys: their login, their account, and each key's
+  type, comment, fingerprint and date, with **Remove** on each key.
+- Turning it on or off, and every key added or removed (by its person or an admin), are
+  recorded in the account helper's audit log (`journalctl -t tinyguy-users`) with the key's
+  fingerprint.
+- **Revoking someone** (`dev users revoke`, or the Users page) deletes their keys and ends
+  their SSH access with the rest of their access.
+
+### Keys Tiny Guy doesn't use
+
+For people's accounts, sshd reads only the keys on their list, which the account helper keeps
+in `/etc/tinyguy/ssh/<account>` (root's; SECURITY.md has the details). A key placed in a person's own
+`~/.ssh/authorized_keys` by hand isn't used: add it on Settings → Personal → SSH keys instead.
+The machine account (`tinyguy`) and root keep their own `~/.ssh/authorized_keys`, as on any
+Debian machine; SSH for people doesn't change them, on or off.
 
 ## Inviting someone
 

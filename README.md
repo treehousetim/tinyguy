@@ -26,6 +26,8 @@ shows all of it and works on a phone. Every Tiny Guy provides:
 - **A dashboard with web terminals** at `https://<dashboard_host>` (also `http://tinyguy`
   and `:8800`): your copies, their sites and agents, **Agents** in the browser.
   It has an on-screen key bar for phones.
+- **SSH as your own account**, with the keys you add on Settings → Personal (keys only, no
+  passwords), once an admin turns it on (docs/USERS.md#ssh).
 
 ```
 browser / Claude app (tailnet devices only)
