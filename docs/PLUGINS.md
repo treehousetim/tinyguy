@@ -31,9 +31,10 @@ table, the built-in source is the only one and nothing is on.
 
 ## Settings → Plugins
 
-- **Check now** fetches every source and lists its plugins and versions. The daily check
-  (`tinyguy-upgrade.timer`, after Tiny Guy's own upgrade and the agents' check) does the
-  same.
+- **Check now** fetches every source and lists its plugins and versions. The tab does the
+  same by itself when it is shown and the last check is over a minute old, then every 5
+  minutes while it is shown and the page is visible. The daily check
+  (`tinyguy-upgrade.timer`, after Tiny Guy's own upgrade and the agents' check) does it too.
 - **Install** a version: the page first lists what the plugin does on this machine when it
   is on. A version that needs a newer Tiny Guy, or whose tag points to a different commit
   than when this machine first saw it, can't be installed.

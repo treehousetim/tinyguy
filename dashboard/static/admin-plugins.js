@@ -10,9 +10,10 @@
   let info = null;
   let following = false;
   let jobFor = "";                 // the plugin whose card shows the running job ("" for the tab's foot)
+  let quiet = false;               // a check started by the tab itself (checkQuietly) is running
   const fmtTime = (t) => (t ? new Date(t * 1000).toLocaleString() : "");
   const short = (c) => (c || "").slice(0, 12);
-  const canAct = () => !!info && !info.busy && !following && !(info.job && info.job.running);
+  const canAct = () => !!info && !info.busy && !following && !quiet && !(info.job && info.job.running);
 
   function points(list) {
     return el("ul", { class: "plugin-points" }, ...(list || []).map((p) => el("li", { text: p })));
@@ -290,6 +291,33 @@
     follow(before, text);
   }
 
+  // The sources are fetched when the tab is shown (when the last check is over a minute old),
+  // then every 5 minutes while it is shown and the page is visible, without the job's box:
+  // the list is replaced, and only a failure is said.
+  const card = $("#plugins-card");
+  async function checkQuietly(age) {
+    if (!info || card.hidden || document.hidden || !canAct()) return;
+    if (Date.now() / 1000 - ((info.index && info.index.checked) || 0) < age) return;
+    quiet = true;
+    render();
+    const before = (await jobState() || {}).started ?? 0;
+    const r = await api("/api/admin/plugins/check", {});
+    if (r.ok) {
+      for (;;) {
+        await new Promise((ok) => setTimeout(ok, 2000));
+        const s = await jobState();
+        if (!s || !s.ok || s.running || s.started === before || !s.finished) continue;
+        if (s.error) showJob(s);
+        break;
+      }
+    }
+    quiet = false;
+    await load();
+  }
+  new MutationObserver(() => checkQuietly(60)).observe(card, { attributes: true, attributeFilter: ["hidden"] });
+  document.addEventListener("visibilitychange", () => checkQuietly(5 * 60));
+  setInterval(() => checkQuietly(5 * 60), 30 * 1000);
+
   $("#b-plugins-check").addEventListener("click", (e) => act(e.target, "/api/admin/plugins/check", {}, "Fetching the sources…"));
   $("#f-plugin-source").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -316,6 +344,6 @@
     }
   }
 
-  load();
+  load().then(() => checkQuietly(60));
   systemPanels();
 })();
