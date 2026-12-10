@@ -92,6 +92,33 @@ protections assume that, and are these:
   - **The machine account and root** keep their own `~/.ssh/authorized_keys` and their place on
     `AllowUsers` (`20-hardening-extra.conf`, from setup/base.sh). SSH for people doesn't read
     or change their keys, and the switch doesn't affect them.
+- **API tokens: hashed, written by the root helper, with scopes and an expiry.** A person makes
+  a token on Settings → Personal → API tokens (`tg_` and 43 random characters). It is shown
+  once; the helper keeps only its SHA-256, with the name, the scopes (`read`, `control`,
+  `agents`; `admin` only on an admin's token, and no endpoint uses it yet), the expiry (90
+  days unless set, at most a year) and the last time it was used, in
+  `/var/lib/tinyguy/api/tokens.json` (root:root 600, in a folder root:root 700). The
+  dashboard never writes it. Each call checks that the token is in the file, isn't expired,
+  has the scope its endpoint needs, and that its person is active on the user list; the role
+  is read from the user list at that moment, so removing an admin's role takes effect at
+  once, and revoking a person refuses their tokens. A person has at most 20 tokens.
+- **API access: tailnet only, the token decides whom.** `/api/v1/` and `/mcp` are on the
+  dashboard's address, so only the tailnet reaches them, like the dashboard. A token is not a
+  way in from elsewhere: it is checked in addition to the tailnet. A call acts as the token's
+  person, with that person's account and copies, never with more.
+- **Act-As: admins only, never as another admin, one call at a time.** An admin's token may
+  send `Act-As: <login>` (the `act_as` argument in MCP). Refused: a token whose person isn't
+  an admin, acting as another admin, as a revoked person, or as a login without an account.
+  Nothing is remembered between calls. The same things stay the person's own as under the
+  browser's Impersonate: SSH keys, secret values and what Remove my copy's dialog shows (the
+  files, commits and diffs). Every such call is written to the audit log (`as=<person>
+  op=<what> by=<admin> via token <name>`), and the person sees the last ten on Settings →
+  Personal. The browser's Impersonate also refuses another admin.
+- **MCP: the same authentication.** `/mcp` takes the same bearer token and runs each tool
+  through the same code as its REST endpoint, with the same scopes and Act-As rules. The tool
+  list holds only the tools the token's scopes allow; a call to any other is refused.
+  Claude.ai's and the mobile app's connectors call from Anthropic's servers, which aren't on
+  the tailnet, so they can't reach it.
 - **Admins and users.** Each person keeps their own list of copies: they add repositories
   from the catalog or from their own GitHub, and manage their own copies, groups, tokens and
   options. The catalog, inviting people, printers, upgrades, and option values that reach

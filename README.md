@@ -28,6 +28,8 @@ shows all of it and works on a phone. Every Tiny Guy provides:
   It has an on-screen key bar for phones.
 - **SSH as your own account**, with the keys you add on Settings → Personal (keys only, no
   passwords), once an admin turns it on (docs/USERS.md#ssh).
+- **An API and an MCP server** for scripts and coding agents on tailnet devices: your copies,
+  branches, sites, checks, errors and agents, with a personal API token (docs/API.md).
 
 ```
 browser / Claude app (tailnet devices only)

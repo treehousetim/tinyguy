@@ -313,6 +313,21 @@ in `/etc/tinyguy/ssh/<account>` (root's; SECURITY.md has the details). A key pla
 The machine account (`tinyguy`) and root keep their own `~/.ssh/authorized_keys`, as on any
 Debian machine; SSH for people doesn't change them, on or off.
 
+## API tokens
+
+Scripts and coding agents on a tailnet device can work with your copies through Tiny Guy's
+API and MCP server (docs/API.md), with a personal API token from Settings → Personal →
+**API tokens** (`/settings#api-tokens`).
+
+- **Make token** asks for a name, the scopes (`read`, `control`, `agents`) and an expiry (90
+  days unless you pick another, at most a year), and shows the token once. Copy it then: Tiny
+  Guy keeps only a hash of it.
+- The list shows each token's name, scopes, expiry and when it was last used, with
+  **Revoke**, which refuses it from then on.
+- A token acts as you, with your copies. Revoking a person refuses their tokens.
+- **When an admin acted as you** through the API (Act-As, docs/API.md), the section shows the
+  last time, which admin, and what was done. Each such call is also in the audit log.
+
 ## Inviting someone
 
 ☰ menu → **Manage users** → enter their Tailscale login → **Create invitation**. With mail set up
