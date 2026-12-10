@@ -88,6 +88,7 @@ PATHS = {
     "TINYGUY_SSH": TMP / "ssh.json",                    # not created: SSH for people is off
     "TINYGUY_SSH_KEYS": TMP / "ssh-keys",               # not created: nobody has a key
     "TINYGUY_SSH_PEOPLE_CONF": TMP / "sshd_config.d" / "30-tinyguy-people.conf",
+    "TINYGUY_API_TOKENS": TMP / "api" / "tokens.json",    # not created: no API tokens
 }
 for name, path in PATHS.items():
     os.environ[name] = str(path)
