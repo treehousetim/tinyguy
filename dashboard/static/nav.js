@@ -101,7 +101,7 @@ function tgMarkdown(src) {
     title.textContent = `Upgrading Tiny Guy${p.target ? ` to ${p.target}` : ""}`;
     const ran = p.started ? Math.max(0, Date.now() / 1000 - p.started) : 0;
     const est = p.estimate || 0;
-    let line = p.started ? `Running for ${mins(ran)}.` : "";
+    let line = p.started && ran >= 60 ? `Running for ${mins(ran)}.` : "";
     if (est) {
       const left = est - ran;
       const usual = est < 60 ? "under a minute" : `about ${mins(est)}`;
@@ -109,7 +109,7 @@ function tgMarkdown(src) {
         : ran < est + 60 ? " Almost done."
           : ` Taking longer than usual: upgrades here take ${usual}.`;
     }
-    time.textContent = line;
+    time.textContent = line.trim();
     bar.parentElement.hidden = !est;
     bar.style.width = `${Math.round(Math.min(0.97, est ? ran / est : 0) * 100)}%`;
     note.textContent = offline ? "The dashboard is restarting. This page reloads by itself when it's back."
