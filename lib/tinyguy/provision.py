@@ -67,6 +67,16 @@ Operations
                                                   the same background job installs it (admins)
   agents_status {login}                        -> their turned-on agents, each signed in or not (checked as them)
   agents_session {login, name}                 -> their agent terminal for a copy or group: which agents run
+  agents_close  {login, name, agent}           -> end one agent's window there (not Claude's while Remote
+                                                  Control is on for it)
+  agent_list    {login, name}                  -> each turned-on agent there: installed, running, seconds
+                                                  since its window last changed (the API's agents list)
+  agent_start   {login, name, agent}           -> that agent's window, started when it isn't running
+  agent_screen  {login, name, agent, lines}    -> the last lines of that agent's window, as text
+  agent_prompt  {login, name, agent, text, wait?, lines?} -> type text into that agent's window
+                                                  and press Enter; with wait (seconds, at most 600): wait until
+                                                  the window stays the same for AGENT_QUIET seconds, then its
+                                                  last lines
   plugins_list  {actor, role}                  -> plugin sources, the plugins and versions they offer, what is
                                                   installed and on, settings, updates, the last job (admins)
   plugins_check {actor, role}                  -> fetch every source again (background job)
@@ -695,11 +705,16 @@ class Helper:
                      "errors", "copy_check", "copy_files", "copy_diff", "cleanup_get", "copies_git", "git_status", "copy_blockers",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
-                     "plugin_call", "ssh_keys", "ssh_get", "site_log"}
+                     "plugin_call", "ssh_keys", "ssh_get", "site_log",
+                     # read the person's tmux windows, as them
+                     "agent_list", "agent_screen"}
     # Operations that change only what is their own (a copy's data, the seed folders), for
     # minutes at a time: they don't hold the change lock (op_reset takes it to start a copy).
     # cleanup_run runs for minutes: it takes the change lock for each copy it deletes.
-    UNLOCKED_OPS = {"reset", "seed_list", "seed_remove", "cleanup_run", "git_branch", "git_checkout", "git_pull"}
+    # agent_start and agent_prompt touch only the person's own tmux windows; a prompt waits for
+    # up to AGENT_WAIT_MAX seconds.
+    UNLOCKED_OPS = {"reset", "seed_list", "seed_remove", "cleanup_run", "git_branch", "git_checkout", "git_pull",
+                    "agent_start", "agent_prompt"}
     _change_lock = threading.Lock()
     _cleanup_lock = threading.Lock()       # one cleanup run at a time
     _seed_lock = threading.Lock()          # one seed file upload at a time
@@ -1339,24 +1354,30 @@ rm -rf "$HOME/.local/share/claude"
         u = self._active(req)
         c = self.config()
         on = ag.turned_on(c)
-        installed: dict[str, bool] = {}
         if self.dry_run:
             signed = {}
-            installed = {a.id: True for a in on}
         else:
-            home = self._home(u)
-            signed = run_as(u.unix, ag.u_signed_in, str(home), [a.id for a in on], timeout=30)
-            mine = [a.id for a in on if a.id in ag.PERSON_PROGRAMS]
-            kinds = run_as(u.unix, u_kinds, [str(home / ag.PERSON_PROGRAMS[i]) for i in mine], timeout=30)
-            installed = dict(zip(mine, (k == "file" for k in kinds)))
-            for a in on:
-                if a.install == "machine":
-                    installed[a.id] = ag.npm_program(a).exists()
+            signed = run_as(u.unix, ag.u_signed_in, str(self._home(u)), [a.id for a in on], timeout=30)
+        installed = self._agents_installed(u, on)
         job = False if self.dry_run else agentjob.running(self.agents_state)
         return {"ok": True, "installing": job,
                 "agents": [{"id": a.id, "label": a.label, "signed_in": bool(signed.get(a.id)),
                             "installed": installed.get(a.id, True),
                             "untested": a.untested, "needs": a.needs} for a in on]}
+
+    def _agents_installed(self, u: usr.User, on: list) -> dict[str, bool]:
+        """{agent id: installed} for these agents: a person's own program in their home (checked
+        as them), or the machine's npm install."""
+        if self.dry_run:
+            return {a.id: True for a in on}
+        home = self._home(u)
+        mine = [a.id for a in on if a.id in ag.PERSON_PROGRAMS]
+        kinds = run_as(u.unix, u_kinds, [str(home / ag.PERSON_PROGRAMS[i]) for i in mine], timeout=30)
+        installed = dict(zip(mine, (k == "file" for k in kinds)))
+        for a in on:
+            if a.install == "machine":
+                installed[a.id] = ag.npm_program(a).exists()
+        return installed
 
     def _agent_session(self, req: dict) -> tuple[usr.User, str]:
         u = self._active(req)
@@ -1421,6 +1442,227 @@ rm -rf "$HOME/.local/share/claude"
                 raise Refused("couldn't close it: " + ((r.stderr or r.stdout).strip().splitlines() or ["?"])[-1][:200])
         audit("agents", f"close {agent} session={session}", u.login)
         return {"ok": True}
+
+    # ----------------------------------------------------------- agents through the API (dashboard/api_v1_agents.py)
+    # A copy's (or group's) agent terminal is the person's tmux session claude-<name>, one window
+    # per agent (bin/agent-window). Everything here runs tmux as the person (as_user).
+    AGENT_QUIET = 3.0              # seconds a window's screen stays the same: the agent is done
+    AGENT_POLL = 0.5               # seconds between two looks at the screen while waiting
+    AGENT_WAIT_MAX = 600           # the longest a prompt waits
+    AGENT_TEXT_MAX = 16000         # characters in one prompt
+    AGENT_LINES_MAX = 2000
+    AGENT_PASTE_DELAY = 0.3        # seconds between the paste and Enter (pluginapi.PASTE_DELAY)
+    AGENT_WAITS_PER_LOGIN = 4      # prompts waiting at once, for one person
+    _agent_waits: dict = {}
+    _agent_waits_lock = threading.Lock()
+    _clock = staticmethod(time.monotonic)
+    _sleep = staticmethod(time.sleep)
+
+    def _tmux(self, u: usr.User, args: list[str], stdin: str | None = None, timeout: float = 10):
+        return as_user(u.unix, ["tmux", *args], stdin=stdin, timeout=timeout)
+
+    def _agent_windows(self, u: usr.User, session: str) -> dict[str, int]:
+        """The windows of an agent terminal: {window name: when its screen last changed (Unix
+        time, tmux's window_activity)}; {} when the session isn't running."""
+        r = self._tmux(u, ["list-windows", "-t", f"={session}", "-F", "#{window_name}\t#{window_activity}"])
+        if r.returncode:
+            return {}
+        out = {}
+        for line in r.stdout.splitlines():
+            n, _, t = line.partition("\t")
+            out[n] = int(t) if t.isdigit() else 0
+        return out
+
+    def _agent_req(self, req: dict) -> tuple[usr.User, str, str]:
+        """(person, tmux session, agent) for a request that names a copy or group of theirs
+        and a turned-on agent."""
+        u, session = self._agent_session(req)
+        agent = str(req.get("agent", ""))
+        if agent not in ag.AGENTS:
+            raise Refused(f"{agent!r} isn't an agent. The agents: {', '.join(ag.ORDER)}")
+        if not self.config().agents.on(agent):
+            raise Refused(f"{ag.AGENTS[agent].label} isn't turned on on this machine "
+                          "(an admin turns it on in Settings → Agents)")
+        return u, session, agent
+
+    def _agent_running(self, u: usr.User, session: str, agent: str, name: str) -> int:
+        """The agent's window's last change (Unix time); refused when it isn't running."""
+        windows = self._agent_windows(u, session)
+        if agent not in windows:
+            raise Refused(f"{ag.AGENTS[agent].label} isn't running in {name}'s agent terminal: start it first")
+        return windows[agent]
+
+    @classmethod
+    def _agent_lines(cls, req: dict, default: int = 80) -> int:
+        n = req.get("lines", default)
+        if n is None:
+            n = default
+        if isinstance(n, bool) or not isinstance(n, int) or not 0 < n <= cls.AGENT_LINES_MAX:
+            raise Refused(f"lines must be a number from 1 to {cls.AGENT_LINES_MAX}")
+        return n
+
+    def _agent_capture(self, u: usr.User, target: str, lines: int = 0) -> str | None:
+        """The window's text (no colors): the visible screen, or with lines, the last <lines>
+        lines of its history and screen, blank lines at the end left out. None when tmux
+        can't read it (the window ended)."""
+        args = ["capture-pane", "-p", "-J", "-t", target]
+        if lines:
+            args += ["-S", f"-{lines}"]
+        r = self._tmux(u, args)
+        if r.returncode:
+            return None
+        if not lines:
+            return r.stdout
+        rows = [x.rstrip() for x in r.stdout.split("\n")]
+        while rows and not rows[-1]:
+            rows.pop()
+        return "\n".join(rows[-lines:])
+
+    def op_agent_list(self, req: dict) -> dict:
+        """Each turned-on agent in a copy's or group's agent terminal: installed for them,
+        its window running, and the seconds since that window's screen last changed (null
+        when it isn't running)."""
+        u, session = self._agent_session(req)
+        on = ag.turned_on(self.config())
+        installed = self._agents_installed(u, on)
+        windows = {} if self.dry_run else self._agent_windows(u, session)
+        now = int(time.time())
+        return {"ok": True, "agents": [
+            {"agent": a.id, "installed": installed.get(a.id, True), "running": a.id in windows,
+             "quiet_for_seconds": max(0, now - windows[a.id]) if a.id in windows and windows[a.id] else None}
+            for a in on]}
+
+    # The person's tmux server, when an agent window is started through the helper and they have
+    # none running: started in a unit of their own systemd (as tinyguy-rc@.service does), so it
+    # isn't one of this helper's processes and outlives a restart of it. Its arguments are the
+    # agent-window command.
+    AGENT_TMUX_SERVER = r"""
+u=tinyguy-tmux.service
+systemctl --user stop "$u" 2>/dev/null; systemctl --user reset-failed "$u" 2>/dev/null
+systemd-run --user --quiet --unit="$u" --description="Tiny Guy agent terminals (tmux)" \
+  -p Type=oneshot -p RemainAfterExit=yes --setenv=LANG=C.UTF-8 --setenv=TERM=xterm-256color \
+  --setenv=PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:/opt/tinyguy/bin" "$@" \
+  || exec "$@"
+"""
+
+    def op_agent_start(self, req: dict) -> dict:
+        """Start an agent's window in a copy's (or group's) agent terminal, as the dashboard's
+        agent tab does (bin/agent-window start); nothing changes when it runs already. A
+        group's folder is made first when it isn't there. With no tmux server of theirs
+        running, the server starts in AGENT_TMUX_SERVER's unit."""
+        u, session, agent = self._agent_req(req)
+        s = self._list(u).session(str(req.get("name", "")))
+        if self.dry_run:
+            return {"ok": True, "agent": agent, "started": True}
+        if agent in self._agent_windows(u, session):
+            return {"ok": True, "agent": agent, "started": False}
+        d = self._home(u) / "projects" / s.name
+        if isinstance(s, cfg.Workspace):
+            names = [m.name for m in s.members]
+            missing = [n for n in names if n not in self._copies_present(u, names)]
+            if missing:
+                raise Refused(f"get a copy of {', '.join(missing)} first")
+            if self._kinds(u, [d])[0] != "dir":
+                r = as_user(u.unix, ["python3", "-m", "tinyguy.render", "workspace", s.name], timeout=60,
+                            extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
+                if r.returncode:
+                    raise Refused("couldn't make the group's folder: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        elif not self._copies_present(u, [s.name]):
+            raise Refused(f"you have no copy of {s.name} yet: Get my copy on the dashboard")
+        aw = [str(cfg.REPO_ROOT / "bin" / "agent-window"), "start", session, str(d), s.name, agent]
+        if self._tmux(u, ["list-sessions", "-F", "#{session_name}"]).returncode == 0:
+            r = as_user(u.unix, aw, timeout=30, extra_env={"TERM": "xterm-256color"})   # the server makes the window
+        else:
+            self._linger(u)
+            r = as_user(u.unix, ["bash", "-c", self.AGENT_TMUX_SERVER, "start", *aw], timeout=60)
+        if r.returncode:
+            raise Refused("the agent terminal didn't start: " + ((r.stderr or r.stdout).strip().splitlines() or ["?"])[-1][:200])
+        audit("agents", f"start {agent} session={session}", u.login)
+        return {"ok": True, "agent": agent, "started": True}
+
+    def op_agent_screen(self, req: dict) -> dict:
+        """The last <lines> lines (default 80) of an agent's window, as text, and the seconds
+        since its screen last changed. Nothing is typed."""
+        u, session, agent = self._agent_req(req)
+        lines = self._agent_lines(req)
+        if self.dry_run:
+            return {"ok": True, "agent": agent, "screen": "", "quiet_for_seconds": 0}
+        changed = self._agent_running(u, session, agent, str(req.get("name", "")))
+        screen = self._agent_capture(u, f"={session}:={agent}", lines)
+        if screen is None:
+            raise Refused(f"{ag.AGENTS[agent].label}'s window ended")
+        return {"ok": True, "agent": agent, "screen": screen,
+                "quiet_for_seconds": max(0, int(time.time()) - changed) if changed else None}
+
+    @contextlib.contextmanager
+    def _agent_wait_slot(self, login: str):
+        with self._agent_waits_lock:
+            n = self._agent_waits.get(login, 0)
+            if n >= self.AGENT_WAITS_PER_LOGIN:
+                raise Refused(f"{n} of your prompts are waiting already: send this one without wait, "
+                              "or when one of them answers")
+            self._agent_waits[login] = n + 1
+        try:
+            yield
+        finally:
+            with self._agent_waits_lock:
+                self._agent_waits[login] -= 1
+                if not self._agent_waits[login]:
+                    del self._agent_waits[login]
+
+    def op_agent_prompt(self, req: dict) -> dict:
+        """Type text into an agent's window and press Enter, as the messaging plugin does
+        (pluginapi.Terminal.type_into): the text reaches tmux on stdin, through a buffer,
+        pasted as a paste; each newline or other non-printable character becomes a space.
+        With wait (seconds, 1 to AGENT_WAIT_MAX): look at the screen every AGENT_POLL seconds
+        until it stays the same for AGENT_QUIET seconds (quiet: true) or the wait is over
+        (quiet: false), then answer the last <lines> lines (default 80). The text is never
+        logged; its length is."""
+        u, session, agent = self._agent_req(req)
+        text, wait = req.get("text"), req.get("wait") or 0
+        if not isinstance(text, str) or not text.strip() or len(text) > self.AGENT_TEXT_MAX:
+            raise Refused(f"text must be 1 to {self.AGENT_TEXT_MAX} characters")
+        if isinstance(wait, bool) or not isinstance(wait, int) or not 0 <= wait <= self.AGENT_WAIT_MAX:
+            raise Refused(f"wait must be a number of seconds from 0 to {self.AGENT_WAIT_MAX}")
+        lines = self._agent_lines(req)
+        line = "".join(ch if ch.isprintable() else " " for ch in text)
+        if self.dry_run:
+            return {"ok": True, "sent": True, "quiet": False, **({"screen": ""} if wait else {})}
+        self._agent_running(u, session, agent, str(req.get("name", "")))
+        target = f"={session}:={agent}"
+        buf = f"tg-api-{secrets.token_hex(6)}"
+        r = self._tmux(u, ["load-buffer", "-b", buf, "-"], stdin=line)
+        if r.returncode == 0:
+            r = self._tmux(u, ["paste-buffer", "-d", "-p", "-b", buf, "-t", target])
+        if r.returncode == 0:
+            self._sleep(self.AGENT_PASTE_DELAY)
+            r = self._tmux(u, ["send-keys", "-t", target, "Enter"])
+        if r.returncode:
+            self._tmux(u, ["delete-buffer", "-b", buf])
+            raise Refused("tmux didn't deliver it: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
+        audit("agents", f"prompt {agent} session={session} chars={len(text)} wait={wait}", u.login)
+        if not wait:
+            return {"ok": True, "sent": True, "quiet": False}
+        with self._agent_wait_slot(u.login):
+            quiet = False
+            prev = self._agent_capture(u, target)
+            end = self._clock() + wait
+            same_since = self._clock()
+            while prev is not None:
+                now = self._clock()
+                if now - same_since >= self.AGENT_QUIET:
+                    quiet = True
+                    break
+                if now >= end:
+                    break
+                self._sleep(min(self.AGENT_POLL, end - now))
+                cur = self._agent_capture(u, target)
+                if cur is None:
+                    break
+                if cur != prev:
+                    prev, same_since = cur, self._clock()
+            screen = self._agent_capture(u, target, lines)
+        return {"ok": True, "sent": True, "quiet": quiet, "screen": screen or ""}
 
     # ----------------------------------------------------------- plugins (lib/tinyguy/plugins.py, pluginjob.py)
     CALL_SLOTS = 8                                  # plugin handlers running at once, machine-wide
