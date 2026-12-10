@@ -51,6 +51,20 @@ from tinyguy import lists  # noqa: E402
 from tinyguy import provision  # noqa: E402
 from tinyguy import reboot as rb  # noqa: E402
 import sysmon  # noqa: E402
+import api_v1  # noqa: E402
+import api_v1_sites  # noqa: E402,F401  (each module adds its routes to api_v1 when imported)
+for _m in ("api_v1_copies", "api_v1_agents"):
+    try:
+        __import__(_m)
+    except ModuleNotFoundError as _e:
+        if _e.name != _m:
+            raise
+try:
+    import mcp  # noqa: E402
+except ModuleNotFoundError as _e:
+    if _e.name != "mcp":
+        raise
+    mcp = None
 
 STATIC = Path(__file__).resolve().parent / "static"
 # install.sh sets it (/etc/tinyguy/listen.env); `make dashboard` uses loopback TCP for development.
@@ -162,6 +176,16 @@ PATH_RULES: list[tuple[str, tuple[str, ...]]] = [
 
 
 AUTH_ROUTES = {"dashboard", "term-admin", "term-watch", "term", "site"}
+# What /auth answers as X-Tinyguy-Role for the API and MCP: a tailnet device, nobody yet; the
+# API token decides who it is (api_v1). The dashboard serves nothing else to it.
+API_ROLE = "api"
+
+
+def is_api_path(path: str) -> bool:
+    """/api/v1/... and /mcp, in the form Caddy routes on (canonical_path): /auth and the
+    dashboard decide this from the same text."""
+    p = canonical_path(path)
+    return p in ("/api/v1", "/api/v1/", "/mcp", "/mcp/") or p.startswith(("/api/v1/", "/mcp/"))
 
 
 def content_length(headers) -> int:
@@ -738,6 +762,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/auth":
             return self._auth()
+        if self._api_entry():
+            return None
         if path.startswith("/api/") and self.hub is not None:
             self.hub.saw(self._login())
         if path == "/api/state":
@@ -910,6 +936,10 @@ class Handler(BaseHTTPRequestHandler):
                                  "ref": q.get("ref", ""), "path": q.get("path", "")})
         if path == "/api/admin/cleanup":       # Settings → Machine → Cleanup
             return self._helper({"op": "cleanup_get", **self._actor()})
+        if path == "/api/tokens":              # Settings → Personal → API tokens
+            if self.headers.get("X-Tinyguy-Actor", ""):
+                return self._json({"ok": False, "error": "Only the person themselves sees their API tokens."}, 403)
+            return self._helper({"op": "api_tokens", "login": self._login()})
         if path == "/api/ssh/keys":            # Settings → Personal → SSH keys
             return self._helper({"op": "ssh_keys", "login": self._login()})
         if path == "/api/admin/ssh":           # Settings → Machine → SSH for people
@@ -1024,7 +1054,8 @@ class Handler(BaseHTTPRequestHandler):
     # large database dump; a cleanup run deleting several copies).
     HELPER_TIMEOUTS = {"reset": 2 * 3600 + 60, "cleanup_run": 2 * 3600 + 60}
     # Changes only the person makes, never an admin viewing the dashboard as them (View as).
-    OWN_POSTS = {"/api/ssh/keys/add", "/api/ssh/keys/remove"}
+    OWN_POSTS = {"/api/ssh/keys/add": "add or remove their SSH keys", "/api/ssh/keys/remove": "add or remove their SSH keys",
+                 "/api/tokens/create": "make or revoke their API tokens", "/api/tokens/revoke": "make or revoke their API tokens"}
     REMOVE_READS = {"/api/projects/remove-check": "copy_check", "/api/projects/remove-files": "copy_files",
                     "/api/projects/remove-diff": "copy_diff"}
 
@@ -1121,6 +1152,9 @@ class Handler(BaseHTTPRequestHandler):
         "/api/admin/cleanup/run": lambda self, b: {"op": "cleanup_run", **self._actor()},
         # SSH keys: each person's own (not while an admin views the page as them); admins: the
         # switch, and anyone's key out
+        "/api/tokens/create": lambda self, b: {"op": "api_token_create", "login": self._login(), "name": b.get("name", ""),
+                                               "scopes": b.get("scopes"), "days": b.get("days")},
+        "/api/tokens/revoke": lambda self, b: {"op": "api_token_revoke", "login": self._login(), "id": b.get("id", "")},
         "/api/ssh/keys/add": lambda self, b: {"op": "ssh_key_add", "login": self._login(), "key": b.get("key", "")},
         "/api/ssh/keys/remove": lambda self, b: {"op": "ssh_key_remove", "login": self._login(), "id": b.get("id", "")},
         "/api/admin/ssh/settings": lambda self, b: {"op": "ssh_settings", **self._actor(), "enabled": b.get("enabled")},
@@ -1242,6 +1276,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": "no active person with that login"}, 400)
             if t["login"].lower() == me.lower():
                 return self._json({"ok": False, "error": "that's you"}, 400)
+            if t["role"] == "admin":
+                return self._json({"ok": False, "error": f"{t['login']} is an admin. Admins can't view the "
+                                                         "dashboard as another admin."}, 403)
             hub.impersonate(me, t)
             self._audit(f"impersonate start login={t['login']} by={me}")
             self._helper_quiet({"op": "watch_notice", "actor": me, "role": "admin", "unix": t["unix"], "session": "",
@@ -1359,6 +1396,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if self._api_entry():
+            return None
         if self.hub is not None:
             self.hub.saw(self._login())
         if path == "/api/admin/seed/upload":
@@ -1380,7 +1419,7 @@ class Handler(BaseHTTPRequestHandler):
         if make is None:
             return self._send(404, b"Not found\n", "text/plain; charset=utf-8")
         if path in self.OWN_POSTS and self.headers.get("X-Tinyguy-Actor", ""):
-            return self._json({"ok": False, "error": "Only the person themselves can add or remove their SSH keys."}, 403)
+            return self._json({"ok": False, "error": f"Only the person themselves can {self.OWN_POSTS[path]}."}, 403)
         # JSON only: a cross-site form can't send it (and /auth already refused other origins).
         if not self.headers.get("Content-Type", "").startswith("application/json"):
             return self._json({"ok": False, "error": "send JSON"}, 415)
@@ -1417,6 +1456,8 @@ class Handler(BaseHTTPRequestHandler):
         # The path the browser asked for (Caddy's forward_auth passes it along), in the
         # form Caddy routes on; and, from the terminal routes, which terminal it is.
         path = canonical_path(self.headers.get("X-Forwarded-Uri", "/"))
+        if route == "dashboard" and is_api_path(path):
+            return self._auth_api(ip)
         if route == "term-admin":
             path = "/term-admin/"
         elif route == "term-watch":
@@ -1476,6 +1517,73 @@ class Handler(BaseHTTPRequestHandler):
                 and not has_terminal(acc.unix, admin_account):
             return self._refuse("No terminal for this account yet.\n")
         return self._send(204, b"", "text/plain", headers)
+
+    def _auth_api(self, ip: str):
+        """/api/v1 and /mcp: a device on the tailnet (tailscale whois knows its address; not this
+        machine itself), whoever its login is. No person's identity goes with it: X-Tinyguy-Role
+        is API_ROLE, and the dashboard takes the caller from the API token alone."""
+        try:
+            own = str(ipaddress.ip_address(ip)) in self.identity.own_addresses()
+        except ValueError:
+            own = False
+        if own:
+            return self._refuse("Not allowed: connections from this machine itself aren't accepted here.\n")
+        ok, who, why = self.identity.check(ip)
+        if not ok:
+            log.warning("refused %s (API): %s", ip, why)
+            return self._refuse(f"Not allowed: {why}.\n")
+        return self._send(204, b"", "text/plain", {"X-Tailnet-User": "", "X-Tailnet-Device": (who or {}).get("device", ""),
+                                                   "X-Tinyguy-User": "", "X-Tinyguy-Role": API_ROLE})
+
+    # ------------------------------------------------ /api/v1 and /mcp
+    def _api_entry(self) -> bool:
+        """True when this request was answered here: the API or MCP, or a request /auth let
+        through as API_ROLE for anything else (refused)."""
+        api = is_api_path(self.path)
+        if not api:
+            if self.headers.get("X-Tinyguy-Role", "") == API_ROLE:
+                self._json({"ok": False, "error": "Not allowed."}, 403)
+                return True
+            return False
+        n = content_length(self.headers)
+        if n < 0 or n > api_v1.MAX_BODY:
+            self._send_api(413 if n > 0 else 400, {"error": {"code": "bad_request",
+                                                             "message": "The request body is too large or its length isn't a number."}})
+            self.close_connection = True
+            return True
+        raw = self.rfile.read(n) if n else b""
+        if canonical_path(self.path).startswith("/mcp"):
+            if mcp is None:
+                self._send_api(404, {"error": {"code": "not_found", "message": "MCP isn't served here."}})
+                return True
+            status, extra, obj = mcp.handle(self.command, self.headers, raw)
+            if obj is None:
+                self._send(status, b"", "application/json", extra)
+            else:
+                self._send(status, json.dumps(obj).encode(), "application/json", extra)
+            return True
+        if raw and not self.headers.get("Content-Type", "").startswith("application/json"):
+            self._send_api(415, {"error": {"code": "bad_request", "message": "Send JSON (Content-Type: application/json)."}})
+            return True
+        status, obj = api_v1.dispatch(self.command, self.path, self.headers, raw)
+        self._send_api(status, obj)
+        return True
+
+    def _send_api(self, status: int, obj: dict):
+        extra = {"Cache-Control": "no-store"}
+        if status == 401:
+            extra["WWW-Authenticate"] = 'Bearer realm="tinyguy"'
+        self._send(status, json.dumps(obj).encode(), "application/json", extra)
+
+    def do_DELETE(self):
+        if not self._api_entry():
+            self._send(404, b"Not found\n", "text/plain; charset=utf-8")
+
+    def do_PUT(self):
+        self.do_DELETE()
+
+    def do_PATCH(self):
+        self.do_DELETE()
 
     def _refuse(self, text: str):
         """/auth's 403, which Caddy hands to the browser as it is: for a page (a browser asks for

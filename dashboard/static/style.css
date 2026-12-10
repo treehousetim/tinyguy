@@ -609,6 +609,8 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 #ssh-people { margin-top: 6px; }
 .ssh-person { gap: 6px; overflow-wrap: anywhere; }
 .ssh-fp { overflow-wrap: anywhere; }
+.api-scopes { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+.api-scopes legend { padding: 0; margin-bottom: 2px; }
 #f-ssh-add textarea { margin: 0; resize: vertical; }
 #ssh-changed:empty { display: none; }
 /* Settings → Personal → SSH keys: the guide for making a key and logging in (sshguide.js) */

@@ -107,7 +107,8 @@ Operations
   invite        {actor, role=admin, login, admin?, account?, email?} -> new invite + the text to send
                 (email: also email it to the login, when this machine sends mail)
   set_role      {actor, role=admin, login, new_role}
-  revoke        {actor, role=admin, login}   (also deletes their SSH keys and takes them off sshd's list)
+  revoke        {actor, role=admin, login}   (also deletes their SSH keys and API tokens, and takes them off
+                                              sshd's list)
 
 SSH for people, keys only (lib/tinyguy/sshkeys.py: the key rules, the files, the sshd drop-in)
   ssh_keys      {login}                        -> their SSH keys, whether SSH for people is on, and
@@ -121,6 +122,15 @@ SSH for people, keys only (lib/tinyguy/sshkeys.py: the key rules, the files, the
   ssh_remove    {actor, role, account, id}     -> anyone's key out (admins)
                 (each change writes 30-tinyguy-people.conf again: the active people with a key,
                 while the switch is on; checked with sshd -t and sshd -T before sshd reloads)
+
+Personal API tokens (lib/tinyguy/apitokens.py: the rules and /var/lib/tinyguy/api/tokens.json, root 600)
+  api_token_check {token, act_as?, what}       -> whose token it is and who the call runs as; refused
+                                                  ({ok: false, code, error}) when expired, revoked, its
+                                                  person isn't active, or Act-As isn't allowed; each
+                                                  Act-As call recorded (audit log, the person's list)
+  api_tokens    {login}                        -> their tokens (never a hash) and who last acted as them
+  api_token_create {login, name, scopes, days?} -> a token, in this answer only (only its hash is kept)
+  api_token_revoke {login, id}                 -> one of their tokens out
 
 Their list and the catalog (any active person; each uses their *own* GitHub login, from the wizard)
   my_list       {login}                        -> their list (lib/tinyguy/lists.py): copies and groups, for
@@ -233,6 +243,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import agentjob
+from . import apitokens
 from . import agents as ag
 from . import cleanup
 from . import config as cfg
@@ -669,6 +680,7 @@ class Helper:
         self.cleanup_settings, self.cleanup_last = cleanup.SETTINGS, cleanup.LAST    # (tests: temporary ones)
         # SSH for people: the key files' folder, the switch, the sshd drop-in, sshd (tests: fakes)
         self.ssh_keys_dir, self.ssh_settings, self.ssh_conf = sshkeys.KEYS_DIR, sshkeys.SETTINGS, sshkeys.PEOPLE_CONF
+        self.api_tokens = apitokens.STORE        # personal API tokens (tests: a temporary file)
         self.sshd = sshkeys.Sshd()
         self.dry_run = dry_run      # tests: decide everything, run nothing
         # The DNS section's files (tests: temporary ones, which dns_set writes even in dry_run).
@@ -712,9 +724,12 @@ class Helper:
     # minutes at a time: they don't hold the change lock (op_reset takes it to start a copy).
     # cleanup_run runs for minutes: it takes the change lock for each copy it deletes.
     # agent_start and agent_prompt touch only the person's own tmux windows; a prompt waits for
-    # up to AGENT_WAIT_MAX seconds.
+    # up to AGENT_WAIT_MAX seconds. The API tokens' operations hold the token file's own lock
+    # (apitokens.LOCK), never the change lock: every API call checks its token, and must not wait
+    # behind a clone.
     UNLOCKED_OPS = {"reset", "seed_list", "seed_remove", "cleanup_run", "git_branch", "git_checkout", "git_pull",
-                    "agent_start", "agent_prompt"}
+                    "agent_start", "agent_prompt",
+                    "api_token_check", "api_tokens", "api_token_create", "api_token_revoke"}
     _change_lock = threading.Lock()
     _cleanup_lock = threading.Lock()       # one cleanup run at a time
     _seed_lock = threading.Lock()          # one seed file upload at a time
@@ -5244,6 +5259,14 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
         problem = self.ssh_sync("revoke")
         if problem:
             done.append(f"SSH: {problem}")
+        with apitokens.LOCK:
+            data = apitokens.load(self.api_tokens)
+            gone = apitokens.forget_person(data, u.unix)
+            if gone:
+                apitokens.save(data, self.api_tokens)
+                audit("api-token", f"revoke account={u.unix} " + " ".join(t["id"] for t in gone) + " (revoked)",
+                      "revoke")
+                done.append(f"API tokens deleted: {len(gone)}")
         if self.dry_run or not account_exists(u.unix):
             return done
         uid = pwd.getpwnam(u.unix).pw_uid
@@ -5287,6 +5310,75 @@ tmux load-buffer -b "$b" - && tmux paste-buffer -d -r -b "$b" -t "=$s:" && echo 
     def _ssh_host(self) -> str:
         """The host people log in to: the dashboard's name, which is the machine's tailnet address."""
         return self.config().dashboard_fqdn
+
+    # ----------------------------------------------------------- personal API tokens (lib/tinyguy/apitokens.py)
+    @staticmethod
+    def _api_refusal(e: "apitokens.Refusal") -> dict:
+        return {"ok": False, "code": e.code, "error": e.message}
+
+    def op_api_token_check(self, req: dict) -> dict:
+        """Every API call: whose token it is, and who the call runs as (Act-As). Each Act-As
+        call is recorded in the audit log and in the person's "acted as you" list."""
+        what = clean_label(req.get("what", ""), 200)
+        with apitokens.LOCK:
+            try:
+                data = apitokens.load(self.api_tokens)
+                out, rec = apitokens.check(data, req.get("token"), self.registry().users,
+                                           str(req.get("act_as") or "")[:200],
+                                           account_exists=(lambda unix: True) if self.dry_run else account_exists)
+            except apitokens.Refusal as e:
+                return self._api_refusal(e)
+            changed = apitokens.touch(rec)
+            a = out.get("acting_as")
+            if a:
+                apitokens.note_acted(data, a["account"], out["login"], what, rec["name"])
+                changed = True
+                text = f"api as={a['login']} op={what} by={out['login']} via token {rec['name']}"
+                log.info("%s", text)
+                subprocess.run(["logger", "-t", "tinyguy-users", "--", text], check=False, timeout=5)
+            if changed:
+                apitokens.save(data, self.api_tokens)
+        return {"ok": True, **out}
+
+    def op_api_tokens(self, req: dict) -> dict:
+        """Settings → Personal → API tokens: their tokens (never a hash), and the last calls an
+        admin made as them."""
+        u = self._active(req)
+        with apitokens.LOCK:
+            try:
+                data = apitokens.load(self.api_tokens)
+            except apitokens.Refusal as e:
+                return self._api_refusal(e)
+        return {"ok": True, "tokens": apitokens.mine(data, u.unix), "acted": apitokens.acted(data, u.unix),
+                "scopes": [s for s in apitokens.SCOPES if s != "admin" or u.is_admin],
+                "default_days": apitokens.DEFAULT_DAYS, "max_days": apitokens.MAX_DAYS}
+
+    def op_api_token_create(self, req: dict) -> dict:
+        """A token for them: shown in this answer, once; only its hash is kept."""
+        u = self._active(req)
+        with apitokens.LOCK:
+            try:
+                data = apitokens.load(self.api_tokens)
+                token, rec = apitokens.create(data, u.login, u.unix, u.is_admin, req.get("name"),
+                                              req.get("scopes"), req.get("days"))
+            except apitokens.Refusal as e:
+                return self._api_refusal(e)
+            apitokens.save(data, self.api_tokens)
+        audit("api-token", f"create account={u.unix} id={rec['id']} name={clean_label(rec['name'])} "
+                           f"scopes={','.join(rec['scopes'])} expires={rec['expires']}", u.login)
+        return {"ok": True, "token": token, "info": apitokens.public(rec)}
+
+    def op_api_token_revoke(self, req: dict) -> dict:
+        u = self._active(req)
+        with apitokens.LOCK:
+            try:
+                data = apitokens.load(self.api_tokens)
+                rec = apitokens.revoke(data, u.unix, str(req.get("id", "")))
+            except apitokens.Refusal as e:
+                return self._api_refusal(e)
+            apitokens.save(data, self.api_tokens)
+        audit("api-token", f"revoke account={u.unix} id={rec['id']} name={clean_label(rec['name'])}", u.login)
+        return {"ok": True}
 
     def op_ssh_keys(self, req: dict) -> dict:
         u = self._active(req)

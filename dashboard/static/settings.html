@@ -15,6 +15,7 @@
   <script src="/personal.js" defer></script>
   <script src="/sshguide.js" defer></script>
   <script src="/sshkeys.js" defer></script>
+  <script src="/apitokens.js" defer></script>
   <!-- admin -->
   <script src="/system.js" defer></script>
   <script src="/catalog.js" defer></script>
@@ -130,6 +131,39 @@
         </form>
         <div class="msg" id="ssh-msg" hidden></div>
         <div id="ssh-guide"></div>
+      </section>
+
+      <section class="card doppler-tokens" id="api-tokens">
+        <h2>API tokens</h2>
+        <p class="muted">A token lets a program or a coding agent use Tiny Guy's API and MCP server as you, from a
+          device on this tailnet: <code>Authorization: Bearer tg_…</code>
+          (<a href="/docs/api" target="_blank" rel="noopener">API and MCP</a>). Each token has only the scopes you
+          choose, and stops working when it expires or you revoke it.</p>
+        <p id="api-acted" hidden></p>
+        <h3>Your tokens</h3>
+        <div id="api-list"><p class="muted">Loading…</p></div>
+        <div id="api-new" hidden></div>
+        <form class="form" id="f-api-add" autocomplete="off">
+          <h3>Make a token</h3>
+          <label>Name <input name="name" required maxlength="60" placeholder="laptop Claude Code" autocomplete="off"></label>
+          <fieldset class="api-scopes">
+            <legend>Scopes</legend>
+            <label class="check"><input type="checkbox" name="scope" value="read" checked> read: your copies, branches,
+              sites, checks, errors, logs and agents' screens</label>
+            <label class="check"><input type="checkbox" name="scope" value="control"> control: make and remove copies,
+              branches, pull, start and stop sites, run checks</label>
+            <label class="check"><input type="checkbox" name="scope" value="agents"> agents: start and stop coding
+              agents and type prompts into them</label>
+            <label class="check" id="api-admin-scope" hidden><input type="checkbox" name="scope" value="admin"> admin:
+              admin calls (none yet)</label>
+          </fieldset>
+          <label>Expires in <select name="days">
+            <option value="7">7 days</option><option value="30">30 days</option>
+            <option value="90" selected>90 days</option><option value="180">180 days</option>
+            <option value="365">1 year</option></select></label>
+          <button class="primary" type="submit">Make token</button>
+        </form>
+        <div class="msg" id="api-msg" hidden></div>
       </section>
 
       <section class="card" id="git">
