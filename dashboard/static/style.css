@@ -192,6 +192,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .layout { flex-direction: column; }
   .layout.term-open:not(.list-view) .projects { display: none; }
   .layout.list-view .terminals { display: none; }
+  .layout.term-open .projects { flex: 1 1 auto; }     /* the whole height: the terminal is over it or hidden */
   #term-max { display: none; }
   .terminals { border-left: 0; }
   /* the whole screen on a phone, over the terminal's tabs, compose row and key bar */
