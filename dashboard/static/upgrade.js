@@ -44,14 +44,22 @@
     }
     box.hidden = false;
     const newest = avail[0];
-    const notes = el("div", { class: "upgrade-notes", hidden: "" });      // built when first opened
+    const notes = el("div", { class: "upgrade-notes", hidden: "" });      // read and built when first opened
     const showNotes = el("button", { type: "button", class: "rc-switch", text: "Release notes" });
-    showNotes.addEventListener("click", () => {
-      if (!notes.childElementCount) {
-        notes.append(...avail.map((r) => el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
-          typeof tgMarkdown === "function" ? tgMarkdown(r.notes || "(no notes)") : el("pre", { text: r.notes || "(no notes)" }))));
-      }
+    let read = false;
+    showNotes.addEventListener("click", async () => {
       notes.hidden = !notes.hidden;
+      if (read) return;
+      read = true;
+      let got = {};
+      try { got = await (await fetch(`/api/upgrade/notes?start=0&count=${Math.min(50, avail.length)}`, { cache: "no-store" })).json(); }
+      catch { got = { ok: false }; }
+      const text = Object.fromEntries((got.releases || []).map((n) => [n.tag, n.notes]));
+      notes.append(...avail.map((r) => {
+        const md = got.ok ? (text[r.tag] || "(no notes)") : "(couldn't read the notes)";
+        return el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
+          typeof tgMarkdown === "function" ? tgMarkdown(md) : el("pre", { text: md }));
+      }));
     });
     const go = el("button", { type: "button", class: "primary", text: `Upgrade to ${newest.tag}` });
     go.addEventListener("click", async () => {

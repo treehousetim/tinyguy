@@ -144,24 +144,27 @@ let tgAddSystemTab = null;
     const notes = $("#upgrade-notes");
     notes.replaceChildren();
     if (avail.length) {
-      // Built when first opened, 5 releases at a time (More adds the next 5).
+      // Read (/api/upgrade/notes) and built when first opened, 5 releases at a time (More adds the next 5).
       const list = el("div", { class: "upgrade-notes", hidden: "" });
       const PAGE = 5;
       let shown = 0;
       const more = el("button", { type: "button", text: "More" });
-      const addPage = () => {
+      const addPage = async () => {
         more.remove();
+        const got = await api(`/api/upgrade/notes?start=${shown}&count=${PAGE}`);
+        const text = Object.fromEntries((got.releases || []).map((n) => [n.tag, n.notes]));
         for (const r of avail.slice(shown, shown + PAGE)) {
+          const md = got.ok ? (text[r.tag] || "(no notes)") : `(couldn't read the notes: ${got.error || "no answer"})`;
           list.append(el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
-            typeof tgMarkdown === "function" ? tgMarkdown(r.notes || "(no notes)") : el("pre", { text: r.notes || "(no notes)" })));
+            typeof tgMarkdown === "function" ? tgMarkdown(md) : el("pre", { text: md })));
         }
         shown = Math.min(avail.length, shown + PAGE);
         if (shown < avail.length) { more.textContent = `More (${avail.length - shown})`; list.append(more); }
       };
       more.addEventListener("click", addPage);
       notes.append(el("button", { type: "button", text: `Release notes (${avail.length})`, onclick: () => {
-        if (!shown) addPage();
         list.hidden = !list.hidden;
+        if (!shown) addPage();
       } }), list);
     }
     $("#up-auto").checked = !!s.auto;

@@ -343,6 +343,21 @@ class HttpTests(unittest.TestCase):
             r, body = self.get("/api/upgrade", {"X-Tinyguy-Role": "member"})
             self.assertNotIn("agent_updates", json.loads(body))
 
+    def test_release_notes_are_read_when_opened(self):
+        from unittest import mock
+        from tinyguy import upgrade as up
+        avail = [{"tag": f"v1.0.{i}", "name": f"v1.0.{i}", "url": "", "date": "", "notes": f"notes {i}"} for i in range(7, 0, -1)]
+        with mock.patch.object(up, "read_state", return_value={"available": avail}):
+            r, body = self.get("/api/upgrade", {"X-Tinyguy-Role": "admin"})
+            got = json.loads(body)["available"]
+            self.assertEqual([a["tag"] for a in got], [a["tag"] for a in avail])
+            self.assertFalse(any("notes" in a for a in got))
+            r, body = self.get("/api/upgrade/notes?start=5&count=5", {"X-Tinyguy-Role": "admin"})
+            self.assertEqual(json.loads(body), {"ok": True, "total": 7, "releases": [
+                {"tag": "v1.0.2", "notes": "notes 2"}, {"tag": "v1.0.1", "notes": "notes 1"}]})
+            r, body = self.get("/api/upgrade/notes", {"X-Tinyguy-Role": "member"})
+            self.assertEqual(json.loads(body)["releases"], [])
+
     def test_auth_refuses_others(self):
         for ip in ("100.64.0.2", "192.0.2.30"):
             with self.subTest(ip):

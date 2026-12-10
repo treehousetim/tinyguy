@@ -882,6 +882,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/upgrade/progress":  # everyone: an upgrade running, and its estimate (nav.js covers the page)
             from tinyguy import upgrade as up
             return self._json({"ok": True, **up.progress()})
+        if path == "/api/upgrade/notes":     # admins: the notes of releases start..start+count of /api/upgrade's list
+            from tinyguy import upgrade as up
+            if self.headers.get("X-Tinyguy-Role", "") != "admin":
+                return self._json({"ok": True, "releases": []})
+            q = parse_qs(urlsplit(self.path).query)
+            try:
+                start = max(0, int((q.get("start") or ["0"])[0]))
+                count = min(50, max(1, int((q.get("count") or ["5"])[0])))
+            except ValueError:
+                return self._json({"ok": False, "error": "start and count are numbers"}, 400)
+            avail = [r for r in up.read_state().get("available") or [] if isinstance(r, dict)]
+            return self._json({"ok": True, "total": len(avail), "releases": [
+                {"tag": r.get("tag", ""), "notes": r.get("notes", "")} for r in avail[start:start + count]]})
         if path == "/api/upgrade":           # releases and the last upgrade (admins see it all)
             from tinyguy import agents as ag
             from tinyguy import upgrade as up
@@ -890,7 +903,11 @@ class Handler(BaseHTTPRequestHandler):
             # and the coding agents and plugins with a newer version (the daily check's files)
             from tinyguy import plugins as pl
             index = pl.read_json(pl.INDEX)
-            return self._json({"ok": True, **up.read_state(), **up.settings(),
+            st = dict(up.read_state())
+            # without each release's notes: the page asks /api/upgrade/notes when they're opened
+            st["available"] = [{k: v for k, v in r.items() if k != "notes"} for r in st.get("available") or []
+                               if isinstance(r, dict)]
+            return self._json({"ok": True, **st, **up.settings(),
                                "agent_updates": [ag.AGENTS[i].label for i in ag.updates_available(ag.read_versions())],
                                "plugin_updates": [str(u.get("name", "")) for u in index.get("updates", [])
                                                   if isinstance(u, dict)],
