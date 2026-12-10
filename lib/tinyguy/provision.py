@@ -158,6 +158,8 @@ Their list and the catalog (any active person; each uses their *own* GitHub logi
                                                   (then Remote Control for it, if they're logged in to Claude)
   rc            {login, name, on}              -> Remote Control for their copy on / off / (on=restart) restart
   serve         {login, name, on}              -> their copy's dev site on / off / restart (ports, route, service)
+  site_log      {login, name, lines?}          -> the last `lines` (200; 1-5000) of its site's log, read as them
+                                                  (journalctl --user, as the copy's Logs terminal)
   watch_sessions {actor, role=admin, unix}     -> that person's tmux sessions (to watch)
   watch_notice  {actor, role=admin, unix, session, text} -> a short note on their terminal's status line
   watch_keys    {actor, role=admin, unix, session, data, quiet} -> type into their session (help mode),
@@ -176,8 +178,9 @@ Their list and the catalog (any active person; each uses their *own* GitHub logi
   seed_put      {actor, role, repo, name, size} + the file -> one seed file, streamed after the helper's
                                                   {"ready": true} line (admins; see serve() and request_stream)
   seed_remove   {actor, role, repo, name}      -> delete one seed file (admins)
-  errors        {login, name}                  -> their copy's errors ([errors] in its .tinyguy.toml), grouped,
-                                                  read now as them (`copies` has each running copy's count)
+  errors        {login, name, since_start?}    -> their copy's errors ([errors] in its .tinyguy.toml), grouped,
+                                                  read now as them (`copies` has each running copy's count);
+                                                  since_start: only those since the copy last started
   printers      {actor, role, action, ...}     -> add / remove / default / test a print queue (admins);
                                                   cancel a job (admins, or the job's own person) (its site's environment)
   recipe        {login, repo}                  -> how that repository runs (detected, or its .tinyguy.toml),
@@ -682,7 +685,7 @@ class Helper:
                      "errors", "copy_check", "copy_files", "copy_diff", "cleanup_get",
                      # runs a plugin's handler as the person, for up to 20 s; it changes nothing of the
                      # helper's own (at most CALL_SLOTS at once)
-                     "plugin_call", "ssh_keys", "ssh_get"}
+                     "plugin_call", "ssh_keys", "ssh_get", "site_log"}
     # Operations that change only what is their own (a copy's data, the seed folders), for
     # minutes at a time: they don't hold the change lock (op_reset takes it to start a copy).
     # cleanup_run runs for minutes: it takes the change lock for each copy it deletes.
@@ -3264,6 +3267,7 @@ done
                 label = next((k for k, s in db["sites"].items() if s["unix"] == u.unix and s["copy"] == n), None)
                 if label:
                     cp["site"] = f"https://{label}.{c.domain}"
+                    cp["ports"] = [db["sites"][label]["port"] + i for i in range(srv.PORTS_PER_COPY)]   # PORT, PORT_1, …
                 if cp.get("exists") and cp.get("serve") in ("failed", "activating"):
                     cp["serve_note"] = self._serve_note(u, n)
                 rcp = (facts.get(n) or {}).get("recipe")
@@ -3328,7 +3332,8 @@ done
             raise Refused(f"you have no copy called {name} on your list")
         if self.dry_run:
             return {"ok": True, "copy": name, "declared": False, "count": 0, "groups": [], "notes": [], "sources": []}
-        r = as_user(u.unix, ["python3", "-m", "tinyguy.serve", "errors", name, "--json"], timeout=120,
+        r = as_user(u.unix, ["python3", "-m", "tinyguy.serve", "errors", name, "--json",
+                             *(["--since-start"] if req.get("since_start") is True else [])], timeout=120,
                     extra_env={"PYTHONPATH": str(cfg.REPO_ROOT / "lib")})
         try:
             res = json.loads(r.stdout)
@@ -3783,6 +3788,26 @@ esac
                 raise Refused("couldn't switch it: " + (r.stderr.strip().splitlines() or ["?"])[-1][:200])
         audit("serve", f"name={name} {on} site={label}", u.login)
         return {"ok": True, "name": name, "site": f"https://{label}.{c.domain}" if on != "off" else ""}
+
+    SITE_LOG_LINES = 200, 5000          # the default, the most
+
+    def op_site_log(self, req: dict) -> dict:
+        """The end of a copy's site log (its tinyguy-serve@ unit, in their own journal), read
+        as them: what the copy's Logs terminal starts with."""
+        u = self._active(req)
+        name = str(req.get("name", ""))
+        lines = req.get("lines", self.SITE_LOG_LINES[0])
+        if isinstance(lines, bool) or not isinstance(lines, int) or not 1 <= lines <= self.SITE_LOG_LINES[1]:
+            raise Refused(f"lines must be a whole number from 1 to {self.SITE_LOG_LINES[1]}")
+        if not any(p.name == name for p in self._list(u).copies):
+            raise Refused(f"no project called {name}")
+        if self.dry_run:
+            return {"ok": True, "name": name, "log": ""}
+        r = as_user(u.unix, ["journalctl", "--user", "-u", f"tinyguy-serve@{name}.service", "-n", str(lines),
+                             "-o", "short", "--no-pager", "--quiet"], timeout=30)
+        if r.returncode:
+            raise Refused("couldn't read its log: " + (r.stderr.strip().splitlines() or ["?"])[-1][:300])
+        return {"ok": True, "name": name, "log": r.stdout}
 
     def op_migrate(self, req: dict) -> dict:
         u = self._active(req)
