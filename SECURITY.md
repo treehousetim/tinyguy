@@ -81,10 +81,12 @@ protections assume that, and are these:
     its audit log. While it is on, the helper writes
     `/etc/ssh/sshd_config.d/30-tinyguy-people.conf`, which adds each active person with at least
     one key to sshd's `AllowUsers` and sets the rules above for them alone; while it is off, or
-    nobody has a key, the file doesn't exist and sshd lets in only the machine account and
-    root. Each file it writes is checked with `sshd -t`, and with `sshd -T` for each person and for
-    the machine account and root, before sshd reloads; a failed check puts the previous file
-    back.
+    nobody has a key, the file doesn't exist and sshd lets in only the accounts its own
+    `AllowUsers` lists (the machine account and root). Each file it writes is checked with
+    `sshd -t`, and with `sshd -T`, before sshd reloads: every account sshd let in without the file
+    is still let in, and each person gets the rules above. sshd's own settings need an
+    `AllowUsers` line, or a list of people would shut everyone else out. A failed check puts the
+    previous file back.
   - **Revoking a person** (`dev users revoke`, the Users page) deletes their keys and takes
     them off sshd's `AllowUsers`; their running sessions end with the rest of their processes.
   - **The machine account and root** keep their own `~/.ssh/authorized_keys` and their place on

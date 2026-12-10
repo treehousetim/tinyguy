@@ -286,13 +286,33 @@ class ApplyTests(unittest.TestCase):
 
     def test_people_are_never_let_in_when_the_admin_or_root_would_be_shut_out(self):
         # a hand-written 20-hardening-extra.conf without AllowUsers: a people-only list would shut them out
-        for allow in ([], ["root"], ["tinyguy"]):
-            self.sshd.base_allow = allow
-            with self.subTest(allow=allow), self.assertRaises(sshkeys.SshdError) as e:
-                self.apply(["pat"])
-            self.assertIn("AllowUsers doesn't list", str(e.exception))
-            self.assertFalse(self.conf.exists())
+        self.sshd.base_allow = []
+        with self.assertRaises(sshkeys.SshdError) as e:
+            self.apply(["pat"])
+        self.assertIn("no AllowUsers line of its own", str(e.exception))
+        self.assertFalse(self.conf.exists())
         self.assertEqual(self.sshd.reloads, 0)
+
+    def test_a_hand_written_allow_list_without_the_machine_account(self):
+        # the personal box: AllowUsers timgallagher root print (written by hand, no tinyguy); the
+        # machine account couldn't log in before, so people are let in and nobody is shut out
+        self.sshd.base_allow = ["timgallagher", "root", "print"]
+        self.assertTrue(self.apply(["pat"]))
+        self.assertEqual(sshkeys.current(self.conf), ["pat"])
+        self.assertEqual(self.sshd.reloads, 1)
+
+    def test_people_are_never_let_in_when_someone_would_lose_access(self):
+        class Shrinks(FakeSshd):          # a file that would drop an account the base lets in
+            def effective(self, user):
+                eff = super().effective(user)
+                if self.conf.exists():
+                    eff["allowusers"] = [u for u in eff["allowusers"] if u != "root"]
+                return eff
+        self.sshd = Shrinks(self.conf, self.base)
+        with self.assertRaises(sshkeys.SshdError) as e:
+            self.apply(["pat"])
+        self.assertIn("stop letting in root", str(e.exception))
+        self.assertFalse(self.conf.exists())
 
     def test_people_are_let_in_only_with_the_settings_this_file_sets(self):
         for k, v in (("authorizedkeysfile", ".ssh/authorized_keys"), ("passwordauthentication", "yes"),
@@ -446,11 +466,11 @@ class HelperTests(unittest.TestCase):
 
     def test_turning_it_on_is_refused_when_sshd_says_no(self):
         self.ask("ssh_key_add", key=line(seed=1))
-        self.sshd.base_allow = ["root"]                 # a hand-written base file without the admin
+        self.sshd.base_allow = []                       # a hand-written base file with no AllowUsers
         r = self.admin("ssh_settings", enabled=True)
         self.assertFalse(r["ok"])
         self.assertIn("SSH for people stays off", r["error"])
-        self.assertIn("doesn't list tinyguy", r["error"])
+        self.assertIn("no AllowUsers line of its own", r["error"])
         self.assertFalse(sshkeys.read_settings(self.h.ssh_settings).people)
         self.assertFalse(self.h.ssh_conf.exists())
         self.assertEqual(self.sshd.reloads, 0)

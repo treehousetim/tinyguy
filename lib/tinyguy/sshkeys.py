@@ -408,9 +408,9 @@ class SshdError(Exception):
 def apply(accounts: list[str], admin: str, sshd: Sshd, conf: Path | None = None,
           base: Path | None = None) -> bool:
     """30-tinyguy-people.conf for <accounts> (none: the file deleted), checked, then sshd
-    reloaded. Checked: sshd -t; with people listed, the machine account and root are still on
-    sshd's AllowUsers (an AllowUsers line with only people would shut them out), and each
-    person's settings let them in with a key from their key file only. A failed check puts
+    reloaded. Checked: sshd -t; with people listed, every account sshd's own AllowUsers lets in
+    is still let in (sshd needs one: an AllowUsers line with only people would shut everyone
+    else out), and each person's settings let them in with a key from their key file only. A failed check puts
     the previous file back and raises SshdError. Returns whether the file changed."""
     f = PEOPLE_CONF if conf is None else conf
     want = people_conf(accounts, base) if accounts else None
@@ -420,6 +420,11 @@ def apply(accounts: list[str], admin: str, sshd: Sshd, conf: Path | None = None,
         before = None
     if want == before:
         return False
+    # Who sshd lets in without this file: AllowUsers lines add up, so each of them must still be
+    # let in afterwards. (The machine account may not be one of them on a machine whose SSH
+    # settings were written by hand; it couldn't log in before, and it isn't shut out now.)
+    people_before = set(current(f))
+    others = [u for u in sshd.effective("root").get("allowusers", []) if u not in people_before] if accounts else []
     if want is None:
         f.unlink()
     else:
@@ -430,11 +435,13 @@ def apply(accounts: list[str], admin: str, sshd: Sshd, conf: Path | None = None,
         if said:
             raise SshdError(f"sshd -t refused the settings: {said}")
         if accounts:
-            for who in (admin, "root"):
-                allowed = sshd.effective(who).get("allowusers", [])
-                if who not in allowed:
-                    raise SshdError(f"sshd's AllowUsers doesn't list {who} (setup/base.sh writes it in "
-                                    "20-hardening-extra.conf): run setup again before letting people in")
+            if not others:
+                raise SshdError("sshd has no AllowUsers line of its own, so a list of people would shut out "
+                                f"everyone else ({admin}, root): setup/base.sh writes one in 20-hardening-extra.conf")
+            allowed = sshd.effective("root").get("allowusers", [])
+            lost = [u for u in others if u not in allowed]
+            if lost:
+                raise SshdError(f"sshd would stop letting in {', '.join(lost)}")
             for a in accounts:
                 bad = person_problems(sshd.effective(a), base)
                 if bad:
