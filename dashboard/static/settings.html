@@ -13,6 +13,8 @@
   <script src="/doppler.js" defer></script>
   <script src="/secrets.js" defer></script>
   <script src="/personal.js" defer></script>
+  <script src="/sshguide.js" defer></script>
+  <script src="/sshkeys.js" defer></script>
   <!-- admin -->
   <script src="/system.js" defer></script>
   <script src="/catalog.js" defer></script>
@@ -109,6 +111,25 @@
           Claude. A value isn't shown again after it's saved. Restart a copy's site to use a change.</p>
         <div id="sec-list"><p class="muted">Loading…</p></div>
         <div class="msg" id="sec-msg" hidden></div>
+      </section>
+
+      <section class="card doppler-tokens" id="ssh-keys">
+        <h2>SSH keys</h2>
+        <p class="muted">The public keys that log in to this machine over SSH as your account,
+          <code id="ssh-account">…</code>. SSH here takes keys only, never a password. Add one key for each computer or
+          phone you log in from.</p>
+        <p id="ssh-off" hidden>SSH logins are off on this machine. An admin turns them on in
+          <a id="ssh-off-link" href="#ssh-people-head">Settings → Machine</a>. Keys you add here work once it's on.</p>
+        <h3>Your keys</h3>
+        <div id="ssh-list"><p class="muted">Loading…</p></div>
+        <form class="form" id="f-ssh-add" autocomplete="off">
+          <h3>Add a key</h3>
+          <label>Public key <textarea name="key" rows="3" required autocomplete="off" autocapitalize="off" autocorrect="off"
+            spellcheck="false" placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… you@laptop"></textarea></label>
+          <button class="primary" type="submit">Add</button>
+        </form>
+        <div class="msg" id="ssh-msg" hidden></div>
+        <div id="ssh-guide"></div>
       </section>
 
       <section class="card" id="git">
@@ -226,6 +247,22 @@
       <div class="msg" id="m-cleanup-run" hidden></div>
       <h4>Last run</h4>
       <div id="cleanup-last"><span class="muted">Loading…</span></div>
+
+      <h3 id="ssh-people-head">SSH for people</h3>
+      <p class="muted">When this is on, each person logs in over SSH as their own account with the keys they add on
+        Personal → SSH keys. Keys only: SSH refuses passwords. When it's off, people's keys are kept and don't log
+        anyone in. The machine account's and root's own keys (their <code>~/.ssh/authorized_keys</code>) are separate,
+        and this doesn't change them.</p>
+      <form class="form sys-settings" id="f-ssh" autocomplete="off">
+        <label class="check"><input type="checkbox" role="switch" id="ssh-on"> Let people log in over SSH with their keys</label>
+        <p class="muted dns-help" id="ssh-changed"></p>
+        <div class="dns-actions"><button type="button" class="primary" id="b-ssh-save">Save</button></div>
+        <div class="msg" id="m-ssh-save" hidden></div>
+      </form>
+      <div class="msg bad" id="m-ssh-problem" hidden></div>
+      <h4>Everyone's keys</h4>
+      <div id="ssh-people"><span class="muted">Loading…</span></div>
+      <div class="msg" id="m-ssh-people" hidden></div>
     </section>
 
     <section class="card" id="dns-card" role="tabpanel" aria-labelledby="tab-dns" tabindex="0" hidden>

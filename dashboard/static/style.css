@@ -370,6 +370,7 @@ textarea { width: 100%; font-family: var(--mono); font-size: 12.5px; margin: 8px
 .msg { padding: 8px 12px; border-radius: 8px; margin-top: 8px; background: var(--chip); }
 .msg.ok { border-left: 3px solid var(--ok); }
 .msg.bad { border-left: 3px solid var(--bad); }
+.msg.warn { border-left: 3px solid var(--warn); }
 table.users, table.mini { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.users th, table.users td, table.mini td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 table.users tr.revoked { opacity: .5; }
@@ -603,6 +604,22 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 .settings-personal #dop-using:empty { display: none; }
 .gh-howto summary { cursor: pointer; color: var(--accent); }
 .gh-howto .howto { margin: 8px 0 0; }
+/* Settings → Personal → SSH keys and Machine → SSH for people (sshkeys.js) */
+#ssh-list, #ssh-people, .ssh-person { display: grid; gap: 10px; }
+#ssh-people { margin-top: 6px; }
+.ssh-person { gap: 6px; overflow-wrap: anywhere; }
+.ssh-fp { overflow-wrap: anywhere; }
+#f-ssh-add textarea { margin: 0; resize: vertical; }
+#ssh-changed:empty { display: none; }
+/* Settings → Personal → SSH keys: the guide for making a key and logging in (sshguide.js) */
+.ssh-guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.ssh-guide h3, .ssh-guide p { margin: 0; }
+.ssh-guide details summary { cursor: pointer; color: var(--accent); }
+.ssh-guide .howto { margin: 8px 0 0; }
+.ssh-guide p code { overflow-wrap: anywhere; }
+.ssh-cmd { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; }
+.ssh-cmd pre { flex: 1 1 auto; min-width: 0; margin: 0; overflow-x: auto; background: var(--chip); padding: 8px 10px; border-radius: 8px; font-size: 12.5px; }
+.ssh-cmd button { flex: 0 0 auto; }
 
 
 /* a copy's options: stacked blocks that fit a narrow card */
