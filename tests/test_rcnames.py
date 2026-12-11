@@ -37,7 +37,7 @@ def head(home: Path, name: str, text: str) -> None:
 
 class Prefix(unittest.TestCase):
     def test_default_prefix(self):
-        for fqdn, want in (("tinyguy.sunflowerroad.com", "sunflowerroad"), ("tinyguy.ownx.org", "ownx"),
+        for fqdn, want in (("tinyguy.maplelane.com", "maplelane"), ("tinyguy.acme.org", "acme"),
                            ("tinyguy.dev.example.com", "dev"), ("tinyguy.com", "tinyguy"),
                            ("box.example.com", "box"), ("TinyGuy.Example.com", "example"),
                            ("tinyguy.example.com.", "example"), ("localhost", "localhost"), ("", "")):
