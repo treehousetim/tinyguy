@@ -1,4 +1,4 @@
-# Daily cleanup (lib/tinyguy/cleanup.py): asks the account helper to delete the copies people
+# Daily cleanup (internal/cleanup): asks the account helper to delete the copies people
 # removed whose grace period has passed, leftovers of copies whose folder is gone, and the
 # settings of removed catalog entries no copy is left of. Does nothing while cleanup is off
 # (Settings → Machine → Cleanup). Started by tinyguy-cleanup.timer.
@@ -10,5 +10,4 @@ Wants=tinyguy-provision.service
 [Service]
 Type=oneshot
 User=root
-Environment=PYTHONPATH=@REPO@/lib
-ExecStart=/usr/bin/python3 -m tinyguy.cleanup daily
+ExecStart=@REPO@/bin/tinyguy cleanup daily

@@ -1,0 +1,1897 @@
+{
+ "module": "tinyguy.dns",
+ "python": "3.12.8",
+ "conventions": "- \"$TMP\" stands for the case's temporary folder, \"$REPO\" for the checkout's root.\n  - A case's \"setup.http_answers\" are the answers urlopen gives, in order:\n      {\"json\": X}                    200 with JSON body X\n      {\"http_error\": N, \"body\": S}   urllib.error.HTTPError with status N and body S\n      {\"url_error\": S}               urllib.error.URLError(S)\n    and \"requests\" lists what was sent: method, url, JSON body (or null), headers.\n  - \"output\": the lines handed to an out= callback (or printed), in order.\n  - Errors: {\"type\", \"message\"}; DnsApiError adds \"status\" and \"detail\"; SystemExit's\n    message is str(its code).\n  - Bytes are {\"base64\": \"...\"}.\n  - Dicts keyed by tuples (dns.plan's wanted) are given as [[key...], value] pairs.",
+ "note": "Config args are given as {domain, dashboard_host, dns:{provider, caddy_module, caddy_dns}}. Credentials files are written in $TMP as setup.env_file_text says.",
+ "cases": [
+  {
+   "name": "dns.TTL",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": 300
+  },
+  {
+   "name": "wanted_names {'domain': 'example.com'}",
+   "fn": "dns.wanted_names",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "*.example.com"
+   ]
+  },
+  {
+   "name": "wanted_names {'domain': 'example.com', 'dashboard_host': 'tinyguy.example.com'}",
+   "fn": "dns.wanted_names",
+   "args": [
+    {
+     "domain": "example.com",
+     "dashboard_host": "tinyguy.example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "*.example.com"
+   ]
+  },
+  {
+   "name": "wanted_names {'domain': 'example.com', 'dashboard_host': 'dash.example.com'}",
+   "fn": "dns.wanted_names",
+   "args": [
+    {
+     "domain": "example.com",
+     "dashboard_host": "dash.example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "*.example.com"
+   ]
+  },
+  {
+   "name": "wanted_names {'domain': 'dev.example.com', 'dashboard_host': 'tinyguy.example.com'}",
+   "fn": "dns.wanted_names",
+   "args": [
+    {
+     "domain": "dev.example.com",
+     "dashboard_host": "tinyguy.example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "*.dev.example.com",
+    "tinyguy.example.com"
+   ]
+  },
+  {
+   "name": "wanted_names {'domain': 'example.com', 'dashboard_host': 'panel.other.example.org'}",
+   "fn": "dns.wanted_names",
+   "args": [
+    {
+     "domain": "example.com",
+     "dashboard_host": "panel.other.example.org"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "*.example.com",
+    "panel.other.example.org"
+   ]
+  },
+  {
+   "name": "wanted_names {'domain': 'example.com', 'dashboard_host': 'Bad_Name.example.com'}",
+   "fn": "dns.wanted_names",
+   "args": [
+    {
+     "domain": "example.com",
+     "dashboard_host": "Bad_Name.example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "*.example.com",
+    "Bad_Name.example.com"
+   ]
+  },
+  {
+   "name": "wanted_names {'domain': 'example.com', 'dashboard_host': 'a.b.example.com'}",
+   "fn": "dns.wanted_names",
+   "args": [
+    {
+     "domain": "example.com",
+     "dashboard_host": "a.b.example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "*.example.com",
+    "a.b.example.com"
+   ]
+  },
+  {
+   "name": "wanted_names {'domain': 'example.com', 'dashboard_host': '-x.example.com'}",
+   "fn": "dns.wanted_names",
+   "args": [
+    {
+     "domain": "example.com",
+     "dashboard_host": "-x.example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "*.example.com",
+    "-x.example.com"
+   ]
+  },
+  {
+   "name": "zone_for '*.example.com'",
+   "fn": "dns.zone_for",
+   "args": [
+    "*.example.com",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": "example.com"
+  },
+  {
+   "name": "zone_for '*.dev.example.com'",
+   "fn": "dns.zone_for",
+   "args": [
+    "*.dev.example.com",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": "dev.example.com"
+  },
+  {
+   "name": "zone_for 'x.dev.example.com'",
+   "fn": "dns.zone_for",
+   "args": [
+    "x.dev.example.com",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": "dev.example.com"
+  },
+  {
+   "name": "zone_for 'dev.example.com'",
+   "fn": "dns.zone_for",
+   "args": [
+    "dev.example.com",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": "dev.example.com"
+  },
+  {
+   "name": "zone_for 'example.com'",
+   "fn": "dns.zone_for",
+   "args": [
+    "example.com",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": "example.com"
+  },
+  {
+   "name": "zone_for 'tinyguy.example.org'",
+   "fn": "dns.zone_for",
+   "args": [
+    "tinyguy.example.org",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": "example.org"
+  },
+  {
+   "name": "zone_for 'example.net'",
+   "fn": "dns.zone_for",
+   "args": [
+    "example.net",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "zone_for 'xexample.com'",
+   "fn": "dns.zone_for",
+   "args": [
+    "xexample.com",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "zone_for '*.a.b.example.com'",
+   "fn": "dns.zone_for",
+   "args": [
+    "*.a.b.example.com",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": "example.com"
+  },
+  {
+   "name": "zone_for '*.'",
+   "fn": "dns.zone_for",
+   "args": [
+    "*.",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "zone_for ''",
+   "fn": "dns.zone_for",
+   "args": [
+    "",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "zone_for 'EXAMPLE.COM'",
+   "fn": "dns.zone_for",
+   "args": [
+    "EXAMPLE.COM",
+    [
+     "example.com",
+     "dev.example.com",
+     "example.org"
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "zone_for no zones",
+   "fn": "dns.zone_for",
+   "args": [
+    "example.com",
+    []
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "relative *.example.com in example.com",
+   "fn": "dns.relative",
+   "args": [
+    "*.example.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "*"
+  },
+  {
+   "name": "relative example.com in example.com",
+   "fn": "dns.relative",
+   "args": [
+    "example.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "@"
+  },
+  {
+   "name": "relative *.dev.example.com in example.com",
+   "fn": "dns.relative",
+   "args": [
+    "*.dev.example.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "*.dev"
+  },
+  {
+   "name": "relative tinyguy.example.com in example.com",
+   "fn": "dns.relative",
+   "args": [
+    "tinyguy.example.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "tinyguy"
+  },
+  {
+   "name": "relative resend._domainkey.example.com in example.com",
+   "fn": "dns.relative",
+   "args": [
+    "resend._domainkey.example.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "resend._domainkey"
+  },
+  {
+   "name": "relative other.org in example.com",
+   "fn": "dns.relative",
+   "args": [
+    "other.org",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "relative a.example.com in dev.example.com",
+   "fn": "dns.relative",
+   "args": [
+    "a.example.com",
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "plan: empty",
+   "fn": "dns.plan",
+   "args": [
+    [],
+    []
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "plan: create both",
+   "fn": "dns.plan",
+   "args": [
+    [
+     [
+      [
+       "A",
+       "*.dev"
+      ],
+      "100.64.0.1"
+     ],
+     [
+      [
+       "AAAA",
+       "*.dev"
+      ],
+      "fd7a::1"
+     ]
+    ],
+    []
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "create",
+     "A",
+     "*.dev",
+     "100.64.0.1",
+     null
+    ],
+    [
+     "create",
+     "AAAA",
+     "*.dev",
+     "fd7a::1",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "plan: ok",
+   "fn": "dns.plan",
+   "args": [
+    [
+     [
+      [
+       "A",
+       "*.dev"
+      ],
+      "100.64.0.1"
+     ]
+    ],
+    [
+     {
+      "id": 1,
+      "type": "A",
+      "name": "*.dev",
+      "data": "100.64.0.1"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "ok",
+     "A",
+     "*.dev",
+     "100.64.0.1",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "plan: update",
+   "fn": "dns.plan",
+   "args": [
+    [
+     [
+      [
+       "A",
+       "*.dev"
+      ],
+      "100.64.0.1"
+     ]
+    ],
+    [
+     {
+      "id": 1,
+      "type": "A",
+      "name": "*.dev",
+      "data": "100.64.0.9"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "update",
+     "A",
+     "*.dev",
+     "100.64.0.1",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "plan: conflict",
+   "fn": "dns.plan",
+   "args": [
+    [
+     [
+      [
+       "A",
+       "*.dev"
+      ],
+      "100.64.0.1"
+     ]
+    ],
+    [
+     {
+      "id": 1,
+      "type": "A",
+      "name": "*.dev",
+      "data": "100.64.0.1"
+     },
+     {
+      "id": 2,
+      "type": "A",
+      "name": "*.dev",
+      "data": "100.64.0.2"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "conflict",
+     "A",
+     "*.dev",
+     "100.64.0.1",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "plan: other types and names ignored",
+   "fn": "dns.plan",
+   "args": [
+    [
+     [
+      [
+       "A",
+       "@"
+      ],
+      "100.64.0.1"
+     ]
+    ],
+    [
+     {
+      "id": 1,
+      "type": "AAAA",
+      "name": "@",
+      "data": "fd7a::1"
+     },
+     {
+      "id": 2,
+      "type": "A",
+      "name": "www",
+      "data": "1.2.3.4"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "create",
+     "A",
+     "@",
+     "100.64.0.1",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "plan: sorted output",
+   "fn": "dns.plan",
+   "args": [
+    [
+     [
+      [
+       "AAAA",
+       "z"
+      ],
+      "fd7a::1"
+     ],
+     [
+      [
+       "A",
+       "z"
+      ],
+      "100.64.0.1"
+     ],
+     [
+      [
+       "A",
+       "a"
+      ],
+      "100.64.0.2"
+     ]
+    ],
+    [
+     {
+      "id": "x",
+      "type": "A",
+      "name": "z",
+      "data": "100.64.0.1"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "create",
+     "A",
+     "a",
+     "100.64.0.2",
+     null
+    ],
+    [
+     "ok",
+     "A",
+     "z",
+     "100.64.0.1",
+     "x"
+    ],
+    [
+     "create",
+     "AAAA",
+     "z",
+     "fd7a::1",
+     null
+    ]
+   ]
+  },
+  {
+   "name": "tailnet_ips: both",
+   "fn": "dns.tailnet_ips",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "tailscale ip -4": "100.64.0.1\n",
+    "tailscale ip -6": "fd7a:115c:a1e0::1\n"
+   },
+   "result": {
+    "A": "100.64.0.1",
+    "AAAA": "fd7a:115c:a1e0::1"
+   }
+  },
+  {
+   "name": "tailnet_ips: v4 only",
+   "fn": "dns.tailnet_ips",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "tailscale ip -4": "100.64.0.1\n",
+    "tailscale ip -6": ""
+   },
+   "result": {
+    "A": "100.64.0.1"
+   }
+  },
+  {
+   "name": "tailnet_ips: several",
+   "fn": "dns.tailnet_ips",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "tailscale ip -4": "100.64.0.1\n100.64.0.2\n",
+    "tailscale ip -6": "fd7a::1 fd7a::2\n"
+   },
+   "result": {
+    "A": "100.64.0.1",
+    "AAAA": "fd7a::1"
+   }
+  },
+  {
+   "name": "tailnet_ips: none",
+   "fn": "dns.tailnet_ips",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "tailscale ip -4": "",
+    "tailscale ip -6": ""
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "Tailscale isn't up: no tailnet address to point the names at."
+   }
+  },
+  {
+   "name": "check: manual",
+   "fn": "dns.check",
+   "args": [
+    {
+     "domain": "example.com",
+     "dns": {
+      "provider": "manual"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": {
+    "ok": null,
+    "message": "can't be checked before the certificate is requested"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: route53",
+   "fn": "dns.check",
+   "args": [
+    {
+     "domain": "example.com",
+     "dns": {
+      "provider": "route53"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": {
+    "ok": null,
+    "message": "can't be checked before the certificate is requested"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: custom caddy_dns on a records provider",
+   "fn": "dns.check",
+   "args": [
+    {
+     "domain": "example.com",
+     "dns": {
+      "provider": "cloudflare",
+      "caddy_dns": "cloudflare {env.X}"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": {
+    "ok": null,
+    "message": "can't be checked before the certificate is requested"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: missing file",
+   "fn": "dns.check",
+   "args": [
+    {
+     "domain": "example.com",
+     "dns": {
+      "provider": "digitalocean"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": {
+    "ok": false,
+    "message": "can't read $TMP/dns.env (No such file or directory)"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: missing variable",
+   "fn": "dns.check",
+   "args": [
+    {
+     "domain": "example.com",
+     "dns": {
+      "provider": "digitalocean"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "OTHER=1\n",
+    "http_answers": []
+   },
+   "result": {
+    "ok": false,
+    "message": "DO_AUTH_TOKEN not set"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: digitalocean ok",
+   "fn": "dns.check",
+   "args": [
+    {
+     "domain": "dev.example.com",
+     "dns": {
+      "provider": "digitalocean"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "message": "Token works; zone example.com found"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "run: manual report",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "example.com",
+     "dns": {
+      "provider": "manual"
+     }
+    },
+    false,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": 0,
+   "requests": [],
+   "output": [
+    "Records at your DNS provider are created by hand (tinyguy has no records client for it). Create these:",
+    "  *.example.com  A  100.64.0.1  TTL 300",
+    "  *.example.com  AAAA  fd7a:115c:a1e0::1  TTL 300"
+   ]
+  },
+  {
+   "name": "run: manual apply",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "example.com",
+     "dashboard_host": "panel.example.org",
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/x/y",
+      "caddy_dns": "y {env.T}"
+     }
+    },
+    true,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": 0,
+   "requests": [],
+   "output": [
+    "Records at your DNS provider are created by hand (tinyguy has no records client for it). Create these:",
+    "  *.example.com  A  100.64.0.1  TTL 300",
+    "  *.example.com  AAAA  fd7a:115c:a1e0::1  TTL 300",
+    "  panel.example.org  A  100.64.0.1  TTL 300",
+    "  panel.example.org  AAAA  fd7a:115c:a1e0::1  TTL 300",
+    "(--apply changes nothing here: create the records above in the provider's control panel)"
+   ]
+  },
+  {
+   "name": "run: route53 v4 only",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "example.com",
+     "dns": {
+      "provider": "route53"
+     }
+    },
+    false,
+    "<out>",
+    {
+     "A": "100.64.0.1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": 0,
+   "requests": [],
+   "output": [
+    "Records at Amazon Route 53 are created by hand (tinyguy has no records client for it). Create these:",
+    "  *.example.com  A  100.64.0.1  TTL 300"
+   ]
+  },
+  {
+   "name": "run: missing credentials file",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "example.com",
+     "dns": {
+      "provider": "digitalocean"
+     }
+    },
+    false,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "Can't read $TMP/dns.env (No such file or directory): the DigitalOcean credentials."
+   },
+   "requests": [],
+   "output": []
+  },
+  {
+   "name": "run: credentials missing a variable",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "example.com",
+     "dns": {
+      "provider": "porkbun"
+     }
+    },
+    false,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "PORKBUN_API_KEY=pk1_x\n",
+    "http_answers": []
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "$TMP/dns.env doesn't set PORKBUN_API_SECRET_KEY (Porkbun)."
+   },
+   "requests": [],
+   "output": []
+  },
+  {
+   "name": "run: digitalocean report: create both",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "dev.example.com"
+    },
+    false,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     }
+    ]
+   },
+   "result": 0,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "• would create: A    *.dev.example.com -> 100.64.0.1",
+    "• would create: AAAA *.dev.example.com -> fd7a:115c:a1e0::1",
+    "(report only; `dev dns --apply` makes the changes)"
+   ]
+  },
+  {
+   "name": "run: digitalocean apply: create both",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "dev.example.com"
+    },
+    true,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": 0,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "A",
+      "name": "*.dev",
+      "ttl": 300,
+      "data": "100.64.0.1"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "AAAA",
+      "name": "*.dev",
+      "ttl": 300,
+      "data": "fd7a:115c:a1e0::1"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "✓ created: A    *.dev.example.com -> 100.64.0.1",
+    "✓ created: AAAA *.dev.example.com -> fd7a:115c:a1e0::1"
+   ]
+  },
+  {
+   "name": "run: digitalocean apply: ok + update",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "dev.example.com"
+    },
+    true,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": [
+        {
+         "id": 1,
+         "type": "A",
+         "name": "*.dev",
+         "data": "100.64.0.1"
+        },
+        {
+         "id": 2,
+         "type": "AAAA",
+         "name": "*.dev",
+         "data": "fd7a::9"
+        }
+       ]
+      }
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": 0,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "PUT",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records/2",
+     "body": {
+      "type": "AAAA",
+      "name": "*.dev",
+      "ttl": 300,
+      "data": "fd7a:115c:a1e0::1"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "✓ A    *.dev.example.com -> 100.64.0.1",
+    "✓ updated: AAAA *.dev.example.com -> fd7a:115c:a1e0::1"
+   ]
+  },
+  {
+   "name": "run: digitalocean conflict",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "dev.example.com"
+    },
+    true,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": [
+        {
+         "id": 1,
+         "type": "A",
+         "name": "*.dev",
+         "data": "100.64.0.1"
+        },
+        {
+         "id": 3,
+         "type": "A",
+         "name": "*.dev",
+         "data": "100.64.0.3"
+        },
+        {
+         "id": 2,
+         "type": "AAAA",
+         "name": "*.dev",
+         "data": "fd7a:115c:a1e0::1"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": 1,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "• A    *.dev.example.com -> 100.64.0.1: several A records exist; fix by hand in DigitalOcean",
+    "✓ AAAA *.dev.example.com -> fd7a:115c:a1e0::1"
+   ]
+  },
+  {
+   "name": "run: digitalocean zone missing",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "example.net"
+    },
+    false,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": 1,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "✗ *.example.net: no DigitalOcean zone holds it (zones: example.com)",
+    "(report only; `dev dns --apply` makes the changes)"
+   ]
+  },
+  {
+   "name": "run: digitalocean with separate dashboard",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "dev.example.com",
+     "dashboard_host": "tinyguy.example.com"
+    },
+    false,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     },
+     {
+      "json": {
+       "domain_records": [
+        {
+         "id": 7,
+         "type": "A",
+         "name": "tinyguy",
+         "data": "100.64.0.1"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": 0,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "• would create: A    *.dev.example.com -> 100.64.0.1",
+    "• would create: AAAA *.dev.example.com -> fd7a:115c:a1e0::1",
+    "✓ A    tinyguy.example.com -> 100.64.0.1",
+    "• would create: AAAA tinyguy.example.com -> fd7a:115c:a1e0::1",
+    "(report only; `dev dns --apply` makes the changes)"
+   ]
+  },
+  {
+   "name": "run: digitalocean apex domain",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "example.com"
+    },
+    false,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     }
+    ]
+   },
+   "result": 0,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "• would create: A    *.example.com -> 100.64.0.1",
+    "• would create: AAAA *.example.com -> fd7a:115c:a1e0::1",
+    "(report only; `dev dns --apply` makes the changes)"
+   ]
+  },
+  {
+   "name": "run: api error",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "dev.example.com"
+    },
+    false,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"id\":\"unauthorized\",\"message\":\"Unable to authenticate you\"}"
+     }
+    ]
+   },
+   "result": 1,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "✗ DigitalOcean GET https://api.digitalocean.com/v2/domains?per_page=200: HTTP 401 {\"id\":\"unauthorized\",\"message\":\"Unable to authenticate you\"}"
+   ]
+  },
+  {
+   "name": "run: cloudflare apply",
+   "fn": "dns.run",
+   "args": [
+    {
+     "domain": "dev.example.com",
+     "dns": {
+      "provider": "cloudflare"
+     }
+    },
+    true,
+    "<out>",
+    {
+     "A": "100.64.0.1",
+     "AAAA": "fd7a:115c:a1e0::1"
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env_file_text": "CF_API_TOKEN=cf-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "name": "example.com",
+         "id": "zid"
+        }
+       ],
+       "result_info": {
+        "total_pages": 1
+       }
+      }
+     },
+     {
+      "json": {
+       "success": true,
+       "result": [],
+       "result_info": {
+        "total_pages": 1
+       }
+      }
+     },
+     {
+      "json": {
+       "success": true
+      }
+     },
+     {
+      "json": {
+       "success": true
+      }
+     }
+    ]
+   },
+   "result": 0,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones/zid/dns_records?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.cloudflare.com/client/v4/zones/zid/dns_records",
+     "body": {
+      "type": "A",
+      "name": "*.dev.example.com",
+      "content": "100.64.0.1",
+      "ttl": 300,
+      "proxied": false
+     },
+     "headers": {
+      "Authorization": "Bearer cf-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.cloudflare.com/client/v4/zones/zid/dns_records",
+     "body": {
+      "type": "AAAA",
+      "name": "*.dev.example.com",
+      "content": "fd7a:115c:a1e0::1",
+      "ttl": 300,
+      "proxied": false
+     },
+     "headers": {
+      "Authorization": "Bearer cf-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "✓ created: A    *.dev.example.com -> 100.64.0.1",
+    "✓ created: AAAA *.dev.example.com -> fd7a:115c:a1e0::1"
+   ]
+  },
+  {
+   "name": "main: check unchecked provider",
+   "fn": "dns.main",
+   "args": [
+    [
+     "check"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "domain": "example.com",
+     "dns": {
+      "provider": "route53"
+     }
+    },
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": 3,
+   "requests": [],
+   "stdout": "• Amazon Route 53: can't be checked before the certificate is requested\n"
+  },
+  {
+   "name": "main: check ok",
+   "fn": "dns.main",
+   "args": [
+    [
+     "check",
+     "--env-file",
+     "$TMP/dns.env"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "domain": "example.com",
+     "dns": {
+      "provider": "gandi"
+     }
+    },
+    "env_file_text": "GANDI_BEARER_TOKEN=gd-token\n",
+    "http_answers": [
+     {
+      "json": [
+       {
+        "fqdn": "example.com"
+       }
+      ]
+     },
+     {
+      "json": []
+     }
+    ]
+   },
+   "result": 0,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "stdout": "✓ Gandi: Token works; zone example.com found\n"
+  },
+  {
+   "name": "main: check fails",
+   "fn": "dns.main",
+   "args": [
+    [
+     "check",
+     "--env-file",
+     "$TMP/dns.env"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "domain": "example.com",
+     "dns": {
+      "provider": "gandi"
+     }
+    },
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": 1,
+   "requests": [],
+   "stdout": "✗ Gandi: can't read $TMP/dns.env (No such file or directory)\n"
+  },
+  {
+   "name": "main: bad argument",
+   "fn": "dns.main",
+   "args": [
+    [
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "domain": "example.com"
+    },
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "requests": [],
+   "stdout": "",
+   "stderr": "usage: dev dns [-h] [--apply] [--env-file ENV_FILE] [{check}]\ndev dns: error: argument what: invalid choice: 'nope' (choose from check)\n"
+  },
+  {
+   "name": "main: --apply with manual provider",
+   "fn": "dns.main",
+   "args": [
+    [
+     "--apply"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "domain": "example.com",
+     "dns": {
+      "provider": "manual"
+     }
+    },
+    "tailscale ip -4": "100.64.0.1\n",
+    "tailscale ip -6": ""
+   },
+   "result": 0,
+   "stdout": "Records at your DNS provider are created by hand (tinyguy has no records client for it). Create these:\n  *.example.com  A  100.64.0.1  TTL 300\n(--apply changes nothing here: create the records above in the provider's control panel)\n"
+  }
+ ]
+}

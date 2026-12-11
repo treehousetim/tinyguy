@@ -1,0 +1,940 @@
+{
+ "module": "tinyguy.provision",
+ "group": "groups",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "group_create/anon/base",
+   "fn": "Helper.handle",
+   "op": "group_create",
+   "args": [
+    {
+     "op": "group_create",
+     "label": "Web app",
+     "projects": [
+      "web",
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_create/member/base",
+   "fn": "Helper.handle",
+   "op": "group_create",
+   "args": [
+    {
+     "op": "group_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "label": "Web app",
+     "projects": [
+      "web",
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "already in a group: web (in Team), api (in Team)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_create/member/projects=[]",
+   "fn": "Helper.handle",
+   "op": "group_create",
+   "args": [
+    {
+     "op": "group_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "label": "Web app",
+     "projects": []
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "a group needs two or more of your copies"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_create/admin/base",
+   "fn": "Helper.handle",
+   "op": "group_create",
+   "args": [
+    {
+     "op": "group_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "projects": [
+      "web",
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "a group needs two or more of your copies"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_create/invited/base",
+   "fn": "Helper.handle",
+   "op": "group_create",
+   "args": [
+    {
+     "op": "group_create",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "label": "Web app",
+     "projects": [
+      "web",
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_create/stranger/base",
+   "fn": "Helper.handle",
+   "op": "group_create",
+   "args": [
+    {
+     "op": "group_create",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "label": "Web app",
+     "projects": [
+      "web",
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/anon/base",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/member/base",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called web"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called "
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/member/name=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "nope"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called nope"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/member/name=\"../etc\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "../etc"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called ../etc"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/member/name=\"team\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "team"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "notes": []
+   },
+   "files_changed": {
+    "lists/pat.json": "{\n \"version\": 1,\n \"copies\": [\n  {\n   \"name\": \"web\",\n   \"repo\": \"example-org/web\",\n   \"branch\": \"\",\n   \"label\": \"Web app\",\n   \"origin\": \"\",\n   \"added\": 0\n  },\n  {\n   \"name\": \"api\",\n   \"repo\": \"example-org/api\",\n   \"branch\": \"\",\n   \"label\": \"api\",\n   \"origin\": \"\",\n   \"added\": 0\n  }\n ],\n \"groups\": []\n}\n"
+   }
+  },
+  {
+   "name": "group_remove/member/name=\"Web App!\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "Web App!"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called Web App!"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/member/name=5",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": 5
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called 5"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/admin/base",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called web"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/admin/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called "
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/admin/name=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "nope"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called nope"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/admin/name=\"../etc\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "../etc"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called ../etc"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/admin/name=\"team\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "team"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called team"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/admin/name=\"Web App!\"",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "Web App!"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called Web App!"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/admin/name=5",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": 5
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called 5"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/invited/base",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_remove/stranger/base",
+   "fn": "Helper.handle",
+   "op": "group_remove",
+   "args": [
+    {
+     "op": "group_remove",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/anon/base",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "web",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/member/base",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "web",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called web"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called "
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/member/name=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "nope",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called nope"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/member/name=\"../etc\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "../etc",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called ../etc"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/member/name=\"team\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "team",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "you have no copy called ['web']"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/member/name=\"Web App!\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "Web App!",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called Web App!"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/member/name=5",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": 5,
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called 5"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/admin/base",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "web",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called web"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/admin/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called "
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/admin/name=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "nope",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called nope"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/admin/name=\"../etc\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "../etc",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called ../etc"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/admin/name=\"team\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "team",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called team"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/admin/name=\"Web App!\"",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "Web App!",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called Web App!"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/admin/name=5",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": 5,
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no group called 5"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/invited/base",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "web",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "group_update/stranger/base",
+   "fn": "Helper.handle",
+   "op": "group_update",
+   "args": [
+    {
+     "op": "group_update",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "add": [
+      "web"
+     ],
+     "label": "Web app",
+     "name": "web",
+     "remove": [
+      "api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  }
+ ]
+}

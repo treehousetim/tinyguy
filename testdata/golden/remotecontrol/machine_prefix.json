@@ -1,0 +1,154 @@
+{
+ "module": "tinyguy.remotecontrol",
+ "note": "machine_prefix(c): setup gives the Config's domain, dashboard_host and [remote_control] table (parsed with config.parse_remote_control).",
+ "cases": [
+  {
+   "name": "default from domain",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "example.com",
+    "dashboard_host": "",
+    "remote_control": null
+   },
+   "result": "example"
+  },
+  {
+   "name": "default from dev domain",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "dev.example.com",
+    "dashboard_host": "",
+    "remote_control": null
+   },
+   "result": "dev"
+  },
+  {
+   "name": "dashboard_host set",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "example.com",
+    "dashboard_host": "tinyguy.dev.example.com",
+    "remote_control": null
+   },
+   "result": "dev"
+  },
+  {
+   "name": "dashboard_host plain",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "example.com",
+    "dashboard_host": "box.example.com",
+    "remote_control": null
+   },
+   "result": "box"
+  },
+  {
+   "name": "prefix set",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "example.com",
+    "dashboard_host": "",
+    "remote_control": {
+     "prefix": "lab"
+    }
+   },
+   "result": "lab"
+  },
+  {
+   "name": "prefix empty",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "example.com",
+    "dashboard_host": "",
+    "remote_control": {
+     "prefix": ""
+    }
+   },
+   "result": "example"
+  },
+  {
+   "name": "prefix whitespace",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "example.com",
+    "dashboard_host": "",
+    "remote_control": {
+     "prefix": "  my   lab  "
+    }
+   },
+   "result": "my lab"
+  },
+  {
+   "name": "prefix only spaces",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "example.com",
+    "dashboard_host": "",
+    "remote_control": {
+     "prefix": "   "
+    }
+   },
+   "result": "example"
+  },
+  {
+   "name": "domain tinyguy.example.com",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "tinyguy.example.com",
+    "dashboard_host": "tinyguy.example.com",
+    "remote_control": null
+   },
+   "result": "example"
+  },
+  {
+   "name": "bare tld",
+   "fn": "remotecontrol.machine_prefix",
+   "args": [
+    "$CONFIG"
+   ],
+   "kwargs": {},
+   "setup": {
+    "domain": "com",
+    "dashboard_host": "",
+    "remote_control": null
+   },
+   "result": "tinyguy"
+  }
+ ]
+}

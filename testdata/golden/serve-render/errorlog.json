@@ -1,0 +1,6794 @@
+{
+ "module": "lib/tinyguy/errorlog.py",
+ "conventions": {
+  "args": "JSON values; {\"$environ\": true} is the process environment (a dict: CONVENTIONS.process, with PATH as setup makes it); {\"$str\": s} is s with $COPY, $HOME, $TMP expanded; {\"$path\": s} is a pathlib.Path (s with $COPY, $HOME, $TMP expanded); {\"$recipe\": fields} is serve.Recipe(**fields); {\"$entry\": fields} is errorlog.Entry(**fields); {\"$config\": raw} is config.parse(raw); {\"$workspace\": {name, label?, members: [copy names], formerly?, catalog?}} is a config.Workspace whose members are Project(name, 'owner/<name>', name)",
+  "paths": "$HOME is the case's home folder (emptied before each case), $COPY is $HOME/projects/<setup.copy or 'web'> (created unless setup.copy_exists is false), $TMP the hermetic temporary folder (tests/hermetic.py sets every TINYGUY_* path under it: seed folder $TMP/seed, lists $TMP/lists), $REPO the repository; config.PROJECTS_DIR is $HOME/projects. Paths in results, messages and output are written with these names.",
+  "setup": "files: {path under $COPY: text}; home_files / tmp_files: under $HOME / $TMP; dirs / home_dirs / tmp_dirs: folders; exec: files made executable; symlinks / home_symlinks: {path: target} ($COPY/$HOME/$TMP expanded in texts and targets); docker: a fake `docker` is the only program on PATH: `... config ...` prints setup.docker.config as JSON, `ps` prints .ps, `compose logs` prints .logs (or .logs_error on stderr, exit 1), `info` exits .info_rc (default 0); fake_bins: {name: exit code} programs on PATH; config_file: TINYGUY_CONFIG's text; list: the running account's list file ($TMP/lists/alice.json); env: extra environment. Without docker/fake_bins PATH holds no programs (no docker, systemctl, tmux, setfacl, bash, node, doppler).",
+  "process": "the process environment is only HOME, PATH, USER=alice and tests/hermetic.py's TINYGUY_* paths (plus setup.env / TINYGUY_CONFIG); the running account is alice.",
+  "results": "result: the return value JSON-encoded (dataclasses as dicts, tuples as lists, Paths as strings, sets sorted); error: the exception's type and str(); SystemExit: its code and message; stdout/stderr: what was printed; after: the folder trees named by observe (home=$HOME, state=the copy's state folder, tmp-out=$TMP/out), each {relative path: {dir} | {file: text} | {link: target}}, with YYYY-MM-DDTHH:MM:SS+zzzz times and the number after \"started\": (errors.start) written $TIME."
+ },
+ "cases": [
+  {
+   "name": "when '2026-12-08T14:02:11Z'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026-12-08T14:02:11Z"
+   ],
+   "kwargs": {},
+   "result": 1796738531.0
+  },
+  {
+   "name": "when '2026-12-08 14:02:11'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026-12-08 14:02:11"
+   ],
+   "kwargs": {},
+   "result": 1796738531.0
+  },
+  {
+   "name": "when '2026-12-08T14:02:11.250Z'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026-12-08T14:02:11.250Z"
+   ],
+   "kwargs": {},
+   "result": 1796738531.25
+  },
+  {
+   "name": "when '2026-12-08T14:02:11,5'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026-12-08T14:02:11,5"
+   ],
+   "kwargs": {},
+   "result": 1796738531.5
+  },
+  {
+   "name": "when '2026-12-08T14:02:11+02:00'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026-12-08T14:02:11+02:00"
+   ],
+   "kwargs": {},
+   "result": 1796731331.0
+  },
+  {
+   "name": "when '2026-12-08T14:02:11-0530'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026-12-08T14:02:11-0530"
+   ],
+   "kwargs": {},
+   "result": 1796758331.0
+  },
+  {
+   "name": "when '2026-12-08T14:02:11.123456789+00:00'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026-12-08T14:02:11.123456789+00:00"
+   ],
+   "kwargs": {},
+   "result": 1796738531.1234567
+  },
+  {
+   "name": "when 'x 2026/12/08 14:02:11 y'",
+   "fn": "errorlog.when",
+   "args": [
+    "x 2026/12/08 14:02:11 y"
+   ],
+   "kwargs": {},
+   "result": 1796738531.0
+  },
+  {
+   "name": "when '[08-Dec-2026 14:02:11 UTC] PHP Warning'",
+   "fn": "errorlog.when",
+   "args": [
+    "[08-Dec-2026 14:02:11 UTC] PHP Warning"
+   ],
+   "kwargs": {},
+   "result": 1796738531.0
+  },
+  {
+   "name": "when '08-Foo-2026 14:02:11'",
+   "fn": "errorlog.when",
+   "args": [
+    "08-Foo-2026 14:02:11"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "when '2026-13-40T25:61:61Z'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026-13-40T25:61:61Z"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "when '2026/02/30 01:02:03'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026/02/30 01:02:03"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "when 'no time here'",
+   "fn": "errorlog.when",
+   "args": [
+    "no time here"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "when ''",
+   "fn": "errorlog.when",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "when '1765202531'",
+   "fn": "errorlog.when",
+   "args": [
+    "1765202531"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "when '2026-12-08T14:02:11 +01:00'",
+   "fn": "errorlog.when",
+   "args": [
+    "2026-12-08T14:02:11 +01:00"
+   ],
+   "kwargs": {},
+   "result": 1796734931.0
+  },
+  {
+   "name": "when 'level=error 2026/12/08 14:02:11 then 2026-12-09T00:00:00Z'",
+   "fn": "errorlog.when",
+   "args": [
+    "level=error 2026/12/08 14:02:11 then 2026-12-09T00:00:00Z"
+   ],
+   "kwargs": {},
+   "result": 1796774400.0
+  },
+  {
+   "name": "without_time '2026-12-08T14:02:11Z message'",
+   "fn": "errorlog.without_time",
+   "args": [
+    "2026-12-08T14:02:11Z message"
+   ],
+   "kwargs": {},
+   "result": "message"
+  },
+  {
+   "name": "without_time '[2026-12-08 14:02:11.123] msg'",
+   "fn": "errorlog.without_time",
+   "args": [
+    "[2026-12-08 14:02:11.123] msg"
+   ],
+   "kwargs": {},
+   "result": "msg"
+  },
+  {
+   "name": "without_time '2026/12/08 14:02:11 [error] x'",
+   "fn": "errorlog.without_time",
+   "args": [
+    "2026/12/08 14:02:11 [error] x"
+   ],
+   "kwargs": {},
+   "result": "[error] x"
+  },
+  {
+   "name": "without_time '[08-Dec-2026 14:02:11 UTC] PHP Fatal error: x'",
+   "fn": "errorlog.without_time",
+   "args": [
+    "[08-Dec-2026 14:02:11 UTC] PHP Fatal error: x"
+   ],
+   "kwargs": {},
+   "result": "PHP Fatal error: x"
+  },
+  {
+   "name": "without_time '08-Dec-2026 14:02:11 Europe/Berlin msg'",
+   "fn": "errorlog.without_time",
+   "args": [
+    "08-Dec-2026 14:02:11 Europe/Berlin msg"
+   ],
+   "kwargs": {},
+   "result": "msg"
+  },
+  {
+   "name": "without_time '   2026-12-08T14:02:11+02:00   padded'",
+   "fn": "errorlog.without_time",
+   "args": [
+    "   2026-12-08T14:02:11+02:00   padded"
+   ],
+   "kwargs": {},
+   "result": "padded"
+  },
+  {
+   "name": "without_time 'no leading time 2026-12-08T14:02:11Z'",
+   "fn": "errorlog.without_time",
+   "args": [
+    "no leading time 2026-12-08T14:02:11Z"
+   ],
+   "kwargs": {},
+   "result": "no leading time 2026-12-08T14:02:11Z"
+  },
+  {
+   "name": "without_time '[2026-12-08T14:02:11Z]x'",
+   "fn": "errorlog.without_time",
+   "args": [
+    "[2026-12-08T14:02:11Z]x"
+   ],
+   "kwargs": {},
+   "result": "x"
+  },
+  {
+   "name": "without_time '[08-Dec-2026 14:02:11] WARNING: [pool www] x'",
+   "fn": "errorlog.without_time",
+   "args": [
+    "[08-Dec-2026 14:02:11] WARNING: [pool www] x"
+   ],
+   "kwargs": {},
+   "result": "WARNING: [pool www] x"
+  },
+  {
+   "name": "json_level \"error\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "error"
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level \"ERROR\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "ERROR"
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level \" Err \"",
+   "fn": "errorlog.json_level",
+   "args": [
+    " Err "
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level \"severe\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "severe"
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level \"critical\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "critical"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"crit\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "crit"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"alert\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "alert"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"fatal\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "fatal"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"emergency\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "emergency"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"emerg\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "emerg"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"panic\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "panic"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"warning\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "warning"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level \"info\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "info"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level \"\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level \"50\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "50"
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level \"60\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "60"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"49\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "49"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level \"400\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "400"
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level \"499\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "499"
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level \"500\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "500"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"550\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "550"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \"600\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "600"
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level \" 50 \"",
+   "fn": "errorlog.json_level",
+   "args": [
+    " 50 "
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level \"-50\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "-50"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level \"5.0\"",
+   "fn": "errorlog.json_level",
+   "args": [
+    "5.0"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level 50",
+   "fn": "errorlog.json_level",
+   "args": [
+    50
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level 59",
+   "fn": "errorlog.json_level",
+   "args": [
+    59
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level 60",
+   "fn": "errorlog.json_level",
+   "args": [
+    60
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level 99",
+   "fn": "errorlog.json_level",
+   "args": [
+    99
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level 100",
+   "fn": "errorlog.json_level",
+   "args": [
+    100
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level 399",
+   "fn": "errorlog.json_level",
+   "args": [
+    399
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level 400",
+   "fn": "errorlog.json_level",
+   "args": [
+    400
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level 500",
+   "fn": "errorlog.json_level",
+   "args": [
+    500
+   ],
+   "kwargs": {},
+   "result": "fatal"
+  },
+  {
+   "name": "json_level 30",
+   "fn": "errorlog.json_level",
+   "args": [
+    30
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level 55.5",
+   "fn": "errorlog.json_level",
+   "args": [
+    55.5
+   ],
+   "kwargs": {},
+   "result": "error"
+  },
+  {
+   "name": "json_level true",
+   "fn": "errorlog.json_level",
+   "args": [
+    true
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level false",
+   "fn": "errorlog.json_level",
+   "args": [
+    false
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level null",
+   "fn": "errorlog.json_level",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level [50]",
+   "fn": "errorlog.json_level",
+   "args": [
+    [
+     50
+    ]
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "json_level {\"x\": 1}",
+   "fn": "errorlog.json_level",
+   "args": [
+    {
+     "x": 1
+    }
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "parse tests/data/errors/php-fpm-docker.log as php-fpm stamped",
+   "fn": "errorlog.parse",
+   "args": [
+    "2026-12-08T20:19:33.869545513Z [08-Dec-2026 20:19:33] NOTICE: fpm is running, pid 1\n2026-12-08T20:19:33.869886929Z [08-Dec-2026 20:19:33] NOTICE: ready to handle connections\n2026-12-08T20:19:36.978069125Z 172.19.0.3 -  08/Dec/2026:20:19:36 +0000 \"GET /fatal.php\" 500\n2026-12-08T20:19:36.978094583Z NOTICE: PHP message: PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout for order 1042 in /var/www/html/fatal.php:3\n2026-12-08T20:19:36.978096791Z Stack trace:\n2026-12-08T20:19:36.978098333Z #0 /var/www/html/fatal.php(5): charge(1042)\n2026-12-08T20:19:36.978099750Z #1 {main}\n2026-12-08T20:19:36.978100625Z   thrown in /var/www/html/fatal.php on line 3\n2026-12-08T20:19:36.987829708Z NOTICE: PHP message: PHP Warning:  Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2\n2026-12-08T20:19:36.987850625Z NOTICE: PHP message: PHP Warning:  Undefined array key \"missing\" in /var/www/html/warn.php on line 5\n2026-12-08T20:19:36.987852041Z NOTICE: PHP message: PHP Deprecated:  Old helper used in /var/www/html/warn.php on line 6\n2026-12-08T20:19:36.987853541Z NOTICE: PHP message: PHP Fatal error:  Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7\n2026-12-08T20:19:36.987854833Z 172.19.0.3 -  08/Dec/2026:20:19:36 +0000 \"GET /warn.php\" 200\n2026-12-08T20:19:36.987856541Z Stack trace:\n2026-12-08T20:19:36.987858041Z #0 {main}\n2026-12-08T20:19:36.987859000Z   thrown in /var/www/html/warn.php on line 7\n2026-12-08T20:19:36.996410541Z 172.19.0.3 -  08/Dec/2026:20:19:36 +0000 \"GET /fatal.php\" 500\n2026-12-08T20:19:36.996431916Z NOTICE: PHP message: PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3\n2026-12-08T20:19:36.996433708Z Stack trace:\n2026-12-08T20:19:36.996438458Z #0 /var/www/html/fatal.php(5): charge(1043)\n2026-12-08T20:19:36.996439916Z #1 {main}\n2026-12-08T20:19:36.996440958Z   thrown in /var/www/html/fatal.php on line 3\n2026-12-08T20:20:05.101000000Z [08-Dec-2026 20:20:05] WARNING: [pool www] child 7, script '/var/www/html/slow.php' (request: \"GET /slow.php\") execution timed out (1.256680 sec), terminating\n2026-12-08T20:20:05.102000000Z [08-Dec-2026 20:20:05] WARNING: [pool www] child 7 exited on signal 15 (SIGTERM) after 4.363908 seconds from start\n2026-12-08T20:20:05.103000000Z [08-Dec-2026 20:20:05] NOTICE: [pool www] child 8 started\n2026-12-08T20:20:06.101000000Z [08-Dec-2026 20:20:06] WARNING: [pool www] child 8, script '/var/www/html/slow.php' (request: \"GET /slow.php\") execution timed out (1.000843 sec), terminating\n2026-12-08T20:20:06.102000000Z [08-Dec-2026 20:20:06] WARNING: [pool www] child 8 exited on signal 15 (SIGTERM) after 1.010567 seconds from start\n2026-12-08T20:20:06.103000000Z [08-Dec-2026 20:20:06] NOTICE: [pool www] child 9 started\n",
+    "php-fpm"
+   ],
+   "kwargs": {
+    "stamped": true
+   },
+   "result": [
+    {
+     "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1042 in /var/www/html/fatal.php:3",
+     "level": "fatal",
+     "time": 1796761176.9780946,
+     "detail": [
+      "Stack trace:",
+      "#0 /var/www/html/fatal.php(5): charge(1042)",
+      "#1 {main}",
+      "  thrown in /var/www/html/fatal.php on line 3"
+     ]
+    },
+    {
+     "message": "Warning: Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2",
+     "level": "warning",
+     "time": 1796761176.9878297,
+     "detail": []
+    },
+    {
+     "message": "Warning: Undefined array key \"missing\" in /var/www/html/warn.php on line 5",
+     "level": "warning",
+     "time": 1796761176.9878507,
+     "detail": []
+    },
+    {
+     "message": "Fatal error: Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7",
+     "level": "fatal",
+     "time": 1796761176.9878535,
+     "detail": [
+      "Stack trace:",
+      "#0 {main}",
+      "  thrown in /var/www/html/warn.php on line 7"
+     ]
+    },
+    {
+     "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3",
+     "level": "fatal",
+     "time": 1796761176.9964318,
+     "detail": [
+      "Stack trace:",
+      "#0 /var/www/html/fatal.php(5): charge(1043)",
+      "#1 {main}",
+      "  thrown in /var/www/html/fatal.php on line 3"
+     ]
+    },
+    {
+     "message": "[pool www] child 7, script '/var/www/html/slow.php' (request: \"GET /slow.php\") execution timed out (1.256680 sec), terminating",
+     "level": "fatal",
+     "time": 1796761205.101,
+     "detail": []
+    },
+    {
+     "message": "[pool www] child 7 exited on signal 15 (SIGTERM) after 4.363908 seconds from start",
+     "level": "fatal",
+     "time": 1796761205.102,
+     "detail": []
+    },
+    {
+     "message": "[pool www] child 8, script '/var/www/html/slow.php' (request: \"GET /slow.php\") execution timed out (1.000843 sec), terminating",
+     "level": "fatal",
+     "time": 1796761206.101,
+     "detail": []
+    },
+    {
+     "message": "[pool www] child 8 exited on signal 15 (SIGTERM) after 1.010567 seconds from start",
+     "level": "fatal",
+     "time": 1796761206.102,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "group tests/data/errors/php-fpm-docker.log as php-fpm stamped",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "php-fpm-docker.log",
+      "php-fpm",
+      [
+       {
+        "$entry": {
+         "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1042 in /var/www/html/fatal.php:3",
+         "level": "fatal",
+         "time": 1796761176.9780946,
+         "detail": [
+          "Stack trace:",
+          "#0 /var/www/html/fatal.php(5): charge(1042)",
+          "#1 {main}",
+          "  thrown in /var/www/html/fatal.php on line 3"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "Warning: Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2",
+         "level": "warning",
+         "time": 1796761176.9878297,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "Warning: Undefined array key \"missing\" in /var/www/html/warn.php on line 5",
+         "level": "warning",
+         "time": 1796761176.9878507,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "Fatal error: Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7",
+         "level": "fatal",
+         "time": 1796761176.9878535,
+         "detail": [
+          "Stack trace:",
+          "#0 {main}",
+          "  thrown in /var/www/html/warn.php on line 7"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3",
+         "level": "fatal",
+         "time": 1796761176.9964318,
+         "detail": [
+          "Stack trace:",
+          "#0 /var/www/html/fatal.php(5): charge(1043)",
+          "#1 {main}",
+          "  thrown in /var/www/html/fatal.php on line 3"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "[pool www] child 7, script '/var/www/html/slow.php' (request: \"GET /slow.php\") execution timed out (1.256680 sec), terminating",
+         "level": "fatal",
+         "time": 1796761205.101,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "[pool www] child 7 exited on signal 15 (SIGTERM) after 4.363908 seconds from start",
+         "level": "fatal",
+         "time": 1796761205.102,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "[pool www] child 8, script '/var/www/html/slow.php' (request: \"GET /slow.php\") execution timed out (1.000843 sec), terminating",
+         "level": "fatal",
+         "time": 1796761206.101,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "[pool www] child 8 exited on signal 15 (SIGTERM) after 1.010567 seconds from start",
+         "level": "fatal",
+         "time": 1796761206.102,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "note": "args[0] entries are errorlog.parse's output for the same text",
+   "result": [
+    {
+     "source": "php-fpm-docker.log",
+     "format": "php-fpm",
+     "count": 2,
+     "first_seen": 1796761205.102,
+     "message": "[pool www] child 8 exited on signal 15 (SIGTERM) after 1.010567 seconds from start",
+     "level": "fatal",
+     "last_seen": 1796761206.102,
+     "detail": []
+    },
+    {
+     "source": "php-fpm-docker.log",
+     "format": "php-fpm",
+     "count": 2,
+     "first_seen": 1796761205.101,
+     "message": "[pool www] child 8, script '/var/www/html/slow.php' (request: \"GET /slow.php\") execution timed out (1.000843 sec), terminating",
+     "level": "fatal",
+     "last_seen": 1796761206.101,
+     "detail": []
+    },
+    {
+     "source": "php-fpm-docker.log",
+     "format": "php-fpm",
+     "count": 2,
+     "first_seen": 1796761176.9780946,
+     "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3",
+     "level": "fatal",
+     "last_seen": 1796761176.9964318,
+     "detail": [
+      "Stack trace:",
+      "#0 /var/www/html/fatal.php(5): charge(1043)",
+      "#1 {main}",
+      "  thrown in /var/www/html/fatal.php on line 3"
+     ]
+    },
+    {
+     "source": "php-fpm-docker.log",
+     "format": "php-fpm",
+     "count": 1,
+     "first_seen": 1796761176.9878535,
+     "message": "Fatal error: Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7",
+     "level": "fatal",
+     "last_seen": 1796761176.9878535,
+     "detail": [
+      "Stack trace:",
+      "#0 {main}",
+      "  thrown in /var/www/html/warn.php on line 7"
+     ]
+    },
+    {
+     "source": "php-fpm-docker.log",
+     "format": "php-fpm",
+     "count": 1,
+     "first_seen": 1796761176.9878507,
+     "message": "Warning: Undefined array key \"missing\" in /var/www/html/warn.php on line 5",
+     "level": "warning",
+     "last_seen": 1796761176.9878507,
+     "detail": []
+    },
+    {
+     "source": "php-fpm-docker.log",
+     "format": "php-fpm",
+     "count": 1,
+     "first_seen": 1796761176.9878297,
+     "message": "Warning: Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2",
+     "level": "warning",
+     "last_seen": 1796761176.9878297,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse tests/data/errors/php-fpm-slowlog.log as php-fpm",
+   "fn": "errorlog.parse",
+   "args": [
+    "2026-12-08T20:52:08.945191375Z [08-Dec-2026 20:52:08] NOTICE: fpm is running, pid 1\n2026-12-08T20:52:08.945475375Z [08-Dec-2026 20:52:08] NOTICE: ready to handle connections\n2026-12-08T20:52:14.704965503Z [08-Dec-2026 20:52:14] WARNING: [pool www] child 7, script '/var/www/html/slow.php' (request: \"GET /slow.php\") executing too slow (1.075764 sec), logging\n2026-12-08T20:52:14.705288128Z [08-Dec-2026 20:52:14] NOTICE: child 7 stopped for tracing\n2026-12-08T20:52:14.705302211Z [08-Dec-2026 20:52:14] NOTICE: about to trace 7\n2026-12-08T20:52:14.705308170Z \n2026-12-08T20:52:14.705311545Z [08-Dec-2026 20:52:14]  [pool www] pid 7\n2026-12-08T20:52:14.705314961Z script_filename = /var/www/html/slow.php\n2026-12-08T20:52:14.705318753Z [0x0000ffff8fc15150] usleep() /var/www/html/slow.php:3\n2026-12-08T20:52:14.705322878Z [0x0000ffff8fc150f0] wait_for_gateway() /var/www/html/slow.php:8\n2026-12-08T20:52:14.705326795Z [0x0000ffff8fc15080] charge() /var/www/html/slow.php:11\n2026-12-08T20:52:14.705330086Z [08-Dec-2026 20:52:14] NOTICE: finished trace of 7\n2026-12-08T20:52:15.233942962Z 172.17.0.1 -  08/Dec/2026:20:52:13 +0000 \"GET /slow.php\" 200\n2026-12-08T20:52:16.402425754Z [08-Dec-2026 20:52:16] WARNING: [pool www] child 8, script '/var/www/html/slow.php' (request: \"GET /slow.php\") executing too slow (1.102849 sec), logging\n2026-12-08T20:52:16.402803462Z [08-Dec-2026 20:52:16] NOTICE: child 8 stopped for tracing\n2026-12-08T20:52:16.402824254Z [08-Dec-2026 20:52:16] NOTICE: about to trace 8\n2026-12-08T20:52:16.403042254Z \n2026-12-08T20:52:16.403060004Z [08-Dec-2026 20:52:16]  [pool www] pid 8\n2026-12-08T20:52:16.403064921Z script_filename = /var/www/html/slow.php\n2026-12-08T20:52:16.403068296Z [0x0000ffff8fc15150] usleep() /var/www/html/slow.php:3\n2026-12-08T20:52:16.403072462Z [0x0000ffff8fc150f0] wait_for_gateway() /var/www/html/slow.php:8\n2026-12-08T20:52:16.403075879Z [0x0000ffff8fc15080] charge() /var/www/html/slow.php:11\n2026-12-08T20:52:16.403079046Z [08-Dec-2026 20:52:16] NOTICE: finished trace of 8\n2026-12-08T20:52:16.904050629Z 172.17.0.1 -  08/Dec/2026:20:52:15 +0000 \"GET /slow.php\" 200\n",
+    "php-fpm"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "[pool www] child 7, script '/var/www/html/slow.php' (request: \"GET /slow.php\") executing too slow (1.075764 sec), logging",
+     "level": "warning",
+     "time": 1796763134.7049656,
+     "detail": []
+    },
+    {
+     "message": "[pool www] child 8, script '/var/www/html/slow.php' (request: \"GET /slow.php\") executing too slow (1.102849 sec), logging",
+     "level": "warning",
+     "time": 1796763136.4024258,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "group tests/data/errors/php-fpm-slowlog.log as php-fpm",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "php-fpm-slowlog.log",
+      "php-fpm",
+      [
+       {
+        "$entry": {
+         "message": "[pool www] child 7, script '/var/www/html/slow.php' (request: \"GET /slow.php\") executing too slow (1.075764 sec), logging",
+         "level": "warning",
+         "time": 1796763134.7049656,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "[pool www] child 8, script '/var/www/html/slow.php' (request: \"GET /slow.php\") executing too slow (1.102849 sec), logging",
+         "level": "warning",
+         "time": 1796763136.4024258,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "note": "args[0] entries are errorlog.parse's output for the same text",
+   "result": [
+    {
+     "source": "php-fpm-slowlog.log",
+     "format": "php-fpm",
+     "count": 2,
+     "first_seen": 1796763134.7049656,
+     "message": "[pool www] child 8, script '/var/www/html/slow.php' (request: \"GET /slow.php\") executing too slow (1.102849 sec), logging",
+     "level": "warning",
+     "last_seen": 1796763136.4024258,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse tests/data/errors/php_errors.log as php-fpm",
+   "fn": "errorlog.parse",
+   "args": [
+    "[08-Dec-2026 20:19:41 UTC] PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout for order 1042 in /var/www/html/fatal.php:3\nStack trace:\n#0 /var/www/html/fatal.php(5): charge(1042)\n#1 {main}\n  thrown in /var/www/html/fatal.php on line 3\n[08-Dec-2026 20:19:41 UTC] PHP Warning:  Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2\n[08-Dec-2026 20:19:41 UTC] PHP Warning:  Undefined array key \"missing\" in /var/www/html/warn.php on line 5\n[08-Dec-2026 20:19:41 UTC] PHP Deprecated:  Old helper used in /var/www/html/warn.php on line 6\n[08-Dec-2026 20:19:41 UTC] PHP Fatal error:  Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7\nStack trace:\n#0 {main}\n  thrown in /var/www/html/warn.php on line 7\n[08-Dec-2026 20:19:42 UTC] PHP Fatal error:  Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3\nStack trace:\n#0 /var/www/html/fatal.php(5): charge(1043)\n#1 {main}\n  thrown in /var/www/html/fatal.php on line 3\n",
+    "php-fpm"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1042 in /var/www/html/fatal.php:3",
+     "level": "fatal",
+     "time": 1796761181.0,
+     "detail": [
+      "Stack trace:",
+      "#0 /var/www/html/fatal.php(5): charge(1042)",
+      "#1 {main}",
+      "  thrown in /var/www/html/fatal.php on line 3"
+     ]
+    },
+    {
+     "message": "Warning: Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2",
+     "level": "warning",
+     "time": 1796761181.0,
+     "detail": []
+    },
+    {
+     "message": "Warning: Undefined array key \"missing\" in /var/www/html/warn.php on line 5",
+     "level": "warning",
+     "time": 1796761181.0,
+     "detail": []
+    },
+    {
+     "message": "Fatal error: Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7",
+     "level": "fatal",
+     "time": 1796761181.0,
+     "detail": [
+      "Stack trace:",
+      "#0 {main}",
+      "  thrown in /var/www/html/warn.php on line 7"
+     ]
+    },
+    {
+     "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3",
+     "level": "fatal",
+     "time": 1796761182.0,
+     "detail": [
+      "Stack trace:",
+      "#0 /var/www/html/fatal.php(5): charge(1043)",
+      "#1 {main}",
+      "  thrown in /var/www/html/fatal.php on line 3"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "group tests/data/errors/php_errors.log as php-fpm",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "php_errors.log",
+      "php-fpm",
+      [
+       {
+        "$entry": {
+         "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1042 in /var/www/html/fatal.php:3",
+         "level": "fatal",
+         "time": 1796761181.0,
+         "detail": [
+          "Stack trace:",
+          "#0 /var/www/html/fatal.php(5): charge(1042)",
+          "#1 {main}",
+          "  thrown in /var/www/html/fatal.php on line 3"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "Warning: Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2",
+         "level": "warning",
+         "time": 1796761181.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "Warning: Undefined array key \"missing\" in /var/www/html/warn.php on line 5",
+         "level": "warning",
+         "time": 1796761181.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "Fatal error: Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7",
+         "level": "fatal",
+         "time": 1796761181.0,
+         "detail": [
+          "Stack trace:",
+          "#0 {main}",
+          "  thrown in /var/www/html/warn.php on line 7"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3",
+         "level": "fatal",
+         "time": 1796761182.0,
+         "detail": [
+          "Stack trace:",
+          "#0 /var/www/html/fatal.php(5): charge(1043)",
+          "#1 {main}",
+          "  thrown in /var/www/html/fatal.php on line 3"
+         ]
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "note": "args[0] entries are errorlog.parse's output for the same text",
+   "result": [
+    {
+     "source": "php_errors.log",
+     "format": "php-fpm",
+     "count": 2,
+     "first_seen": 1796761181.0,
+     "message": "Fatal error: Uncaught RuntimeException: Payment gateway timeout for order 1043 in /var/www/html/fatal.php:3",
+     "level": "fatal",
+     "last_seen": 1796761182.0,
+     "detail": [
+      "Stack trace:",
+      "#0 /var/www/html/fatal.php(5): charge(1043)",
+      "#1 {main}",
+      "  thrown in /var/www/html/fatal.php on line 3"
+     ]
+    },
+    {
+     "source": "php_errors.log",
+     "format": "php-fpm",
+     "count": 1,
+     "first_seen": 1796761181.0,
+     "message": "Fatal error: Uncaught Error: Call to undefined function undefined_function_call() in /var/www/html/warn.php:7",
+     "level": "fatal",
+     "last_seen": 1796761181.0,
+     "detail": [
+      "Stack trace:",
+      "#0 {main}",
+      "  thrown in /var/www/html/warn.php on line 7"
+     ]
+    },
+    {
+     "source": "php_errors.log",
+     "format": "php-fpm",
+     "count": 1,
+     "first_seen": 1796761181.0,
+     "message": "Warning: Undefined array key \"missing\" in /var/www/html/warn.php on line 5",
+     "level": "warning",
+     "last_seen": 1796761181.0,
+     "detail": []
+    },
+    {
+     "source": "php_errors.log",
+     "format": "php-fpm",
+     "count": 1,
+     "first_seen": 1796761181.0,
+     "message": "Warning: Undefined variable $undefinedTotal in /var/www/html/warn.php on line 2",
+     "level": "warning",
+     "last_seen": 1796761181.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse tests/data/errors/nginx.log as nginx stamped",
+   "fn": "errorlog.parse",
+   "args": [
+    "/docker-entrypoint.sh: Configuration complete; ready for start up\n2026/12/08 20:19:13 [notice] 1#1: using the \"epoll\" event method\n2026/12/08 20:19:13 [notice] 1#1: start worker process 21\n172.19.0.1 - - [08/Dec/2026:20:19:16 +0000] \"GET /missing.html HTTP/1.1\" 404 153 \"-\" \"curl/8.7.1\" \"-\"\n2026/12/08 20:19:16 [error] 26#26: *5 open() \"/var/www/html/missing.html\" failed (2: No such file or directory), client: 172.19.0.1, server: , request: \"GET /missing.html HTTP/1.1\", host: \"127.0.0.1:18493\"\n2026/12/08 20:19:16 [error] 30#30: *6 connect() failed (111: Connection refused) while connecting to upstream, client: 172.19.0.1, server: , request: \"GET /down/x HTTP/1.1\", upstream: \"http://127.0.0.1:9/down/x\", host: \"127.0.0.1:18493\"\n172.19.0.1 - - [08/Dec/2026:20:19:16 +0000] \"GET /down/x HTTP/1.1\" 502 157 \"-\" \"curl/8.7.1\" \"-\"\n2026/12/08 20:20:05 [error] 22#22: *3 recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"\n2026/12/08 20:20:06 [error] 23#23: *1 recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"\n2026/12/08 20:20:07 [crit] 21#21: *9 open() \"/var/cache/nginx/client_temp/0000000001\" failed (13: Permission denied) while reading upstream, client: 172.19.0.1, server: , request: \"POST /upload HTTP/1.1\", host: \"127.0.0.1:18494\"\n",
+    "nginx"
+   ],
+   "kwargs": {
+    "stamped": true
+   },
+   "result": [
+    {
+     "message": "open() \"/var/www/html/missing.html\" failed (2: No such file or directory), client: 172.19.0.1, server: , request: \"GET /missing.html HTTP/1.1\", host: \"127.0.0.1:18493\"",
+     "level": "error",
+     "time": 1796761156.0,
+     "detail": []
+    },
+    {
+     "message": "connect() failed (111: Connection refused) while connecting to upstream, client: 172.19.0.1, server: , request: \"GET /down/x HTTP/1.1\", upstream: \"http://127.0.0.1:9/down/x\", host: \"127.0.0.1:18493\"",
+     "level": "error",
+     "time": 1796761156.0,
+     "detail": []
+    },
+    {
+     "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+     "level": "error",
+     "time": 1796761205.0,
+     "detail": []
+    },
+    {
+     "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+     "level": "error",
+     "time": 1796761206.0,
+     "detail": []
+    },
+    {
+     "message": "open() \"/var/cache/nginx/client_temp/0000000001\" failed (13: Permission denied) while reading upstream, client: 172.19.0.1, server: , request: \"POST /upload HTTP/1.1\", host: \"127.0.0.1:18494\"",
+     "level": "fatal",
+     "time": 1796761207.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "group tests/data/errors/nginx.log as nginx stamped",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "nginx.log",
+      "nginx",
+      [
+       {
+        "$entry": {
+         "message": "open() \"/var/www/html/missing.html\" failed (2: No such file or directory), client: 172.19.0.1, server: , request: \"GET /missing.html HTTP/1.1\", host: \"127.0.0.1:18493\"",
+         "level": "error",
+         "time": 1796761156.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "connect() failed (111: Connection refused) while connecting to upstream, client: 172.19.0.1, server: , request: \"GET /down/x HTTP/1.1\", upstream: \"http://127.0.0.1:9/down/x\", host: \"127.0.0.1:18493\"",
+         "level": "error",
+         "time": 1796761156.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+         "level": "error",
+         "time": 1796761205.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+         "level": "error",
+         "time": 1796761206.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "open() \"/var/cache/nginx/client_temp/0000000001\" failed (13: Permission denied) while reading upstream, client: 172.19.0.1, server: , request: \"POST /upload HTTP/1.1\", host: \"127.0.0.1:18494\"",
+         "level": "fatal",
+         "time": 1796761207.0,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "note": "args[0] entries are errorlog.parse's output for the same text",
+   "result": [
+    {
+     "source": "nginx.log",
+     "format": "nginx",
+     "count": 1,
+     "first_seen": 1796761207.0,
+     "message": "open() \"/var/cache/nginx/client_temp/0000000001\" failed (13: Permission denied) while reading upstream, client: 172.19.0.1, server: , request: \"POST /upload HTTP/1.1\", host: \"127.0.0.1:18494\"",
+     "level": "fatal",
+     "last_seen": 1796761207.0,
+     "detail": []
+    },
+    {
+     "source": "nginx.log",
+     "format": "nginx",
+     "count": 2,
+     "first_seen": 1796761205.0,
+     "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+     "level": "error",
+     "last_seen": 1796761206.0,
+     "detail": []
+    },
+    {
+     "source": "nginx.log",
+     "format": "nginx",
+     "count": 1,
+     "first_seen": 1796761156.0,
+     "message": "connect() failed (111: Connection refused) while connecting to upstream, client: 172.19.0.1, server: , request: \"GET /down/x HTTP/1.1\", upstream: \"http://127.0.0.1:9/down/x\", host: \"127.0.0.1:18493\"",
+     "level": "error",
+     "last_seen": 1796761156.0,
+     "detail": []
+    },
+    {
+     "source": "nginx.log",
+     "format": "nginx",
+     "count": 1,
+     "first_seen": 1796761156.0,
+     "message": "open() \"/var/www/html/missing.html\" failed (2: No such file or directory), client: 172.19.0.1, server: , request: \"GET /missing.html HTTP/1.1\", host: \"127.0.0.1:18493\"",
+     "level": "error",
+     "last_seen": 1796761156.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse tests/data/errors/nginx.log as nginx",
+   "fn": "errorlog.parse",
+   "args": [
+    "/docker-entrypoint.sh: Configuration complete; ready for start up\n2026/12/08 20:19:13 [notice] 1#1: using the \"epoll\" event method\n2026/12/08 20:19:13 [notice] 1#1: start worker process 21\n172.19.0.1 - - [08/Dec/2026:20:19:16 +0000] \"GET /missing.html HTTP/1.1\" 404 153 \"-\" \"curl/8.7.1\" \"-\"\n2026/12/08 20:19:16 [error] 26#26: *5 open() \"/var/www/html/missing.html\" failed (2: No such file or directory), client: 172.19.0.1, server: , request: \"GET /missing.html HTTP/1.1\", host: \"127.0.0.1:18493\"\n2026/12/08 20:19:16 [error] 30#30: *6 connect() failed (111: Connection refused) while connecting to upstream, client: 172.19.0.1, server: , request: \"GET /down/x HTTP/1.1\", upstream: \"http://127.0.0.1:9/down/x\", host: \"127.0.0.1:18493\"\n172.19.0.1 - - [08/Dec/2026:20:19:16 +0000] \"GET /down/x HTTP/1.1\" 502 157 \"-\" \"curl/8.7.1\" \"-\"\n2026/12/08 20:20:05 [error] 22#22: *3 recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"\n2026/12/08 20:20:06 [error] 23#23: *1 recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"\n2026/12/08 20:20:07 [crit] 21#21: *9 open() \"/var/cache/nginx/client_temp/0000000001\" failed (13: Permission denied) while reading upstream, client: 172.19.0.1, server: , request: \"POST /upload HTTP/1.1\", host: \"127.0.0.1:18494\"\n",
+    "nginx"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "open() \"/var/www/html/missing.html\" failed (2: No such file or directory), client: 172.19.0.1, server: , request: \"GET /missing.html HTTP/1.1\", host: \"127.0.0.1:18493\"",
+     "level": "error",
+     "time": 1796761156.0,
+     "detail": []
+    },
+    {
+     "message": "connect() failed (111: Connection refused) while connecting to upstream, client: 172.19.0.1, server: , request: \"GET /down/x HTTP/1.1\", upstream: \"http://127.0.0.1:9/down/x\", host: \"127.0.0.1:18493\"",
+     "level": "error",
+     "time": 1796761156.0,
+     "detail": []
+    },
+    {
+     "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+     "level": "error",
+     "time": 1796761205.0,
+     "detail": []
+    },
+    {
+     "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+     "level": "error",
+     "time": 1796761206.0,
+     "detail": []
+    },
+    {
+     "message": "open() \"/var/cache/nginx/client_temp/0000000001\" failed (13: Permission denied) while reading upstream, client: 172.19.0.1, server: , request: \"POST /upload HTTP/1.1\", host: \"127.0.0.1:18494\"",
+     "level": "fatal",
+     "time": 1796761207.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "group tests/data/errors/nginx.log as nginx",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "nginx.log",
+      "nginx",
+      [
+       {
+        "$entry": {
+         "message": "open() \"/var/www/html/missing.html\" failed (2: No such file or directory), client: 172.19.0.1, server: , request: \"GET /missing.html HTTP/1.1\", host: \"127.0.0.1:18493\"",
+         "level": "error",
+         "time": 1796761156.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "connect() failed (111: Connection refused) while connecting to upstream, client: 172.19.0.1, server: , request: \"GET /down/x HTTP/1.1\", upstream: \"http://127.0.0.1:9/down/x\", host: \"127.0.0.1:18493\"",
+         "level": "error",
+         "time": 1796761156.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+         "level": "error",
+         "time": 1796761205.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+         "level": "error",
+         "time": 1796761206.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "open() \"/var/cache/nginx/client_temp/0000000001\" failed (13: Permission denied) while reading upstream, client: 172.19.0.1, server: , request: \"POST /upload HTTP/1.1\", host: \"127.0.0.1:18494\"",
+         "level": "fatal",
+         "time": 1796761207.0,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "note": "args[0] entries are errorlog.parse's output for the same text",
+   "result": [
+    {
+     "source": "nginx.log",
+     "format": "nginx",
+     "count": 1,
+     "first_seen": 1796761207.0,
+     "message": "open() \"/var/cache/nginx/client_temp/0000000001\" failed (13: Permission denied) while reading upstream, client: 172.19.0.1, server: , request: \"POST /upload HTTP/1.1\", host: \"127.0.0.1:18494\"",
+     "level": "fatal",
+     "last_seen": 1796761207.0,
+     "detail": []
+    },
+    {
+     "source": "nginx.log",
+     "format": "nginx",
+     "count": 2,
+     "first_seen": 1796761205.0,
+     "message": "recv() failed (104: Connection reset by peer) while reading response header from upstream, client: 172.19.0.1, server: , request: \"GET /slow.php HTTP/1.1\", upstream: \"fastcgi://172.19.0.2:9000\", host: \"127.0.0.1:18494\"",
+     "level": "error",
+     "last_seen": 1796761206.0,
+     "detail": []
+    },
+    {
+     "source": "nginx.log",
+     "format": "nginx",
+     "count": 1,
+     "first_seen": 1796761156.0,
+     "message": "connect() failed (111: Connection refused) while connecting to upstream, client: 172.19.0.1, server: , request: \"GET /down/x HTTP/1.1\", upstream: \"http://127.0.0.1:9/down/x\", host: \"127.0.0.1:18493\"",
+     "level": "error",
+     "last_seen": 1796761156.0,
+     "detail": []
+    },
+    {
+     "source": "nginx.log",
+     "format": "nginx",
+     "count": 1,
+     "first_seen": 1796761156.0,
+     "message": "open() \"/var/www/html/missing.html\" failed (2: No such file or directory), client: 172.19.0.1, server: , request: \"GET /missing.html HTTP/1.1\", host: \"127.0.0.1:18493\"",
+     "level": "error",
+     "last_seen": 1796761156.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse tests/data/errors/app.jsonl as json-lines",
+   "fn": "errorlog.parse",
+   "args": [
+    "{\"level\":30,\"time\":1796761237363,\"pid\":57466,\"hostname\":\"web\",\"msg\":\"server listening on 3000\"}\n{\"level\":40,\"time\":1796761237363,\"pid\":57466,\"hostname\":\"web\",\"msg\":\"slow query took 1200ms\"}\n{\"level\":50,\"time\":1796761237363,\"pid\":57466,\"hostname\":\"web\",\"err\":{\"type\":\"Error\",\"message\":\"connect ECONNREFUSED 127.0.0.1:5432\",\"stack\":\"Error: connect ECONNREFUSED 127.0.0.1:5432\\n    at Object.<anonymous> (/app/run.js:5:11)\\n    at Module._compile (node:internal/modules/cjs/loader:1929:14)\"},\"msg\":\"database unavailable\"}\n{\"level\":60,\"time\":1796761237364,\"pid\":57466,\"hostname\":\"web\",\"msg\":\"out of memory\"}\n{\"time\":\"2026-12-08T14:20:39.164572-06:00\",\"level\":\"INFO\",\"msg\":\"listening\",\"port\":8080}\n{\"time\":\"2026-12-08T14:20:39.164838-06:00\",\"level\":\"ERROR\",\"msg\":\"charge failed\",\"order\":1042,\"err\":\"gateway timeout\"}\n{\"message\":\"User signed in\",\"context\":{\"id\":7},\"level\":200,\"level_name\":\"INFO\",\"channel\":\"local\",\"datetime\":\"2026-12-08T20:20:41.381825+00:00\",\"extra\":{}}\n{\"message\":\"Cache miss for key cart:7\",\"context\":{},\"level\":300,\"level_name\":\"WARNING\",\"channel\":\"local\",\"datetime\":\"2026-12-08T20:20:41.382072+00:00\",\"extra\":{}}\n{\"message\":\"SQLSTATE[HY000] [2002] Connection refused\",\"context\":{\"exception\":{\"class\":\"RuntimeException\",\"message\":\"SQLSTATE[HY000] [2002] Connection refused\",\"code\":0,\"file\":\"/app/run.php:18\"}},\"level\":400,\"level_name\":\"ERROR\",\"channel\":\"local\",\"datetime\":\"2026-12-08T20:20:41.382102+00:00\",\"extra\":{}}\n{\"message\":\"Queue worker stopped\",\"context\":{},\"level\":500,\"level_name\":\"CRITICAL\",\"channel\":\"local\",\"datetime\":\"2026-12-08T20:20:41.382133+00:00\",\"extra\":{}}\n{\"levelname\": \"ERROR\", \"message\": \"job 17 failed\", \"asctime\": \"2026-12-08 14:20:45,226\"}\n{\"severity\": \"WARNING\", \"message\": \"disk 81% full\"}\nnot json: a line some library printed\n",
+    "json-lines"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "database unavailable: connect ECONNREFUSED 127.0.0.1:5432",
+     "level": "error",
+     "time": 1796761237.363,
+     "detail": [
+      "Error: connect ECONNREFUSED 127.0.0.1:5432",
+      "    at Object.<anonymous> (/app/run.js:5:11)",
+      "    at Module._compile (node:internal/modules/cjs/loader:1929:14)"
+     ]
+    },
+    {
+     "message": "out of memory",
+     "level": "fatal",
+     "time": 1796761237.364,
+     "detail": []
+    },
+    {
+     "message": "charge failed: gateway timeout",
+     "level": "error",
+     "time": 1796761239.164838,
+     "detail": []
+    },
+    {
+     "message": "SQLSTATE[HY000] [2002] Connection refused",
+     "level": "error",
+     "time": 1796761241.382102,
+     "detail": []
+    },
+    {
+     "message": "Queue worker stopped",
+     "level": "fatal",
+     "time": 1796761241.382133,
+     "detail": []
+    },
+    {
+     "message": "job 17 failed",
+     "level": "error",
+     "time": 1796739645.226,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "group tests/data/errors/app.jsonl as json-lines",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "app.jsonl",
+      "json-lines",
+      [
+       {
+        "$entry": {
+         "message": "database unavailable: connect ECONNREFUSED 127.0.0.1:5432",
+         "level": "error",
+         "time": 1796761237.363,
+         "detail": [
+          "Error: connect ECONNREFUSED 127.0.0.1:5432",
+          "    at Object.<anonymous> (/app/run.js:5:11)",
+          "    at Module._compile (node:internal/modules/cjs/loader:1929:14)"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "out of memory",
+         "level": "fatal",
+         "time": 1796761237.364,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "charge failed: gateway timeout",
+         "level": "error",
+         "time": 1796761239.164838,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "SQLSTATE[HY000] [2002] Connection refused",
+         "level": "error",
+         "time": 1796761241.382102,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "Queue worker stopped",
+         "level": "fatal",
+         "time": 1796761241.382133,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "job 17 failed",
+         "level": "error",
+         "time": 1796739645.226,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "note": "args[0] entries are errorlog.parse's output for the same text",
+   "result": [
+    {
+     "source": "app.jsonl",
+     "format": "json-lines",
+     "count": 1,
+     "first_seen": 1796761241.382133,
+     "message": "Queue worker stopped",
+     "level": "fatal",
+     "last_seen": 1796761241.382133,
+     "detail": []
+    },
+    {
+     "source": "app.jsonl",
+     "format": "json-lines",
+     "count": 1,
+     "first_seen": 1796761241.382102,
+     "message": "SQLSTATE[HY000] [2002] Connection refused",
+     "level": "error",
+     "last_seen": 1796761241.382102,
+     "detail": []
+    },
+    {
+     "source": "app.jsonl",
+     "format": "json-lines",
+     "count": 1,
+     "first_seen": 1796761239.164838,
+     "message": "charge failed: gateway timeout",
+     "level": "error",
+     "last_seen": 1796761239.164838,
+     "detail": []
+    },
+    {
+     "source": "app.jsonl",
+     "format": "json-lines",
+     "count": 1,
+     "first_seen": 1796761237.364,
+     "message": "out of memory",
+     "level": "fatal",
+     "last_seen": 1796761237.364,
+     "detail": []
+    },
+    {
+     "source": "app.jsonl",
+     "format": "json-lines",
+     "count": 1,
+     "first_seen": 1796761237.363,
+     "message": "database unavailable: connect ECONNREFUSED 127.0.0.1:5432",
+     "level": "error",
+     "last_seen": 1796761237.363,
+     "detail": [
+      "Error: connect ECONNREFUSED 127.0.0.1:5432",
+      "    at Object.<anonymous> (/app/run.js:5:11)",
+      "    at Module._compile (node:internal/modules/cjs/loader:1929:14)"
+     ]
+    },
+    {
+     "source": "app.jsonl",
+     "format": "json-lines",
+     "count": 1,
+     "first_seen": 1796739645.226,
+     "message": "job 17 failed",
+     "level": "error",
+     "last_seen": 1796739645.226,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse tests/data/errors/plain.log as plain",
+   "fn": "errorlog.parse",
+   "args": [
+    "[2026-12-08T20:20:41.381825+00:00] local.INFO: User signed in {\"id\":7}\n[2026-12-08T20:20:41.382072+00:00] local.WARNING: Cache miss for key cart:7\n[2026-12-08T20:20:41.382102+00:00] local.ERROR: SQLSTATE[HY000] [2002] Connection refused {\"exception\":\"[object] (RuntimeException(code: 0): SQLSTATE[HY000] [2002] Connection refused at /var/www/html/app/Db.php:18)\n[stacktrace]\n#0 {main}\n\"}\n[2026-12-08T20:20:41.382133+00:00] local.CRITICAL: Queue worker stopped\n2026-12-08 14:20:45,226 WARNING worker: retrying job 17\n2026-12-08 14:20:45,226 ERROR worker: job 17 failed\nTraceback (most recent call last):\n  File \"/srv/worker.py\", line 7, in <module>\nKeyError: 'user_id'\n2026-12-08 14:20:45,227 ERROR worker: job 18 failed\nTraceback (most recent call last):\n  File \"/srv/worker.py\", line 7, in <module>\nKeyError: 'user_id'\nTraceback (most recent call last):\n  File \"/srv/report.py\", line 1, in <module>\nValueError: invalid literal for int() with base 10: 'x'\nFATAL: password authentication failed for user \"app\"\n",
+    "plain"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "local.ERROR: SQLSTATE[HY000] [2002] Connection refused {\"exception\":\"[object] (RuntimeException(code: 0): SQLSTATE[HY000] [2002] Connection refused at /var/www/html/app/Db.php:18)",
+     "level": "error",
+     "time": 1796761241.382102,
+     "detail": [
+      "[stacktrace]",
+      "#0 {main}",
+      "\"}"
+     ]
+    },
+    {
+     "message": "local.CRITICAL: Queue worker stopped",
+     "level": "fatal",
+     "time": 1796761241.382133,
+     "detail": []
+    },
+    {
+     "message": "ERROR worker: job 17 failed",
+     "level": "error",
+     "time": 1796739645.226,
+     "detail": [
+      "Traceback (most recent call last):",
+      "  File \"/srv/worker.py\", line 7, in <module>",
+      "KeyError: 'user_id'"
+     ]
+    },
+    {
+     "message": "ERROR worker: job 18 failed",
+     "level": "error",
+     "time": 1796739645.227,
+     "detail": [
+      "Traceback (most recent call last):",
+      "  File \"/srv/worker.py\", line 7, in <module>",
+      "KeyError: 'user_id'"
+     ]
+    },
+    {
+     "message": "ValueError: invalid literal for int() with base 10: 'x'",
+     "level": "error",
+     "time": null,
+     "detail": [
+      "Traceback (most recent call last):",
+      "  File \"/srv/report.py\", line 1, in <module>"
+     ]
+    },
+    {
+     "message": "FATAL: password authentication failed for user \"app\"",
+     "level": "fatal",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "group tests/data/errors/plain.log as plain",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "plain.log",
+      "plain",
+      [
+       {
+        "$entry": {
+         "message": "local.ERROR: SQLSTATE[HY000] [2002] Connection refused {\"exception\":\"[object] (RuntimeException(code: 0): SQLSTATE[HY000] [2002] Connection refused at /var/www/html/app/Db.php:18)",
+         "level": "error",
+         "time": 1796761241.382102,
+         "detail": [
+          "[stacktrace]",
+          "#0 {main}",
+          "\"}"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "local.CRITICAL: Queue worker stopped",
+         "level": "fatal",
+         "time": 1796761241.382133,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "ERROR worker: job 17 failed",
+         "level": "error",
+         "time": 1796739645.226,
+         "detail": [
+          "Traceback (most recent call last):",
+          "  File \"/srv/worker.py\", line 7, in <module>",
+          "KeyError: 'user_id'"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "ERROR worker: job 18 failed",
+         "level": "error",
+         "time": 1796739645.227,
+         "detail": [
+          "Traceback (most recent call last):",
+          "  File \"/srv/worker.py\", line 7, in <module>",
+          "KeyError: 'user_id'"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "ValueError: invalid literal for int() with base 10: 'x'",
+         "level": "error",
+         "time": null,
+         "detail": [
+          "Traceback (most recent call last):",
+          "  File \"/srv/report.py\", line 1, in <module>"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "FATAL: password authentication failed for user \"app\"",
+         "level": "fatal",
+         "time": null,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "note": "args[0] entries are errorlog.parse's output for the same text",
+   "result": [
+    {
+     "source": "plain.log",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 1796761241.382133,
+     "message": "local.CRITICAL: Queue worker stopped",
+     "level": "fatal",
+     "last_seen": 1796761241.382133,
+     "detail": []
+    },
+    {
+     "source": "plain.log",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 1796761241.382102,
+     "message": "local.ERROR: SQLSTATE[HY000] [2002] Connection refused {\"exception\":\"[object] (RuntimeException(code: 0): SQLSTATE[HY000] [2002] Connection refused at /var/www/html/app/Db.php:18)",
+     "level": "error",
+     "last_seen": 1796761241.382102,
+     "detail": [
+      "[stacktrace]",
+      "#0 {main}",
+      "\"}"
+     ]
+    },
+    {
+     "source": "plain.log",
+     "format": "plain",
+     "count": 2,
+     "first_seen": 1796739645.226,
+     "message": "ERROR worker: job 18 failed",
+     "level": "error",
+     "last_seen": 1796739645.227,
+     "detail": [
+      "Traceback (most recent call last):",
+      "  File \"/srv/worker.py\", line 7, in <module>",
+      "KeyError: 'user_id'"
+     ]
+    },
+    {
+     "source": "plain.log",
+     "format": "plain",
+     "count": 1,
+     "first_seen": null,
+     "message": "FATAL: password authentication failed for user \"app\"",
+     "level": "fatal",
+     "last_seen": null,
+     "detail": []
+    },
+    {
+     "source": "plain.log",
+     "format": "plain",
+     "count": 1,
+     "first_seen": null,
+     "message": "ValueError: invalid literal for int() with base 10: 'x'",
+     "level": "error",
+     "last_seen": null,
+     "detail": [
+      "Traceback (most recent call last):",
+      "  File \"/srv/report.py\", line 1, in <module>"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm fatal with trace",
+   "fn": "errorlog.parse",
+   "args": [
+    "[08-Dec-2026 14:02:11 UTC] PHP Fatal error:  Uncaught Exception: boom in /app/x.php:3\nStack trace:\n#0 {main}\n  thrown in /app/x.php on line 3\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "Fatal error: Uncaught Exception: boom in /app/x.php:3",
+     "level": "fatal",
+     "time": 1796738531.0,
+     "detail": [
+      "Stack trace:",
+      "#0 {main}",
+      "  thrown in /app/x.php on line 3"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm parse error",
+   "fn": "errorlog.parse",
+   "args": [
+    "PHP Parse error:  syntax error, unexpected '}' in /app/a.php on line 9\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "Parse error: syntax error, unexpected '}' in /app/a.php on line 9",
+     "level": "fatal",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm recoverable",
+   "fn": "errorlog.parse",
+   "args": [
+    "PHP Recoverable fatal error:  Object of class X could not be converted in /a.php on line 2\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "Recoverable fatal error: Object of class X could not be converted in /a.php on line 2",
+     "level": "error",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm warning",
+   "fn": "errorlog.parse",
+   "args": [
+    "[08-Dec-2026 14:02:11 Europe/Berlin] PHP Warning:  Undefined variable $x in /a.php on line 4\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "Warning: Undefined variable $x in /a.php on line 4",
+     "level": "warning",
+     "time": 1796738531.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm notice ignored",
+   "fn": "errorlog.parse",
+   "args": [
+    "PHP Notice:  Undefined index: a in /a.php on line 1\nPHP Deprecated: x\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse php-fpm fpm master lines",
+   "fn": "errorlog.parse",
+   "args": [
+    "[08-Dec-2026 14:02:11] WARNING: [pool www] server reached pm.max_children setting (5)\n[08-Dec-2026 14:02:12] ERROR: unable to bind listening socket\n[08-Dec-2026 14:02:13] ALERT: oops\n[08-Dec-2026 14:02:14] EMERG: fatal\n[08-Dec-2026 14:02:15] NOTICE: ready to handle connections\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "[pool www] server reached pm.max_children setting (5)",
+     "level": "warning",
+     "time": 1796738531.0,
+     "detail": []
+    },
+    {
+     "message": "unable to bind listening socket",
+     "level": "error",
+     "time": 1796738532.0,
+     "detail": []
+    },
+    {
+     "message": "oops",
+     "level": "fatal",
+     "time": 1796738533.0,
+     "detail": []
+    },
+    {
+     "message": "fatal",
+     "level": "fatal",
+     "time": 1796738534.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm child killed",
+   "fn": "errorlog.parse",
+   "args": [
+    "[08-Dec-2026 14:02:11] WARNING: [pool www] child 8 exited on signal 9 (SIGKILL) after 1.0 seconds\n[08-Dec-2026 14:02:12] WARNING: [pool www] child 9, script '/a.php' (request: \"GET /a.php\") execution timed out (3.0 sec), terminating\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "[pool www] child 8 exited on signal 9 (SIGKILL) after 1.0 seconds",
+     "level": "fatal",
+     "time": 1796738531.0,
+     "detail": []
+    },
+    {
+     "message": "[pool www] child 9, script '/a.php' (request: \"GET /a.php\") execution timed out (3.0 sec), terminating",
+     "level": "fatal",
+     "time": 1796738532.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm child said into stderr",
+   "fn": "errorlog.parse",
+   "args": [
+    "[08-Dec-2026 14:02:11] WARNING: [pool www] child 7 said into stderr: \"PHP Fatal error:  Uncaught Error: x in /a.php:2\"\n[08-Dec-2026 14:02:11] WARNING: [pool www] child 7 said into stderr: \"Stack trace:\"\n[08-Dec-2026 14:02:11] WARNING: [pool www] child 7 said into stderr: \"#0 {main}\" ...\n[08-Dec-2026 14:02:11] WARNING: [pool www] child 7 said into stdout: \"hello\"\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "Fatal error: Uncaught Error: x in /a.php:2",
+     "level": "fatal",
+     "time": 1796738531.0,
+     "detail": [
+      "Stack trace:",
+      "#0 {main}"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm access log between",
+   "fn": "errorlog.parse",
+   "args": [
+    "PHP Fatal error:  x in /a.php:1\n172.18.0.1 -  08/Dec/2026:14:02:11 +0000 \"GET /index.php\" 500\nStack trace:\n#0 {main}\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "Fatal error: x in /a.php:1",
+     "level": "fatal",
+     "time": null,
+     "detail": [
+      "Stack trace:",
+      "#0 {main}"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm trace without error",
+   "fn": "errorlog.parse",
+   "args": [
+    "Stack trace:\n#0 {main}\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse php-fpm slowlog",
+   "fn": "errorlog.parse",
+   "args": [
+    "[08-Dec-2026 20:52:14]  [pool www] pid 7\nscript_filename = /var/www/html/slow.php\n[0x0000ffff8fc15150] usleep() /var/www/html/slow.php:3\n[0x0000ffff8fc150c0] main() /var/www/html/slow.php:9\n\nPHP Warning:  after slow in /a.php on line 1\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "still running after request_slowlog_timeout: /var/www/html/slow.php",
+     "level": "warning",
+     "time": 1796763134.0,
+     "detail": [
+      "[0x0000ffff8fc15150] usleep() /var/www/html/slow.php:3",
+      "[0x0000ffff8fc150c0] main() /var/www/html/slow.php:9"
+     ]
+    },
+    {
+     "message": "Warning: after slow in /a.php on line 1",
+     "level": "warning",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm slowlog head only",
+   "fn": "errorlog.parse",
+   "args": [
+    "[08-Dec-2026 20:52:14]  [pool www] pid 7\nsomething else\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse php-fpm long trace capped",
+   "fn": "errorlog.parse",
+   "args": [
+    "PHP Fatal error:  deep\n#0 /a.php(1): f()\n#1 /a.php(1): f()\n#2 /a.php(1): f()\n#3 /a.php(1): f()\n#4 /a.php(1): f()\n#5 /a.php(1): f()\n#6 /a.php(1): f()\n#7 /a.php(1): f()\n#8 /a.php(1): f()\n#9 /a.php(1): f()\n#10 /a.php(1): f()\n#11 /a.php(1): f()\n#12 /a.php(1): f()\n#13 /a.php(1): f()\n#14 /a.php(1): f()\n#15 /a.php(1): f()\n#16 /a.php(1): f()\n#17 /a.php(1): f()\n#18 /a.php(1): f()\n#19 /a.php(1): f()\n#20 /a.php(1): f()\n#21 /a.php(1): f()\n#22 /a.php(1): f()\n#23 /a.php(1): f()\n#24 /a.php(1): f()\n#25 /a.php(1): f()\n#26 /a.php(1): f()\n#27 /a.php(1): f()\n#28 /a.php(1): f()\n#29 /a.php(1): f()\n#30 /a.php(1): f()\n#31 /a.php(1): f()\n#32 /a.php(1): f()\n#33 /a.php(1): f()\n#34 /a.php(1): f()\n#35 /a.php(1): f()\n#36 /a.php(1): f()\n#37 /a.php(1): f()\n#38 /a.php(1): f()\n#39 /a.php(1): f()\n#40 /a.php(1): f()\n#41 /a.php(1): f()\n#42 /a.php(1): f()\n#43 /a.php(1): f()\n#44 /a.php(1): f()\n#45 /a.php(1): f()\n#46 /a.php(1): f()\n#47 /a.php(1): f()\n#48 /a.php(1): f()\n#49 /a.php(1): f()\n#50 /a.php(1): f()\n#51 /a.php(1): f()\n#52 /a.php(1): f()\n#53 /a.php(1): f()\n#54 /a.php(1): f()\n#55 /a.php(1): f()\n#56 /a.php(1): f()\n#57 /a.php(1): f()\n#58 /a.php(1): f()\n#59 /a.php(1): f()\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "Fatal error: deep",
+     "level": "fatal",
+     "time": null,
+     "detail": [
+      "#0 /a.php(1): f()",
+      "#1 /a.php(1): f()",
+      "#2 /a.php(1): f()",
+      "#3 /a.php(1): f()",
+      "#4 /a.php(1): f()",
+      "#5 /a.php(1): f()",
+      "#6 /a.php(1): f()",
+      "#7 /a.php(1): f()",
+      "#8 /a.php(1): f()",
+      "#9 /a.php(1): f()",
+      "#10 /a.php(1): f()",
+      "#11 /a.php(1): f()",
+      "#12 /a.php(1): f()",
+      "#13 /a.php(1): f()",
+      "#14 /a.php(1): f()",
+      "#15 /a.php(1): f()",
+      "#16 /a.php(1): f()",
+      "#17 /a.php(1): f()",
+      "#18 /a.php(1): f()",
+      "#19 /a.php(1): f()",
+      "#20 /a.php(1): f()",
+      "#21 /a.php(1): f()",
+      "#22 /a.php(1): f()",
+      "#23 /a.php(1): f()",
+      "#24 /a.php(1): f()",
+      "#25 /a.php(1): f()",
+      "#26 /a.php(1): f()",
+      "#27 /a.php(1): f()",
+      "#28 /a.php(1): f()",
+      "#29 /a.php(1): f()",
+      "#30 /a.php(1): f()",
+      "#31 /a.php(1): f()",
+      "#32 /a.php(1): f()",
+      "#33 /a.php(1): f()",
+      "#34 /a.php(1): f()",
+      "#35 /a.php(1): f()",
+      "#36 /a.php(1): f()",
+      "#37 /a.php(1): f()",
+      "#38 /a.php(1): f()",
+      "#39 /a.php(1): f()"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse php-fpm blank and crlf",
+   "fn": "errorlog.parse",
+   "args": [
+    "\r\n\n   \nPHP Warning:  x\r\n",
+    "php-fpm"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "Warning: x",
+     "level": "warning",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse nginx levels",
+   "fn": "errorlog.parse",
+   "args": [
+    "2026/12/08 20:19:16 [error] 26#26: *5 open() failed\n2026/12/08 20:19:17 [crit] 1#1: crit thing\n2026/12/08 20:19:18 [alert] 1#1: alert thing\n2026/12/08 20:19:19 [emerg] 1#1: emerg thing\n2026/12/08 20:19:20 [warn] 1#1: warn ignored\n2026/12/08 20:19:21 [notice] 1#1: notice\n",
+    "nginx"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "open() failed",
+     "level": "error",
+     "time": 1796761156.0,
+     "detail": []
+    },
+    {
+     "message": "crit thing",
+     "level": "fatal",
+     "time": 1796761157.0,
+     "detail": []
+    },
+    {
+     "message": "alert thing",
+     "level": "fatal",
+     "time": 1796761158.0,
+     "detail": []
+    },
+    {
+     "message": "emerg thing",
+     "level": "fatal",
+     "time": 1796761159.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse nginx not at line start",
+   "fn": "errorlog.parse",
+   "args": [
+    "x 2026/12/08 20:19:16 [error] 26#26: no\n",
+    "nginx"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": []
+  },
+  {
+   "name": "parse nginx stamped",
+   "fn": "errorlog.parse",
+   "args": [
+    "2026-12-08T20:19:16.123456789Z 2026/12/08 20:19:16 [error] 26#26: *5 a\n2026-12-08T20:19:16.5Z plain\n",
+    "nginx"
+   ],
+   "kwargs": {
+    "stamped": true
+   },
+   "result": [
+    {
+     "message": "a",
+     "level": "error",
+     "time": 1796761156.1234567,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines pino",
+   "fn": "errorlog.parse",
+   "args": [
+    "{\"level\":50,\"time\":1765202531123,\"msg\":\"db down\",\"err\":{\"message\":\"ECONNREFUSED\",\"stack\":\"Error: x\\n    at a\\n    at b\"}}\n{\"level\":60,\"time\":1765202531,\"msg\":\"fatal\"}\n{\"level\":30,\"msg\":\"info\"}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "db down: ECONNREFUSED",
+     "level": "error",
+     "time": 1765202531.123,
+     "detail": [
+      "Error: x",
+      "    at a",
+      "    at b"
+     ]
+    },
+    {
+     "message": "fatal",
+     "level": "fatal",
+     "time": 1765202531.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines monolog",
+   "fn": "errorlog.parse",
+   "args": [
+    "[2026-12-08] {\"message\":\"Q failed\",\"level\":400,\"level_name\":\"ERROR\",\"datetime\":\"2026-12-08T14:02:11.000000+00:00\",\"context\":{\"exception\":{\"trace\":[\"#0 a\",\"#1 b\"]}}}\n{\"message\":\"crit\",\"level\":500}\n{\"message\":\"warn\",\"level\":300}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "Q failed",
+     "level": "error",
+     "time": 1796738531.0,
+     "detail": [
+      "#0 a",
+      "#1 b"
+     ]
+    },
+    {
+     "message": "crit",
+     "level": "fatal",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines python logging",
+   "fn": "errorlog.parse",
+   "args": [
+    "{\"levelname\":\"ERROR\",\"message\":\"boom\",\"asctime\":\"2026-12-08 14:02:11,123\",\"exc_info\":\"Traceback (most recent call last):\\n  File x\\nValueError: y\"}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "boom",
+     "level": "error",
+     "time": 1796738531.123,
+     "detail": [
+      "Traceback (most recent call last):",
+      "  File x",
+      "ValueError: y"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines slog",
+   "fn": "errorlog.parse",
+   "args": [
+    "{\"time\":\"2026-12-08T14:02:11.5+01:00\",\"level\":\"ERROR\",\"msg\":\"x\",\"error\":\"disk full\"}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "x: disk full",
+     "level": "error",
+     "time": 1796734931.5,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines severity and error string",
+   "fn": "errorlog.parse",
+   "args": [
+    "{\"severity\":\"CRITICAL\",\"error\":\"only error\"}\n{\"severity\":\"error\"}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "only error",
+     "level": "fatal",
+     "time": null,
+     "detail": []
+    },
+    {
+     "message": "{\"severity\":\"error\"}",
+     "level": "error",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines bad lines",
+   "fn": "errorlog.parse",
+   "args": [
+    "not json\n{bad json}\n[1,2]\n\"str\"\n{\"level\":\"error\",\"message\":\"   \",\"msg\":\"fallback msg\"}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "fallback msg",
+     "level": "error",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines no message",
+   "fn": "errorlog.parse",
+   "args": [
+    "{\"level\":\"fatal\",\"code\":7,\"other\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "{\"level\":\"fatal\",\"code\":7,\"other\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "level": "fatal",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines bool time and level",
+   "fn": "errorlog.parse",
+   "args": [
+    "{\"level\":true,\"msg\":\"no\"}\n{\"level\":\"error\",\"time\":true,\"ts\":1765202531.25,\"msg\":\"ts\"}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "ts",
+     "level": "error",
+     "time": 1765202531.25,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines stack list and exception string",
+   "fn": "errorlog.parse",
+   "args": [
+    "{\"level\":\"error\",\"msg\":\"a\",\"stack\":[\"l1\",\"l2\",3]}\n{\"level\":\"error\",\"msg\":\"b\",\"exception\":\"E\\nF\"}\n{\"level\":\"error\",\"msg\":\"c\",\"error\":{\"stack\":\"S1\\nS2\",\"message\":\"m\"}}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "a",
+     "level": "error",
+     "time": null,
+     "detail": [
+      "l1",
+      "l2",
+      "3"
+     ]
+    },
+    {
+     "message": "b",
+     "level": "error",
+     "time": null,
+     "detail": [
+      "E",
+      "F"
+     ]
+    },
+    {
+     "message": "c: m",
+     "level": "error",
+     "time": null,
+     "detail": [
+      "S1",
+      "S2"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines level key order",
+   "fn": "errorlog.parse",
+   "args": [
+    "{\"severity\":\"info\",\"level\":\"error\",\"msg\":\"level wins\"}\n{\"levelname\":\"error\",\"severity\":\"info\",\"msg\":\"severity wins\"}\n",
+    "json-lines"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "message": "level wins",
+     "level": "error",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse json-lines stamped",
+   "fn": "errorlog.parse",
+   "args": [
+    "2026-12-08T14:02:11.000000001Z {\"level\":\"error\",\"msg\":\"no own time\"}\n2026-12-08T14:02:12Z {\"level\":\"error\",\"msg\":\"own\",\"time\":\"2026-12-01T00:00:00Z\"}\n",
+    "json-lines"
+   ],
+   "kwargs": {
+    "stamped": true
+   },
+   "result": [
+    {
+     "message": "no own time",
+     "level": "error",
+     "time": 1796738531.0,
+     "detail": []
+    },
+    {
+     "message": "own",
+     "level": "error",
+     "time": 1796738532.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse plain levels",
+   "fn": "errorlog.parse",
+   "args": [
+    "2026-12-08 14:02:11 ERROR something\n2026-12-08 14:02:12 FATAL bad\n2026-12-08 14:02:13 CRITICAL c\nx RuntimeException thrown\nERRORS plural no\nWARNING w\n",
+    "plain"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "ERROR something",
+     "level": "error",
+     "time": 1796738531.0,
+     "detail": []
+    },
+    {
+     "message": "FATAL bad",
+     "level": "fatal",
+     "time": 1796738532.0,
+     "detail": []
+    },
+    {
+     "message": "CRITICAL c",
+     "level": "fatal",
+     "time": 1796738533.0,
+     "detail": []
+    },
+    {
+     "message": "x RuntimeException thrown",
+     "level": "error",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse plain java trace",
+   "fn": "errorlog.parse",
+   "args": [
+    "2026-12-08T14:02:11Z ERROR x\n\tat a.b(C.java:1)\nCaused by: y\n... 3 more\nnext line ends\n    indented after end\n",
+    "plain"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "ERROR x",
+     "level": "error",
+     "time": 1796738531.0,
+     "detail": [
+      "\tat a.b(C.java:1)",
+      "Caused by: y",
+      "... 3 more"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse plain python traceback alone",
+   "fn": "errorlog.parse",
+   "args": [
+    "Traceback (most recent call last):\n  File \"a.py\", line 1\nValueError: v\n",
+    "plain"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "ValueError: v",
+     "level": "error",
+     "time": null,
+     "detail": [
+      "Traceback (most recent call last):",
+      "  File \"a.py\", line 1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse plain traceback after error",
+   "fn": "errorlog.parse",
+   "args": [
+    "2026-12-08 14:02:11 ERROR job failed\nTraceback (most recent call last):\n  File \"a.py\", line 1\nKeyError: 'k'\n",
+    "plain"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "ERROR job failed",
+     "level": "error",
+     "time": 1796738531.0,
+     "detail": [
+      "Traceback (most recent call last):",
+      "  File \"a.py\", line 1",
+      "KeyError: 'k'"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse plain traceback no end",
+   "fn": "errorlog.parse",
+   "args": [
+    "Traceback (most recent call last):\n  File \"a.py\", line 1\n",
+    "plain"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": []
+  },
+  {
+   "name": "parse plain traceback stamped",
+   "fn": "errorlog.parse",
+   "args": [
+    "2026-12-08T10:00:00Z Traceback (most recent call last):\n2026-12-08T10:00:01Z   File x\n2026-12-08T10:00:02Z E: e\n",
+    "plain"
+   ],
+   "kwargs": {
+    "stamped": true
+   },
+   "result": [
+    {
+     "message": "E: e",
+     "level": "error",
+     "time": 1796724000.0,
+     "detail": [
+      "Traceback (most recent call last):",
+      "  File x"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parse plain long line",
+   "fn": "errorlog.parse",
+   "args": [
+    "ERROR yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n",
+    "plain"
+   ],
+   "kwargs": {
+    "stamped": false
+   },
+   "result": [
+    {
+     "message": "ERROR yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     "level": "error",
+     "time": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "parse unknown format",
+   "fn": "errorlog.parse",
+   "args": [
+    "x",
+    "csv"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'csv'"
+   }
+  },
+  {
+   "name": "normalize 'Uncaught Exception at /app/index.php:3'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "Uncaught Exception at /app/index.php:3"
+   ],
+   "kwargs": {},
+   "result": "Uncaught Exception at /app/index.php:3"
+  },
+  {
+   "name": "normalize 'error in file.php(5) on line 12'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "error in file.php(5) on line 12"
+   ],
+   "kwargs": {},
+   "result": "error in file.php(5) on line 12"
+  },
+  {
+   "name": "normalize 'id 123 and 45.6 seconds'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "id 123 and 45.6 seconds"
+   ],
+   "kwargs": {},
+   "result": "id # and # seconds"
+  },
+  {
+   "name": "normalize 'uuid 123e4567-e89b-12d3-a456-426614174000 end'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "uuid 123e4567-e89b-12d3-a456-426614174000 end"
+   ],
+   "kwargs": {},
+   "result": "uuid # end"
+  },
+  {
+   "name": "normalize 'addr 0xDEADbeef and deadbeef12 and abcdefab'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "addr 0xDEADbeef and deadbeef12 and abcdefab"
+   ],
+   "kwargs": {},
+   "result": "addr # and # and abcdefab"
+  },
+  {
+   "name": "normalize 'hash 1a2b3c4d5e6f'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "hash 1a2b3c4d5e6f"
+   ],
+   "kwargs": {},
+   "result": "hash #"
+  },
+  {
+   "name": "normalize '  many   spaces\\tand\\nnewlines  '",
+   "fn": "errorlog.normalize",
+   "args": [
+    "  many   spaces\tand\nnewlines  "
+   ],
+   "kwargs": {},
+   "result": "many spaces and newlines"
+  },
+  {
+   "name": "normalize 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 1"
+   ],
+   "kwargs": {},
+   "result": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "normalize 'Main.java:12) at line 7'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "Main.java:12) at line 7"
+   ],
+   "kwargs": {},
+   "result": "Main.java:12) at line 7"
+  },
+  {
+   "name": "normalize 'no numbers here'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "no numbers here"
+   ],
+   "kwargs": {},
+   "result": "no numbers here"
+  },
+  {
+   "name": "normalize 'abcdefgh (all letters, 8) and 12345678'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "abcdefgh (all letters, 8) and 12345678"
+   ],
+   "kwargs": {},
+   "result": "abcdefgh (all letters, #) and #"
+  },
+  {
+   "name": "normalize 'v1.2.3 build 42'",
+   "fn": "errorlog.normalize",
+   "args": [
+    "v1.2.3 build 42"
+   ],
+   "kwargs": {},
+   "result": "v#.# build #"
+  },
+  {
+   "name": "normalize ''",
+   "fn": "errorlog.normalize",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "group repeats and order",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "a.log",
+      "plain",
+      [
+       {
+        "$entry": {
+         "message": "job 1 failed",
+         "level": "error",
+         "time": 100.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "job 2 failed",
+         "level": "fatal",
+         "time": 200.0,
+         "detail": [
+          "d"
+         ]
+        }
+       },
+       {
+        "$entry": {
+         "message": "other",
+         "level": "error",
+         "time": 150.0,
+         "detail": []
+        }
+       }
+      ]
+     ],
+     [
+      "svc",
+      "nginx",
+      [
+       {
+        "$entry": {
+         "message": "job 3 failed",
+         "level": "error",
+         "time": 300.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "no time",
+         "level": "error",
+         "time": null,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "source": "svc",
+     "format": "nginx",
+     "count": 1,
+     "first_seen": 300.0,
+     "message": "job 3 failed",
+     "level": "error",
+     "last_seen": 300.0,
+     "detail": []
+    },
+    {
+     "source": "a.log",
+     "format": "plain",
+     "count": 2,
+     "first_seen": 100.0,
+     "message": "job 2 failed",
+     "level": "fatal",
+     "last_seen": 200.0,
+     "detail": [
+      "d"
+     ]
+    },
+    {
+     "source": "a.log",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 150.0,
+     "message": "other",
+     "level": "error",
+     "last_seen": 150.0,
+     "detail": []
+    },
+    {
+     "source": "svc",
+     "format": "nginx",
+     "count": 1,
+     "first_seen": null,
+     "message": "no time",
+     "level": "error",
+     "last_seen": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "group none times keep last",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "a",
+      "plain",
+      [
+       {
+        "$entry": {
+         "message": "x 1",
+         "level": "error",
+         "time": 5.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "x 2",
+         "level": "error",
+         "time": null,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "y",
+         "level": "error",
+         "time": null,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 2,
+     "first_seen": 5.0,
+     "message": "x 2",
+     "level": "error",
+     "last_seen": 5.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": null,
+     "message": "y",
+     "level": "error",
+     "last_seen": null,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "group empty",
+   "fn": "errorlog.group",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "group same time by sequence",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "a",
+      "plain",
+      [
+       {
+        "$entry": {
+         "message": "first",
+         "level": "error",
+         "time": 1.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "second",
+         "level": "error",
+         "time": 1.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "third",
+         "level": "error",
+         "time": 1.0,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 1.0,
+     "message": "third",
+     "level": "error",
+     "last_seen": 1.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 1.0,
+     "message": "second",
+     "level": "error",
+     "last_seen": 1.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 1.0,
+     "message": "first",
+     "level": "error",
+     "last_seen": 1.0,
+     "detail": []
+    }
+   ]
+  },
+  {
+   "name": "group caps at 200",
+   "fn": "errorlog.group",
+   "args": [
+    [
+     [
+      "a",
+      "plain",
+      [
+       {
+        "$entry": {
+         "message": "maa",
+         "level": "error",
+         "time": 0.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mba",
+         "level": "error",
+         "time": 1.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mca",
+         "level": "error",
+         "time": 2.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mda",
+         "level": "error",
+         "time": 3.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mea",
+         "level": "error",
+         "time": 4.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mfa",
+         "level": "error",
+         "time": 5.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mga",
+         "level": "error",
+         "time": 6.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mha",
+         "level": "error",
+         "time": 7.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mia",
+         "level": "error",
+         "time": 8.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mja",
+         "level": "error",
+         "time": 9.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mka",
+         "level": "error",
+         "time": 10.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mla",
+         "level": "error",
+         "time": 11.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mma",
+         "level": "error",
+         "time": 12.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mna",
+         "level": "error",
+         "time": 13.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "moa",
+         "level": "error",
+         "time": 14.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mpa",
+         "level": "error",
+         "time": 15.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mqa",
+         "level": "error",
+         "time": 16.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mra",
+         "level": "error",
+         "time": 17.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "msa",
+         "level": "error",
+         "time": 18.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mta",
+         "level": "error",
+         "time": 19.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mua",
+         "level": "error",
+         "time": 20.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mva",
+         "level": "error",
+         "time": 21.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mwa",
+         "level": "error",
+         "time": 22.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mxa",
+         "level": "error",
+         "time": 23.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mya",
+         "level": "error",
+         "time": 24.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mza",
+         "level": "error",
+         "time": 25.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mab",
+         "level": "error",
+         "time": 26.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mbb",
+         "level": "error",
+         "time": 27.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mcb",
+         "level": "error",
+         "time": 28.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mdb",
+         "level": "error",
+         "time": 29.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "meb",
+         "level": "error",
+         "time": 30.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mfb",
+         "level": "error",
+         "time": 31.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mgb",
+         "level": "error",
+         "time": 32.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mhb",
+         "level": "error",
+         "time": 33.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mib",
+         "level": "error",
+         "time": 34.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mjb",
+         "level": "error",
+         "time": 35.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mkb",
+         "level": "error",
+         "time": 36.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mlb",
+         "level": "error",
+         "time": 37.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mmb",
+         "level": "error",
+         "time": 38.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mnb",
+         "level": "error",
+         "time": 39.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mob",
+         "level": "error",
+         "time": 40.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mpb",
+         "level": "error",
+         "time": 41.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mqb",
+         "level": "error",
+         "time": 42.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mrb",
+         "level": "error",
+         "time": 43.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "msb",
+         "level": "error",
+         "time": 44.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mtb",
+         "level": "error",
+         "time": 45.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mub",
+         "level": "error",
+         "time": 46.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mvb",
+         "level": "error",
+         "time": 47.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mwb",
+         "level": "error",
+         "time": 48.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mxb",
+         "level": "error",
+         "time": 49.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "myb",
+         "level": "error",
+         "time": 50.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mzb",
+         "level": "error",
+         "time": 51.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mac",
+         "level": "error",
+         "time": 52.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mbc",
+         "level": "error",
+         "time": 53.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mcc",
+         "level": "error",
+         "time": 54.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mdc",
+         "level": "error",
+         "time": 55.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mec",
+         "level": "error",
+         "time": 56.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mfc",
+         "level": "error",
+         "time": 57.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mgc",
+         "level": "error",
+         "time": 58.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mhc",
+         "level": "error",
+         "time": 59.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mic",
+         "level": "error",
+         "time": 60.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mjc",
+         "level": "error",
+         "time": 61.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mkc",
+         "level": "error",
+         "time": 62.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mlc",
+         "level": "error",
+         "time": 63.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mmc",
+         "level": "error",
+         "time": 64.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mnc",
+         "level": "error",
+         "time": 65.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "moc",
+         "level": "error",
+         "time": 66.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mpc",
+         "level": "error",
+         "time": 67.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mqc",
+         "level": "error",
+         "time": 68.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mrc",
+         "level": "error",
+         "time": 69.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "msc",
+         "level": "error",
+         "time": 70.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mtc",
+         "level": "error",
+         "time": 71.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "muc",
+         "level": "error",
+         "time": 72.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mvc",
+         "level": "error",
+         "time": 73.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mwc",
+         "level": "error",
+         "time": 74.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mxc",
+         "level": "error",
+         "time": 75.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "myc",
+         "level": "error",
+         "time": 76.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mzc",
+         "level": "error",
+         "time": 77.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mad",
+         "level": "error",
+         "time": 78.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mbd",
+         "level": "error",
+         "time": 79.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mcd",
+         "level": "error",
+         "time": 80.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mdd",
+         "level": "error",
+         "time": 81.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "med",
+         "level": "error",
+         "time": 82.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mfd",
+         "level": "error",
+         "time": 83.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mgd",
+         "level": "error",
+         "time": 84.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mhd",
+         "level": "error",
+         "time": 85.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mid",
+         "level": "error",
+         "time": 86.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mjd",
+         "level": "error",
+         "time": 87.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mkd",
+         "level": "error",
+         "time": 88.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mld",
+         "level": "error",
+         "time": 89.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mmd",
+         "level": "error",
+         "time": 90.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mnd",
+         "level": "error",
+         "time": 91.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mod",
+         "level": "error",
+         "time": 92.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mpd",
+         "level": "error",
+         "time": 93.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mqd",
+         "level": "error",
+         "time": 94.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mrd",
+         "level": "error",
+         "time": 95.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "msd",
+         "level": "error",
+         "time": 96.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mtd",
+         "level": "error",
+         "time": 97.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mud",
+         "level": "error",
+         "time": 98.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mvd",
+         "level": "error",
+         "time": 99.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mwd",
+         "level": "error",
+         "time": 100.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mxd",
+         "level": "error",
+         "time": 101.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "myd",
+         "level": "error",
+         "time": 102.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mzd",
+         "level": "error",
+         "time": 103.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mae",
+         "level": "error",
+         "time": 104.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mbe",
+         "level": "error",
+         "time": 105.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mce",
+         "level": "error",
+         "time": 106.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mde",
+         "level": "error",
+         "time": 107.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mee",
+         "level": "error",
+         "time": 108.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mfe",
+         "level": "error",
+         "time": 109.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mge",
+         "level": "error",
+         "time": 110.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mhe",
+         "level": "error",
+         "time": 111.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mie",
+         "level": "error",
+         "time": 112.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mje",
+         "level": "error",
+         "time": 113.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mke",
+         "level": "error",
+         "time": 114.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mle",
+         "level": "error",
+         "time": 115.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mme",
+         "level": "error",
+         "time": 116.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mne",
+         "level": "error",
+         "time": 117.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "moe",
+         "level": "error",
+         "time": 118.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mpe",
+         "level": "error",
+         "time": 119.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mqe",
+         "level": "error",
+         "time": 120.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mre",
+         "level": "error",
+         "time": 121.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mse",
+         "level": "error",
+         "time": 122.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mte",
+         "level": "error",
+         "time": 123.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mue",
+         "level": "error",
+         "time": 124.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mve",
+         "level": "error",
+         "time": 125.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mwe",
+         "level": "error",
+         "time": 126.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mxe",
+         "level": "error",
+         "time": 127.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mye",
+         "level": "error",
+         "time": 128.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mze",
+         "level": "error",
+         "time": 129.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "maf",
+         "level": "error",
+         "time": 130.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mbf",
+         "level": "error",
+         "time": 131.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mcf",
+         "level": "error",
+         "time": 132.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mdf",
+         "level": "error",
+         "time": 133.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mef",
+         "level": "error",
+         "time": 134.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mff",
+         "level": "error",
+         "time": 135.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mgf",
+         "level": "error",
+         "time": 136.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mhf",
+         "level": "error",
+         "time": 137.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mif",
+         "level": "error",
+         "time": 138.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mjf",
+         "level": "error",
+         "time": 139.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mkf",
+         "level": "error",
+         "time": 140.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mlf",
+         "level": "error",
+         "time": 141.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mmf",
+         "level": "error",
+         "time": 142.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mnf",
+         "level": "error",
+         "time": 143.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mof",
+         "level": "error",
+         "time": 144.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mpf",
+         "level": "error",
+         "time": 145.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mqf",
+         "level": "error",
+         "time": 146.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mrf",
+         "level": "error",
+         "time": 147.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "msf",
+         "level": "error",
+         "time": 148.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mtf",
+         "level": "error",
+         "time": 149.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "muf",
+         "level": "error",
+         "time": 150.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mvf",
+         "level": "error",
+         "time": 151.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mwf",
+         "level": "error",
+         "time": 152.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mxf",
+         "level": "error",
+         "time": 153.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "myf",
+         "level": "error",
+         "time": 154.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mzf",
+         "level": "error",
+         "time": 155.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mag",
+         "level": "error",
+         "time": 156.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mbg",
+         "level": "error",
+         "time": 157.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mcg",
+         "level": "error",
+         "time": 158.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mdg",
+         "level": "error",
+         "time": 159.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "meg",
+         "level": "error",
+         "time": 160.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mfg",
+         "level": "error",
+         "time": 161.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mgg",
+         "level": "error",
+         "time": 162.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mhg",
+         "level": "error",
+         "time": 163.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mig",
+         "level": "error",
+         "time": 164.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mjg",
+         "level": "error",
+         "time": 165.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mkg",
+         "level": "error",
+         "time": 166.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mlg",
+         "level": "error",
+         "time": 167.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mmg",
+         "level": "error",
+         "time": 168.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mng",
+         "level": "error",
+         "time": 169.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mog",
+         "level": "error",
+         "time": 170.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mpg",
+         "level": "error",
+         "time": 171.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mqg",
+         "level": "error",
+         "time": 172.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mrg",
+         "level": "error",
+         "time": 173.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "msg",
+         "level": "error",
+         "time": 174.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mtg",
+         "level": "error",
+         "time": 175.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mug",
+         "level": "error",
+         "time": 176.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mvg",
+         "level": "error",
+         "time": 177.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mwg",
+         "level": "error",
+         "time": 178.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mxg",
+         "level": "error",
+         "time": 179.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "myg",
+         "level": "error",
+         "time": 180.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mzg",
+         "level": "error",
+         "time": 181.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mah",
+         "level": "error",
+         "time": 182.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mbh",
+         "level": "error",
+         "time": 183.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mch",
+         "level": "error",
+         "time": 184.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mdh",
+         "level": "error",
+         "time": 185.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "meh",
+         "level": "error",
+         "time": 186.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mfh",
+         "level": "error",
+         "time": 187.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mgh",
+         "level": "error",
+         "time": 188.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mhh",
+         "level": "error",
+         "time": 189.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mih",
+         "level": "error",
+         "time": 190.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mjh",
+         "level": "error",
+         "time": 191.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mkh",
+         "level": "error",
+         "time": 192.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mlh",
+         "level": "error",
+         "time": 193.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mmh",
+         "level": "error",
+         "time": 194.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mnh",
+         "level": "error",
+         "time": 195.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "moh",
+         "level": "error",
+         "time": 196.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mph",
+         "level": "error",
+         "time": 197.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mqh",
+         "level": "error",
+         "time": 198.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mrh",
+         "level": "error",
+         "time": 199.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "msh",
+         "level": "error",
+         "time": 200.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mth",
+         "level": "error",
+         "time": 201.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "muh",
+         "level": "error",
+         "time": 202.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mvh",
+         "level": "error",
+         "time": 203.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mwh",
+         "level": "error",
+         "time": 204.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mxh",
+         "level": "error",
+         "time": 205.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "myh",
+         "level": "error",
+         "time": 206.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mzh",
+         "level": "error",
+         "time": 207.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mai",
+         "level": "error",
+         "time": 208.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mbi",
+         "level": "error",
+         "time": 209.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mci",
+         "level": "error",
+         "time": 210.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mdi",
+         "level": "error",
+         "time": 211.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mei",
+         "level": "error",
+         "time": 212.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mfi",
+         "level": "error",
+         "time": 213.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mgi",
+         "level": "error",
+         "time": 214.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mhi",
+         "level": "error",
+         "time": 215.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mii",
+         "level": "error",
+         "time": 216.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mji",
+         "level": "error",
+         "time": 217.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mki",
+         "level": "error",
+         "time": 218.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mli",
+         "level": "error",
+         "time": 219.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mmi",
+         "level": "error",
+         "time": 220.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mni",
+         "level": "error",
+         "time": 221.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "moi",
+         "level": "error",
+         "time": 222.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mpi",
+         "level": "error",
+         "time": 223.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mqi",
+         "level": "error",
+         "time": 224.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mri",
+         "level": "error",
+         "time": 225.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "msi",
+         "level": "error",
+         "time": 226.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mti",
+         "level": "error",
+         "time": 227.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mui",
+         "level": "error",
+         "time": 228.0,
+         "detail": []
+        }
+       },
+       {
+        "$entry": {
+         "message": "mvi",
+         "level": "error",
+         "time": 229.0,
+         "detail": []
+        }
+       }
+      ]
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 229.0,
+     "message": "mvi",
+     "level": "error",
+     "last_seen": 229.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 228.0,
+     "message": "mui",
+     "level": "error",
+     "last_seen": 228.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 227.0,
+     "message": "mti",
+     "level": "error",
+     "last_seen": 227.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 226.0,
+     "message": "msi",
+     "level": "error",
+     "last_seen": 226.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 225.0,
+     "message": "mri",
+     "level": "error",
+     "last_seen": 225.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 224.0,
+     "message": "mqi",
+     "level": "error",
+     "last_seen": 224.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 223.0,
+     "message": "mpi",
+     "level": "error",
+     "last_seen": 223.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 222.0,
+     "message": "moi",
+     "level": "error",
+     "last_seen": 222.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 221.0,
+     "message": "mni",
+     "level": "error",
+     "last_seen": 221.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 220.0,
+     "message": "mmi",
+     "level": "error",
+     "last_seen": 220.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 219.0,
+     "message": "mli",
+     "level": "error",
+     "last_seen": 219.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 218.0,
+     "message": "mki",
+     "level": "error",
+     "last_seen": 218.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 217.0,
+     "message": "mji",
+     "level": "error",
+     "last_seen": 217.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 216.0,
+     "message": "mii",
+     "level": "error",
+     "last_seen": 216.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 215.0,
+     "message": "mhi",
+     "level": "error",
+     "last_seen": 215.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 214.0,
+     "message": "mgi",
+     "level": "error",
+     "last_seen": 214.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 213.0,
+     "message": "mfi",
+     "level": "error",
+     "last_seen": 213.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 212.0,
+     "message": "mei",
+     "level": "error",
+     "last_seen": 212.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 211.0,
+     "message": "mdi",
+     "level": "error",
+     "last_seen": 211.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 210.0,
+     "message": "mci",
+     "level": "error",
+     "last_seen": 210.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 209.0,
+     "message": "mbi",
+     "level": "error",
+     "last_seen": 209.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 208.0,
+     "message": "mai",
+     "level": "error",
+     "last_seen": 208.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 207.0,
+     "message": "mzh",
+     "level": "error",
+     "last_seen": 207.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 206.0,
+     "message": "myh",
+     "level": "error",
+     "last_seen": 206.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 205.0,
+     "message": "mxh",
+     "level": "error",
+     "last_seen": 205.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 204.0,
+     "message": "mwh",
+     "level": "error",
+     "last_seen": 204.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 203.0,
+     "message": "mvh",
+     "level": "error",
+     "last_seen": 203.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 202.0,
+     "message": "muh",
+     "level": "error",
+     "last_seen": 202.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 201.0,
+     "message": "mth",
+     "level": "error",
+     "last_seen": 201.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 200.0,
+     "message": "msh",
+     "level": "error",
+     "last_seen": 200.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 199.0,
+     "message": "mrh",
+     "level": "error",
+     "last_seen": 199.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 198.0,
+     "message": "mqh",
+     "level": "error",
+     "last_seen": 198.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 197.0,
+     "message": "mph",
+     "level": "error",
+     "last_seen": 197.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 196.0,
+     "message": "moh",
+     "level": "error",
+     "last_seen": 196.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 195.0,
+     "message": "mnh",
+     "level": "error",
+     "last_seen": 195.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 194.0,
+     "message": "mmh",
+     "level": "error",
+     "last_seen": 194.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 193.0,
+     "message": "mlh",
+     "level": "error",
+     "last_seen": 193.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 192.0,
+     "message": "mkh",
+     "level": "error",
+     "last_seen": 192.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 191.0,
+     "message": "mjh",
+     "level": "error",
+     "last_seen": 191.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 190.0,
+     "message": "mih",
+     "level": "error",
+     "last_seen": 190.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 189.0,
+     "message": "mhh",
+     "level": "error",
+     "last_seen": 189.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 188.0,
+     "message": "mgh",
+     "level": "error",
+     "last_seen": 188.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 187.0,
+     "message": "mfh",
+     "level": "error",
+     "last_seen": 187.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 186.0,
+     "message": "meh",
+     "level": "error",
+     "last_seen": 186.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 185.0,
+     "message": "mdh",
+     "level": "error",
+     "last_seen": 185.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 184.0,
+     "message": "mch",
+     "level": "error",
+     "last_seen": 184.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 183.0,
+     "message": "mbh",
+     "level": "error",
+     "last_seen": 183.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 182.0,
+     "message": "mah",
+     "level": "error",
+     "last_seen": 182.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 181.0,
+     "message": "mzg",
+     "level": "error",
+     "last_seen": 181.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 180.0,
+     "message": "myg",
+     "level": "error",
+     "last_seen": 180.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 179.0,
+     "message": "mxg",
+     "level": "error",
+     "last_seen": 179.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 178.0,
+     "message": "mwg",
+     "level": "error",
+     "last_seen": 178.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 177.0,
+     "message": "mvg",
+     "level": "error",
+     "last_seen": 177.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 176.0,
+     "message": "mug",
+     "level": "error",
+     "last_seen": 176.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 175.0,
+     "message": "mtg",
+     "level": "error",
+     "last_seen": 175.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 174.0,
+     "message": "msg",
+     "level": "error",
+     "last_seen": 174.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 173.0,
+     "message": "mrg",
+     "level": "error",
+     "last_seen": 173.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 172.0,
+     "message": "mqg",
+     "level": "error",
+     "last_seen": 172.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 171.0,
+     "message": "mpg",
+     "level": "error",
+     "last_seen": 171.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 170.0,
+     "message": "mog",
+     "level": "error",
+     "last_seen": 170.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 169.0,
+     "message": "mng",
+     "level": "error",
+     "last_seen": 169.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 168.0,
+     "message": "mmg",
+     "level": "error",
+     "last_seen": 168.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 167.0,
+     "message": "mlg",
+     "level": "error",
+     "last_seen": 167.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 166.0,
+     "message": "mkg",
+     "level": "error",
+     "last_seen": 166.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 165.0,
+     "message": "mjg",
+     "level": "error",
+     "last_seen": 165.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 164.0,
+     "message": "mig",
+     "level": "error",
+     "last_seen": 164.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 163.0,
+     "message": "mhg",
+     "level": "error",
+     "last_seen": 163.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 162.0,
+     "message": "mgg",
+     "level": "error",
+     "last_seen": 162.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 161.0,
+     "message": "mfg",
+     "level": "error",
+     "last_seen": 161.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 160.0,
+     "message": "meg",
+     "level": "error",
+     "last_seen": 160.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 159.0,
+     "message": "mdg",
+     "level": "error",
+     "last_seen": 159.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 158.0,
+     "message": "mcg",
+     "level": "error",
+     "last_seen": 158.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 157.0,
+     "message": "mbg",
+     "level": "error",
+     "last_seen": 157.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 156.0,
+     "message": "mag",
+     "level": "error",
+     "last_seen": 156.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 155.0,
+     "message": "mzf",
+     "level": "error",
+     "last_seen": 155.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 154.0,
+     "message": "myf",
+     "level": "error",
+     "last_seen": 154.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 153.0,
+     "message": "mxf",
+     "level": "error",
+     "last_seen": 153.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 152.0,
+     "message": "mwf",
+     "level": "error",
+     "last_seen": 152.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 151.0,
+     "message": "mvf",
+     "level": "error",
+     "last_seen": 151.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 150.0,
+     "message": "muf",
+     "level": "error",
+     "last_seen": 150.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 149.0,
+     "message": "mtf",
+     "level": "error",
+     "last_seen": 149.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 148.0,
+     "message": "msf",
+     "level": "error",
+     "last_seen": 148.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 147.0,
+     "message": "mrf",
+     "level": "error",
+     "last_seen": 147.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 146.0,
+     "message": "mqf",
+     "level": "error",
+     "last_seen": 146.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 145.0,
+     "message": "mpf",
+     "level": "error",
+     "last_seen": 145.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 144.0,
+     "message": "mof",
+     "level": "error",
+     "last_seen": 144.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 143.0,
+     "message": "mnf",
+     "level": "error",
+     "last_seen": 143.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 142.0,
+     "message": "mmf",
+     "level": "error",
+     "last_seen": 142.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 141.0,
+     "message": "mlf",
+     "level": "error",
+     "last_seen": 141.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 140.0,
+     "message": "mkf",
+     "level": "error",
+     "last_seen": 140.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 139.0,
+     "message": "mjf",
+     "level": "error",
+     "last_seen": 139.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 138.0,
+     "message": "mif",
+     "level": "error",
+     "last_seen": 138.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 137.0,
+     "message": "mhf",
+     "level": "error",
+     "last_seen": 137.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 136.0,
+     "message": "mgf",
+     "level": "error",
+     "last_seen": 136.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 135.0,
+     "message": "mff",
+     "level": "error",
+     "last_seen": 135.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 134.0,
+     "message": "mef",
+     "level": "error",
+     "last_seen": 134.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 133.0,
+     "message": "mdf",
+     "level": "error",
+     "last_seen": 133.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 132.0,
+     "message": "mcf",
+     "level": "error",
+     "last_seen": 132.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 131.0,
+     "message": "mbf",
+     "level": "error",
+     "last_seen": 131.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 130.0,
+     "message": "maf",
+     "level": "error",
+     "last_seen": 130.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 129.0,
+     "message": "mze",
+     "level": "error",
+     "last_seen": 129.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 128.0,
+     "message": "mye",
+     "level": "error",
+     "last_seen": 128.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 127.0,
+     "message": "mxe",
+     "level": "error",
+     "last_seen": 127.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 126.0,
+     "message": "mwe",
+     "level": "error",
+     "last_seen": 126.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 125.0,
+     "message": "mve",
+     "level": "error",
+     "last_seen": 125.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 124.0,
+     "message": "mue",
+     "level": "error",
+     "last_seen": 124.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 123.0,
+     "message": "mte",
+     "level": "error",
+     "last_seen": 123.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 122.0,
+     "message": "mse",
+     "level": "error",
+     "last_seen": 122.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 121.0,
+     "message": "mre",
+     "level": "error",
+     "last_seen": 121.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 120.0,
+     "message": "mqe",
+     "level": "error",
+     "last_seen": 120.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 119.0,
+     "message": "mpe",
+     "level": "error",
+     "last_seen": 119.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 118.0,
+     "message": "moe",
+     "level": "error",
+     "last_seen": 118.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 117.0,
+     "message": "mne",
+     "level": "error",
+     "last_seen": 117.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 116.0,
+     "message": "mme",
+     "level": "error",
+     "last_seen": 116.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 115.0,
+     "message": "mle",
+     "level": "error",
+     "last_seen": 115.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 114.0,
+     "message": "mke",
+     "level": "error",
+     "last_seen": 114.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 113.0,
+     "message": "mje",
+     "level": "error",
+     "last_seen": 113.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 112.0,
+     "message": "mie",
+     "level": "error",
+     "last_seen": 112.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 111.0,
+     "message": "mhe",
+     "level": "error",
+     "last_seen": 111.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 110.0,
+     "message": "mge",
+     "level": "error",
+     "last_seen": 110.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 109.0,
+     "message": "mfe",
+     "level": "error",
+     "last_seen": 109.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 108.0,
+     "message": "mee",
+     "level": "error",
+     "last_seen": 108.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 107.0,
+     "message": "mde",
+     "level": "error",
+     "last_seen": 107.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 106.0,
+     "message": "mce",
+     "level": "error",
+     "last_seen": 106.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 105.0,
+     "message": "mbe",
+     "level": "error",
+     "last_seen": 105.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 104.0,
+     "message": "mae",
+     "level": "error",
+     "last_seen": 104.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 103.0,
+     "message": "mzd",
+     "level": "error",
+     "last_seen": 103.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 102.0,
+     "message": "myd",
+     "level": "error",
+     "last_seen": 102.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 101.0,
+     "message": "mxd",
+     "level": "error",
+     "last_seen": 101.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 100.0,
+     "message": "mwd",
+     "level": "error",
+     "last_seen": 100.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 99.0,
+     "message": "mvd",
+     "level": "error",
+     "last_seen": 99.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 98.0,
+     "message": "mud",
+     "level": "error",
+     "last_seen": 98.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 97.0,
+     "message": "mtd",
+     "level": "error",
+     "last_seen": 97.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 96.0,
+     "message": "msd",
+     "level": "error",
+     "last_seen": 96.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 95.0,
+     "message": "mrd",
+     "level": "error",
+     "last_seen": 95.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 94.0,
+     "message": "mqd",
+     "level": "error",
+     "last_seen": 94.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 93.0,
+     "message": "mpd",
+     "level": "error",
+     "last_seen": 93.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 92.0,
+     "message": "mod",
+     "level": "error",
+     "last_seen": 92.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 91.0,
+     "message": "mnd",
+     "level": "error",
+     "last_seen": 91.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 90.0,
+     "message": "mmd",
+     "level": "error",
+     "last_seen": 90.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 89.0,
+     "message": "mld",
+     "level": "error",
+     "last_seen": 89.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 88.0,
+     "message": "mkd",
+     "level": "error",
+     "last_seen": 88.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 87.0,
+     "message": "mjd",
+     "level": "error",
+     "last_seen": 87.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 86.0,
+     "message": "mid",
+     "level": "error",
+     "last_seen": 86.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 85.0,
+     "message": "mhd",
+     "level": "error",
+     "last_seen": 85.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 84.0,
+     "message": "mgd",
+     "level": "error",
+     "last_seen": 84.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 83.0,
+     "message": "mfd",
+     "level": "error",
+     "last_seen": 83.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 82.0,
+     "message": "med",
+     "level": "error",
+     "last_seen": 82.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 81.0,
+     "message": "mdd",
+     "level": "error",
+     "last_seen": 81.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 80.0,
+     "message": "mcd",
+     "level": "error",
+     "last_seen": 80.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 79.0,
+     "message": "mbd",
+     "level": "error",
+     "last_seen": 79.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 78.0,
+     "message": "mad",
+     "level": "error",
+     "last_seen": 78.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 77.0,
+     "message": "mzc",
+     "level": "error",
+     "last_seen": 77.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 76.0,
+     "message": "myc",
+     "level": "error",
+     "last_seen": 76.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 75.0,
+     "message": "mxc",
+     "level": "error",
+     "last_seen": 75.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 74.0,
+     "message": "mwc",
+     "level": "error",
+     "last_seen": 74.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 73.0,
+     "message": "mvc",
+     "level": "error",
+     "last_seen": 73.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 72.0,
+     "message": "muc",
+     "level": "error",
+     "last_seen": 72.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 71.0,
+     "message": "mtc",
+     "level": "error",
+     "last_seen": 71.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 70.0,
+     "message": "msc",
+     "level": "error",
+     "last_seen": 70.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 69.0,
+     "message": "mrc",
+     "level": "error",
+     "last_seen": 69.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 68.0,
+     "message": "mqc",
+     "level": "error",
+     "last_seen": 68.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 67.0,
+     "message": "mpc",
+     "level": "error",
+     "last_seen": 67.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 66.0,
+     "message": "moc",
+     "level": "error",
+     "last_seen": 66.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 65.0,
+     "message": "mnc",
+     "level": "error",
+     "last_seen": 65.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 64.0,
+     "message": "mmc",
+     "level": "error",
+     "last_seen": 64.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 63.0,
+     "message": "mlc",
+     "level": "error",
+     "last_seen": 63.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 62.0,
+     "message": "mkc",
+     "level": "error",
+     "last_seen": 62.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 61.0,
+     "message": "mjc",
+     "level": "error",
+     "last_seen": 61.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 60.0,
+     "message": "mic",
+     "level": "error",
+     "last_seen": 60.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 59.0,
+     "message": "mhc",
+     "level": "error",
+     "last_seen": 59.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 58.0,
+     "message": "mgc",
+     "level": "error",
+     "last_seen": 58.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 57.0,
+     "message": "mfc",
+     "level": "error",
+     "last_seen": 57.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 56.0,
+     "message": "mec",
+     "level": "error",
+     "last_seen": 56.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 55.0,
+     "message": "mdc",
+     "level": "error",
+     "last_seen": 55.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 54.0,
+     "message": "mcc",
+     "level": "error",
+     "last_seen": 54.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 53.0,
+     "message": "mbc",
+     "level": "error",
+     "last_seen": 53.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 52.0,
+     "message": "mac",
+     "level": "error",
+     "last_seen": 52.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 51.0,
+     "message": "mzb",
+     "level": "error",
+     "last_seen": 51.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 50.0,
+     "message": "myb",
+     "level": "error",
+     "last_seen": 50.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 49.0,
+     "message": "mxb",
+     "level": "error",
+     "last_seen": 49.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 48.0,
+     "message": "mwb",
+     "level": "error",
+     "last_seen": 48.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 47.0,
+     "message": "mvb",
+     "level": "error",
+     "last_seen": 47.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 46.0,
+     "message": "mub",
+     "level": "error",
+     "last_seen": 46.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 45.0,
+     "message": "mtb",
+     "level": "error",
+     "last_seen": 45.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 44.0,
+     "message": "msb",
+     "level": "error",
+     "last_seen": 44.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 43.0,
+     "message": "mrb",
+     "level": "error",
+     "last_seen": 43.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 42.0,
+     "message": "mqb",
+     "level": "error",
+     "last_seen": 42.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 41.0,
+     "message": "mpb",
+     "level": "error",
+     "last_seen": 41.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 40.0,
+     "message": "mob",
+     "level": "error",
+     "last_seen": 40.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 39.0,
+     "message": "mnb",
+     "level": "error",
+     "last_seen": 39.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 38.0,
+     "message": "mmb",
+     "level": "error",
+     "last_seen": 38.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 37.0,
+     "message": "mlb",
+     "level": "error",
+     "last_seen": 37.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 36.0,
+     "message": "mkb",
+     "level": "error",
+     "last_seen": 36.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 35.0,
+     "message": "mjb",
+     "level": "error",
+     "last_seen": 35.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 34.0,
+     "message": "mib",
+     "level": "error",
+     "last_seen": 34.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 33.0,
+     "message": "mhb",
+     "level": "error",
+     "last_seen": 33.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 32.0,
+     "message": "mgb",
+     "level": "error",
+     "last_seen": 32.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 31.0,
+     "message": "mfb",
+     "level": "error",
+     "last_seen": 31.0,
+     "detail": []
+    },
+    {
+     "source": "a",
+     "format": "plain",
+     "count": 1,
+     "first_seen": 30.0,
+     "message": "meb",
+     "level": "error",
+     "last_seen": 30.0,
+     "detail": []
+    }
+   ]
+  }
+ ]
+}

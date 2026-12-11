@@ -1,0 +1,2482 @@
+{
+ "module": "lib/tinyguy/serve.py (a copy's state, errors, the runner's refusals, the CLI)",
+ "conventions": {
+  "args": "JSON values; {\"$environ\": true} is the process environment (a dict: CONVENTIONS.process, with PATH as setup makes it); {\"$str\": s} is s with $COPY, $HOME, $TMP expanded; {\"$path\": s} is a pathlib.Path (s with $COPY, $HOME, $TMP expanded); {\"$recipe\": fields} is serve.Recipe(**fields); {\"$entry\": fields} is errorlog.Entry(**fields); {\"$config\": raw} is config.parse(raw); {\"$workspace\": {name, label?, members: [copy names], formerly?, catalog?}} is a config.Workspace whose members are Project(name, 'owner/<name>', name)",
+  "paths": "$HOME is the case's home folder (emptied before each case), $COPY is $HOME/projects/<setup.copy or 'web'> (created unless setup.copy_exists is false), $TMP the hermetic temporary folder (tests/hermetic.py sets every TINYGUY_* path under it: seed folder $TMP/seed, lists $TMP/lists), $REPO the repository; config.PROJECTS_DIR is $HOME/projects. Paths in results, messages and output are written with these names.",
+  "setup": "files: {path under $COPY: text}; home_files / tmp_files: under $HOME / $TMP; dirs / home_dirs / tmp_dirs: folders; exec: files made executable; symlinks / home_symlinks: {path: target} ($COPY/$HOME/$TMP expanded in texts and targets); docker: a fake `docker` is the only program on PATH: `... config ...` prints setup.docker.config as JSON, `ps` prints .ps, `compose logs` prints .logs (or .logs_error on stderr, exit 1), `info` exits .info_rc (default 0); fake_bins: {name: exit code} programs on PATH; config_file: TINYGUY_CONFIG's text; list: the running account's list file ($TMP/lists/alice.json); env: extra environment. Without docker/fake_bins PATH holds no programs (no docker, systemctl, tmux, setfacl, bash, node, doppler).",
+  "process": "the process environment is only HOME, PATH, USER=alice and tests/hermetic.py's TINYGUY_* paths (plus setup.env / TINYGUY_CONFIG); the running account is alice.",
+  "results": "result: the return value JSON-encoded (dataclasses as dicts, tuples as lists, Paths as strings, sets sorted); error: the exception's type and str(); SystemExit: its code and message; stdout/stderr: what was printed; after: the folder trees named by observe (home=$HOME, state=the copy's state folder, tmp-out=$TMP/out), each {relative path: {dir} | {file: text} | {link: target}}, with YYYY-MM-DDTHH:MM:SS+zzzz times and the number after \"started\": (errors.start) written $TIME."
+ },
+ "cases": [
+  {
+   "name": "copy_env full",
+   "fn": "serve.copy_env",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "spec = 1\nx-toby = { a = 1 }\n\n[serve]\ncommand = \"npm run dev -- --port $PORT\"\nprepare = \"npm ci\"\nproxy_host = true\nhealth = \"/\"\nx-timeout = 5\n\n[env]\nAPI_URL = \"${SITE_URL}/api\"\nDEBUG = true\n\n[links]\n\"/\" = \"Home\"\n\"/admin\" = \"Admin\"\n\n[checks.test]\nrun = \"npm test\"\nrequired = true\nreport = \"junit.xml\"\n\n[checks.e2e]\nrun = \"npx playwright test\"\nneeds = \"site\"\ntimeout = 5000\n\n[secrets]\nSTRIPE_KEY = \"Stripe test key\"\n\n[options.FEATURE_X]\nlabel = \"Feature X\"\ndefault = false\n\n[seed_files]\n\"dump.sql.gz\" = \"Database dump\"\n\n[errors]\nfiles = [\"storage/logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\", x-tag = 1 }]\nservices = [{ service = \"nginx\", format = \"nginx\" }]\n\n",
+     ".git/config": "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = git@example.com:Owner/Repo.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\nPORT_1=20011\nSITE_URL=https://web-alice.example.com\nSITE_HOST=web-alice.example.com\n",
+     ".config/tinyguy/serve/api/ports.env": "PORT=20020\nSITE_URL=https://api-alice.example.com\n",
+     ".config/tinyguy/serve/web-PROJ-1/ports.env": "PORT=20030\n",
+     ".config/tinyguy/serve/web/options.env": "FEATURE_X=true\nNODE_OPTIONS=--require x\nAPI_URL=overridden\nBAD=a\u0007b\n",
+     ".config/tinyguy/serve/web/secrets.env": "STRIPE_KEY=sk_test_example\nOTHER=undeclared\n"
+    }
+   },
+   "result": {
+    "COPY_API_PORT": "20020",
+    "COPY_API_URL": "https://api-alice.example.com",
+    "COPY_WEB_PORT": "20010",
+    "COPY_WEB_URL": "https://web-alice.example.com",
+    "COPY_WEB_PROJ_1_PORT": "20030",
+    "PORT": "20010",
+    "PORT_1": "20011",
+    "SITE_URL": "https://web-alice.example.com",
+    "SITE_HOST": "web-alice.example.com",
+    "SEED_DIR": "$TMP/seed/owner__repo",
+    "API_URL": "overridden",
+    "DEBUG": "true",
+    "FEATURE_X": "true",
+    "STRIPE_KEY": "sk_test_example"
+   }
+  },
+  {
+   "name": "copy_env no file",
+   "fn": "serve.copy_env",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n",
+     ".config/tinyguy/serve/web/options.env": "MY_FLAG=1\n"
+    }
+   },
+   "result": {
+    "COPY_WEB_PORT": "20010",
+    "PORT": "20010",
+    "MY_FLAG": "1"
+   }
+  },
+  {
+   "name": "copy_env nothing",
+   "fn": "serve.copy_env",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy_exists": false
+   },
+   "result": {}
+  },
+  {
+   "name": "copy_env seed_files without origin",
+   "fn": "serve.copy_env",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[seed_files]\n\"a\" = \"b\"\n[env]\nHOME_DIR = \"${HOME}/x\"\n"
+    }
+   },
+   "result": {
+    "HOME_DIR": "$HOME/x"
+   }
+  },
+  {
+   "name": "copy_env refused file",
+   "fn": "serve.copy_env",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "bad = 1\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=1\n"
+    }
+   },
+   "result": {
+    "COPY_WEB_PORT": "1",
+    "PORT": "1"
+   }
+  },
+  {
+   "name": "secret_values",
+   "fn": "serve.secret_values",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "A": "x",
+     "B": "y",
+     "NODE_OPTIONS": "z",
+     "E": "e"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/secrets.env": "A=1\nB=\nNODE_OPTIONS=x\nC=3\nE=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n"
+    }
+   },
+   "result": {
+    "A": "1"
+   }
+  },
+  {
+   "name": "secret_values none",
+   "fn": "serve.secret_values",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "A": "x"
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": {}
+  },
+  {
+   "name": "doppler_names ok",
+   "fn": "serve.doppler_names",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/secrets.doppler": "[\"A\", 3, \"B\"]"
+    }
+   },
+   "result": [
+    "A",
+    "B"
+   ]
+  },
+  {
+   "name": "doppler_names not list",
+   "fn": "serve.doppler_names",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/secrets.doppler": "{\"A\": 1}"
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "doppler_names bad json",
+   "fn": "serve.doppler_names",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/secrets.doppler": "["
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "doppler_names empty",
+   "fn": "serve.doppler_names",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/secrets.doppler": ""
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "seeded yes",
+   "fn": "serve.seeded",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/seeded": "x"
+    }
+   },
+   "result": true
+  },
+  {
+   "name": "seeded no",
+   "fn": "serve.seeded",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": false
+  },
+  {
+   "name": "mark_seeded",
+   "fn": "serve.mark_seeded",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    "reset"
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": null,
+   "after": {
+    "state": {
+     "seeded": {
+      "file": "reset $TIME\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "read_checks ok",
+   "fn": "serve.read_checks",
+   "args": [
+    {
+     "$path": "$HOME/.config/tinyguy/serve/web/"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/checks.json": "{\"run\": {\"started\": 1.0}, \"results\": {\"t\": {\"status\": \"passed\"}}}"
+    }
+   },
+   "result": {
+    "run": {
+     "started": 1.0
+    },
+    "results": {
+     "t": {
+      "status": "passed"
+     }
+    }
+   }
+  },
+  {
+   "name": "read_checks bad json",
+   "fn": "serve.read_checks",
+   "args": [
+    {
+     "$path": "$HOME/.config/tinyguy/serve/web/"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/checks.json": "{"
+    }
+   },
+   "result": {
+    "results": {},
+    "run": {}
+   }
+  },
+  {
+   "name": "read_checks list",
+   "fn": "serve.read_checks",
+   "args": [
+    {
+     "$path": "$HOME/.config/tinyguy/serve/web/"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/checks.json": "[1]"
+    }
+   },
+   "result": {
+    "results": {},
+    "run": {}
+   }
+  },
+  {
+   "name": "read_checks wrong types",
+   "fn": "serve.read_checks",
+   "args": [
+    {
+     "$path": "$HOME/.config/tinyguy/serve/web/"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/checks.json": "{\"run\": 3, \"results\": [1], \"x\": 1}"
+    }
+   },
+   "result": {
+    "run": {},
+    "results": {},
+    "x": 1
+   }
+  },
+  {
+   "name": "read_checks missing",
+   "fn": "serve.read_checks",
+   "args": [
+    {
+     "$path": "$HOME/.config/tinyguy/serve/web/"
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": {
+    "results": {},
+    "run": {}
+   }
+  },
+  {
+   "name": "checks_running no lock",
+   "fn": "serve.checks_running",
+   "args": [
+    {
+     "$path": "$HOME/.config/tinyguy/serve/web/"
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": false
+  },
+  {
+   "name": "checks_running unlocked file",
+   "fn": "serve.checks_running",
+   "args": [
+    {
+     "$path": "$HOME/.config/tinyguy/serve/web/"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/checks.lock": ""
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "checks_state brief=False",
+   "fn": "serve.checks_state",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {
+    "brief": false
+   },
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[checks.test]\nrun = \"./test\"\nrequired = true\n[checks.e2e]\nrun = \"./e2e\"\nneeds = \"site\"\nrequired = true\ntimeout = 7200\n[checks.lint]\nrun = \"./lint\"\ntimeout = 60\n[checks.fresh]\nrun = \"./fresh\"\nrequired = true\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/checks.json": "{\"run\": {\"started\": 100.0, \"names\": [\"test\", \"e2e\", \"lint\"], \"current\": \"e2e\", \"finished\": null, \"stopped\": false}, \"results\": {\"test\": {\"status\": \"failed\", \"exit\": 1, \"finished\": 110.0, \"tail\": \"x\"}, \"e2e\": {\"status\": \"running\", \"started\": 111.0}, \"lint\": {\"status\": \"waiting\"}, \"gone\": {\"status\": \"passed\"}}}"
+    }
+   },
+   "result": {
+    "checks": [
+     {
+      "name": "test",
+      "run": "./test",
+      "needs": "none",
+      "report": "",
+      "required": true,
+      "timeout": 1800,
+      "timeout_lowered": false,
+      "result": {
+       "status": "failed",
+       "exit": 1,
+       "finished": 110.0,
+       "tail": "x"
+      }
+     },
+     {
+      "name": "e2e",
+      "run": "./e2e",
+      "needs": "site",
+      "report": "",
+      "required": true,
+      "timeout": 3600,
+      "timeout_lowered": true,
+      "result": {
+       "status": "stopped",
+       "started": 111.0
+      }
+     },
+     {
+      "name": "lint",
+      "run": "./lint",
+      "needs": "none",
+      "report": "",
+      "required": false,
+      "timeout": 60,
+      "timeout_lowered": false,
+      "result": {
+       "status": "stopped"
+      }
+     },
+     {
+      "name": "fresh",
+      "run": "./fresh",
+      "needs": "none",
+      "report": "",
+      "required": true,
+      "timeout": 1800,
+      "timeout_lowered": false,
+      "result": null
+     }
+    ],
+    "running": false,
+    "current": "",
+    "run": {
+     "started": 100.0,
+     "names": [
+      "test",
+      "e2e",
+      "lint"
+     ],
+     "current": "",
+     "finished": null,
+     "stopped": false
+    },
+    "failed_required": [
+     "test"
+    ],
+    "error": ""
+   }
+  },
+  {
+   "name": "checks_state brief=True",
+   "fn": "serve.checks_state",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {
+    "brief": true
+   },
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[checks.test]\nrun = \"./test\"\nrequired = true\n[checks.e2e]\nrun = \"./e2e\"\nneeds = \"site\"\nrequired = true\ntimeout = 7200\n[checks.lint]\nrun = \"./lint\"\ntimeout = 60\n[checks.fresh]\nrun = \"./fresh\"\nrequired = true\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/checks.json": "{\"run\": {\"started\": 100.0, \"names\": [\"test\", \"e2e\", \"lint\"], \"current\": \"e2e\", \"finished\": null, \"stopped\": false}, \"results\": {\"test\": {\"status\": \"failed\", \"exit\": 1, \"finished\": 110.0, \"tail\": \"x\"}, \"e2e\": {\"status\": \"running\", \"started\": 111.0}, \"lint\": {\"status\": \"waiting\"}, \"gone\": {\"status\": \"passed\"}}}"
+    }
+   },
+   "result": {
+    "checks": [
+     {
+      "name": "test",
+      "required": true,
+      "needs": "none",
+      "result": {
+       "status": "failed",
+       "finished": 110.0
+      }
+     },
+     {
+      "name": "e2e",
+      "required": true,
+      "needs": "site",
+      "result": {
+       "status": "stopped",
+       "finished": null
+      }
+     },
+     {
+      "name": "lint",
+      "required": false,
+      "needs": "none",
+      "result": {
+       "status": "stopped",
+       "finished": null
+      }
+     },
+     {
+      "name": "fresh",
+      "required": true,
+      "needs": "none",
+      "result": null
+     }
+    ],
+    "running": false,
+    "current": "",
+    "run": {
+     "started": 100.0,
+     "names": [
+      "test",
+      "e2e",
+      "lint"
+     ],
+     "current": "",
+     "finished": null,
+     "stopped": false
+    },
+    "failed_required": [
+     "test"
+    ],
+    "error": ""
+   }
+  },
+  {
+   "name": "checks_state refused file",
+   "fn": "serve.checks_state",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[checks.Bad]\nrun = \"x\"\n"
+    }
+   },
+   "result": {
+    "checks": [],
+    "running": false,
+    "current": "",
+    "run": {
+     "current": ""
+    },
+    "failed_required": [],
+    "error": "checks: \"Bad\" isn't a valid check name (lowercase letters, digits, - and _, starting with a letter)"
+   }
+  },
+  {
+   "name": "checks_state no results",
+   "fn": "serve.checks_state",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[checks.test]\nrun = \"./test\"\nrequired = true\n[checks.e2e]\nrun = \"./e2e\"\nneeds = \"site\"\nrequired = true\ntimeout = 7200\n[checks.lint]\nrun = \"./lint\"\ntimeout = 60\n[checks.fresh]\nrun = \"./fresh\"\nrequired = true\n"
+    }
+   },
+   "result": {
+    "checks": [
+     {
+      "name": "test",
+      "run": "./test",
+      "needs": "none",
+      "report": "",
+      "required": true,
+      "timeout": 1800,
+      "timeout_lowered": false,
+      "result": null
+     },
+     {
+      "name": "e2e",
+      "run": "./e2e",
+      "needs": "site",
+      "report": "",
+      "required": true,
+      "timeout": 3600,
+      "timeout_lowered": true,
+      "result": null
+     },
+     {
+      "name": "lint",
+      "run": "./lint",
+      "needs": "none",
+      "report": "",
+      "required": false,
+      "timeout": 60,
+      "timeout_lowered": false,
+      "result": null
+     },
+     {
+      "name": "fresh",
+      "run": "./fresh",
+      "needs": "none",
+      "report": "",
+      "required": true,
+      "timeout": 1800,
+      "timeout_lowered": false,
+      "result": null
+     }
+    ],
+    "running": false,
+    "current": "",
+    "run": {
+     "current": ""
+    },
+    "failed_required": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "project_name own",
+   "fn": "serve.project_name",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web-PROJ-7",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "up": "docker compose up -d",
+      "down": "docker compose down",
+      "compose_files": [
+       "compose.yaml"
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    },
+    "copy": "web-PROJ-7"
+   },
+   "result": [
+    "web-proj-7",
+    ""
+   ]
+  },
+  {
+   "name": "project_name fixed",
+   "fn": "serve.project_name",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "scripts",
+      "up": "docker compose -p shop up -d",
+      "down": "d",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    },
+    "copy": "web"
+   },
+   "result": [
+    "shop",
+    "the up command, docker compose -p shop up -d"
+   ]
+  },
+  {
+   "name": "project_name kept file",
+   "fn": "serve.project_name",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "up": "u",
+      "down": "d",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/compose.project": "legacy_name\n"
+    },
+    "copy": "web"
+   },
+   "result": [
+    "legacy_name",
+    ""
+   ]
+  },
+  {
+   "name": "project_name kept file invalid",
+   "fn": "serve.project_name",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "up": "u",
+      "down": "d",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/compose.project": "Bad Name\n"
+    },
+    "copy": "web"
+   },
+   "result": [
+    "web",
+    ""
+   ]
+  },
+  {
+   "name": "project_name found by override",
+   "fn": "serve.project_name",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "up": "u",
+      "down": "d",
+      "source": "test"
+     }
+    },
+    {
+     "$environ": true
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "docker": {
+     "ps": "oldproj\t/x/compose.yml,$HOME/.config/tinyguy/serve/web/compose.override.yml\nother\t/y/compose.yml\nweb\t$HOME/.config/tinyguy/serve/web/compose.override.yml\n"
+    },
+    "home_dirs": [
+     ".config/tinyguy/serve/web"
+    ],
+    "copy": "web"
+   },
+   "result": [
+    "web",
+    ""
+   ],
+   "after": {
+    "state": {}
+   }
+  },
+  {
+   "name": "project_name found earlier name",
+   "fn": "serve.project_name",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "up": "u",
+      "down": "d",
+      "source": "test"
+     }
+    },
+    {
+     "$environ": true
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "docker": {
+     "ps": "zeta\t$HOME/.config/tinyguy/serve/web/compose.override.yml\nalpha\t$HOME/.config/tinyguy/serve/web/compose.override.yml\n"
+    },
+    "home_dirs": [
+     ".config/tinyguy/serve/web"
+    ],
+    "copy": "web"
+   },
+   "result": [
+    "alpha",
+    ""
+   ],
+   "after": {
+    "state": {
+     "compose.project": {
+      "file": "alpha\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "project_name no docker with env",
+   "fn": "serve.project_name",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "up": "u",
+      "down": "d",
+      "source": "test"
+     }
+    },
+    {
+     "$environ": true
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "web"
+   },
+   "result": [
+    "web",
+    ""
+   ],
+   "after": {
+    "state": {}
+   }
+  },
+  {
+   "name": "read_errors all",
+   "fn": "serve.read_errors",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nfiles = [\"logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\" }, \"logs/missing.log\", \"link.log\"]\nservices = [\"nginx\"]\n",
+     "logs/app.log": "2026-12-08 10:00:00 ERROR first failure 1\n2026-12-08 10:05:00 ERROR first failure 2\n",
+     "logs/app.jsonl": "{\"level\":\"error\",\"msg\":\"json one\",\"time\":\"2026-12-08T11:00:00Z\"}\n"
+    },
+    "symlinks": {
+     "link.log": "/etc/hosts"
+    }
+   },
+   "result": {
+    "copy": "web",
+    "declared": true,
+    "read_bytes": 2097152,
+    "since": null,
+    "sources": [
+     "logs/app.log",
+     "logs/app.jsonl",
+     "logs/missing.log",
+     "link.log",
+     "service nginx"
+    ],
+    "count": 3,
+    "groups": [
+     {
+      "source": "logs/app.jsonl",
+      "format": "json-lines",
+      "count": 1,
+      "first_seen": 1796727600.0,
+      "message": "json one",
+      "level": "error",
+      "last_seen": 1796727600.0,
+      "detail": []
+     },
+     {
+      "source": "logs/app.log",
+      "format": "plain",
+      "count": 2,
+      "first_seen": 1796724000.0,
+      "message": "ERROR first failure 2",
+      "level": "error",
+      "last_seen": 1796724300.0,
+      "detail": []
+     }
+    ],
+    "notes": [
+     "logs/missing.log: no such file in the copy",
+     "link.log: no such file in the copy",
+     "service nginx: services are read with docker compose, and the copy has no compose file"
+    ]
+   }
+  },
+  {
+   "name": "read_errors not declared",
+   "fn": "serve.read_errors",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n"
+    }
+   },
+   "result": {
+    "copy": "web",
+    "declared": false,
+    "read_bytes": 2097152,
+    "since": null,
+    "sources": [],
+    "count": 0,
+    "groups": [],
+    "notes": []
+   }
+  },
+  {
+   "name": "read_errors refused file",
+   "fn": "serve.read_errors",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[errors]\n"
+    }
+   },
+   "result": {
+    "copy": "web",
+    "declared": false,
+    "read_bytes": 2097152,
+    "since": null,
+    "sources": [],
+    "count": 0,
+    "groups": [],
+    "notes": [
+     ".tinyguy.toml: errors: needs files or services"
+    ]
+   }
+  },
+  {
+   "name": "read_errors since start without mark",
+   "fn": "serve.read_errors",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {
+    "since_start": true
+   },
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nfiles = [\"logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\" }, \"logs/missing.log\", \"link.log\"]\nservices = [\"nginx\"]\n",
+     "logs/app.log": "2026-12-08 10:00:00 ERROR first failure 1\n2026-12-08 10:05:00 ERROR first failure 2\n"
+    }
+   },
+   "result": {
+    "copy": "web",
+    "declared": true,
+    "read_bytes": 2097152,
+    "since": null,
+    "sources": [
+     "logs/app.log",
+     "logs/app.jsonl",
+     "logs/missing.log",
+     "link.log",
+     "service nginx"
+    ],
+    "count": 0,
+    "groups": [],
+    "notes": []
+   }
+  },
+  {
+   "name": "read_errors since start",
+   "fn": "serve.read_errors",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {
+    "since_start": true
+   },
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nfiles = [\"logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\" }, \"logs/missing.log\", \"link.log\"]\nservices = [\"nginx\"]\n",
+     "logs/app.log": "2026-12-08 10:00:00 ERROR first failure 1\n2026-12-08 10:05:00 ERROR first failure 2\n",
+     "logs/app.jsonl": "{\"level\":\"error\",\"msg\":\"json one\",\"time\":\"2026-12-08T11:00:00Z\"}\n"
+    },
+    "mark_errors_start": {
+     "started": 1765200000.0
+    },
+    "append_after_mark": {
+     "logs/app.log": "2026-12-08 12:00:00 ERROR after start 3\n"
+    }
+   },
+   "note": "setup.mark_errors_start: serve.mark_errors_start ran after the files were written, then its time was set to started; append_after_mark: then this text was appended",
+   "result": {
+    "copy": "web",
+    "declared": true,
+    "read_bytes": 2097152,
+    "since": 1765200000.0,
+    "sources": [
+     "logs/app.log",
+     "logs/app.jsonl",
+     "logs/missing.log",
+     "link.log",
+     "service nginx"
+    ],
+    "count": 1,
+    "groups": [
+     {
+      "source": "logs/app.log",
+      "format": "plain",
+      "count": 1,
+      "first_seen": 1796731200.0,
+      "message": "ERROR after start 3",
+      "level": "error",
+      "last_seen": 1796731200.0,
+      "detail": []
+     }
+    ],
+    "notes": [
+     "logs/missing.log: no such file in the copy",
+     "link.log: no such file in the copy",
+     "service nginx: services are read with docker compose, and the copy has no compose file"
+    ]
+   }
+  },
+  {
+   "name": "read_errors compose services",
+   "fn": "serve.read_errors",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[errors]\nservices = [{ service = \"nginx\", format = \"nginx\" }, \"php\"]\n",
+     "compose.yaml": "x"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    },
+    "docker": {
+     "ps": "",
+     "logs": "2026-12-08T10:00:00.000000000Z 2026/12/08 10:00:00 [error] 1#1: *1 upstream gone\n2026-12-08T10:00:01.000000000Z 2026/12/08 10:00:01 [error] 1#1: *2 upstream gone\n"
+    }
+   },
+   "note": "fake docker answers every `docker compose logs` with setup.docker.logs",
+   "result": {
+    "copy": "web",
+    "declared": true,
+    "read_bytes": 2097152,
+    "since": null,
+    "sources": [
+     "service nginx",
+     "service php"
+    ],
+    "count": 2,
+    "groups": [
+     {
+      "source": "service nginx",
+      "format": "nginx",
+      "count": 2,
+      "first_seen": 1796724000.0,
+      "message": "upstream gone",
+      "level": "error",
+      "last_seen": 1796724001.0,
+      "detail": []
+     }
+    ],
+    "notes": []
+   }
+  },
+  {
+   "name": "read_errors compose logs fail",
+   "fn": "serve.read_errors",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[errors]\nservices = [\"php\"]\n",
+     "compose.yaml": "x"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    },
+    "docker": {
+     "logs_error": "line one\nno such service: php\n"
+    }
+   },
+   "result": {
+    "copy": "web",
+    "declared": true,
+    "read_bytes": 2097152,
+    "since": null,
+    "sources": [
+     "service php"
+    ],
+    "count": 0,
+    "groups": [],
+    "notes": [
+     "service php: couldn't be read (no such service: php)"
+    ]
+   }
+  },
+  {
+   "name": "read_errors compose not started",
+   "fn": "serve.read_errors",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[errors]\nservices = [\"php\", \"web\"]\n",
+     "compose.yaml": "x"
+    }
+   },
+   "result": {
+    "copy": "web",
+    "declared": true,
+    "read_bytes": 2097152,
+    "since": null,
+    "sources": [
+     "service php",
+     "service web"
+    ],
+    "count": 0,
+    "groups": [],
+    "notes": [
+     "service php: the site hasn't been started yet"
+    ]
+   }
+  },
+  {
+   "name": "read_errors services without compose",
+   "fn": "serve.read_errors",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nservices = [\"php\"]\n"
+    }
+   },
+   "result": {
+    "copy": "web",
+    "declared": true,
+    "read_bytes": 2097152,
+    "since": null,
+    "sources": [
+     "service php"
+    ],
+    "count": 0,
+    "groups": [],
+    "notes": [
+     "service php: services are read with docker compose, and the copy has no compose file"
+    ]
+   }
+  },
+  {
+   "name": "error_count no mark",
+   "fn": "serve.error_count",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nfiles = [\"logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\" }, \"logs/missing.log\", \"link.log\"]\nservices = [\"nginx\"]\n"
+    }
+   },
+   "result": 0
+  },
+  {
+   "name": "error_count since start",
+   "fn": "serve.error_count",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nfiles = [\"logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\" }, \"logs/missing.log\", \"link.log\"]\nservices = [\"nginx\"]\n",
+     "logs/app.log": "2026-12-08 10:00:00 ERROR first failure 1\n2026-12-08 10:05:00 ERROR first failure 2\n"
+    },
+    "mark_errors_start": {
+     "started": 1765200000.0
+    },
+    "append_after_mark": {
+     "logs/app.log": "ERROR new one\nERROR new two\n"
+    }
+   },
+   "result": 2
+  },
+  {
+   "name": "mark_errors_start",
+   "fn": "serve.mark_errors_start",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "command",
+      "errors": [
+       {
+        "file": "missing.log",
+        "format": "plain"
+       },
+       {
+        "service": "x",
+        "format": "plain"
+       }
+      ],
+      "source": "test"
+     }
+    },
+    {
+     "$path": "$TMP/out"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "tmp_dirs": [
+     "out"
+    ]
+   },
+   "note": "the file's started time is the current time",
+   "result": null,
+   "after": {
+    "tmp-out": {
+     "errors.start": {
+      "file": "{\"started\": \"$TIME\", \"files\": {\"missing.log\": [0, 0]}}\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "_inside",
+   "fn": "serve._inside",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    "a/b.log"
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": "$HOME/projects/web/a/b.log"
+  },
+  {
+   "name": "_inside escapes",
+   "fn": "serve._inside",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    "../x"
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": null
+  },
+  {
+   "name": "_inside via link",
+   "fn": "serve._inside",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    "l/x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "symlinks": {
+     "l": "/etc"
+    }
+   },
+   "result": null
+  },
+  {
+   "name": "_file_tail from start",
+   "fn": "serve._file_tail",
+   "args": [
+    {
+     "$path": "$COPY/a.log"
+    },
+    6
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "a.log": "line1\nline2\nline3\n"
+    }
+   },
+   "result": "line2\nline3\n"
+  },
+  {
+   "name": "_file_tail whole",
+   "fn": "serve._file_tail",
+   "args": [
+    {
+     "$path": "$COPY/a.log"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "a.log": "line1\nline2\n"
+    }
+   },
+   "result": "line1\nline2\n"
+  },
+  {
+   "name": "start no copy",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy_exists": false
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "No copy at $HOME/projects/web."
+   },
+   "after": {
+    "state": {
+     "start.state": {
+      "file": "failed No copy at $HOME/projects/web.\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "start no ports",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "web has no ports: press Start on its card on the dashboard."
+   },
+   "after": {
+    "state": {
+     "start.state": {
+      "file": "failed web has no ports: press Start on its card on the dashboard.\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "start nothing to serve",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "Nothing to serve: rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served"
+   },
+   "stdout": "tinyguy: web: none (rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served); site port 20010\n",
+   "after": {
+    "state": {
+     "ports.env": {
+      "file": "PORT=20010\n"
+     },
+     "start.state": {
+      "file": "failed Nothing to serve: rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "start missing seed files",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[seed_files]\n\"dump.sql\" = \"Database dump\"\n",
+     ".git/config": "[remote \"origin\"]\n\turl = https://example.com/owner/repo\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "seed files missing: dump.sql (Database dump). An admin uploads them on the Settings page (Machine, Seed files)."
+   },
+   "stdout": "tinyguy: web: command (.tinyguy.toml); site port 20010\n",
+   "after": {
+    "state": {
+     "ports.env": {
+      "file": "PORT=20010\n"
+     },
+     "start.state": {
+      "file": "failed seed files missing: dump.sql (Database dump). An admin uploads them on the Settings page (Machine, Seed files).\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "start missing secrets then docker not running",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nsite_service = \"web\"\n[secrets]\nA_KEY = \"a\"\nB_KEY = \"b\"\n",
+     "compose.yaml": "x"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n",
+     ".config/tinyguy/serve/web/secrets.env": "A_KEY=1\n"
+    },
+    "docker": {
+     "info_rc": 1
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "Your Docker isn't running. An admin can set it up: dev users docker <your login>."
+   },
+   "stdout": "tinyguy: missing secrets (unset; set them in Settings → Secrets): B_KEY\ntinyguy: web: compose (.tinyguy.toml); site port 20010\n",
+   "after": {
+    "state": {
+     "ports.env": {
+      "file": "PORT=20010\n"
+     },
+     "secrets.env": {
+      "file": "A_KEY=1\n"
+     },
+     "start.state": {
+      "file": "failed Your Docker isn't running. An admin can set it up: dev users docker <your login>.\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "start node not installed",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{\"scripts\": {\"dev\": \"vite\"}}"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "Node isn't installed on this machine."
+   },
+   "stdout": "tinyguy: web: command (rule 4: package.json); site port 20010\n",
+   "after": {
+    "state": {
+     "ports.env": {
+      "file": "PORT=20010\n"
+     },
+     "start.state": {
+      "file": "failed Node isn't installed on this machine.\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "start doppler not installed",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\ndoppler = [\"p/c\"]\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "This repository gets its settings from Doppler, and the Doppler CLI isn't installed here."
+   },
+   "stdout": "tinyguy: web: command (.tinyguy.toml); site port 20010\n",
+   "after": {
+    "state": {
+     "ports.env": {
+      "file": "PORT=20010\n"
+     },
+     "start.state": {
+      "file": "failed This repository gets its settings from Doppler, and the Doppler CLI isn't installed here.\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "start doppler no token",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\ndoppler = [\"p/c\"]\n"
+    },
+    "fake_bins": {
+     "doppler": 1
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "This repository gets its settings from Doppler: add a Doppler token for it (its card's ⚙ → Doppler)."
+   },
+   "stdout": "tinyguy: web: command (.tinyguy.toml); site port 20010\n",
+   "after": {
+    "state": {
+     "ports.env": {
+      "file": "PORT=20010\n"
+     },
+     "start.state": {
+      "file": "failed This repository gets its settings from Doppler: add a Doppler token for it (its card's ⚙ → Doppler).\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "start no site service",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nsite_service = \"app\"\n[errors]\nfiles = [\"x.log\"]\n",
+     "compose.yaml": "x"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    },
+    "docker": {
+     "config": {
+      "services": {
+       "db": {
+        "ports": [
+         "5432"
+        ]
+       },
+       "cache": {}
+      }
+     }
+    }
+   },
+   "note": "state/errors.start holds the current time",
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "No site service: app publishing a port (services: cache, db). Set site_service in .tinyguy.toml."
+   },
+   "stdout": "tinyguy: web: compose (.tinyguy.toml); site port 20010\n",
+   "after": {
+    "state": {
+     "errors.start": {
+      "file": "{\"started\": \"$TIME\", \"files\": {\"x.log\": [0, 0]}}\n"
+     },
+     "ports.env": {
+      "file": "PORT=20010\n"
+     },
+     "start.state": {
+      "file": "failed No site service: app publishing a port (services: cache, db). Set site_service in .tinyguy.toml.\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "start no site service none found",
+   "fn": "serve.start",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    },
+    "docker": {
+     "config": {
+      "services": {}
+     }
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "No site service: no service publishing a port (services: none found). Set site_service in .tinyguy.toml."
+   },
+   "stdout": "tinyguy: web: compose (rule 3: compose.yaml); site port 20010\n",
+   "after": {
+    "state": {
+     "ports.env": {
+      "file": "PORT=20010\n"
+     },
+     "start.state": {
+      "file": "failed No site service: no service publishing a port (services: none found). Set site_service in .tinyguy.toml.\n"
+     }
+    }
+   }
+  },
+  {
+   "name": "migrate none",
+   "fn": "serve.migrate",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "This repository has no migrate script (migrate / migrate.sh beside up, or migrate in .tinyguy.toml)."
+   }
+  },
+  {
+   "name": "reset none",
+   "fn": "serve.reset",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "This repository's .tinyguy.toml has no reset command."
+   }
+  },
+  {
+   "name": "reset wait start failed",
+   "fn": "serve.reset",
+   "args": [
+    "web"
+   ],
+   "kwargs": {
+    "wait": true
+   },
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\nreset = \"./reset\"\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/start.state": "failed `./up` (exit 2)\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "The copy didn't start: `./up` (exit 2)"
+   },
+   "stdout": "tinyguy: starting the copy first\n"
+  },
+  {
+   "name": "reset no ports",
+   "fn": "serve.reset",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\nreset = \"./reset\"\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "web has no ports: press Start on its card on the dashboard."
+   }
+  },
+  {
+   "name": "reset missing seed files",
+   "fn": "serve.reset",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\nreset = \"./reset\"\n[seed_files]\n\"a.sql\" = \"A\"\n\"b.sql\" = \"B\"\n",
+     ".git/config": "[remote \"origin\"]\n\turl = https://example.com/owner/repo\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n"
+    },
+    "tmp_files": {
+     "seed/owner__repo/a.sql": "x"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "seed files missing: b.sql (B). An admin uploads them on the Settings page (Machine, Seed files)."
+   }
+  },
+  {
+   "name": "stop not docker",
+   "fn": "serve.stop",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/start.state": "ready\n"
+    }
+   },
+   "result": 0,
+   "after": {
+    "state": {}
+   }
+  },
+  {
+   "name": "check no copy",
+   "fn": "serve.check",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {},
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "No copy at $HOME/projects/web."
+   }
+  },
+  {
+   "name": "check refused file",
+   "fn": "serve.check",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "dirs": [
+     ".git"
+    ],
+    "files": {
+     ".tinyguy.toml": "[checks.X]\nrun = \"x\"\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": ".tinyguy.toml: checks: \"X\" isn't a valid check name (lowercase letters, digits, - and _, starting with a letter)"
+   }
+  },
+  {
+   "name": "check no checks",
+   "fn": "serve.check",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "dirs": [
+     ".git"
+    ],
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "This repository has no checks ([checks] in .tinyguy.toml)."
+   }
+  },
+  {
+   "name": "check unknown names",
+   "fn": "serve.check",
+   "args": [
+    "web",
+    [
+     "nope",
+     "test",
+     "zz"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "dirs": [
+     ".git"
+    ],
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[checks.test]\nrun = \"./test\"\nrequired = true\n[checks.e2e]\nrun = \"./e2e\"\nneeds = \"site\"\nrequired = true\ntimeout = 7200\n[checks.lint]\nrun = \"./lint\"\ntimeout = 60\n[checks.fresh]\nrun = \"./fresh\"\nrequired = true\n"
+    }
+   },
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "No check called nope, zz (its checks: test, e2e, lint, fresh)."
+   }
+  },
+  {
+   "name": "wait_for_site not served",
+   "fn": "serve.wait_for_site",
+   "args": [
+    "web",
+    {
+     "$recipe": {
+      "kind": "none",
+      "source": "test"
+     }
+    },
+    {}
+   ],
+   "kwargs": {},
+   "result": "it needs the site, and this repository isn't served"
+  },
+  {
+   "name": "wait_for_site never started",
+   "fn": "serve.wait_for_site",
+   "args": [
+    "web",
+    {
+     "$recipe": {
+      "kind": "command",
+      "command": "x",
+      "source": "test"
+     }
+    },
+    {
+     "PORT": ""
+    }
+   ],
+   "kwargs": {},
+   "result": "it needs the site, and the site has never been started: Start it once on the dashboard"
+  },
+  {
+   "name": "check_env command",
+   "fn": "serve.check_env",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "command",
+      "command": "x",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n",
+     ".config/tinyguy/doppler/owner__repo.token": "tok\n"
+    },
+    "files": {
+     ".git/config": "[remote \"origin\"]\n\turl = https://example.com/owner/repo\n"
+    }
+   },
+   "note": "result: the process environment (the case's PATH, HOME, USER and TINYGUY_* paths) plus copy_env",
+   "result": {
+    "HOME": "$HOME",
+    "TINYGUY_CONFIG": "$REPO/config/TEMPLATE.toml.example",
+    "TINYGUY_MACHINE_CONFIG": "$TMP/config.toml",
+    "TINYGUY_MACHINE_FILE": "$TMP/machine",
+    "TINYGUY_PROJECTS_D": "$TMP/projects.d",
+    "TINYGUY_GROUPS_D": "$TMP/groups.d",
+    "TINYGUY_CATALOG_D": "$TMP/catalog.d",
+    "TINYGUY_CATALOG_GROUPS_D": "$TMP/catalog-groups.d",
+    "TINYGUY_LISTS_DIR": "$TMP/lists",
+    "TINYGUY_USERS_FILE": "$TMP/users.json",
+    "TINYGUY_PROJECTS": "$TMP/projects",
+    "TINYGUY_SERVE_DB": "$TMP/serve.json",
+    "TINYGUY_OPTIONS_DB": "$TMP/options.json",
+    "TINYGUY_UPGRADE_STATE": "$TMP/upgrade.json",
+    "TINYGUY_MIGRATIONS_DONE": "$TMP/migrations.done",
+    "TINYGUY_AGENTS_APPLY_STATE": "$TMP/agents-apply.json",
+    "TINYGUY_AGENTS_VERSIONS": "$TMP/agents-versions.json",
+    "TINYGUY_AGENTS_PENDING": "$TMP/agents-apply.pending",
+    "TINYGUY_DNS_APPLY_STATE": "$TMP/dns-apply.json",
+    "TINYGUY_CERT_DIR": "$TMP/certificates",
+    "TINYGUY_DOPPLER_DIR": "$TMP/doppler",
+    "TINYGUY_SEED_DIR": "$TMP/seed",
+    "TINYGUY_GITHUB_DIR": "$TMP/github",
+    "TINYGUY_NPM_PREFIX": "$TMP/npm",
+    "TINYGUY_PROVISION_SOCKET": "$TMP/provision.sock",
+    "TINYGUY_PLUGINS_DIR": "$TMP/plugins",
+    "TINYGUY_PLUGINS_STATE": "$TMP/plugins.json",
+    "TINYGUY_PLUGINS_INDEX": "$TMP/plugins-index.json",
+    "TINYGUY_PLUGINS_CACHE": "$TMP/plugin-sources",
+    "TINYGUY_PLUGINS_BIN": "$TMP/bin",
+    "TINYGUY_PLUGINS_JOB": "$TMP/plugins-job.json",
+    "TINYGUY_REBOOT_STATE": "$TMP/reboot.json",
+    "TINYGUY_REBOOT_NOTICE": "$TMP/reboot-notice.json",
+    "TINYGUY_CLEANUP": "$TMP/cleanup.json",
+    "TINYGUY_CLEANUP_LAST": "$TMP/cleanup-last.json",
+    "TINYGUY_SSH": "$TMP/ssh.json",
+    "TINYGUY_SSH_KEYS": "$TMP/ssh-keys",
+    "TINYGUY_SSH_PEOPLE_CONF": "$TMP/sshd_config.d/30-tinyguy-people.conf",
+    "TINYGUY_API_TOKENS": "$TMP/api/tokens.json",
+    "PATH": "$TMP/emptybin",
+    "USER": "alice",
+    "COPY_WEB_PORT": "20010",
+    "PORT": "20010",
+    "DOPPLER_TOKEN": "tok"
+   }
+  },
+  {
+   "name": "compose_env",
+   "fn": "serve.compose_env",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "compose_files": [
+       "compose.yaml",
+       "docker/extra.yml"
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\n",
+     ".config/tinyguy/serve/web/compose.override.yml": "x"
+    }
+   },
+   "note": "result: the process environment plus copy_env, COMPOSE_FILE and COMPOSE_PROJECT_NAME",
+   "result": {
+    "HOME": "$HOME",
+    "TINYGUY_CONFIG": "$REPO/config/TEMPLATE.toml.example",
+    "TINYGUY_MACHINE_CONFIG": "$TMP/config.toml",
+    "TINYGUY_MACHINE_FILE": "$TMP/machine",
+    "TINYGUY_PROJECTS_D": "$TMP/projects.d",
+    "TINYGUY_GROUPS_D": "$TMP/groups.d",
+    "TINYGUY_CATALOG_D": "$TMP/catalog.d",
+    "TINYGUY_CATALOG_GROUPS_D": "$TMP/catalog-groups.d",
+    "TINYGUY_LISTS_DIR": "$TMP/lists",
+    "TINYGUY_USERS_FILE": "$TMP/users.json",
+    "TINYGUY_PROJECTS": "$TMP/projects",
+    "TINYGUY_SERVE_DB": "$TMP/serve.json",
+    "TINYGUY_OPTIONS_DB": "$TMP/options.json",
+    "TINYGUY_UPGRADE_STATE": "$TMP/upgrade.json",
+    "TINYGUY_MIGRATIONS_DONE": "$TMP/migrations.done",
+    "TINYGUY_AGENTS_APPLY_STATE": "$TMP/agents-apply.json",
+    "TINYGUY_AGENTS_VERSIONS": "$TMP/agents-versions.json",
+    "TINYGUY_AGENTS_PENDING": "$TMP/agents-apply.pending",
+    "TINYGUY_DNS_APPLY_STATE": "$TMP/dns-apply.json",
+    "TINYGUY_CERT_DIR": "$TMP/certificates",
+    "TINYGUY_DOPPLER_DIR": "$TMP/doppler",
+    "TINYGUY_SEED_DIR": "$TMP/seed",
+    "TINYGUY_GITHUB_DIR": "$TMP/github",
+    "TINYGUY_NPM_PREFIX": "$TMP/npm",
+    "TINYGUY_PROVISION_SOCKET": "$TMP/provision.sock",
+    "TINYGUY_PLUGINS_DIR": "$TMP/plugins",
+    "TINYGUY_PLUGINS_STATE": "$TMP/plugins.json",
+    "TINYGUY_PLUGINS_INDEX": "$TMP/plugins-index.json",
+    "TINYGUY_PLUGINS_CACHE": "$TMP/plugin-sources",
+    "TINYGUY_PLUGINS_BIN": "$TMP/bin",
+    "TINYGUY_PLUGINS_JOB": "$TMP/plugins-job.json",
+    "TINYGUY_REBOOT_STATE": "$TMP/reboot.json",
+    "TINYGUY_REBOOT_NOTICE": "$TMP/reboot-notice.json",
+    "TINYGUY_CLEANUP": "$TMP/cleanup.json",
+    "TINYGUY_CLEANUP_LAST": "$TMP/cleanup-last.json",
+    "TINYGUY_SSH": "$TMP/ssh.json",
+    "TINYGUY_SSH_KEYS": "$TMP/ssh-keys",
+    "TINYGUY_SSH_PEOPLE_CONF": "$TMP/sshd_config.d/30-tinyguy-people.conf",
+    "TINYGUY_API_TOKENS": "$TMP/api/tokens.json",
+    "PATH": "$TMP/emptybin",
+    "USER": "alice",
+    "COPY_WEB_PORT": "20010",
+    "PORT": "20010",
+    "COMPOSE_FILE": "$HOME/projects/web/compose.yaml:$HOME/projects/web/docker/extra.yml:$HOME/.config/tinyguy/serve/web/compose.override.yml",
+    "COMPOSE_PROJECT_NAME": "web"
+   }
+  },
+  {
+   "name": "compose_env no ports",
+   "fn": "serve.compose_env",
+   "args": [
+    {
+     "$path": "$HOME"
+    },
+    "web",
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "compose_files": [
+       "c.yml"
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "error": {
+    "type": "SystemExit",
+    "code": 1,
+    "message": "web has no ports: press Start on its card on the dashboard."
+   }
+  },
+  {
+   "name": "main prompt checks and errors",
+   "fn": "serve.main",
+   "args": [
+    [
+     "prompt",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[checks.test]\nrun = \"./test\"\nrequired = true\n[checks.e2e]\nrun = \"./e2e\"\nneeds = \"site\"\nrequired = true\ntimeout = 7200\n[checks.lint]\nrun = \"./lint\"\ntimeout = 60\n[checks.fresh]\nrun = \"./fresh\"\nrequired = true\n[errors]\nfiles = [\"a.log\"]\n"
+    }
+   },
+   "result": 0,
+   "stdout": "Tiny Guy: this copy (web) has checks, from the [checks] tables of its .tinyguy.toml. Each runs in the top-level folder with the copy's environment; exit 0 passes.\n- test (required): ./test\n- e2e (required; needs the copy's site: it is started first): ./e2e\n- lint: ./lint\n- fresh (required): ./fresh\nRun them with `dev check web` (every check, in order) or `dev check web <name>`: the result is recorded and shown on the Tiny Guy dashboard. Work in this copy counts as done only when every required check passes (test, e2e, fresh).\n\nTiny Guy: this copy's errors are written to a.log (plain), from the [errors] table of its .tinyguy.toml. `dev errors web` lists them, grouped by message, newest first, with when each was last seen, how many times, and its stack trace; `dev errors web --since-start` lists only those since the site last started.\n"
+  },
+  {
+   "name": "main prompt no file",
+   "fn": "serve.main",
+   "args": [
+    [
+     "prompt",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    }
+   },
+   "result": 0
+  },
+  {
+   "name": "main prompt nothing",
+   "fn": "serve.main",
+   "args": [
+    [
+     "prompt",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n"
+    }
+   },
+   "result": 0
+  },
+  {
+   "name": "main env",
+   "fn": "serve.main",
+   "args": [
+    [
+     "env",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[checks.test]\nrun = \"./test\"\nrequired = true\n[checks.e2e]\nrun = \"./e2e\"\nneeds = \"site\"\nrequired = true\ntimeout = 7200\n[checks.lint]\nrun = \"./lint\"\ntimeout = 60\n[checks.fresh]\nrun = \"./fresh\"\nrequired = true\n[env]\nAPP = \"${PORT}\"\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/ports.env": "PORT=20010\nSITE_URL=https://web-alice.example.com\n"
+    }
+   },
+   "result": 0,
+   "stdout": "APP=20010\nCOPY_WEB_PORT=20010\nCOPY_WEB_URL=https://web-alice.example.com\nPORT=20010\nSITE_URL=https://web-alice.example.com\nTINYGUY_CHECKS=test (required): ./test; e2e (required, needs the site): ./e2e; lint: ./lint; fresh (required): ./fresh\n"
+  },
+  {
+   "name": "main env empty",
+   "fn": "serve.main",
+   "args": [
+    [
+     "env",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": 0
+  },
+  {
+   "name": "main describe by name",
+   "fn": "serve.main",
+   "args": [
+    [
+     "describe",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{\"scripts\": {\"dev\": \"x\"}}"
+    }
+   },
+   "result": 0,
+   "stdout": "{\"recipe\": {\"kind\": \"command\", \"source\": \"rule 4: package.json\", \"dir\": \".\", \"up\": \"\", \"down\": \"\", \"prepare\": \"npm install\", \"prepare_when\": \"missing:node_modules\", \"command\": \"npm run dev -- --port $PORT --host 127.0.0.1\", \"migrate\": \"\", \"seed\": \"\", \"reset\": \"\", \"compose_files\": [], \"project_name\": \"\", \"site_service\": \"\", \"proxy_host\": true, \"needs\": [\"node\"], \"doppler\": [], \"notes\": [], \"health\": \"\", \"static\": \"\", \"env\": {}, \"secrets\": {}, \"links\": [], \"checks\": [], \"seed_files\": [], \"errors\": [], \"implied\": [], \"ignored\": [], \"error\": \"\"}, \"toml\": \"[serve]\\ncommand = \\\"npm run dev -- --port $PORT --host 127.0.0.1\\\"\\nprepare = \\\"npm install\\\"\\nprepare_when = \\\"missing:node_modules\\\"\\nproxy_host = true\\nhealth = \\\"/\\\"                 # change to a page that answers 200 when the site works\\n\\n[links]\\n\\\"/\\\" = \\\"Home\\\"\\n\", \"configured\": true, \"from_file\": false, \"rules\": [\"1. .tinyguy.toml: as written\", \"2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)\", \"3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)\", \"4. a package.json with a \\\"dev\\\" script (top level or src/): install from its lockfile, then dev on $PORT\", \"5. otherwise: code only (no site)\"], \"ignored\": [], \"project_name_unused\": false, \"checks\": [], \"check_timeout\": {\"default\": 1800, \"max\": 3600}}\n"
+  },
+  {
+   "name": "main describe by path",
+   "fn": "serve.main",
+   "args": [
+    [
+     "describe",
+     {
+      "$str": "$COPY"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nstatic = \"public\"\n"
+    }
+   },
+   "result": 0,
+   "stdout": "{\"recipe\": {\"kind\": \"command\", \"source\": \".tinyguy.toml\", \"dir\": \".\", \"up\": \"\", \"down\": \"\", \"prepare\": \"\", \"prepare_when\": \"\", \"command\": \"python3 -m http.server \\\"$PORT\\\" --bind 127.0.0.1 --directory \\\"public\\\"\", \"migrate\": \"\", \"seed\": \"\", \"reset\": \"\", \"compose_files\": [], \"project_name\": \"\", \"site_service\": \"\", \"proxy_host\": false, \"needs\": [], \"doppler\": [], \"notes\": [], \"health\": \"\", \"static\": \"public\", \"env\": {}, \"secrets\": {}, \"links\": [], \"checks\": [], \"seed_files\": [], \"errors\": [], \"implied\": [\"kind\", \"command\"], \"ignored\": [], \"error\": \"\"}, \"toml\": \"[serve]\\nstatic = \\\"public\\\"\\nhealth = \\\"/\\\"                 # change to a page that answers 200 when the site works\\n\\n[links]\\n\\\"/\\\" = \\\"Home\\\"\\n\", \"configured\": true, \"from_file\": true, \"rules\": [\"1. .tinyguy.toml: as written\", \"2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)\", \"3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)\", \"4. a package.json with a \\\"dev\\\" script (top level or src/): install from its lockfile, then dev on $PORT\", \"5. otherwise: code only (no site)\"], \"ignored\": [], \"project_name_unused\": false, \"checks\": [], \"check_timeout\": {\"default\": 1800, \"max\": 3600}}\n"
+  },
+  {
+   "name": "main errors text",
+   "fn": "serve.main",
+   "args": [
+    [
+     "errors",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nfiles = [\"logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\" }, \"logs/missing.log\", \"link.log\"]\nservices = [\"nginx\"]\n",
+     "logs/app.log": "2026-12-08 10:00:00 ERROR first failure 1\n2026-12-08 10:05:00 ERROR first failure 2\n"
+    }
+   },
+   "result": 0,
+   "stdout": "web: 2 errors (1 different), newest first; read from the last 2 MB of logs/app.log, logs/app.jsonl, logs/missing.log, link.log, service nginx\n\n2x error, last 2026-12-08 10:05:00 UTC, logs/app.log\n  ERROR first failure 2\nnote: logs/app.jsonl: no such file in the copy\nnote: logs/missing.log: no such file in the copy\nnote: link.log: no such file in the copy\nnote: service nginx: services are read with docker compose, and the copy has no compose file\n"
+  },
+  {
+   "name": "main errors json",
+   "fn": "serve.main",
+   "args": [
+    [
+     "errors",
+     "web",
+     "--json"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nfiles = [\"logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\" }, \"logs/missing.log\", \"link.log\"]\nservices = [\"nginx\"]\n",
+     "logs/app.log": "2026-12-08 10:00:00 ERROR first failure 1\n2026-12-08 10:05:00 ERROR first failure 2\n"
+    }
+   },
+   "result": 0,
+   "stdout": "{\"copy\": \"web\", \"declared\": true, \"read_bytes\": 2097152, \"since\": null, \"sources\": [\"logs/app.log\", \"logs/app.jsonl\", \"logs/missing.log\", \"link.log\", \"service nginx\"], \"count\": 2, \"groups\": [{\"source\": \"logs/app.log\", \"format\": \"plain\", \"count\": 2, \"first_seen\": 1796724000.0, \"message\": \"ERROR first failure 2\", \"level\": \"error\", \"last_seen\": 1796724300.0, \"detail\": []}], \"notes\": [\"logs/app.jsonl: no such file in the copy\", \"logs/missing.log: no such file in the copy\", \"link.log: no such file in the copy\", \"service nginx: services are read with docker compose, and the copy has no compose file\"]}\n"
+  },
+  {
+   "name": "main errors since start no mark",
+   "fn": "serve.main",
+   "args": [
+    [
+     "errors",
+     "web",
+     "--since-start"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nfiles = [\"logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\" }, \"logs/missing.log\", \"link.log\"]\nservices = [\"nginx\"]\n"
+    }
+   },
+   "result": 0,
+   "stdout": "web: 0 errors (0 different), newest first; read from the last 2 MB of logs/app.log, logs/app.jsonl, logs/missing.log, link.log, service nginx\n"
+  },
+  {
+   "name": "main errors not declared",
+   "fn": "serve.main",
+   "args": [
+    [
+     "errors",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    }
+   },
+   "result": 0,
+   "stdout": "web: its .tinyguy.toml has no [errors] table, so Tiny Guy doesn't know where its errors appear (docs/REPO-CONFIG.md, [errors]).\n"
+  },
+  {
+   "name": "main error-counts",
+   "fn": "serve.main",
+   "args": [
+    [
+     "error-counts",
+     "web",
+     "bad/name",
+     "other"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n[errors]\nfiles = [\"logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\" }, \"logs/missing.log\", \"link.log\"]\nservices = [\"nginx\"]\n"
+    }
+   },
+   "result": 0,
+   "stdout": "{\"web\": 0, \"other\": 0}\n"
+  },
+  {
+   "name": "main names refused",
+   "fn": "serve.main",
+   "args": [
+    [
+     "stop",
+     "web",
+     "extra"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {},
+   "error": {
+    "type": "SystemExit",
+    "code": 2,
+    "message": "2"
+   },
+   "stderr": "usage: tinyguy-serve [-h] [--quiet] [--wait] [--json] [--since-start]\n                     {start,stop,migrate,reset,describe,env,check,prompt,errors,error-counts}\n                     copy [names ...]\ntinyguy-serve: error: only check takes check names\n"
+  },
+  {
+   "name": "main unknown op",
+   "fn": "serve.main",
+   "args": [
+    [
+     "explode",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {},
+   "error": {
+    "type": "SystemExit",
+    "code": 2,
+    "message": "2"
+   },
+   "stderr": "usage: tinyguy-serve [-h] [--quiet] [--wait] [--json] [--since-start]\n                     {start,stop,migrate,reset,describe,env,check,prompt,errors,error-counts}\n                     copy [names ...]\ntinyguy-serve: error: argument what: invalid choice: 'explode' (choose from start, stop, migrate, reset, describe, env, check, prompt, errors, error-counts)\n"
+  },
+  {
+   "name": "main no copy arg",
+   "fn": "serve.main",
+   "args": [
+    [
+     "describe"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {},
+   "error": {
+    "type": "SystemExit",
+    "code": 2,
+    "message": "2"
+   },
+   "stderr": "usage: tinyguy-serve [-h] [--quiet] [--wait] [--json] [--since-start]\n                     {start,stop,migrate,reset,describe,env,check,prompt,errors,error-counts}\n                     copy [names ...]\ntinyguy-serve: error: the following arguments are required: copy\n"
+  }
+ ]
+}

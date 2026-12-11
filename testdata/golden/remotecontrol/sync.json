@@ -1,0 +1,2394 @@
+{
+ "module": "tinyguy.remotecontrol",
+ "note": "u_sync(home, spec, rename) with fakes. setup.fakes: windows = tmux list-windows output (session, window, pane pid); procs/argv as in facts.json; clients = list-clients {rc, out} (client_activity per line); capture = capture-pane {rc, out}; send_keys_rc = return codes of the two send-keys calls; now = time.time(). result: return, tmux_calls, typed_after (rc-titles.json text after, null when not written).",
+ "cases": [
+  {
+   "name": "u_sync no rename: pending",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "pending": true,
+      "now": "tg-old-g"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync rename when safe",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "now": "example · Shop"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ],
+     [
+      "tmux",
+      "list-clients",
+      "-t",
+      "=claude-g",
+      "-F",
+      "#{client_activity}"
+     ],
+     [
+      "tmux",
+      "capture-pane",
+      "-p",
+      "-e",
+      "-t",
+      "=claude-g:claude"
+     ],
+     [
+      "tmux",
+      "send-keys",
+      "-t",
+      "=claude-g:claude",
+      "-l",
+      "/rename example · Shop"
+     ],
+     [
+      "tmux",
+      "send-keys",
+      "-t",
+      "=claude-g:claude",
+      "Enter"
+     ]
+    ],
+    "typed_after": "{\n \"g\": {\n  \"pid\": 400,\n  \"title\": \"example · Shop\"\n }\n}"
+   }
+  },
+  {
+   "name": "u_sync rename refused: recent typing",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999995\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "pending": true,
+      "now": "tg-old-g"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ],
+     [
+      "tmux",
+      "list-clients",
+      "-t",
+      "=claude-g",
+      "-F",
+      "#{client_activity}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync rename: typing exactly TYPING_WINDOW ago is safe",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999980\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "now": "example · Shop"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ],
+     [
+      "tmux",
+      "list-clients",
+      "-t",
+      "=claude-g",
+      "-F",
+      "#{client_activity}"
+     ],
+     [
+      "tmux",
+      "capture-pane",
+      "-p",
+      "-e",
+      "-t",
+      "=claude-g:claude"
+     ],
+     [
+      "tmux",
+      "send-keys",
+      "-t",
+      "=claude-g:claude",
+      "-l",
+      "/rename example · Shop"
+     ],
+     [
+      "tmux",
+      "send-keys",
+      "-t",
+      "=claude-g:claude",
+      "Enter"
+     ]
+    ],
+    "typed_after": "{\n \"g\": {\n  \"pid\": 400,\n  \"title\": \"example · Shop\"\n }\n}"
+   }
+  },
+  {
+   "name": "u_sync rename: no clients attached",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": ""
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "now": "example · Shop"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ],
+     [
+      "tmux",
+      "list-clients",
+      "-t",
+      "=claude-g",
+      "-F",
+      "#{client_activity}"
+     ],
+     [
+      "tmux",
+      "capture-pane",
+      "-p",
+      "-e",
+      "-t",
+      "=claude-g:claude"
+     ],
+     [
+      "tmux",
+      "send-keys",
+      "-t",
+      "=claude-g:claude",
+      "-l",
+      "/rename example · Shop"
+     ],
+     [
+      "tmux",
+      "send-keys",
+      "-t",
+      "=claude-g:claude",
+      "Enter"
+     ]
+    ],
+    "typed_after": "{\n \"g\": {\n  \"pid\": 400,\n  \"title\": \"example · Shop\"\n }\n}"
+   }
+  },
+  {
+   "name": "u_sync rename: list-clients fails",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 1,
+      "out": ""
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "pending": true,
+      "now": "tg-old-g"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ],
+     [
+      "tmux",
+      "list-clients",
+      "-t",
+      "=claude-g",
+      "-F",
+      "#{client_activity}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync rename: draft on screen",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "> half typed"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "pending": true,
+      "now": "tg-old-g"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ],
+     [
+      "tmux",
+      "list-clients",
+      "-t",
+      "=claude-g",
+      "-F",
+      "#{client_activity}"
+     ],
+     [
+      "tmux",
+      "capture-pane",
+      "-p",
+      "-e",
+      "-t",
+      "=claude-g:claude"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync rename: capture fails",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 1,
+      "out": "> "
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "pending": true,
+      "now": "tg-old-g"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ],
+     [
+      "tmux",
+      "list-clients",
+      "-t",
+      "=claude-g",
+      "-F",
+      "#{client_activity}"
+     ],
+     [
+      "tmux",
+      "capture-pane",
+      "-p",
+      "-e",
+      "-t",
+      "=claude-g:claude"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync rename: first send-keys fails",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     },
+     "send_keys_rc": [
+      1,
+      0
+     ]
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "pending": true,
+      "now": "tg-old-g"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ],
+     [
+      "tmux",
+      "list-clients",
+      "-t",
+      "=claude-g",
+      "-F",
+      "#{client_activity}"
+     ],
+     [
+      "tmux",
+      "capture-pane",
+      "-p",
+      "-e",
+      "-t",
+      "=claude-g:claude"
+     ],
+     [
+      "tmux",
+      "send-keys",
+      "-t",
+      "=claude-g:claude",
+      "-l",
+      "/rename example · Shop"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync rename: Enter fails",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     },
+     "send_keys_rc": [
+      0,
+      1
+     ]
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "pending": true,
+      "now": "tg-old-g"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ],
+     [
+      "tmux",
+      "list-clients",
+      "-t",
+      "=claude-g",
+      "-F",
+      "#{client_activity}"
+     ],
+     [
+      "tmux",
+      "capture-pane",
+      "-p",
+      "-e",
+      "-t",
+      "=claude-g:claude"
+     ],
+     [
+      "tmux",
+      "send-keys",
+      "-t",
+      "=claude-g:claude",
+      "-l",
+      "/rename example · Shop"
+     ],
+     [
+      "tmux",
+      "send-keys",
+      "-t",
+      "=claude-g:claude",
+      "Enter"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync no tmux windows",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync tmux missing",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     },
+     "tmux_error": true
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync already right title: nothing typed",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--rc",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--rc",
+       "example · Shop"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "now": "example · Shop"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync typed title kept for same pid",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc-titles.json": "{\"g\": {\"pid\": 400, \"title\": \"example \\u00b7 Shop\"}, \"gone\": {\"pid\": 1, \"title\": \"x\"}}"
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "now": "example · Shop"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": "{\"g\": {\"pid\": 400, \"title\": \"example \\u00b7 Shop\"}, \"gone\": {\"pid\": 1, \"title\": \"x\"}}"
+   }
+  },
+  {
+   "name": "u_sync typed title for old pid dropped",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc-titles.json": "{\"g\": {\"pid\": 9, \"title\": \"example \\u00b7 Shop\"}}"
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "pending": true,
+      "now": "tg-old-g"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": "{}"
+   }
+  },
+  {
+   "name": "u_sync typed entries unchanged: no write",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc-titles.json": "{\"g\": {\"pid\": 400, \"title\": \"example \\u00b7 Shop\"}}"
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--rc",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--rc",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false,
+      "now": "example · Shop"
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": "{\"g\": {\"pid\": 400, \"title\": \"example \\u00b7 Shop\"}}"
+   }
+  },
+  {
+   "name": "u_sync window without rc process",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {},
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync no procs",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     },
+     "api": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "api",
+       "fix"
+      ]
+     }
+    },
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {},
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "example · web · main",
+      "branch": "main",
+      "on": true
+     },
+     "g": {
+      "want": "example · Shop",
+      "on": false
+     },
+     "api": {
+      "want": "example · api · fix",
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync empty spec",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {},
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {},
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_sync duplicate titles in spec",
+   "fn": "remotecontrol.u_sync",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "group",
+      "parts": [
+       "m",
+       "G",
+       ""
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "m",
+       "G",
+       ""
+      ]
+     }
+    },
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n",
+     ".config/tinyguy/rc/web": ""
+    },
+    "fakes": {
+     "windows": "claude-web\tclaude\t100\nclaude-g\tclaude\t200\nclaude-web\tcodex\t101\nother\tclaude\t9\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "400": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "300": [
+       "claude",
+       "--remote-control",
+       "example · web · main"
+      ],
+      "400": [
+       "claude",
+       "--remote-control",
+       "tg-old-g"
+      ]
+     },
+     "boot": 900000,
+     "now": 1000000,
+     "clients": {
+      "rc": 0,
+      "out": "999900\n"
+     },
+     "capture": {
+      "rc": 0,
+      "out": "│ > │"
+     }
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "want": "m · G · web",
+      "on": true,
+      "pending": true,
+      "now": "example · web · main"
+     },
+     "g": {
+      "want": "m · G · g",
+      "on": false,
+      "pending": true,
+      "now": "tg-old-g"
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  }
+ ]
+}

@@ -56,14 +56,15 @@ out=$(docker exec "$NAME" bash /src/setup/install-tinyguy.sh --repo /src --ref m
 printf '%s\n' "$out"
 if grep "NOT OK" <<<"$out" | grep -qv "certificate is valid"; then echo "FAILED: the installer said NOT OK (above)"; exit 1; fi
 
-echo "==> restarts (lib/tinyguy/reboot.py): base.sh from this checkout, twice"
+echo "==> restarts (internal/reboot): base.sh from the installed checkout, twice"
 # A container has no GRUB and no hardware watchdog: base.sh says so, writes the panic setting
 # and the units, and turns on the check after a restart and the schedule. The second run
-# changes nothing in that step.
+# changes nothing in that step. (The installed checkout: its bin/tinyguy is built for the
+# container; /src's is this machine's.)
 section() { sed -n '/==> Restarts into a new kernel/,/==> Mail/p'; }
-first=$(docker exec "$NAME" bash /src/setup/base.sh --admin tinyguy 2>&1 | section)
+first=$(docker exec "$NAME" bash /home/tinyguy/tinyguy/setup/base.sh --admin tinyguy 2>&1 | section)
 printf '%s\n' "$first"
-second=$(docker exec "$NAME" bash /src/setup/base.sh --admin tinyguy 2>&1 | section)
+second=$(docker exec "$NAME" bash /home/tinyguy/tinyguy/setup/base.sh --admin tinyguy 2>&1 | section)
 printf '%s\n' "$second"
 ! grep -q "NOT OK" <<<"$first$second" || { echo "FAILED: base.sh's restart step said NOT OK"; exit 1; }
 grep -q "no GRUB on this machine" <<<"$first" || { echo "FAILED: no note about GRUB"; exit 1; }
@@ -73,9 +74,10 @@ docker exec "$NAME" systemctl list-timers tinyguy-reboot.timer --no-pager
 docker exec "$NAME" cat /etc/sysctl.d/90-tinyguy-panic.conf
 
 echo "==> restarts: what the timer's service and the check after a restart would do (dry runs)"
-docker exec "$NAME" env PYTHONPATH=/src/lib python3 -m tinyguy.reboot scheduled --dry-run
-docker exec "$NAME" env PYTHONPATH=/src/lib python3 -m tinyguy.reboot boot-check --dry-run
-docker exec "$NAME" env PYTHONPATH=/src/lib python3 -m tinyguy.reboot status | python3 -c '
+TG=/home/tinyguy/tinyguy/bin/tinyguy
+docker exec "$NAME" "$TG" reboot scheduled --dry-run
+docker exec "$NAME" "$TG" reboot boot-check --dry-run
+docker exec "$NAME" "$TG" reboot status | python3 -c '
 import json, sys
 s = json.load(sys.stdin)
 print("running", s["running"], "| checks:", "; ".join(s["checks"]) or "all pass", "| schedule:", s["on_calendar"])

@@ -1,0 +1,2225 @@
+{
+ "module": "tinyguy.pluginapply",
+ "notes": "Manifest args are given as {manifest_text}. Command links point at <root>/<id>/current/bin/<name>. call_handler runs the handler as the account running the recorder (scope=False; no systemd). Not covered: use_scope() (true only as root on a systemd machine), call_handler as root or in a systemd scope, _kill's scope stop.",
+ "cases": [
+  {
+   "name": "constants",
+   "fn": "constants",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "MAX_ANSWER": 262144,
+    "MAX_REQUEST": 16384,
+    "HANDLER_TIMEOUT": 20.0,
+    "SYSTEM_DIRS": [
+     "/usr/local/sbin",
+     "/usr/local/bin",
+     "/usr/sbin",
+     "/usr/bin",
+     "/sbin",
+     "/bin"
+    ],
+    "SCOPE_LIMITS": [
+     "MemoryMax=512M",
+     "TasksMax=64",
+     "RuntimeMaxSec=25"
+    ],
+    "LEGACY_MARKS": {
+     "messaging": [
+      "<!-- tinyguy:messaging: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->",
+      "# tinyguy:messaging: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off."
+     ]
+    },
+    "VAR_RE": "\\{\\{\\s*([A-Za-z0-9_.-]*)\\s*\\}\\}",
+    "ARGS_TEXT": "the text typed after the command",
+    "PLUGIN_FILES": {
+     "claude": {
+      "skill": ".claude/skills/{name}/SKILL.md",
+      "command": ".claude/commands/{name}.md"
+     },
+     "codex": {
+      "skill": ".agents/skills/{name}/SKILL.md",
+      "command": ".codex/prompts/{name}.md"
+     },
+     "grok": {
+      "skill": ".agents/skills/{name}/SKILL.md",
+      "command": ".grok/skills/{name}/SKILL.md"
+     },
+     "agy": {
+      "skill": ".gemini/config/skills/{name}/SKILL.md",
+      "command": ".gemini/antigravity-cli/skills/{name}/SKILL.md"
+     }
+    }
+   }
+  },
+  {
+   "name": "mark hello",
+   "fn": "pluginapply.mark",
+   "args": [
+    "hello"
+   ],
+   "kwargs": {},
+   "result": "tinyguy:hello"
+  },
+  {
+   "name": "mark_lines hello",
+   "fn": "pluginapply.mark_lines",
+   "args": [
+    "hello"
+   ],
+   "kwargs": {},
+   "result": [
+    "<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->",
+    "# tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off."
+   ]
+  },
+  {
+   "name": "mark messaging",
+   "fn": "pluginapply.mark",
+   "args": [
+    "messaging"
+   ],
+   "kwargs": {},
+   "result": "tinyguy:messaging"
+  },
+  {
+   "name": "mark_lines messaging",
+   "fn": "pluginapply.mark_lines",
+   "args": [
+    "messaging"
+   ],
+   "kwargs": {},
+   "result": [
+    "<!-- tinyguy:messaging: written by Tiny Guy while the messaging plugin is on; it is removed when the plugin is turned off. -->",
+    "# tinyguy:messaging: written by Tiny Guy while the messaging plugin is on; it is removed when the plugin is turned off.",
+    "<!-- tinyguy:messaging: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off. -->",
+    "# tinyguy:messaging: written by Tiny Guy while messaging between agents is on; it is removed when messaging is turned off."
+   ]
+  },
+  {
+   "name": "link_target",
+   "fn": "pluginapply.link_target",
+   "args": [
+    "hello",
+    "tg-hello",
+    "/opt/tinyguy/plugins"
+   ],
+   "kwargs": {},
+   "result": "/opt/tinyguy/plugins/hello/current/bin/tg-hello"
+  },
+  {
+   "name": "link_target: bad id",
+   "fn": "pluginapply.link_target",
+   "args": [
+    "Hello",
+    "tg-hello",
+    "/opt/tinyguy/plugins"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "no such plugin version"
+   }
+  },
+  {
+   "name": "blocked_commands",
+   "fn": "pluginapply.blocked_commands",
+   "args": [
+    [
+     "tg-hello",
+     "tg-hi",
+     "tg-dead"
+    ],
+    [
+     "<TMP>/cmd-37/none",
+     "<TMP>/cmd-37/sbin"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "system_dirs": {
+     "sbin": [
+      "tg-hi (file)",
+      "tg-dead (dangling link)"
+     ]
+    }
+   },
+   "result": {
+    "tg-hi": "<TMP>/cmd-37/sbin/tg-hi",
+    "tg-dead": "<TMP>/cmd-37/sbin/tg-dead"
+   }
+  },
+  {
+   "name": "check_commands: free",
+   "fn": "pluginapply.check_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {},
+    "<bin>",
+    "/opt/tinyguy/plugins",
+    [
+     "<TMP>/cmd-37/none"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": {},
+    "system_dirs": "empty"
+   },
+   "result": null
+  },
+  {
+   "name": "check_commands: its own records",
+   "fn": "pluginapply.check_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {
+     "tg-hello": "hello"
+    },
+    "<bin>",
+    "/opt/tinyguy/plugins",
+    [
+     "<TMP>/cmd-37/none"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": {},
+    "system_dirs": "empty"
+   },
+   "result": null
+  },
+  {
+   "name": "check_commands: another plugin's",
+   "fn": "pluginapply.check_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {
+     "tg-hi": "other"
+    },
+    "<bin>",
+    "/opt/tinyguy/plugins",
+    [
+     "<TMP>/cmd-37/none"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": {},
+    "system_dirs": "empty"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "the command tg-hi belongs to the plugin other"
+   }
+  },
+  {
+   "name": "check_commands: a file in bin",
+   "fn": "pluginapply.check_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {},
+    "<bin>",
+    "/opt/tinyguy/plugins",
+    [
+     "<TMP>/cmd-37/none"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": {
+     "tg-hello": "file"
+    },
+    "system_dirs": "empty"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "<TMP>/bin-41/tg-hello is already there; the command tg-hello can't be added"
+   }
+  },
+  {
+   "name": "check_commands: its own link in bin",
+   "fn": "pluginapply.check_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {},
+    "<bin>",
+    "/opt/tinyguy/plugins",
+    [
+     "<TMP>/cmd-37/none"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": {
+     "tg-hello": "/opt/tinyguy/plugins/hello/current/bin/tg-hello"
+    },
+    "system_dirs": "empty"
+   },
+   "result": null
+  },
+  {
+   "name": "check_commands: someone else's link",
+   "fn": "pluginapply.check_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {},
+    "<bin>",
+    "/opt/tinyguy/plugins",
+    [
+     "<TMP>/cmd-37/none"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": {
+     "tg-hello": "/opt/tinyguy/plugins/other/current/bin/tg-hello"
+    },
+    "system_dirs": "empty"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "<TMP>/bin-43/tg-hello is already there; the command tg-hello can't be added"
+   }
+  },
+  {
+   "name": "check_commands: a dangling link",
+   "fn": "pluginapply.check_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {},
+    "<bin>",
+    "/opt/tinyguy/plugins",
+    [
+     "<TMP>/cmd-37/none"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": {
+     "tg-hi": "/nowhere"
+    },
+    "system_dirs": "empty"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "<TMP>/bin-44/tg-hi is already there; the command tg-hi can't be added"
+   }
+  },
+  {
+   "name": "check_commands: on root's PATH",
+   "fn": "pluginapply.check_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {},
+    "<bin>",
+    "/opt/tinyguy/plugins",
+    [
+     "<TMP>/cmd-37/none",
+     "<TMP>/cmd-37/sbin"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": {},
+    "system_dirs": "sbin holds tg-hi"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "tg-hi is a program on root's PATH (<TMP>/cmd-37/sbin/tg-hi); a plugin can't use that name"
+   }
+  },
+  {
+   "name": "check_commands: a bad name",
+   "fn": "pluginapply.check_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n",
+     "commands replaced by": [
+      "ls"
+     ]
+    },
+    {},
+    "<bin>",
+    "/opt/tinyguy/plugins",
+    [
+     "<TMP>/cmd-37/none"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": {},
+    "system_dirs": "empty"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "ls isn't a plugin command's name (tg-*)"
+   }
+  },
+  {
+   "name": "link_commands (twice: the second keeps the links)",
+   "fn": "pluginapply.link_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {},
+    "<bin, not there yet>",
+    "/opt/tinyguy/plugins"
+   ],
+   "kwargs": {},
+   "result": {
+    "names": [
+     "tg-hello",
+     "tg-hi"
+    ],
+    "again": [
+     "tg-hello",
+     "tg-hi"
+    ],
+    "bin": [
+     [
+      "tg-hello",
+      "link",
+      "/opt/tinyguy/plugins/hello/current/bin/tg-hello"
+     ],
+     [
+      "tg-hi",
+      "link",
+      "/opt/tinyguy/plugins/hello/current/bin/tg-hi"
+     ]
+    ],
+    "bin_mode": "0o755"
+   }
+  },
+  {
+   "name": "link_commands: refused (a file in the way)",
+   "fn": "pluginapply.link_commands",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    {},
+    "<bin with a file tg-hi>",
+    "/opt/tinyguy/plugins"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "<TMP>/bin-48/tg-hi is already there; the command tg-hi can't be added"
+   }
+  },
+  {
+   "name": "unlink_commands",
+   "fn": "pluginapply.unlink_commands",
+   "args": [
+    "hello",
+    [
+     "tg-hello",
+     "tg-other",
+     "tg-file",
+     "tg-missing",
+     "",
+     ".",
+     "..",
+     "a/b",
+     5,
+     "tg-hi"
+    ],
+    "<bin>",
+    "/opt/tinyguy/plugins"
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": "hello's two links, tg-other (another plugin's link), tg-file (a file)"
+   },
+   "result": {
+    "removed": [
+     "tg-hello",
+     "tg-hi"
+    ],
+    "bin": [
+     [
+      "tg-file",
+      "file",
+      "0o644"
+     ],
+     [
+      "tg-other",
+      "link",
+      "/opt/tinyguy/plugins/other/current/bin/tg-other"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "agent_paths",
+   "fn": "pluginapply.agent_paths",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    ".agents/skills/tinyguy-hello/SKILL.md",
+    ".claude/commands/hello.md",
+    ".claude/skills/tinyguy-hello/SKILL.md",
+    ".codex/prompts/hello.md",
+    ".gemini/antigravity-cli/skills/hello/SKILL.md",
+    ".gemini/config/skills/tinyguy-hello/SKILL.md",
+    ".grok/skills/hello/SKILL.md"
+   ]
+  },
+  {
+   "name": "own_dirs",
+   "fn": "pluginapply.own_dirs",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "hello",
+    "tinyguy-hello"
+   ]
+  },
+  {
+   "name": "agent_paths: none",
+   "fn": "pluginapply.agent_paths",
+   "args": [
+    {
+     "manifest": "minimal"
+    }
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "fill 'plain'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "plain",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "plain"
+  },
+  {
+   "name": "fill '{{agents}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{agents}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "claude, codex"
+  },
+  {
+   "name": "fill '{{ agents }}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{ agents }}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "claude, codex"
+  },
+  {
+   "name": "fill '{{person}} and {{args}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{person}} and {{args}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "pat@example.com and $ARGUMENTS"
+  },
+  {
+   "name": "fill '{{settings.greeting}}!'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{settings.greeting}}!",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "hi!"
+  },
+  {
+   "name": "fill '{{nope}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{nope}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "unknown template variable {{nope}}"
+   }
+  },
+  {
+   "name": "fill '{{}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "unknown template variable {{}}"
+   }
+  },
+  {
+   "name": "fill '{{settings.other}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{settings.other}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "unknown template variable {{settings.other}}"
+   }
+  },
+  {
+   "name": "fill '{agents}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{agents}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "{agents}"
+  },
+  {
+   "name": "fill '{{{agents}}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{{agents}}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "{claude, codex}"
+  },
+  {
+   "name": "fill '{{ag ents}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{ag ents}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "{{ag ents}}"
+  },
+  {
+   "name": "fill '{{a-b.c_d}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{a-b.c_d}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "unknown template variable {{a-b.c_d}}"
+   }
+  },
+  {
+   "name": "fill '{{agents}}{{agents}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{agents}}{{agents}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "claude, codexclaude, codex"
+  },
+  {
+   "name": "fill '{{\\nagents\\n}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{\nagents\n}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "claude, codex"
+  },
+  {
+   "name": "fill '{{ person}}'",
+   "fn": "pluginapply.fill",
+   "args": [
+    "{{ person}}",
+    {
+     "agents": "claude, codex",
+     "person": "pat@example.com",
+     "args": "$ARGUMENTS",
+     "settings.greeting": "hi"
+    }
+   ],
+   "kwargs": {},
+   "result": "pat@example.com"
+  },
+  {
+   "name": "_q 'plain'",
+   "fn": "pluginapply._q",
+   "args": [
+    "plain"
+   ],
+   "kwargs": {},
+   "result": "\"plain\""
+  },
+  {
+   "name": "_q 'say \"hi\"'",
+   "fn": "pluginapply._q",
+   "args": [
+    "say \"hi\""
+   ],
+   "kwargs": {},
+   "result": "\"say \\\"hi\\\"\""
+  },
+  {
+   "name": "_q 'back\\\\slash'",
+   "fn": "pluginapply._q",
+   "args": [
+    "back\\slash"
+   ],
+   "kwargs": {},
+   "result": "\"back\\\\slash\""
+  },
+  {
+   "name": "_q 'tab\\there'",
+   "fn": "pluginapply._q",
+   "args": [
+    "tab\there"
+   ],
+   "kwargs": {},
+   "result": "\"tab\\there\""
+  },
+  {
+   "name": "_q 'new\\nline'",
+   "fn": "pluginapply._q",
+   "args": [
+    "new\nline"
+   ],
+   "kwargs": {},
+   "result": "\"new\\nline\""
+  },
+  {
+   "name": "_q 'é ü 日本'",
+   "fn": "pluginapply._q",
+   "args": [
+    "é ü 日本"
+   ],
+   "kwargs": {},
+   "result": "\"é ü 日本\""
+  },
+  {
+   "name": "_q 'del\\x7f'",
+   "fn": "pluginapply._q",
+   "args": [
+    "del"
+   ],
+   "kwargs": {},
+   "result": "\"del\\u007f\""
+  },
+  {
+   "name": "_q '\\x00'",
+   "fn": "pluginapply._q",
+   "args": [
+    "\u0000"
+   ],
+   "kwargs": {},
+   "result": "\"\\u0000\""
+  },
+  {
+   "name": "_q 'emoji 😀'",
+   "fn": "pluginapply._q",
+   "args": [
+    "emoji 😀"
+   ],
+   "kwargs": {},
+   "result": "\"emoji 😀\""
+  },
+  {
+   "name": "template_values ['claude', 'codex'] 'pat@exampl'",
+   "fn": "pluginapply.template_values",
+   "args": [
+    [
+     "claude",
+     "codex"
+    ],
+    "pat@example.com",
+    {
+     "greeting": "hi",
+     "loud": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "agents": "claude, codex",
+    "person": "pat@example.com",
+    "settings.greeting": "hi",
+    "settings.loud": "false"
+   }
+  },
+  {
+   "name": "template_values [] 'a\\nb\\tc'",
+   "fn": "pluginapply.template_values",
+   "args": [
+    [],
+    "a\nb\tc",
+    {
+     "loud": true
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "agents": "",
+    "person": "a b c",
+    "settings.loud": "true"
+   }
+  },
+  {
+   "name": "template_values ['agy'] 'xxxxxxxxxx'",
+   "fn": "pluginapply.template_values",
+   "args": [
+    [
+     "agy"
+    ],
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    {
+     "n": 5,
+     "t": "  a   b  "
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "agents": "agy",
+    "person": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "settings.n": "5",
+    "settings.t": "a b"
+   }
+  },
+  {
+   "name": "template_values ['claude'] 'pat'",
+   "fn": "pluginapply.template_values",
+   "args": [
+    [
+     "claude"
+    ],
+    "pat",
+    {
+     "c": "a\u0000b​c"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "agents": "claude",
+    "person": "pat",
+    "settings.c": "a b c"
+   }
+  },
+  {
+   "name": "render_file claude skill",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "claude",
+    {
+     "kind": "skill",
+     "name": "tinyguy-hello",
+     "description": "Say hello to the other agents.",
+     "body": "agent/skill.md",
+     "argument_hint": "",
+     "allowed_commands": []
+    },
+    "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, grok. Person: pat@example.com. Greeting: hi.\n"
+  },
+  {
+   "name": "render_file claude command",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "claude",
+    {
+     "kind": "command",
+     "name": "hello",
+     "description": "Say \"hello\" to an agent",
+     "body": "agent/hello.md",
+     "argument_hint": "<agent>",
+     "allowed_commands": [
+      "tg-hello"
+     ]
+    },
+    "Run `hello {{args}}` and say what it printed.\n",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\nallowed-tools: Bash(tg-hello:*)\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n"
+  },
+  {
+   "name": "render_file codex skill",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "codex",
+    {
+     "kind": "skill",
+     "name": "tinyguy-hello",
+     "description": "Say hello to the other agents.",
+     "body": "agent/skill.md",
+     "argument_hint": "",
+     "allowed_commands": []
+    },
+    "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, grok. Person: pat@example.com. Greeting: hi.\n"
+  },
+  {
+   "name": "render_file codex command",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "codex",
+    {
+     "kind": "command",
+     "name": "hello",
+     "description": "Say \"hello\" to an agent",
+     "body": "agent/hello.md",
+     "argument_hint": "<agent>",
+     "allowed_commands": [
+      "tg-hello"
+     ]
+    },
+    "Run `hello {{args}}` and say what it printed.\n",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n"
+  },
+  {
+   "name": "render_file grok skill",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "grok",
+    {
+     "kind": "skill",
+     "name": "tinyguy-hello",
+     "description": "Say hello to the other agents.",
+     "body": "agent/skill.md",
+     "argument_hint": "",
+     "allowed_commands": []
+    },
+    "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, grok. Person: pat@example.com. Greeting: hi.\n"
+  },
+  {
+   "name": "render_file grok command",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "grok",
+    {
+     "kind": "command",
+     "name": "hello",
+     "description": "Say \"hello\" to an agent",
+     "body": "agent/hello.md",
+     "argument_hint": "<agent>",
+     "allowed_commands": [
+      "tg-hello"
+     ]
+    },
+    "Run `hello {{args}}` and say what it printed.\n",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\nname: hello\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\nuser-invocable: true\ndisable-model-invocation: true\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n"
+  },
+  {
+   "name": "render_file agy skill",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "agy",
+    {
+     "kind": "skill",
+     "name": "tinyguy-hello",
+     "description": "Say hello to the other agents.",
+     "body": "agent/skill.md",
+     "argument_hint": "",
+     "allowed_commands": []
+    },
+    "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, grok. Person: pat@example.com. Greeting: hi.\n"
+  },
+  {
+   "name": "render_file agy command",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "agy",
+    {
+     "kind": "command",
+     "name": "hello",
+     "description": "Say \"hello\" to an agent",
+     "body": "agent/hello.md",
+     "argument_hint": "<agent>",
+     "allowed_commands": [
+      "tg-hello"
+     ]
+    },
+    "Run `hello {{args}}` and say what it printed.\n",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\nname: hello\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello the text typed after the command` and say what it printed.\n"
+  },
+  {
+   "name": "render_file claude command, no hint, two allowed",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "claude",
+    {
+     "kind": "command",
+     "name": "odd",
+     "description": "Odd \"one\" é",
+     "body": "a.md",
+     "argument_hint": "",
+     "allowed_commands": [
+      "tg-a",
+      "tg-b"
+     ]
+    },
+    "Body {{args}}",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\ndescription: \"Odd \\\"one\\\" é\\u007f\"\nallowed-tools: Bash(tg-a:*), Bash(tg-b:*)\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nBody $ARGUMENTS"
+  },
+  {
+   "name": "render_file grok command, no hint, two allowed",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "grok",
+    {
+     "kind": "command",
+     "name": "odd",
+     "description": "Odd \"one\" é",
+     "body": "a.md",
+     "argument_hint": "",
+     "allowed_commands": [
+      "tg-a",
+      "tg-b"
+     ]
+    },
+    "Body {{args}}",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "result": "---\nname: odd\ndescription: \"Odd \\\"one\\\" é\\u007f\"\nuser-invocable: true\ndisable-model-invocation: true\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nBody $ARGUMENTS"
+  },
+  {
+   "name": "render_file: unknown variable",
+   "fn": "pluginapply.render_file",
+   "args": [
+    "hello",
+    "claude",
+    {
+     "kind": "skill",
+     "name": "tinyguy-hello",
+     "description": "Say hello to the other agents.",
+     "body": "agent/skill.md",
+     "argument_hint": "",
+     "allowed_commands": []
+    },
+    "{{secret}}",
+    {
+     "agents": "claude, grok",
+     "person": "pat@example.com",
+     "settings.greeting": "hi",
+     "settings.loud": "false"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "unknown template variable {{secret}}"
+   }
+  },
+  {
+   "name": "render_files ['claude']",
+   "fn": "pluginapply.render_files",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    "<plugin dir>",
+    [
+     "claude"
+    ],
+    "pat@example.com",
+    {
+     "greeting": "yo",
+     "loud": true
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugin_dir": {
+     "agent/skill.md": "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+     "agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    }
+   },
+   "result": {
+    ".claude/skills/tinyguy-hello/SKILL.md": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude. Person: pat@example.com. Greeting: yo.\n",
+    ".claude/commands/hello.md": "---\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\nallowed-tools: Bash(tg-hello:*)\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n"
+   }
+  },
+  {
+   "name": "render_files ['claude', 'codex', 'grok', 'agy']",
+   "fn": "pluginapply.render_files",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    "<plugin dir>",
+    [
+     "claude",
+     "codex",
+     "grok",
+     "agy"
+    ],
+    "pat@example.com",
+    {
+     "greeting": "yo",
+     "loud": true
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugin_dir": {
+     "agent/skill.md": "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+     "agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    }
+   },
+   "result": {
+    ".claude/skills/tinyguy-hello/SKILL.md": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, codex, grok, agy. Person: pat@example.com. Greeting: yo.\n",
+    ".agents/skills/tinyguy-hello/SKILL.md": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, codex, grok, agy. Person: pat@example.com. Greeting: yo.\n",
+    ".gemini/config/skills/tinyguy-hello/SKILL.md": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, codex, grok, agy. Person: pat@example.com. Greeting: yo.\n",
+    ".claude/commands/hello.md": "---\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\nallowed-tools: Bash(tg-hello:*)\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n",
+    ".codex/prompts/hello.md": "---\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n",
+    ".grok/skills/hello/SKILL.md": "---\nname: hello\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\nuser-invocable: true\ndisable-model-invocation: true\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n",
+    ".gemini/antigravity-cli/skills/hello/SKILL.md": "---\nname: hello\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello the text typed after the command` and say what it printed.\n"
+   }
+  },
+  {
+   "name": "render_files []",
+   "fn": "pluginapply.render_files",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    "<plugin dir>",
+    [],
+    "pat@example.com",
+    {
+     "greeting": "yo",
+     "loud": true
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugin_dir": {
+     "agent/skill.md": "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+     "agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "render_files ['claude', 'nope']",
+   "fn": "pluginapply.render_files",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    "<plugin dir>",
+    [
+     "claude",
+     "nope"
+    ],
+    "pat@example.com",
+    {
+     "greeting": "yo",
+     "loud": true
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugin_dir": {
+     "agent/skill.md": "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+     "agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    }
+   },
+   "result": {
+    ".claude/skills/tinyguy-hello/SKILL.md": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, nope. Person: pat@example.com. Greeting: yo.\n",
+    ".claude/commands/hello.md": "---\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\nallowed-tools: Bash(tg-hello:*)\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n"
+   }
+  },
+  {
+   "name": "check_templates: fine",
+   "fn": "pluginapply.check_templates",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    "<plugin dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugin_dir": {
+     "agent/skill.md": "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+     "agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    }
+   },
+   "result": null
+  },
+  {
+   "name": "check_templates: unknown variable",
+   "fn": "pluginapply.check_templates",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    "<plugin dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugin_dir": {
+     "agent/skill.md": "{{settings.nope}}",
+     "agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    }
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "unknown template variable {{settings.nope}}"
+   }
+  },
+  {
+   "name": "check_templates: a missing body",
+   "fn": "pluginapply.check_templates",
+   "args": [
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    },
+    "<empty plugin dir>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "FileNotFoundError",
+    "message": "[Errno 2] No such file or directory: '<TMP>/pdir-52/agent/skill.md'"
+   }
+  },
+  {
+   "name": "person_plan",
+   "fn": "pluginapply.person_plan",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\"]\n\n[agents]\ngrok = true\n"
+    },
+    {
+     "installed": {
+      "hello": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {
+      "hello": {
+       "greeting": "yo"
+      }
+     },
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {
+      "gone": [
+       ".claude/skills/gone/SKILL.md",
+       ".claude/commands/gone.md"
+      ]
+     },
+     "commands": {},
+     "blocked": {}
+    },
+    "pat@example.com",
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\"]\n\n[agents]\ngrok = true\n",
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/1.0.0/agent/skill.md": "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+     "hello/1.0.0/agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    }
+   },
+   "result": [
+    [
+     "gone",
+     {},
+     [
+      ".claude/skills/gone/SKILL.md",
+      ".claude/commands/gone.md"
+     ],
+     [
+      "gone"
+     ]
+    ],
+    [
+     "hello",
+     {
+      ".claude/skills/tinyguy-hello/SKILL.md": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, grok. Person: pat@example.com. Greeting: yo.\n",
+      ".agents/skills/tinyguy-hello/SKILL.md": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, grok. Person: pat@example.com. Greeting: yo.\n",
+      ".claude/commands/hello.md": "---\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\nallowed-tools: Bash(tg-hello:*)\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n",
+      ".grok/skills/hello/SKILL.md": "---\nname: hello\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\nuser-invocable: true\ndisable-model-invocation: true\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n"
+     },
+     [
+      ".agents/skills/tinyguy-hello/SKILL.md",
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md",
+      ".codex/prompts/hello.md",
+      ".gemini/antigravity-cli/skills/hello/SKILL.md",
+      ".gemini/config/skills/tinyguy-hello/SKILL.md",
+      ".grok/skills/hello/SKILL.md"
+     ],
+     [
+      "hello",
+      "tinyguy-hello"
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "person_plan only=gone",
+   "fn": "pluginapply.person_plan",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\"]\n\n[agents]\ngrok = true\n"
+    },
+    {
+     "installed": {
+      "hello": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {
+      "hello": {
+       "greeting": "yo"
+      }
+     },
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {
+      "gone": [
+       ".claude/skills/gone/SKILL.md",
+       ".claude/commands/gone.md"
+      ]
+     },
+     "commands": {},
+     "blocked": {}
+    },
+    "pat@example.com",
+    "<root>"
+   ],
+   "kwargs": {
+    "only": "gone"
+   },
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\"]\n\n[agents]\ngrok = true\n",
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/1.0.0/agent/skill.md": "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+     "hello/1.0.0/agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    }
+   },
+   "result": [
+    [
+     "gone",
+     {},
+     [
+      ".claude/skills/gone/SKILL.md",
+      ".claude/commands/gone.md"
+     ],
+     [
+      "gone"
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "person_plan: nothing on, nothing recorded",
+   "fn": "pluginapply.person_plan",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = []\n\n[agents]\ngrok = true\n"
+    },
+    {
+     "installed": {
+      "hello": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    },
+    "pat@example.com",
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\"]\n\n[agents]\ngrok = true\n",
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/1.0.0/agent/skill.md": "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+     "hello/1.0.0/agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "sync_person",
+   "fn": "pluginapply.sync_person",
+   "args": [
+    "<USER>",
+    "<home>",
+    "pat@example.com",
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\"]\n\n[agents]\ngrok = true\n"
+    },
+    {
+     "installed": {
+      "hello": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {
+      "hello": {
+       "greeting": "yo"
+      }
+     },
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {
+      "gone": [
+       ".claude/skills/gone/SKILL.md",
+       ".claude/commands/gone.md"
+      ]
+     },
+     "commands": {},
+     "blocked": {}
+    },
+    "<run_as: calls the function itself>",
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\"]\n\n[agents]\ngrok = true\n",
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/1.0.0/agent/skill.md": "Agents here: {{agents}}. Person: {{person}}. Greeting: {{settings.greeting}}.\n",
+     "hello/1.0.0/agent/hello.md": "Run `hello {{args}}` and say what it printed.\n"
+    },
+    "home": {
+     ".claude/skills/gone/SKILL.md": "x\\n<mark line of gone>\\n",
+     ".claude/commands/hello.md": "my own\\n (the person's own)",
+     ".claude/commands/gone.md": "mine, quoting tinyguy:gone\\n"
+    }
+   },
+   "result": {
+    "lines": [
+     "gone files: removed ~/.claude/skills/gone/SKILL.md",
+     "hello files: wrote ~/.agents/skills/tinyguy-hello/SKILL.md, ~/.claude/skills/tinyguy-hello/SKILL.md, ~/.grok/skills/hello/SKILL.md; left their own ~/.claude/commands/hello.md"
+    ],
+    "home": {
+     ".agents/skills/tinyguy-hello/SKILL.md": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, grok. Person: pat@example.com. Greeting: yo.\n",
+     ".claude/commands/gone.md": "mine, quoting tinyguy:gone\n",
+     ".claude/commands/hello.md": "my own\n",
+     ".claude/skills/tinyguy-hello/SKILL.md": "---\nname: tinyguy-hello\ndescription: \"Say hello to the other agents.\"\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nAgents here: claude, grok. Person: pat@example.com. Greeting: yo.\n",
+     ".grok/skills/hello/SKILL.md": "---\nname: hello\ndescription: \"Say \\\"hello\\\" to an agent\"\nargument-hint: \"<agent>\"\nuser-invocable: true\ndisable-model-invocation: true\n---\n<!-- tinyguy:hello: written by Tiny Guy while the hello plugin is on; it is removed when the plugin is turned off. -->\n\nRun `hello $ARGUMENTS` and say what it printed.\n"
+    }
+   },
+   "note": "run_as here calls agents.u_sync_marked in-process (the job uses provision.run_as as the person)"
+  },
+  {
+   "name": "handler_env: no test paths",
+   "fn": "pluginapply.handler_env",
+   "args": [
+    [
+     "pat",
+     "x",
+     1001,
+     1002,
+     "Pat",
+     "/home/pat",
+     "/bin/bash"
+    ],
+    "hello",
+    "/opt/tinyguy/plugins/hello/1.0.0"
+   ],
+   "kwargs": {},
+   "setup": {
+    "environ": {
+     "TINYGUY_CONFIG": "",
+     "TINYGUY_PLUGINS_STATE": "",
+     "TINYGUY_PLUGINS_DIR": ""
+    }
+   },
+   "result": {
+    "HOME": "/home/pat",
+    "USER": "pat",
+    "LOGNAME": "pat",
+    "LANG": "C.UTF-8",
+    "PATH": "/usr/local/bin:/usr/bin:/bin",
+    "XDG_RUNTIME_DIR": "/run/user/1001",
+    "TINYGUY_CORE": "<REPO>",
+    "TINYGUY_PLUGIN": "hello",
+    "TINYGUY_PLUGIN_DIR": "/opt/tinyguy/plugins/hello/1.0.0"
+   }
+  },
+  {
+   "name": "handler_env: test paths passed on",
+   "fn": "pluginapply.handler_env",
+   "args": [
+    [
+     "pat",
+     "x",
+     1001,
+     1002,
+     "Pat",
+     "/home/pat",
+     "/bin/bash"
+    ],
+    "hello",
+    "/opt/tinyguy/plugins/hello/1.0.0"
+   ],
+   "kwargs": {},
+   "setup": {
+    "environ": {
+     "TINYGUY_CONFIG": "/etc/tinyguy/test.toml",
+     "TINYGUY_PLUGINS_STATE": "/srv/plugins.json",
+     "TINYGUY_PLUGINS_DIR": "",
+     "TINYGUY_PLUGINS_JOB": "/srv/job.json"
+    }
+   },
+   "result": {
+    "HOME": "/home/pat",
+    "USER": "pat",
+    "LOGNAME": "pat",
+    "LANG": "C.UTF-8",
+    "PATH": "/usr/local/bin:/usr/bin:/bin",
+    "XDG_RUNTIME_DIR": "/run/user/1001",
+    "TINYGUY_CORE": "<REPO>",
+    "TINYGUY_PLUGIN": "hello",
+    "TINYGUY_PLUGIN_DIR": "/opt/tinyguy/plugins/hello/1.0.0",
+    "TINYGUY_CONFIG": "/etc/tinyguy/test.toml",
+    "TINYGUY_PLUGINS_STATE": "/srv/plugins.json"
+   }
+  },
+  {
+   "name": "handler_command: no scope",
+   "fn": "pluginapply.handler_command",
+   "args": [
+    {
+     "pw_name": "pat",
+     "pw_uid": 1001,
+     "pw_gid": 1002,
+     "pw_dir": "/home/pat"
+    },
+    "/opt/x/handle",
+    "tinyguy-plugin-hello-abc",
+    false
+   ],
+   "kwargs": {},
+   "result": [
+    "/opt/x/handle"
+   ]
+  },
+  {
+   "name": "handler_command: scope",
+   "fn": "pluginapply.handler_command",
+   "args": [
+    {
+     "pw_name": "pat",
+     "pw_uid": 1001,
+     "pw_gid": 1002,
+     "pw_dir": "/home/pat"
+    },
+    "/opt/x/handle",
+    "tinyguy-plugin-hello-abc",
+    true
+   ],
+   "kwargs": {},
+   "result": [
+    "systemd-run",
+    "--scope",
+    "--quiet",
+    "--unit=tinyguy-plugin-hello-abc",
+    "--slice=user-1001.slice",
+    "--property=MemoryMax=512M",
+    "--property=TasksMax=64",
+    "--property=RuntimeMaxSec=25",
+    "--",
+    "setpriv",
+    "--reuid=1001",
+    "--regid=1002",
+    "--init-groups",
+    "--inh-caps=-all",
+    "--bounding-set=-all",
+    "--no-new-privs",
+    "--",
+    "/opt/x/handle"
+   ]
+  },
+  {
+   "name": "call_handler hello {}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "hello"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "result": {
+    "ok": "hello"
+   }
+  },
+  {
+   "name": "call_handler badge {}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "badge"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "result": {
+    "count": 3
+   }
+  },
+  {
+   "name": "call_handler echo {}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "echo"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "result": {
+    "request": {
+     "action": "echo"
+    },
+    "context": {
+     "login": "pat@example.com",
+     "unix": "pat",
+     "role": "member",
+     "session": null,
+     "settings": {},
+     "agents": []
+    },
+    "plugin": {
+     "id": "hello",
+     "version": "1.0.0"
+    }
+   }
+  },
+  {
+   "name": "call_handler refuse {}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "refuse"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "result": {
+    "error": "no, not now"
+   }
+  },
+  {
+   "name": "call_handler text {}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "text"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "the hello plugin's handler didn't answer with JSON"
+   }
+  },
+  {
+   "name": "call_handler list {}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "list"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "the hello plugin's handler didn't answer with an object"
+   }
+  },
+  {
+   "name": "call_handler fail {}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "fail"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "the hello plugin's handler failed (exit 4)"
+   }
+  },
+  {
+   "name": "call_handler big {}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "big"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "the hello plugin's handler answered with more than 256 KB"
+   }
+  },
+  {
+   "name": "call_handler sleep {'timeout': 1}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "sleep"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false,
+    "timeout": 1
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "the hello plugin's handler took longer than 20 seconds"
+   }
+  },
+  {
+   "name": "call_handler big {'cap': 1048576}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "big"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false,
+    "cap": 1048576
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "the hello plugin's handler didn't answer with JSON"
+   }
+  },
+  {
+   "name": "call_handler hello {'cap': 5}",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<plugin dir>",
+    {
+     "api": 1,
+     "plugin": {
+      "id": "hello",
+      "version": "1.0.0"
+     },
+     "request": {
+      "action": "hello"
+     },
+     "context": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "session": null,
+      "settings": {},
+      "agents": []
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false,
+    "cap": 5
+   },
+   "setup": {
+    "handle": "HANDLE in record.py (by action)"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "the hello plugin's handler answered with more than 0 KB"
+   }
+  },
+  {
+   "name": "call_handler: no handle program",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "<USER>",
+    "hello",
+    "<empty dir>",
+    {
+     "request": {
+      "action": "x"
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "error": {
+    "type": "FileNotFoundError",
+    "message": "[Errno 2] No such file or directory: '<TMP>/nohandle-57/handle'"
+   }
+  },
+  {
+   "name": "call_handler: someone else (not root)",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "root",
+    "hello",
+    "<plugin dir>",
+    {
+     "request": {
+      "action": "x"
+     }
+    }
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "only root can run a handler as root"
+   },
+   "note": "the recorder doesn't run as root"
+  },
+  {
+   "name": "call_handler: no such account",
+   "fn": "pluginapply.call_handler",
+   "args": [
+    "nobody-here-x",
+    "hello",
+    "<plugin dir>",
+    {}
+   ],
+   "kwargs": {
+    "scope": false
+   },
+   "error": {
+    "type": "KeyError",
+    "message": "\"getpwnam(): name not found: 'nobody-here-x'\""
+   }
+  }
+ ]
+}

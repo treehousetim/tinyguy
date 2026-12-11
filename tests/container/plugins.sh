@@ -9,7 +9,8 @@
 # are copied into a temporary folder and committed there (this checkout as release v0.18.0,
 # the plugins with the tag messaging/v1.0.0), so uncommitted changes are what gets tested and
 # neither repository is touched. Tiny Guy is installed as tests/container/run.sh does it (a
-# stand-in tailnet, a made-up DNS credential), then, as root in the container:
+# stand-in tailnet, a made-up DNS credential), then, as root in the container (in-process:
+# the tests/container/tgtest program, built for the container):
 #   1. the plugins' copy as a root-owned source, file:///srv/plugins-src; messaging requested
 #      (as migration 0001 does), offered by the daily check (no [upgrade] auto) with its
 #      commit, and installed from the request (which turns it on) through the root helper;
@@ -49,6 +50,10 @@ snapshot() {   # <working tree> <copy> <tag>
 }
 snapshot "$HERE" "$WORK/core" v0.18.0
 snapshot "$PLUGINS" "$WORK/plugins" messaging/v1.0.0
+# Tiny Guy's code in-process, as root (tgtest), built here for the container's Linux; it sits
+# in /src, next to the committed tree.
+GOOS=linux GOARCH=$(docker version -f '{{.Server.Arch}}') CGO_ENABLED=0 \
+  go -C "$HERE" build -tags containertest -o "$WORK/core/tgtest" ./tests/container/tgtest
 echo "==> core $(git -C "$WORK/core" describe --tags), plugins $(git -C "$WORK/plugins" describe --tags)"
 
 docker build -q -t tg-installer-test -f - "$HERE/tests/container" >/dev/null <<'DOCKER'
@@ -91,43 +96,12 @@ docker exec "$NAME" test -L /opt/tinyguy/core
 
 echo "==> a person, a project and a second agent"
 docker exec "$NAME" bash -c 'apt-get install -y -qq tmux >/dev/null && { id pat >/dev/null 2>&1 || useradd -m -s /bin/bash pat; }'
-docker exec "$NAME" bash -c 'cd /home/tinyguy/tinyguy && PYTHONPATH=lib python3 - <<"PY"
-from pathlib import Path
-from tinyguy import config as cfg, users as usr
-p = Path("/etc/tinyguy/config.toml")
-text = cfg.replace_table(p.read_text(), "agents", "agy = true\ngrok = true\n")
-p.write_text(text + "\n[[project]]\nname = \"web\"\nrepo = \"acme/web\"\n")
-cfg.load()
-reg = usr.Registry.load()
-if not reg.by_login("pat@example.com"):
-    reg.users.append(usr.User(login="pat@example.com", unix="pat", role="member", status="active"))
-    reg.save()
-PY'
+# [agents] agy and grok on; [[project]] web (acme/web); pat an active member
+docker exec "$NAME" /src/tgtest agents-and-project
 
 echo "==> messaging requested, offered with its commit, installed from the request"
 docker exec "$NAME" bash -c 'cp -a /plugins-src /srv/plugins-src && chown -R root:root /srv/plugins-src && chmod -R go-w /srv/plugins-src'
-docker exec "$NAME" bash -c 'cd /home/tinyguy/tinyguy && PYTHONPATH=lib python3 - <<"PY"
-from tinyguy import pluginjob, provision
-h = provision.Helper(jobs_inline=True)
-A = {"actor": "container-test@example.com", "role": "admin"}
-src = "file:///srv/plugins-src"
-r = h.handle({**A, "op": "plugins_sources", "sources": [src]})
-assert r["ok"], r
-pluginjob.request(pluginjob.Where(), "messaging", src, True, "container test")
-said = []
-pluginjob.daily(h, pluginjob.Where(), said.append, auto=False)
-print("\n".join(said))
-assert any("install it in Settings" in line for line in said), said
-[req] = h.handle({**A, "op": "plugins_list"})["requests"]
-print("request:", req)
-assert req["version"] == "1.0.0" and len(req["commit"]) == 40 and req["on"], req
-assert h.handle({**A, "op": "plugins_list"})["installed"] == {}
-r = h.handle({**A, "op": "plugins_install", "id": "messaging", "source": src, "version": "1.0.0", "commit": req["commit"]})
-job = pluginjob.read_job()
-print(r, "\n" + job.get("output", ""))
-assert r.get("ok") and not job.get("error"), job.get("error")
-assert "pat@example.com" not in job["output"]
-PY'
+docker exec "$NAME" /src/tgtest plugins-request file:///srv/plugins-src
 
 echo "==> the links and pat's files"
 docker exec "$NAME" bash -c '
@@ -149,29 +123,7 @@ docker exec "$NAME" bash -c '
   echo ok'
 
 echo "==> a handler in a scope of pat's user slice"
-docker exec "$NAME" bash -c 'loginctl enable-linger pat && sleep 2 && cd /home/tinyguy/tinyguy && SECRET_TOKEN=x PYTHONPATH=lib python3 - <<"PY"
-import grp, json, os, tempfile
-from pathlib import Path
-from tinyguy import pluginapply as pa
-d = Path(tempfile.mkdtemp(dir="/opt/tinyguy"))
-os.chmod(d, 0o755)
-(d / "handle").write_text("""#!/usr/bin/python3
-import json, os, sys
-sys.stdin.read()
-print(json.dumps({"groups": sorted(os.getgroups()), "uid": os.getuid(), "cgroup": open("/proc/self/cgroup").read().strip(),
-                  "env": sorted(os.environ)}))
-""")
-os.chmod(d / "handle", 0o755)
-assert pa.use_scope()
-a = pa.call_handler("pat", "probe", d, {"request": {}})
-print(a)
-pw = __import__("pwd").getpwnam("pat")
-assert a["uid"] == pw.pw_uid
-assert a["groups"] == sorted(set(os.getgrouplist("pat", pw.pw_gid))), a["groups"]
-assert "user-%d.slice" % pw.pw_uid in a["cgroup"] and "tinyguy-plugin-probe-" in a["cgroup"], a["cgroup"]
-assert "SECRET_TOKEN" not in a["env"] and "TINYGUY_PLUGIN" in a["env"], a["env"]
-import shutil; shutil.rmtree(d)
-PY'
+docker exec "$NAME" bash -c 'loginctl enable-linger pat && sleep 2 && /src/tgtest handler-probe'
 
 echo "==> an ask and its reply in pat's agent terminal"
 docker exec -u pat -w /home/pat "$NAME" bash -lc '
@@ -186,24 +138,11 @@ docker exec -u pat -w /home/pat "$NAME" bash -lc '
   [ "$(cat "$out")" = "$(printf "[answer from agy]\nforty-two\nexit 0")" ]'
 
 echo "==> the Messages panel's handler, as pat"
-docker exec "$NAME" bash -c 'cd /home/tinyguy/tinyguy && PYTHONPATH=lib python3 - <<"PY"
-from tinyguy import provision
-h = provision.Helper()
-r = h.handle({"op": "plugin_call", "login": "pat@example.com", "id": "messaging", "name": "web",
-              "request": {"action": "thread"}})
-kinds = [(m["kind"], m["from"], m["to"]) for m in r["answer"]["messages"]]
-print(kinds)
-assert ("ask", "claude", "agy") in kinds and ("reply", "agy", "claude") in kinds, r
-assert r["answer"]["pending"] == 0
-PY'
+docker exec "$NAME" /src/tgtest plugin-call
 
 echo "==> turned off"
-docker exec "$NAME" bash -c 'cd /home/tinyguy/tinyguy && PYTHONPATH=lib python3 - <<"PY"
-from tinyguy import pluginjob, provision
-h = provision.Helper(jobs_inline=True)
-r = h.handle({"op": "plugins_on", "actor": "container-test@example.com", "role": "admin", "id": "messaging", "on": False})
-assert r["ok"] and not pluginjob.read_job()["error"], pluginjob.read_job()
-PY
+docker exec "$NAME" /src/tgtest plugins-off
+docker exec "$NAME" bash -c '
   set -e
   for t in tg-tell tg-ask tg-reply tg-read; do [ ! -e /opt/tinyguy/bin/$t ]; done
   ! grep -rqs "tinyguy:messaging" /home/pat/.claude /home/pat/.agents /home/pat/.gemini

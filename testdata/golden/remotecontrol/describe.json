@@ -1,0 +1,967 @@
+{
+ "module": "tinyguy.remotecontrol",
+ "note": "describe(name, facts, now, want). Note Python treats true/false as ints: an activity or started of true counts as 1 (see the 'bool' cases).",
+ "cases": [
+  {
+   "name": "off",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": false
+    },
+    1000000,
+    "example · web · main"
+   ],
+   "kwargs": {},
+   "result": {
+    "on": false,
+    "state": "off",
+    "session_name": "example · web · main",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "off with everything",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": false,
+     "activity": 1000000,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     }
+    },
+    1000000,
+    "w"
+   ],
+   "kwargs": {},
+   "result": {
+    "on": false,
+    "state": "off",
+    "session_name": "w",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "missing on",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {},
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": false,
+    "state": "off",
+    "session_name": "",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "on truthy 1",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": 1
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "on string",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": "yes"
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "offline bare",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "offline want",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true
+    },
+    1000000,
+    "example · web · main"
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "example · web · main",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "offline activity",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 999995
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude",
+    "last_activity": 999995
+   }
+  },
+  {
+   "name": "offline activity zero",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 0
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "offline activity negative",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": -1
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "offline activity string",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": "5"
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "offline activity float",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 5.0
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "offline activity bool",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": true
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude",
+    "last_activity": true
+   }
+  },
+  {
+   "name": "offline empty process",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "process": {},
+     "activity": 7
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude",
+    "last_activity": 7
+   }
+  },
+  {
+   "name": "offline null process",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "process": null
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude"
+   }
+  },
+  {
+   "name": "connected full",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 999990,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     },
+     "pointer": {
+      "session_id": "cse_01X",
+      "pid": 42
+     }
+    },
+    1000000,
+    "want"
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 999990,
+    "url": "https://claude.ai/code/session_01X"
+   }
+  },
+  {
+   "name": "idle at IDLE_AFTER",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 999700,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "idle",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 999700
+   }
+  },
+  {
+   "name": "connected just under IDLE_AFTER",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 999701,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 999701
+   }
+  },
+  {
+   "name": "connected no activity",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100
+   }
+  },
+  {
+   "name": "connected activity zero",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 0,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100
+   }
+  },
+  {
+   "name": "connected activity future",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000100,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 1000100
+   }
+  },
+  {
+   "name": "idle activity bool",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": true,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "idle",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": true
+   }
+  },
+  {
+   "name": "process no session_name keeps want",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 1
+     }
+    },
+    1000000,
+    "want"
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "want",
+    "agent": "claude",
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "process empty session_name keeps want",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 1,
+      "session_name": ""
+     }
+    },
+    1000000,
+    "want"
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "want",
+    "agent": "claude",
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "process started None",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 1,
+      "session_name": "s",
+      "started": null
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "s",
+    "agent": "claude",
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "process started string",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 1,
+      "session_name": "s",
+      "started": "5"
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "s",
+    "agent": "claude",
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "process started zero",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 1,
+      "session_name": "s",
+      "started": 0
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "s",
+    "agent": "claude",
+    "started_at": 0,
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "process started bool",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 1,
+      "started": false
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "",
+    "agent": "claude",
+    "started_at": false,
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "pointer other pid",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     },
+     "pointer": {
+      "session_id": "cse_01X",
+      "pid": 7
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "pointer null pid",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     },
+     "pointer": {
+      "session_id": "cse_01X",
+      "pid": null
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 1000000,
+    "url": "https://claude.ai/code/session_01X"
+   }
+  },
+  {
+   "name": "pointer no pid key",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     },
+     "pointer": {
+      "session_id": "session_01X"
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 1000000,
+    "url": "https://claude.ai/code/session_01X"
+   }
+  },
+  {
+   "name": "pointer bad id",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     },
+     "pointer": {
+      "session_id": "a/b",
+      "pid": 42
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "pointer empty id",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     },
+     "pointer": {
+      "session_id": "",
+      "pid": 42
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "pointer null",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     },
+     "pointer": null
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "pointer while offline ignored",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "pointer": {
+      "session_id": "cse_01X",
+      "pid": null
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude",
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "pointer pid string vs int",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "pid": 42,
+      "session_name": "tg-OWNx-main",
+      "started": 999100
+     },
+     "pointer": {
+      "session_id": "cse_01X",
+      "pid": "42"
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "tg-OWNx-main",
+    "agent": "claude",
+    "started_at": 999100,
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "process without pid, pointer pid set",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "session_name": "s"
+     },
+     "pointer": {
+      "session_id": "cse_1",
+      "pid": 3
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "s",
+    "agent": "claude",
+    "last_activity": 1000000
+   }
+  },
+  {
+   "name": "process without pid, pointer pid null",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true,
+     "activity": 1000000,
+     "process": {
+      "session_name": "s"
+     },
+     "pointer": {
+      "session_id": "cse_1",
+      "pid": null
+     }
+    },
+    1000000,
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "connected",
+    "session_name": "s",
+    "agent": "claude",
+    "last_activity": 1000000,
+    "url": "https://claude.ai/code/session_1"
+   }
+  },
+  {
+   "name": "default want",
+   "fn": "remotecontrol.describe",
+   "args": [
+    "web",
+    {
+     "on": true
+    },
+    1000000
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "offline",
+    "session_name": "",
+    "agent": "claude"
+   }
+  }
+ ]
+}

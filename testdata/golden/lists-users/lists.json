@@ -1,0 +1,8026 @@
+{
+ "module": "tinyguy.lists",
+ "source": "lib/tinyguy/lists.py",
+ "note": "Golden cases for lib/tinyguy/lists.py. See record.py's docstring for the argument encoding. Error messages from json (parse 'not JSON (...)') and OSError strerror are Python/OS wording; a Go port may match only the prefix.",
+ "cases": [
+  {
+   "name": "distinct empty",
+   "fn": "lists.distinct",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "distinct keeps first spelling",
+   "fn": "lists.distinct",
+   "args": [
+    [
+     "Org/web",
+     "org/WEB",
+     "Org/api",
+     "ORG/API",
+     "x/y"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "Org/web",
+    "Org/api",
+    "x/y"
+   ]
+  },
+  {
+   "name": "distinct already distinct",
+   "fn": "lists.distinct",
+   "args": [
+    [
+     "b/b",
+     "a/a"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "b/b",
+    "a/a"
+   ]
+  },
+  {
+   "name": "distinct all same",
+   "fn": "lists.distinct",
+   "args": [
+    [
+     "A/b",
+     "a/B",
+     "a/b"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "A/b"
+   ]
+  },
+  {
+   "name": "_when value 0 (0)",
+   "fn": "lists._when",
+   "args": [
+    0
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_when value 1 (5)",
+   "fn": "lists._when",
+   "args": [
+    5
+   ],
+   "kwargs": {},
+   "result": 5
+  },
+  {
+   "name": "_when value 2 (1765000000)",
+   "fn": "lists._when",
+   "args": [
+    1765000000
+   ],
+   "kwargs": {},
+   "result": 1765000000
+  },
+  {
+   "name": "_when value 3 (-1)",
+   "fn": "lists._when",
+   "args": [
+    -1
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_when value 4 (true)",
+   "fn": "lists._when",
+   "args": [
+    true
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_when value 5 (false)",
+   "fn": "lists._when",
+   "args": [
+    false
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_when value 6 (1.5)",
+   "fn": "lists._when",
+   "args": [
+    1.5
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_when value 7 (\"12\")",
+   "fn": "lists._when",
+   "args": [
+    "12"
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_when value 8 (null)",
+   "fn": "lists._when",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_when value 9 ([1])",
+   "fn": "lists._when",
+   "args": [
+    [
+     1
+    ]
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "copy found",
+   "fn": "lists.PersonalList.copy",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "api"
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "api",
+    "repo": "Org/api",
+    "label": "api",
+    "added_by": "",
+    "branch": "",
+    "source": "",
+    "origin": "catalog",
+    "added": 0,
+    "removed_at": 0
+   }
+  },
+  {
+   "name": "copy of a group name raises KeyError",
+   "fn": "lists.PersonalList.copy",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "shop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'shop'",
+    "key": "shop"
+   }
+  },
+  {
+   "name": "copy missing raises KeyError",
+   "fn": "lists.PersonalList.copy",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "nope"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'nope'",
+    "key": "nope"
+   }
+  },
+  {
+   "name": "copy on empty list",
+   "fn": "lists.PersonalList.copy",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'web'",
+    "key": "web"
+   }
+  },
+  {
+   "name": "group found",
+   "fn": "lists.PersonalList.group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "shop"
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "shop",
+    "label": "Shop",
+    "members": [
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "label": "api",
+      "added_by": "",
+      "branch": "",
+      "source": "",
+      "origin": "catalog",
+      "added": 0,
+      "removed_at": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "label": "web (next)",
+      "added_by": "",
+      "branch": "next",
+      "source": "",
+      "origin": "list",
+      "added": 0,
+      "removed_at": 0
+     }
+    ],
+    "source": "",
+    "added_by": "",
+    "formerly": [],
+    "catalog": "shop"
+   }
+  },
+  {
+   "name": "group: a copy name is not a group",
+   "fn": "lists.PersonalList.group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "group missing",
+   "fn": "lists.PersonalList.group",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    "shop"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "workspace_of member",
+   "fn": "lists.PersonalList.workspace_of",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "web-2"
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "shop",
+    "label": "Shop",
+    "members": [
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "label": "api",
+      "added_by": "",
+      "branch": "",
+      "source": "",
+      "origin": "catalog",
+      "added": 0,
+      "removed_at": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "label": "web (next)",
+      "added_by": "",
+      "branch": "next",
+      "source": "",
+      "origin": "list",
+      "added": 0,
+      "removed_at": 0
+     }
+    ],
+    "source": "",
+    "added_by": "",
+    "formerly": [],
+    "catalog": "shop"
+   }
+  },
+  {
+   "name": "workspace_of outside",
+   "fn": "lists.PersonalList.workspace_of",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "workspace_of group name itself",
+   "fn": "lists.PersonalList.workspace_of",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "shop"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "workspace_of unknown",
+   "fn": "lists.PersonalList.workspace_of",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "zzz"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "workspace_of in second group",
+   "fn": "lists.PersonalList.workspace_of",
+   "args": [
+    {
+     "unix": "bob",
+     "copies": [
+      {
+       "name": "a",
+       "repo": "O/a",
+       "label": "a"
+      },
+      {
+       "name": "b",
+       "repo": "O/b",
+       "label": "b"
+      },
+      {
+       "name": "c",
+       "repo": "O/c",
+       "label": "c"
+      },
+      {
+       "name": "d",
+       "repo": "O/d",
+       "label": "d"
+      },
+      {
+       "name": "e",
+       "repo": "O/e",
+       "label": "e"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g1",
+       "members": [
+        "b",
+        "d"
+       ]
+      },
+      {
+       "name": "g2",
+       "members": [
+        "e"
+       ],
+       "formerly": [
+        "old"
+       ]
+      }
+     ]
+    },
+    "e"
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "g2",
+    "label": "g2",
+    "members": [
+     {
+      "name": "e",
+      "repo": "O/e",
+      "label": "e",
+      "added_by": "",
+      "branch": "",
+      "source": "",
+      "origin": "",
+      "added": 0,
+      "removed_at": 0
+     }
+    ],
+    "source": "",
+    "added_by": "",
+    "formerly": [
+     "old"
+    ],
+    "catalog": ""
+   }
+  },
+  {
+   "name": "sessions sample",
+   "fn": "lists.PersonalList.sessions",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "web",
+    "shop",
+    "solo"
+   ]
+  },
+  {
+   "name": "sessions two groups",
+   "fn": "lists.PersonalList.sessions",
+   "args": [
+    {
+     "unix": "bob",
+     "copies": [
+      {
+       "name": "a",
+       "repo": "O/a",
+       "label": "a"
+      },
+      {
+       "name": "b",
+       "repo": "O/b",
+       "label": "b"
+      },
+      {
+       "name": "c",
+       "repo": "O/c",
+       "label": "c"
+      },
+      {
+       "name": "d",
+       "repo": "O/d",
+       "label": "d"
+      },
+      {
+       "name": "e",
+       "repo": "O/e",
+       "label": "e"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g1",
+       "members": [
+        "b",
+        "d"
+       ]
+      },
+      {
+       "name": "g2",
+       "members": [
+        "e"
+       ],
+       "formerly": [
+        "old"
+       ]
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "a",
+    "g1",
+    "c",
+    "g2"
+   ]
+  },
+  {
+   "name": "sessions empty",
+   "fn": "lists.PersonalList.sessions",
+   "args": [
+    {
+     "unix": "alice"
+    }
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "sessions group whose members come late",
+   "fn": "lists.PersonalList.sessions",
+   "args": [
+    {
+     "unix": "x",
+     "copies": [
+      {
+       "name": "z",
+       "repo": "O/z",
+       "label": "z"
+      },
+      {
+       "name": "y",
+       "repo": "O/y",
+       "label": "y"
+      },
+      {
+       "name": "x",
+       "repo": "O/x",
+       "label": "x"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g",
+       "members": [
+        "x",
+        "y"
+       ]
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "z",
+    "g"
+   ]
+  },
+  {
+   "name": "session copy",
+   "fn": "lists.PersonalList.session",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "web",
+    "repo": "Org/web",
+    "label": "Web",
+    "added_by": "",
+    "branch": "",
+    "source": "",
+    "origin": "catalog",
+    "added": 1,
+    "removed_at": 0
+   }
+  },
+  {
+   "name": "session group",
+   "fn": "lists.PersonalList.session",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "shop"
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "shop",
+    "label": "Shop",
+    "members": [
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "label": "api",
+      "added_by": "",
+      "branch": "",
+      "source": "",
+      "origin": "catalog",
+      "added": 0,
+      "removed_at": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "label": "web (next)",
+      "added_by": "",
+      "branch": "next",
+      "source": "",
+      "origin": "list",
+      "added": 0,
+      "removed_at": 0
+     }
+    ],
+    "source": "",
+    "added_by": "",
+    "formerly": [],
+    "catalog": "shop"
+   }
+  },
+  {
+   "name": "session member gives group",
+   "fn": "lists.PersonalList.session",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "api"
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "shop",
+    "label": "Shop",
+    "members": [
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "label": "api",
+      "added_by": "",
+      "branch": "",
+      "source": "",
+      "origin": "catalog",
+      "added": 0,
+      "removed_at": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "label": "web (next)",
+      "added_by": "",
+      "branch": "next",
+      "source": "",
+      "origin": "list",
+      "added": 0,
+      "removed_at": 0
+     }
+    ],
+    "source": "",
+    "added_by": "",
+    "formerly": [],
+    "catalog": "shop"
+   }
+  },
+  {
+   "name": "session missing",
+   "fn": "lists.PersonalList.session",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "nope"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'nope'",
+    "key": "nope"
+   }
+  },
+  {
+   "name": "session on empty",
+   "fn": "lists.PersonalList.session",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    "x"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'x'",
+    "key": "x"
+   }
+  },
+  {
+   "name": "repos sample",
+   "fn": "lists.PersonalList.repos",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "Org/web",
+    "Org/api",
+    "Other/solo"
+   ]
+  },
+  {
+   "name": "repos empty",
+   "fn": "lists.PersonalList.repos",
+   "args": [
+    {
+     "unix": "alice"
+    }
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "names sample",
+   "fn": "lists.PersonalList.names",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "api",
+    "shop",
+    "solo",
+    "web",
+    "web-2"
+   ]
+  },
+  {
+   "name": "names empty",
+   "fn": "lists.PersonalList.names",
+   "args": [
+    {
+     "unix": "alice"
+    }
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "copies_of case-insensitive",
+   "fn": "lists.PersonalList.copies_of",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "ORG/web"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "name": "web",
+     "repo": "Org/web",
+     "label": "Web",
+     "added_by": "",
+     "branch": "",
+     "source": "",
+     "origin": "catalog",
+     "added": 1,
+     "removed_at": 0
+    },
+    {
+     "name": "web-2",
+     "repo": "org/WEB",
+     "label": "web (next)",
+     "added_by": "",
+     "branch": "next",
+     "source": "",
+     "origin": "list",
+     "added": 0,
+     "removed_at": 0
+    }
+   ]
+  },
+  {
+   "name": "copies_of one",
+   "fn": "lists.PersonalList.copies_of",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "other/SOLO"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "name": "solo",
+     "repo": "Other/solo",
+     "label": "solo",
+     "added_by": "",
+     "branch": "",
+     "source": "",
+     "origin": "github",
+     "added": 0,
+     "removed_at": 0
+    }
+   ]
+  },
+  {
+   "name": "copies_of none",
+   "fn": "lists.PersonalList.copies_of",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "Org/none"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "removed none",
+   "fn": "lists.PersonalList.removed",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "removed one",
+   "fn": "lists.PersonalList.removed",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "web",
+       "removed_at": 1700000000
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "name": "web",
+     "repo": "Org/web",
+     "label": "web",
+     "added_by": "",
+     "branch": "",
+     "source": "",
+     "origin": "",
+     "added": 0,
+     "removed_at": 1700000000
+    }
+   ]
+  },
+  {
+   "name": "with_copy adds at the end",
+   "fn": "lists.PersonalList.with_copy",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "new",
+     "repo": "Org/new",
+     "label": "new",
+     "origin": "catalog",
+     "added": 7
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     },
+     {
+      "name": "new",
+      "repo": "Org/new",
+      "branch": "",
+      "label": "new",
+      "origin": "catalog",
+      "added": 7
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "with_copy name of a copy taken",
+   "fn": "lists.PersonalList.with_copy",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "web",
+     "repo": "Org/x",
+     "label": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "there is already a copy or group called web"
+   }
+  },
+  {
+   "name": "with_copy name of a group taken",
+   "fn": "lists.PersonalList.with_copy",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "shop",
+     "repo": "Org/x",
+     "label": "shop"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "there is already a copy or group called shop"
+   }
+  },
+  {
+   "name": "with_copy to empty",
+   "fn": "lists.PersonalList.with_copy",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    {
+     "name": "one",
+     "repo": "O/one",
+     "label": "one",
+     "branch": "dev"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "one",
+      "repo": "O/one",
+      "branch": "dev",
+      "label": "one",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "with_removed marks",
+   "fn": "lists.PersonalList.with_removed",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "solo",
+    1765000123
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0,
+      "removed_at": 1765000123
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "with_removed 0 unmarks (Keep)",
+   "fn": "lists.PersonalList.with_removed",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "web",
+       "removed_at": 1700000000
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api"
+      }
+     ]
+    },
+    "web",
+    0
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "with_removed missing raises KeyError",
+   "fn": "lists.PersonalList.with_removed",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "nope",
+    5
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'nope'",
+    "key": "nope"
+   }
+  },
+  {
+   "name": "with_removed group name raises KeyError",
+   "fn": "lists.PersonalList.with_removed",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "shop",
+    5
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'shop'",
+    "key": "shop"
+   }
+  },
+  {
+   "name": "without_copy outside a group",
+   "fn": "lists.PersonalList.without_copy",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "solo"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "without_copy in a group refused",
+   "fn": "lists.PersonalList.without_copy",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "api"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "api is in a group; take it out first"
+   }
+  },
+  {
+   "name": "without_copy unknown is a no-op",
+   "fn": "lists.PersonalList.without_copy",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "nope"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "with_group new",
+   "fn": "lists.PersonalList.with_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "pair",
+     "label": "Pair",
+     "members": [
+      "web",
+      "solo"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     },
+     {
+      "name": "pair",
+      "label": "Pair",
+      "copies": [
+       "web",
+       "solo"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "with_group replaces old_name",
+   "fn": "lists.PersonalList.with_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "store",
+     "label": "Store",
+     "members": [
+      "api",
+      "web-2",
+      "web"
+     ],
+     "formerly": [
+      "shop"
+     ]
+    }
+   ],
+   "kwargs": {
+    "old_name": "shop"
+   },
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "store",
+      "label": "Store",
+      "copies": [
+       "api",
+       "web-2",
+       "web"
+      ],
+      "catalog": "",
+      "formerly": [
+       "shop"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "with_group member already in a group",
+   "fn": "lists.PersonalList.with_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "pair",
+     "members": [
+      "api",
+      "solo"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "api is in two groups (shop and pair)"
+   }
+  },
+  {
+   "name": "with_group name taken by a copy",
+   "fn": "lists.PersonalList.with_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "solo",
+     "members": [
+      "web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a copy or another group is called solo too"
+   }
+  },
+  {
+   "name": "with_group name taken by a group",
+   "fn": "lists.PersonalList.with_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "shop",
+     "members": [
+      "web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a copy or another group is called shop too"
+   }
+  },
+  {
+   "name": "with_group no members",
+   "fn": "lists.PersonalList.with_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "empty",
+     "members": []
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "group empty has no copies"
+   }
+  },
+  {
+   "name": "with_group bad name",
+   "fn": "lists.PersonalList.with_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "-bad",
+     "members": [
+      "web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'-bad' isn't a name (letters, digits, '.', '_' and '-')"
+   }
+  },
+  {
+   "name": "with_group member not on the list",
+   "fn": "lists.PersonalList.with_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "pair",
+     "members": [
+      "web",
+      {
+       "name": "ghost",
+       "repo": "O/ghost",
+       "label": "ghost"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "group pair: ghost isn't a copy on the list"
+   }
+  },
+  {
+   "name": "with_group old_name not found keeps groups",
+   "fn": "lists.PersonalList.with_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    {
+     "name": "pair",
+     "members": [
+      "web"
+     ]
+    }
+   ],
+   "kwargs": {
+    "old_name": "nope"
+   },
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "without_group",
+   "fn": "lists.PersonalList.without_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "shop"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "without_group unknown",
+   "fn": "lists.PersonalList.without_group",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "nope"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "as_dict sample",
+   "fn": "lists.PersonalList.as_dict",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "as_dict removed_at only when set",
+   "fn": "lists.PersonalList.as_dict",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "web",
+       "removed_at": 1700000000
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0,
+      "removed_at": 1700000000
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "as_dict empty",
+   "fn": "lists.PersonalList.as_dict",
+   "args": [
+    {
+     "unix": "alice"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [],
+    "groups": []
+   }
+  },
+  {
+   "name": "as_dict two groups",
+   "fn": "lists.PersonalList.as_dict",
+   "args": [
+    {
+     "unix": "bob",
+     "copies": [
+      {
+       "name": "a",
+       "repo": "O/a",
+       "label": "a"
+      },
+      {
+       "name": "b",
+       "repo": "O/b",
+       "label": "b"
+      },
+      {
+       "name": "c",
+       "repo": "O/c",
+       "label": "c"
+      },
+      {
+       "name": "d",
+       "repo": "O/d",
+       "label": "d"
+      },
+      {
+       "name": "e",
+       "repo": "O/e",
+       "label": "e"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g1",
+       "members": [
+        "b",
+        "d"
+       ]
+      },
+      {
+       "name": "g2",
+       "members": [
+        "e"
+       ],
+       "formerly": [
+        "old"
+       ]
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "bob",
+    "copies": [
+     {
+      "name": "a",
+      "repo": "O/a",
+      "branch": "",
+      "label": "a",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "b",
+      "repo": "O/b",
+      "branch": "",
+      "label": "b",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "c",
+      "repo": "O/c",
+      "branch": "",
+      "label": "c",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "d",
+      "repo": "O/d",
+      "branch": "",
+      "label": "d",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "e",
+      "repo": "O/e",
+      "branch": "",
+      "label": "e",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "g1",
+      "label": "g1",
+      "copies": [
+       "b",
+       "d"
+      ],
+      "catalog": "",
+      "formerly": []
+     },
+     {
+      "name": "g2",
+      "label": "g2",
+      "copies": [
+       "e"
+      ],
+      "catalog": "",
+      "formerly": [
+       "old"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "from_dict round trip",
+   "fn": "lists.PersonalList.from_dict",
+   "args": [
+    {
+     "version": 1,
+     "account": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "branch": "",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "branch": "",
+       "label": "api",
+       "origin": "catalog",
+       "added": 0
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "branch": "next",
+       "label": "web (next)",
+       "origin": "list",
+       "added": 0
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "branch": "",
+       "label": "solo",
+       "origin": "github",
+       "added": 0
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "copies": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop",
+       "formerly": []
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "from_dict unix overrides account",
+   "fn": "lists.PersonalList.from_dict",
+   "args": [
+    {
+     "version": 1,
+     "account": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "branch": "",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "branch": "",
+       "label": "api",
+       "origin": "catalog",
+       "added": 0
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "branch": "next",
+       "label": "web (next)",
+       "origin": "list",
+       "added": 0
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "branch": "",
+       "label": "solo",
+       "origin": "github",
+       "added": 0
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "copies": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop",
+       "formerly": []
+      }
+     ]
+    }
+   ],
+   "kwargs": {
+    "unix": "carol"
+   },
+   "result": {
+    "version": 1,
+    "account": "carol",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web",
+      "origin": "catalog",
+      "added": 1
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 0
+     },
+     {
+      "name": "web-2",
+      "repo": "org/WEB",
+      "branch": "next",
+      "label": "web (next)",
+      "origin": "list",
+      "added": 0
+     },
+     {
+      "name": "solo",
+      "repo": "Other/solo",
+      "branch": "",
+      "label": "solo",
+      "origin": "github",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "api",
+       "web-2"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "from_dict empty dict",
+   "fn": "lists.PersonalList.from_dict",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "",
+    "copies": [],
+    "groups": []
+   }
+  },
+  {
+   "name": "from_dict nulls",
+   "fn": "lists.PersonalList.from_dict",
+   "args": [
+    {
+     "copies": null,
+     "groups": null,
+     "account": "x"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "x",
+    "copies": [],
+    "groups": []
+   }
+  },
+  {
+   "name": "from_dict drops bad names and non-dicts",
+   "fn": "lists.PersonalList.from_dict",
+   "args": [
+    {
+     "account": "a",
+     "copies": [
+      {
+       "name": "ok",
+       "repo": "O/ok"
+      },
+      {
+       "name": "-no"
+      },
+      "str",
+      5,
+      {
+       "repo": "O/x"
+      },
+      {
+       "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g",
+       "copies": [
+        "ok",
+        "missing"
+       ]
+      },
+      {
+       "name": ".bad",
+       "copies": [
+        "ok"
+       ]
+      },
+      null
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "a",
+    "copies": [
+     {
+      "name": "ok",
+      "repo": "O/ok",
+      "branch": "",
+      "label": "ok",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "g",
+      "copies": [
+       "ok"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "from_dict defaults: label from name, branch null, times",
+   "fn": "lists.PersonalList.from_dict",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "n",
+       "repo": "O/n",
+       "label": "",
+       "branch": null,
+       "added": -4,
+       "removed_at": true
+      },
+      {
+       "name": "m",
+       "added": 12,
+       "removed_at": 13,
+       "origin": "given:pat@example.com"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g",
+       "label": null,
+       "copies": [
+        "n",
+        "m"
+       ],
+       "catalog": null,
+       "formerly": [
+        "ok-old",
+        "-bad",
+        7
+       ]
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "",
+    "copies": [
+     {
+      "name": "n",
+      "repo": "O/n",
+      "branch": "",
+      "label": "n",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "m",
+      "repo": "",
+      "branch": "",
+      "label": "m",
+      "origin": "given:pat@example.com",
+      "added": 12,
+      "removed_at": 13
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "g",
+      "copies": [
+       "n",
+       "m"
+      ],
+      "catalog": "",
+      "formerly": [
+       "ok-old",
+       "7"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "from_dict numeric name kept as string",
+   "fn": "lists.PersonalList.from_dict",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": 42,
+       "repo": "O/x"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "",
+    "copies": [
+     {
+      "name": "42",
+      "repo": "O/x",
+      "branch": "",
+      "label": "42",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "check sample ok",
+   "fn": "lists.check",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check empty ok",
+   "fn": "lists.check",
+   "args": [
+    {
+     "unix": "alice"
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check bad copy name",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "bad name",
+       "repo": "O/x",
+       "label": "bad name"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'bad name' isn't a name (letters, digits, '.', '_' and '-')"
+   }
+  },
+  {
+   "name": "check bad copy name empty",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "",
+       "repo": "O/x",
+       "label": ""
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'' isn't a name (letters, digits, '.', '_' and '-')"
+   }
+  },
+  {
+   "name": "check bad repo",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "noslash",
+       "label": "web"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'noslash' isn't a repository (owner/name)"
+   }
+  },
+  {
+   "name": "check bad repo empty",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "",
+       "label": "web"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: '' isn't a repository (owner/name)"
+   }
+  },
+  {
+   "name": "check bad repo two slashes",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "a/b/c",
+       "label": "web"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'a/b/c' isn't a repository (owner/name)"
+   }
+  },
+  {
+   "name": "check bad branch '-x'",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "-x"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: '-x' isn't a git branch name"
+   }
+  },
+  {
+   "name": "check bad branch 'a..b'",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "a..b"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'a..b' isn't a git branch name"
+   }
+  },
+  {
+   "name": "check bad branch 'a//b'",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "a//b"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'a//b' isn't a git branch name"
+   }
+  },
+  {
+   "name": "check bad branch 'a@{b'",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "a@{b"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'a@{b' isn't a git branch name"
+   }
+  },
+  {
+   "name": "check bad branch 'x.lock'",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "x.lock"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'x.lock' isn't a git branch name"
+   }
+  },
+  {
+   "name": "check bad branch 'x/'",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "x/"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'x/' isn't a git branch name"
+   }
+  },
+  {
+   "name": "check bad branch 'x.'",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "x."
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'x.' isn't a git branch name"
+   }
+  },
+  {
+   "name": "check bad branch 'sp ace'",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "sp ace"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'sp ace' isn't a git branch name"
+   }
+  },
+  {
+   "name": "check bad branch 'aaaaaaaaaaaaaaaaaaaa'",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' isn't a git branch name"
+   }
+  },
+  {
+   "name": "check good branch main",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "main"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check good branch feature/x",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "feature/x"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check good branch v1.2",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "v1.2"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check good branch a_b-c",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/web",
+       "label": "web",
+       "branch": "a_b-c"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check two copies same name",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/a",
+       "label": "web"
+      },
+      {
+       "name": "web",
+       "repo": "O/b",
+       "label": "web"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "two copies are called web"
+   }
+  },
+  {
+   "name": "check bad group name",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/a",
+       "label": "web"
+      }
+     ],
+     "groups": [
+      {
+       "name": "bad/name",
+       "members": [
+        "web"
+       ]
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'bad/name' isn't a name (letters, digits, '.', '_' and '-')"
+   }
+  },
+  {
+   "name": "check group name equals copy",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "O/a",
+       "label": "web"
+      }
+     ],
+     "groups": [
+      {
+       "name": "web",
+       "members": [
+        "web"
+       ]
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a copy or another group is called web too"
+   }
+  },
+  {
+   "name": "check two groups same name",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "a",
+       "repo": "O/a",
+       "label": "a"
+      },
+      {
+       "name": "b",
+       "repo": "O/b",
+       "label": "b"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g",
+       "members": [
+        "a"
+       ]
+      },
+      {
+       "name": "g",
+       "members": [
+        "b"
+       ]
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a copy or another group is called g too"
+   }
+  },
+  {
+   "name": "check group no copies",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "a",
+       "repo": "O/a",
+       "label": "a"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g",
+       "members": []
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "group g has no copies"
+   }
+  },
+  {
+   "name": "check group member not on list",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "a",
+       "repo": "O/a",
+       "label": "a"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g",
+       "members": [
+        "a",
+        {
+         "name": "z",
+         "repo": "O/z",
+         "label": "z"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "group g: z isn't a copy on the list"
+   }
+  },
+  {
+   "name": "check copy in two groups",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "a",
+       "repo": "O/a",
+       "label": "a"
+      },
+      {
+       "name": "b",
+       "repo": "O/b",
+       "label": "b"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g1",
+       "members": [
+        "a",
+        "b"
+       ]
+      },
+      {
+       "name": "g2",
+       "members": [
+        "b"
+       ]
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "b is in two groups (g1 and g2)"
+   }
+  },
+  {
+   "name": "check name max length 63 ok",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "repo": "O/a",
+       "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check name 64 too long",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "repo": "O/a",
+       "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' isn't a name (letters, digits, '.', '_' and '-')"
+   }
+  },
+  {
+   "name": "check name starting with dot",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": ".a",
+       "repo": "O/a",
+       "label": ".a"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'.a' isn't a name (letters, digits, '.', '_' and '-')"
+   }
+  },
+  {
+   "name": "check first error wins (name before repo)",
+   "fn": "lists.check",
+   "args": [
+    {
+     "copies": [
+      {
+       "name": "bad name",
+       "repo": "bad",
+       "label": "bad name"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'bad name' isn't a name (letters, digits, '.', '_' and '-')"
+   }
+  },
+  {
+   "name": "parse docstring example",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"Org/web\", \"branch\": \"\", \"label\": \"Web app\", \"origin\": \"catalog\", \"added\": 1765000000}, {\"name\": \"api\", \"repo\": \"Org/api\", \"origin\": \"catalog\", \"added\": 1765000001, \"removed_at\": 1765000100}], \"groups\": [{\"name\": \"shop\", \"label\": \"Shop\", \"copies\": [\"web\", \"api\"], \"catalog\": \"shop\", \"formerly\": []}]}",
+    "alice"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web app",
+      "origin": "catalog",
+      "added": 1765000000
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 1765000001,
+      "removed_at": 1765000100
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "web",
+       "api"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "parse empty lists",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [], \"groups\": []}",
+    "alice"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [],
+    "groups": []
+   }
+  },
+  {
+   "name": "parse missing keys",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1}",
+    "alice"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [],
+    "groups": []
+   }
+  },
+  {
+   "name": "parse extra keys ignored",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [], \"groups\": [], \"extra\": \"x\"}",
+    "alice"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [],
+    "groups": []
+   }
+  },
+  {
+   "name": "parse not JSON",
+   "fn": "lists.parse",
+   "args": [
+    "{nope",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "not JSON (Expecting property name enclosed in double quotes: line 1 column 2 (char 1))"
+   }
+  },
+  {
+   "name": "parse empty text",
+   "fn": "lists.parse",
+   "args": [
+    "",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "not JSON (Expecting value: line 1 column 1 (char 0))"
+   }
+  },
+  {
+   "name": "parse version 2",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 2, \"copies\": [], \"groups\": []}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "not a version 1 list (version 2)"
+   }
+  },
+  {
+   "name": "parse version missing",
+   "fn": "lists.parse",
+   "args": [
+    "{\"copies\": []}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "not a version 1 list (version None)"
+   }
+  },
+  {
+   "name": "parse version string",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": \"1\"}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "not a version 1 list (version 1)"
+   }
+  },
+  {
+   "name": "parse array top",
+   "fn": "lists.parse",
+   "args": [
+    "[]",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "not a version 1 list (version ?)"
+   }
+  },
+  {
+   "name": "parse number top",
+   "fn": "lists.parse",
+   "args": [
+    "1",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "not a version 1 list (version ?)"
+   }
+  },
+  {
+   "name": "parse copies not list",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": {}}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "copies and groups must be lists of {name, ...}"
+   }
+  },
+  {
+   "name": "parse groups not list",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"groups\": \"x\"}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "copies and groups must be lists of {name, ...}"
+   }
+  },
+  {
+   "name": "parse copy not dict",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [\"web\"]}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "copies and groups must be lists of {name, ...}"
+   }
+  },
+  {
+   "name": "parse copy name not str",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": 1}]}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "copies and groups must be lists of {name, ...}"
+   }
+  },
+  {
+   "name": "parse group copies not list",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\"}], \"groups\": [{\"name\": \"g\", \"copies\": \"a\"}]}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "group g: copies must be a list of names"
+   }
+  },
+  {
+   "name": "parse group copies missing",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\"}], \"groups\": [{\"name\": \"g\"}]}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "group g: copies must be a list of names"
+   }
+  },
+  {
+   "name": "parse group copies non-str",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\"}], \"groups\": [{\"name\": \"g\", \"copies\": [1]}]}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "group g: copies must be a list of names"
+   }
+  },
+  {
+   "name": "parse group missing members",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\"}], \"groups\": [{\"name\": \"g\", \"copies\": [\"a\", \"x\", \"y\"]}]}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "group g: x, y isn't a copy on the list"
+   }
+  },
+  {
+   "name": "parse breaks check: bad repo",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"nope\"}], \"groups\": []}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a: 'nope' isn't a repository (owner/name)"
+   }
+  },
+  {
+   "name": "parse breaks check: duplicate",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\"}, {\"name\": \"a\", \"repo\": \"O/b\"}], \"groups\": []}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "two copies are called a"
+   }
+  },
+  {
+   "name": "parse breaks check: empty group",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\"}], \"groups\": [{\"name\": \"g\", \"copies\": []}]}",
+    "alice"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "group g has no copies"
+   }
+  },
+  {
+   "name": "parse label defaults to name",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\", \"label\": \"\"}], \"groups\": []}",
+    "alice"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "a",
+      "repo": "O/a",
+      "branch": "",
+      "label": "a",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "parse bad times become 0",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\", \"added\": \"x\", \"removed_at\": -3}], \"groups\": []}",
+    "alice"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "a",
+      "repo": "O/a",
+      "branch": "",
+      "label": "a",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "parse unicode label",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\", \"label\": \"Caf\\u00e9 \\u2615 \\ud834\\udd1e\"}], \"groups\": []}",
+    "alice"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "a",
+      "repo": "O/a",
+      "branch": "",
+      "label": "Café ☕ 𝄞",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "parse formerly filters bad names",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"O/a\"}], \"groups\": [{\"name\": \"g\", \"copies\": [\"a\"], \"formerly\": [\"old\", \"bad name\"]}]}",
+    "alice"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "a",
+      "repo": "O/a",
+      "branch": "",
+      "label": "a",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "g",
+      "copies": [
+       "a"
+      ],
+      "catalog": "",
+      "formerly": [
+       "old"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "dumps sample",
+   "fn": "lists.dumps",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": "{\n \"version\": 1,\n \"copies\": [\n  {\n   \"name\": \"web\",\n   \"repo\": \"Org/web\",\n   \"branch\": \"\",\n   \"label\": \"Web\",\n   \"origin\": \"catalog\",\n   \"added\": 1\n  },\n  {\n   \"name\": \"api\",\n   \"repo\": \"Org/api\",\n   \"branch\": \"\",\n   \"label\": \"api\",\n   \"origin\": \"catalog\",\n   \"added\": 0\n  },\n  {\n   \"name\": \"web-2\",\n   \"repo\": \"org/WEB\",\n   \"branch\": \"next\",\n   \"label\": \"web (next)\",\n   \"origin\": \"list\",\n   \"added\": 0\n  },\n  {\n   \"name\": \"solo\",\n   \"repo\": \"Other/solo\",\n   \"branch\": \"\",\n   \"label\": \"solo\",\n   \"origin\": \"github\",\n   \"added\": 0\n  }\n ],\n \"groups\": [\n  {\n   \"name\": \"shop\",\n   \"label\": \"Shop\",\n   \"copies\": [\n    \"api\",\n    \"web-2\"\n   ],\n   \"catalog\": \"shop\",\n   \"formerly\": []\n  }\n ]\n}\n"
+  },
+  {
+   "name": "dumps empty",
+   "fn": "lists.dumps",
+   "args": [
+    {
+     "unix": "alice"
+    }
+   ],
+   "kwargs": {},
+   "result": "{\n \"version\": 1,\n \"copies\": [],\n \"groups\": []\n}\n"
+  },
+  {
+   "name": "dumps removed and unicode",
+   "fn": "lists.dumps",
+   "args": [
+    {
+     "unix": "a",
+     "copies": [
+      {
+       "name": "a",
+       "repo": "O/a",
+       "label": "Café ☕",
+       "removed_at": 9,
+       "added": 3
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": "{\n \"version\": 1,\n \"copies\": [\n  {\n   \"name\": \"a\",\n   \"repo\": \"O/a\",\n   \"branch\": \"\",\n   \"label\": \"Café ☕\",\n   \"origin\": \"\",\n   \"added\": 3,\n   \"removed_at\": 9\n  }\n ],\n \"groups\": []\n}\n"
+  },
+  {
+   "name": "list_file default dir",
+   "fn": "lists.list_file",
+   "args": [
+    "alice",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "result": "<DIR>/lists/alice.json"
+  },
+  {
+   "name": "list_file refuses ''",
+   "fn": "lists.list_file",
+   "args": [
+    "",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'' isn't an account name"
+   }
+  },
+  {
+   "name": "list_file refuses 'a/b'",
+   "fn": "lists.list_file",
+   "args": [
+    "a/b",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'a/b' isn't an account name"
+   }
+  },
+  {
+   "name": "list_file refuses '.hidden'",
+   "fn": "lists.list_file",
+   "args": [
+    ".hidden",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'.hidden' isn't an account name"
+   }
+  },
+  {
+   "name": "list_file refuses '..'",
+   "fn": "lists.list_file",
+   "args": [
+    "..",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'..' isn't an account name"
+   }
+  },
+  {
+   "name": "list_file odd but allowed",
+   "fn": "lists.list_file",
+   "args": [
+    "a.b-c_d",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "result": "<DIR>/lists/a.b-c_d.json"
+  },
+  {
+   "name": "load no file: empty list",
+   "fn": "lists.load",
+   "args": [
+    "alice",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [],
+    "groups": []
+   }
+  },
+  {
+   "name": "load no folder: empty list",
+   "fn": "lists.load",
+   "args": [
+    "alice",
+    "<DIR>/missing"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [],
+    "groups": []
+   }
+  },
+  {
+   "name": "load file",
+   "fn": "lists.load",
+   "args": [
+    "alice",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "lists/alice.json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"Org/web\", \"branch\": \"\", \"label\": \"Web app\", \"origin\": \"catalog\", \"added\": 1765000000}, {\"name\": \"api\", \"repo\": \"Org/api\", \"origin\": \"catalog\", \"added\": 1765000001, \"removed_at\": 1765000100}], \"groups\": [{\"name\": \"shop\", \"label\": \"Shop\", \"copies\": [\"web\", \"api\"], \"catalog\": \"shop\", \"formerly\": []}]}"
+    }
+   },
+   "result": {
+    "version": 1,
+    "account": "alice",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "Org/web",
+      "branch": "",
+      "label": "Web app",
+      "origin": "catalog",
+      "added": 1765000000
+     },
+     {
+      "name": "api",
+      "repo": "Org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "catalog",
+      "added": 1765000001,
+      "removed_at": 1765000100
+     }
+    ],
+    "groups": [
+     {
+      "name": "shop",
+      "label": "Shop",
+      "copies": [
+       "web",
+       "api"
+      ],
+      "catalog": "shop",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "load bad JSON",
+   "fn": "lists.load",
+   "args": [
+    "alice",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "lists/alice.json": "nope"
+    }
+   },
+   "error": {
+    "type": "ListError",
+    "message": "<DIR>/lists/alice.json: not JSON (Expecting value: line 1 column 1 (char 0))"
+   }
+  },
+  {
+   "name": "load wrong version",
+   "fn": "lists.load",
+   "args": [
+    "alice",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "lists/alice.json": "{\"version\": 0, \"copies\": [], \"groups\": []}"
+    }
+   },
+   "error": {
+    "type": "ListError",
+    "message": "<DIR>/lists/alice.json: not a version 1 list (version 0)"
+   }
+  },
+  {
+   "name": "load bad account name",
+   "fn": "lists.load",
+   "args": [
+    "../x",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'../x' isn't an account name"
+   }
+  },
+  {
+   "name": "load file is a folder",
+   "fn": "lists.load",
+   "args": [
+    "alice",
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "dirs": [
+     "lists/alice.json"
+    ]
+   },
+   "error": {
+    "type": "ListError",
+    "message": "<DIR>/lists/alice.json: Is a directory"
+   }
+  },
+  {
+   "name": "save sample",
+   "fn": "lists.save",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "result": {
+    "path": "<DIR>/lists/alice.json",
+    "files_after": {
+     "lists/alice.json": {
+      "text": "{\n \"version\": 1,\n \"copies\": [\n  {\n   \"name\": \"web\",\n   \"repo\": \"Org/web\",\n   \"branch\": \"\",\n   \"label\": \"Web\",\n   \"origin\": \"catalog\",\n   \"added\": 1\n  },\n  {\n   \"name\": \"api\",\n   \"repo\": \"Org/api\",\n   \"branch\": \"\",\n   \"label\": \"api\",\n   \"origin\": \"catalog\",\n   \"added\": 0\n  },\n  {\n   \"name\": \"web-2\",\n   \"repo\": \"org/WEB\",\n   \"branch\": \"next\",\n   \"label\": \"web (next)\",\n   \"origin\": \"list\",\n   \"added\": 0\n  },\n  {\n   \"name\": \"solo\",\n   \"repo\": \"Other/solo\",\n   \"branch\": \"\",\n   \"label\": \"solo\",\n   \"origin\": \"github\",\n   \"added\": 0\n  }\n ],\n \"groups\": [\n  {\n   \"name\": \"shop\",\n   \"label\": \"Shop\",\n   \"copies\": [\n    \"api\",\n    \"web-2\"\n   ],\n   \"catalog\": \"shop\",\n   \"formerly\": []\n  }\n ]\n}\n",
+      "mode": "0o640"
+     }
+    }
+   }
+  },
+  {
+   "name": "save empty makes folder",
+   "fn": "lists.save",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    "<DIR>/deep/lists"
+   ],
+   "kwargs": {},
+   "result": {
+    "path": "<DIR>/deep/lists/alice.json",
+    "files_after": {
+     "deep/lists/alice.json": {
+      "text": "{\n \"version\": 1,\n \"copies\": [],\n \"groups\": []\n}\n",
+      "mode": "0o640"
+     }
+    }
+   }
+  },
+  {
+   "name": "save refuses broken list",
+   "fn": "lists.save",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "a",
+       "repo": "bad",
+       "label": "a"
+      }
+     ]
+    },
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a: 'bad' isn't a repository (owner/name)"
+   }
+  },
+  {
+   "name": "save refuses bad account",
+   "fn": "lists.save",
+   "args": [
+    {
+     "unix": ".x"
+    },
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "'.x' isn't an account name"
+   }
+  },
+  {
+   "name": "save replaces existing",
+   "fn": "lists.save",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "web",
+       "removed_at": 1700000000
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api"
+      }
+     ]
+    },
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "lists/alice.json": "old"
+    }
+   },
+   "result": {
+    "path": "<DIR>/lists/alice.json",
+    "files_after": {
+     "lists/alice.json": {
+      "text": "{\n \"version\": 1,\n \"copies\": [\n  {\n   \"name\": \"web\",\n   \"repo\": \"Org/web\",\n   \"branch\": \"\",\n   \"label\": \"web\",\n   \"origin\": \"\",\n   \"added\": 0,\n   \"removed_at\": 1700000000\n  },\n  {\n   \"name\": \"api\",\n   \"repo\": \"Org/api\",\n   \"branch\": \"\",\n   \"label\": \"api\",\n   \"origin\": \"\",\n   \"added\": 0\n  }\n ],\n \"groups\": []\n}\n",
+      "mode": "0o640"
+     }
+    }
+   }
+  },
+  {
+   "name": "free_name free",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "new"
+   ],
+   "kwargs": {},
+   "result": "new"
+  },
+  {
+   "name": "free_name taken by copy",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "web"
+   ],
+   "kwargs": {},
+   "result": "web-3"
+  },
+  {
+   "name": "free_name taken -2 too",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "web"
+   ],
+   "kwargs": {
+    "on_disk": [
+     "web-3"
+    ]
+   },
+   "result": "web-4"
+  },
+  {
+   "name": "free_name taken by group",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    "shop"
+   ],
+   "kwargs": {},
+   "result": "shop-2"
+  },
+  {
+   "name": "free_name on disk",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    "x"
+   ],
+   "kwargs": {
+    "on_disk": [
+     "x",
+     "x-2"
+    ]
+   },
+   "result": "x-3"
+  },
+  {
+   "name": "free_name empty base",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    ""
+   ],
+   "kwargs": {},
+   "result": "copy"
+  },
+  {
+   "name": "free_name empty base taken",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    ""
+   ],
+   "kwargs": {
+    "on_disk": [
+     "copy"
+    ]
+   },
+   "result": "copy-2"
+  },
+  {
+   "name": "free_name trailing dash and dot trimmed",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    "abc-.-"
+   ],
+   "kwargs": {},
+   "result": "abc"
+  },
+  {
+   "name": "free_name only dashes",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    "--.."
+   ],
+   "kwargs": {},
+   "result": "copy"
+  },
+  {
+   "name": "free_name trimmed to 60",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "free_name trimmed to 60 then trailing dash",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bc"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "free_name None base",
+   "fn": "lists.free_name",
+   "args": [
+    {
+     "unix": "alice"
+    },
+    null
+   ],
+   "kwargs": {},
+   "result": "copy"
+  },
+  {
+   "name": "every_list skips broken",
+   "fn": "lists.every_list",
+   "args": [
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "lists/alice.json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"Org/web\", \"branch\": \"\", \"label\": \"Web app\", \"origin\": \"catalog\", \"added\": 1765000000}, {\"name\": \"api\", \"repo\": \"Org/api\", \"origin\": \"catalog\", \"added\": 1765000001, \"removed_at\": 1765000100}], \"groups\": [{\"name\": \"shop\", \"label\": \"Shop\", \"copies\": [\"web\", \"api\"], \"catalog\": \"shop\", \"formerly\": []}]}",
+     "lists/bob.json": "{\"version\": 1, \"copies\": [{\"name\": \"x\", \"repo\": \"B/x\"}, {\"name\": \"y\", \"repo\": \"org/WEB\"}], \"groups\": []}",
+     "lists/broken.json": "nope",
+     "lists/notes.txt": "x",
+     "lists/.legacy-imported.json": "{}"
+    }
+   },
+   "result": [
+    {
+     "version": 1,
+     "account": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "branch": "",
+       "label": "Web app",
+       "origin": "catalog",
+       "added": 1765000000
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "branch": "",
+       "label": "api",
+       "origin": "catalog",
+       "added": 1765000001,
+       "removed_at": 1765000100
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "copies": [
+        "web",
+        "api"
+       ],
+       "catalog": "shop",
+       "formerly": []
+      }
+     ]
+    },
+    {
+     "version": 1,
+     "account": "bob",
+     "copies": [
+      {
+       "name": "x",
+       "repo": "B/x",
+       "branch": "",
+       "label": "x",
+       "origin": "",
+       "added": 0
+      },
+      {
+       "name": "y",
+       "repo": "org/WEB",
+       "branch": "",
+       "label": "y",
+       "origin": "",
+       "added": 0
+      }
+     ],
+     "groups": []
+    }
+   ]
+  },
+  {
+   "name": "every_list strict raises",
+   "fn": "lists.every_list",
+   "args": [
+    "<DIR>/lists"
+   ],
+   "kwargs": {
+    "strict": true
+   },
+   "setup": {
+    "files": {
+     "lists/alice.json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"Org/web\", \"branch\": \"\", \"label\": \"Web app\", \"origin\": \"catalog\", \"added\": 1765000000}, {\"name\": \"api\", \"repo\": \"Org/api\", \"origin\": \"catalog\", \"added\": 1765000001, \"removed_at\": 1765000100}], \"groups\": [{\"name\": \"shop\", \"label\": \"Shop\", \"copies\": [\"web\", \"api\"], \"catalog\": \"shop\", \"formerly\": []}]}",
+     "lists/bob.json": "{\"version\": 1, \"copies\": [{\"name\": \"x\", \"repo\": \"B/x\"}, {\"name\": \"y\", \"repo\": \"org/WEB\"}], \"groups\": []}",
+     "lists/broken.json": "nope",
+     "lists/notes.txt": "x",
+     "lists/.legacy-imported.json": "{}"
+    }
+   },
+   "error": {
+    "type": "ListError",
+    "message": "<DIR>/lists/.legacy-imported.json: not a version 1 list (version None)"
+   }
+  },
+  {
+   "name": "every_list no folder",
+   "fn": "lists.every_list",
+   "args": [
+    "<DIR>/none"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "every_list empty folder",
+   "fn": "lists.every_list",
+   "args": [
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "dirs": [
+     "lists"
+    ]
+   },
+   "result": []
+  },
+  {
+   "name": "every_list strict, folder named .json",
+   "fn": "lists.every_list",
+   "args": [
+    "<DIR>/lists"
+   ],
+   "kwargs": {
+    "strict": true
+   },
+   "setup": {
+    "dirs": [
+     "lists/dir.json"
+    ]
+   },
+   "error": {
+    "type": "ListError",
+    "message": "<DIR>/lists/dir.json: Is a directory"
+   }
+  },
+  {
+   "name": "repos_in_use catalog and lists",
+   "fn": "lists.repos_in_use",
+   "args": [
+    [
+     "Zed/z",
+     "org/web",
+     "Abc/a"
+    ],
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "lists/alice.json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"Org/web\", \"branch\": \"\", \"label\": \"Web app\", \"origin\": \"catalog\", \"added\": 1765000000}, {\"name\": \"api\", \"repo\": \"Org/api\", \"origin\": \"catalog\", \"added\": 1765000001, \"removed_at\": 1765000100}], \"groups\": [{\"name\": \"shop\", \"label\": \"Shop\", \"copies\": [\"web\", \"api\"], \"catalog\": \"shop\", \"formerly\": []}]}",
+     "lists/bob.json": "{\"version\": 1, \"copies\": [{\"name\": \"x\", \"repo\": \"B/x\"}, {\"name\": \"y\", \"repo\": \"org/WEB\"}], \"groups\": []}"
+    }
+   },
+   "result": [
+    "Abc/a",
+    "B/x",
+    "Org/api",
+    "org/web",
+    "Zed/z"
+   ]
+  },
+  {
+   "name": "repos_in_use nothing",
+   "fn": "lists.repos_in_use",
+   "args": [
+    [],
+    "<DIR>/none"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "repos_in_use strict broken",
+   "fn": "lists.repos_in_use",
+   "args": [
+    [
+     "A/a"
+    ],
+    "<DIR>/lists"
+   ],
+   "kwargs": {
+    "strict": true
+   },
+   "setup": {
+    "files": {
+     "lists/x.json": "{}"
+    }
+   },
+   "error": {
+    "type": "ListError",
+    "message": "<DIR>/lists/x.json: not a version 1 list (version None)"
+   }
+  },
+  {
+   "name": "legacy_id copy",
+   "fn": "lists.legacy_id",
+   "args": [
+    {
+     "name": "Web",
+     "repo": "Org/WEB",
+     "label": "Web"
+    }
+   ],
+   "kwargs": {},
+   "result": "copy:Web:org/web"
+  },
+  {
+   "name": "legacy_id group",
+   "fn": "lists.legacy_id",
+   "args": [
+    {
+     "name": "shop",
+     "members": []
+    }
+   ],
+   "kwargs": {},
+   "result": "group:shop"
+  },
+  {
+   "name": "plan_import fresh",
+   "fn": "lists.plan_import",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    {
+     "unix": "alice"
+    },
+    [
+     "app",
+     "app-2",
+     "kaw",
+     "bot"
+    ],
+    []
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "result": {
+    "list": {
+     "version": 1,
+     "account": "alice",
+     "copies": [
+      {
+       "name": "app",
+       "repo": "Tim/App",
+       "branch": "",
+       "label": "App",
+       "origin": "migrated",
+       "added": 1765000000
+      },
+      {
+       "name": "app-2",
+       "repo": "Tim/app",
+       "branch": "next",
+       "label": "App next",
+       "origin": "migrated",
+       "added": 1765000000
+      },
+      {
+       "name": "bot",
+       "repo": "Tim/bot",
+       "branch": "",
+       "label": "bot",
+       "origin": "migrated",
+       "added": 1765000000
+      }
+     ],
+     "groups": [
+      {
+       "name": "kaw",
+       "label": "KAW",
+       "copies": [
+        "app",
+        "app-2"
+       ],
+       "catalog": "kaw",
+       "formerly": [
+        "kaw-old"
+       ]
+      }
+     ]
+    },
+    "seen": [
+     "copy:app-2:tim/app",
+     "copy:app:tim/app",
+     "copy:bot:tim/bot",
+     "copy:crm:tim/crm",
+     "group:kaw"
+    ]
+   }
+  },
+  {
+   "name": "plan_import nothing on disk",
+   "fn": "lists.plan_import",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    {
+     "unix": "alice"
+    },
+    [],
+    []
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "result": {
+    "list": {
+     "version": 1,
+     "account": "alice",
+     "copies": [],
+     "groups": []
+    },
+    "seen": [
+     "copy:app-2:tim/app",
+     "copy:app:tim/app",
+     "copy:bot:tim/bot",
+     "copy:crm:tim/crm",
+     "group:kaw"
+    ]
+   }
+  },
+  {
+   "name": "plan_import all done",
+   "fn": "lists.plan_import",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    {
+     "unix": "alice"
+    },
+    [
+     "app",
+     "bot"
+    ],
+    [
+     "copy:app:tim/app",
+     "copy:app-2:tim/app",
+     "copy:bot:tim/bot",
+     "copy:crm:tim/crm",
+     "group:kaw"
+    ]
+   ],
+   "kwargs": {},
+   "result": {
+    "list": {
+     "version": 1,
+     "account": "alice",
+     "copies": [],
+     "groups": []
+    },
+    "seen": []
+   }
+  },
+  {
+   "name": "plan_import name taken",
+   "fn": "lists.plan_import",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    {
+     "unix": "tim",
+     "copies": [
+      {
+       "name": "app",
+       "repo": "Other/thing",
+       "label": "app"
+      }
+     ]
+    },
+    [
+     "app",
+     "app-2",
+     "bot"
+    ],
+    []
+   ],
+   "kwargs": {
+    "now": 5
+   },
+   "result": {
+    "list": {
+     "version": 1,
+     "account": "tim",
+     "copies": [
+      {
+       "name": "app",
+       "repo": "Other/thing",
+       "branch": "",
+       "label": "app",
+       "origin": "",
+       "added": 0
+      },
+      {
+       "name": "app-2",
+       "repo": "Tim/app",
+       "branch": "next",
+       "label": "App next",
+       "origin": "migrated",
+       "added": 5
+      },
+      {
+       "name": "bot",
+       "repo": "Tim/bot",
+       "branch": "",
+       "label": "bot",
+       "origin": "migrated",
+       "added": 5
+      }
+     ],
+     "groups": [
+      {
+       "name": "kaw",
+       "label": "KAW",
+       "copies": [
+        "app-2"
+       ],
+       "catalog": "kaw",
+       "formerly": [
+        "kaw-old"
+       ]
+      }
+     ]
+    },
+    "seen": [
+     "copy:app-2:tim/app",
+     "copy:app:tim/app",
+     "copy:bot:tim/bot",
+     "copy:crm:tim/crm",
+     "group:kaw"
+    ]
+   }
+  },
+  {
+   "name": "plan_import group name taken",
+   "fn": "lists.plan_import",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    {
+     "unix": "tim",
+     "copies": [
+      {
+       "name": "kaw",
+       "repo": "Other/kaw",
+       "label": "kaw"
+      }
+     ]
+    },
+    [
+     "app",
+     "app-2"
+    ],
+    []
+   ],
+   "kwargs": {
+    "now": 5
+   },
+   "result": {
+    "list": {
+     "version": 1,
+     "account": "tim",
+     "copies": [
+      {
+       "name": "kaw",
+       "repo": "Other/kaw",
+       "branch": "",
+       "label": "kaw",
+       "origin": "",
+       "added": 0
+      },
+      {
+       "name": "app",
+       "repo": "Tim/App",
+       "branch": "",
+       "label": "App",
+       "origin": "migrated",
+       "added": 5
+      },
+      {
+       "name": "app-2",
+       "repo": "Tim/app",
+       "branch": "next",
+       "label": "App next",
+       "origin": "migrated",
+       "added": 5
+      }
+     ],
+     "groups": []
+    },
+    "seen": [
+     "copy:app-2:tim/app",
+     "copy:app:tim/app",
+     "copy:bot:tim/bot",
+     "copy:crm:tim/crm",
+     "group:kaw"
+    ]
+   }
+  },
+  {
+   "name": "plan_import member already grouped",
+   "fn": "lists.plan_import",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    {
+     "unix": "tim",
+     "copies": [
+      {
+       "name": "app",
+       "repo": "Tim/app",
+       "label": "app"
+      }
+     ],
+     "groups": [
+      {
+       "name": "mine",
+       "members": [
+        "app"
+       ]
+      }
+     ]
+    },
+    [
+     "app",
+     "app-2"
+    ],
+    []
+   ],
+   "kwargs": {
+    "now": 5
+   },
+   "result": {
+    "list": {
+     "version": 1,
+     "account": "tim",
+     "copies": [
+      {
+       "name": "app",
+       "repo": "Tim/app",
+       "branch": "",
+       "label": "app",
+       "origin": "",
+       "added": 0
+      },
+      {
+       "name": "app-2",
+       "repo": "Tim/app",
+       "branch": "next",
+       "label": "App next",
+       "origin": "migrated",
+       "added": 5
+      }
+     ],
+     "groups": [
+      {
+       "name": "mine",
+       "label": "mine",
+       "copies": [
+        "app"
+       ],
+       "catalog": "",
+       "formerly": []
+      },
+      {
+       "name": "kaw",
+       "label": "KAW",
+       "copies": [
+        "app-2"
+       ],
+       "catalog": "kaw",
+       "formerly": [
+        "kaw-old"
+       ]
+      }
+     ]
+    },
+    "seen": [
+     "copy:app-2:tim/app",
+     "copy:app:tim/app",
+     "copy:bot:tim/bot",
+     "copy:crm:tim/crm",
+     "group:kaw"
+    ]
+   }
+  },
+  {
+   "name": "plan_import group with one member on disk",
+   "fn": "lists.plan_import",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    {
+     "unix": "alice"
+    },
+    [
+     "app-2"
+    ],
+    []
+   ],
+   "kwargs": {
+    "now": 0
+   },
+   "result": {
+    "list": {
+     "version": 1,
+     "account": "alice",
+     "copies": [
+      {
+       "name": "app-2",
+       "repo": "Tim/app",
+       "branch": "next",
+       "label": "App next",
+       "origin": "migrated",
+       "added": 0
+      }
+     ],
+     "groups": [
+      {
+       "name": "kaw",
+       "label": "KAW",
+       "copies": [
+        "app-2"
+       ],
+       "catalog": "kaw",
+       "formerly": [
+        "kaw-old"
+       ]
+      }
+     ]
+    },
+    "seen": [
+     "copy:app-2:tim/app",
+     "copy:app:tim/app",
+     "copy:bot:tim/bot",
+     "copy:crm:tim/crm",
+     "group:kaw"
+    ]
+   }
+  },
+  {
+   "name": "plan_import copy done, group not",
+   "fn": "lists.plan_import",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    {
+     "unix": "tim",
+     "copies": [
+      {
+       "name": "app",
+       "repo": "Tim/App",
+       "label": "app",
+       "origin": "migrated"
+      }
+     ]
+    },
+    [
+     "app",
+     "app-2"
+    ],
+    [
+     "copy:app:tim/app"
+    ]
+   ],
+   "kwargs": {
+    "now": 1
+   },
+   "result": {
+    "list": {
+     "version": 1,
+     "account": "tim",
+     "copies": [
+      {
+       "name": "app",
+       "repo": "Tim/App",
+       "branch": "",
+       "label": "app",
+       "origin": "migrated",
+       "added": 0
+      },
+      {
+       "name": "app-2",
+       "repo": "Tim/app",
+       "branch": "next",
+       "label": "App next",
+       "origin": "migrated",
+       "added": 1
+      }
+     ],
+     "groups": [
+      {
+       "name": "kaw",
+       "label": "KAW",
+       "copies": [
+        "app",
+        "app-2"
+       ],
+       "catalog": "kaw",
+       "formerly": [
+        "kaw-old"
+       ]
+      }
+     ]
+    },
+    "seen": [
+     "copy:app-2:tim/app",
+     "copy:bot:tim/bot",
+     "copy:crm:tim/crm",
+     "group:kaw"
+    ]
+   }
+  },
+  {
+   "name": "plan_import empty shared list",
+   "fn": "lists.plan_import",
+   "args": [
+    [],
+    [],
+    {
+     "unix": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "label": "api",
+       "origin": "catalog"
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "label": "web (next)",
+       "branch": "next",
+       "origin": "list"
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "label": "solo",
+       "origin": "github"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "members": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop"
+      }
+     ]
+    },
+    [
+     "web"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "result": {
+    "list": {
+     "version": 1,
+     "account": "alice",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "branch": "",
+       "label": "Web",
+       "origin": "catalog",
+       "added": 1
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "branch": "",
+       "label": "api",
+       "origin": "catalog",
+       "added": 0
+      },
+      {
+       "name": "web-2",
+       "repo": "org/WEB",
+       "branch": "next",
+       "label": "web (next)",
+       "origin": "list",
+       "added": 0
+      },
+      {
+       "name": "solo",
+       "repo": "Other/solo",
+       "branch": "",
+       "label": "solo",
+       "origin": "github",
+       "added": 0
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "label": "Shop",
+       "copies": [
+        "api",
+        "web-2"
+       ],
+       "catalog": "shop",
+       "formerly": []
+      }
+     ]
+    },
+    "seen": []
+   }
+  },
+  {
+   "name": "plan_import existing list breaks rules",
+   "fn": "lists.plan_import",
+   "args": [
+    [],
+    [],
+    {
+     "unix": "x",
+     "copies": [
+      {
+       "name": "a",
+       "repo": "bad",
+       "label": "a"
+      }
+     ]
+    },
+    [],
+    []
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a: 'bad' isn't a repository (owner/name)"
+   }
+  },
+  {
+   "name": "plan_catalog fresh",
+   "fn": "lists.plan_catalog",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    [],
+    []
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "result": {
+    "entries": [
+     {
+      "repo": "Tim/App",
+      "label": "App",
+      "branch": "",
+      "added_by": "",
+      "source": "",
+      "removed_at": 0,
+      "removed_by": "",
+      "added": 1765000000
+     },
+     {
+      "repo": "Tim/bot",
+      "label": "bot",
+      "branch": "",
+      "added_by": "",
+      "source": "",
+      "removed_at": 0,
+      "removed_by": "",
+      "added": 1765000000
+     },
+     {
+      "repo": "Tim/crm",
+      "label": "crm",
+      "branch": "",
+      "added_by": "",
+      "source": "",
+      "removed_at": 0,
+      "removed_by": "",
+      "added": 1765000000
+     }
+    ],
+    "groups": [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "repos": [
+       "Tim/App"
+      ],
+      "added_by": "tim@example.com",
+      "source": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "plan_catalog have files",
+   "fn": "lists.plan_catalog",
+   "args": [
+    [
+     {
+      "name": "app",
+      "repo": "Tim/App",
+      "label": "App"
+     },
+     {
+      "name": "app-2",
+      "repo": "Tim/app",
+      "label": "App next",
+      "branch": "next"
+     },
+     {
+      "name": "bot",
+      "repo": "Tim/bot",
+      "label": "bot"
+     },
+     {
+      "name": "crm",
+      "repo": "Tim/crm",
+      "label": "crm"
+     }
+    ],
+    [
+     {
+      "name": "kaw",
+      "label": "KAW",
+      "members": [
+       {
+        "name": "app",
+        "repo": "Tim/App",
+        "label": "App"
+       },
+       {
+        "name": "app-2",
+        "repo": "Tim/app",
+        "label": "App next",
+        "branch": "next"
+       }
+      ],
+      "formerly": [
+       "kaw-old"
+      ],
+      "added_by": "tim@example.com"
+     }
+    ],
+    [
+     "tim__app.toml"
+    ],
+    [
+     "kaw"
+    ]
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "result": {
+    "entries": [
+     {
+      "repo": "Tim/bot",
+      "label": "bot",
+      "branch": "",
+      "added_by": "",
+      "source": "",
+      "removed_at": 0,
+      "removed_by": "",
+      "added": 1765000000
+     },
+     {
+      "repo": "Tim/crm",
+      "label": "crm",
+      "branch": "",
+      "added_by": "",
+      "source": "",
+      "removed_at": 0,
+      "removed_by": "",
+      "added": 1765000000
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "plan_catalog only branched",
+   "fn": "lists.plan_catalog",
+   "args": [
+    [
+     {
+      "name": "x",
+      "repo": "O/r",
+      "label": "X",
+      "branch": "dev"
+     },
+     {
+      "name": "y",
+      "repo": "o/R",
+      "label": "Y",
+      "branch": "dev"
+     }
+    ],
+    [],
+    [],
+    []
+   ],
+   "kwargs": {},
+   "result": {
+    "entries": [
+     {
+      "repo": "O/r",
+      "label": "r",
+      "branch": "dev",
+      "added_by": "",
+      "source": "",
+      "removed_at": 0,
+      "removed_by": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "plan_catalog mixed branches",
+   "fn": "lists.plan_catalog",
+   "args": [
+    [
+     {
+      "name": "x",
+      "repo": "O/r",
+      "label": "X",
+      "branch": "dev"
+     },
+     {
+      "name": "y",
+      "repo": "O/r",
+      "label": "Y",
+      "branch": "main"
+     }
+    ],
+    [],
+    [],
+    []
+   ],
+   "kwargs": {},
+   "result": {
+    "entries": [
+     {
+      "repo": "O/r",
+      "label": "r",
+      "branch": "",
+      "added_by": "",
+      "source": "",
+      "removed_at": 0,
+      "removed_by": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "plan_catalog label from named project",
+   "fn": "lists.plan_catalog",
+   "args": [
+    [
+     {
+      "name": "other",
+      "repo": "O/r",
+      "label": "Other"
+     },
+     {
+      "name": "R",
+      "repo": "O/r",
+      "label": "Named"
+     }
+    ],
+    [],
+    [],
+    []
+   ],
+   "kwargs": {},
+   "result": {
+    "entries": [
+     {
+      "repo": "O/r",
+      "label": "Named",
+      "branch": "",
+      "added_by": "",
+      "source": "",
+      "removed_at": 0,
+      "removed_by": "",
+      "added": 0
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "plan_catalog nothing",
+   "fn": "lists.plan_catalog",
+   "args": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "kwargs": {},
+   "result": {
+    "entries": [],
+    "groups": []
+   }
+  },
+  {
+   "name": "read_marker missing",
+   "fn": "lists.read_marker",
+   "args": [
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "read_marker good",
+   "fn": "lists.read_marker",
+   "args": [
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "lists/.legacy-imported.json": "{\"tim\": [\"copy:a:o/a\", 3], \"pat\": \"x\", \"z\": []}"
+    }
+   },
+   "result": {
+    "tim": [
+     "copy:a:o/a",
+     "3"
+    ],
+    "z": []
+   }
+  },
+  {
+   "name": "read_marker bad JSON",
+   "fn": "lists.read_marker",
+   "args": [
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "lists/.legacy-imported.json": "nope"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "read_marker not a dict",
+   "fn": "lists.read_marker",
+   "args": [
+    "<DIR>/lists"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "lists/.legacy-imported.json": "[1]"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "import_legacy full",
+   "fn": "lists.import_legacy",
+   "args": [
+    "<DIR>/config.toml",
+    [
+     "tim",
+     "pat",
+     "tinyguy"
+    ],
+    {
+     "tim": [
+      "kawmeetup-app",
+      "kawmeetup-app-2",
+      "kaw-meetup",
+      "bot-bridge"
+     ],
+     "pat": [
+      "clarity-crm"
+     ],
+     "tinyguy": [
+      "bot-bridge"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+     "projects.d/kawmeetup-app-2.toml": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+     "projects.d/clarity.toml": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+     "groups.d/kaw.toml": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n"
+    }
+   },
+   "result": {
+    "return": "catalog: added 3 repositories and 1 groups; lists: 3 people's lists",
+    "log": [
+     "  tim: 3 copies, 1 groups",
+     "  pat: 1 copies, 0 groups",
+     "  tinyguy: 1 copies, 0 groups"
+    ],
+    "files_after": {
+     "catalog-groups.d/kaw-meetup.toml": {
+      "text": "# Tiny Guy's catalog: a group of repositories worked on together.\nname = \"kaw-meetup\"\nlabel = \"KAW\"\nrepos = [\"Tim/kawmeetup-app\"]\nadded_by = \"\"\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__bot-bridge.toml": {
+      "text": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"Tim/bot-bridge\"\nlabel = \"bot-bridge\"\nadded_by = \"\"\nadded = 1765000000\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__clarity-crm.toml": {
+      "text": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"Tim/clarity-crm\"\nlabel = \"clarity-crm\"\nadded_by = \"\"\nadded = 1765000000\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__kawmeetup-app.toml": {
+      "text": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\nadded_by = \"\"\nadded = 1765000000\n",
+      "mode": "0o644"
+     },
+     "config.toml": {
+      "text": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+      "mode": "0o644"
+     },
+     "groups.d/kaw.toml": {
+      "text": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n",
+      "mode": "0o644"
+     },
+     "lists/.legacy-imported.json": {
+      "text": "{\n \"pat\": [\n  \"copy:bot-bridge:tim/bot-bridge\",\n  \"copy:clarity-crm:tim/clarity-crm\",\n  \"copy:kawmeetup-app-2:tim/kawmeetup-app\",\n  \"copy:kawmeetup-app:tim/kawmeetup-app\",\n  \"group:kaw-meetup\"\n ],\n \"tim\": [\n  \"copy:bot-bridge:tim/bot-bridge\",\n  \"copy:clarity-crm:tim/clarity-crm\",\n  \"copy:kawmeetup-app-2:tim/kawmeetup-app\",\n  \"copy:kawmeetup-app:tim/kawmeetup-app\",\n  \"group:kaw-meetup\"\n ],\n \"tinyguy\": [\n  \"copy:bot-bridge:tim/bot-bridge\",\n  \"copy:clarity-crm:tim/clarity-crm\",\n  \"copy:kawmeetup-app-2:tim/kawmeetup-app\",\n  \"copy:kawmeetup-app:tim/kawmeetup-app\",\n  \"group:kaw-meetup\"\n ]\n}\n",
+      "mode": "0o600"
+     },
+     "lists/.lock": {
+      "text": "",
+      "mode": "0o600"
+     },
+     "lists/pat.json": {
+      "text": "{\n \"version\": 1,\n \"copies\": [\n  {\n   \"name\": \"clarity-crm\",\n   \"repo\": \"Tim/clarity-crm\",\n   \"branch\": \"\",\n   \"label\": \"clarity-crm\",\n   \"origin\": \"migrated\",\n   \"added\": 1765000000\n  }\n ],\n \"groups\": []\n}\n",
+      "mode": "0o640"
+     },
+     "lists/tim.json": {
+      "text": "{\n \"version\": 1,\n \"copies\": [\n  {\n   \"name\": \"kawmeetup-app\",\n   \"repo\": \"Tim/kawmeetup-app\",\n   \"branch\": \"\",\n   \"label\": \"KAW app\",\n   \"origin\": \"migrated\",\n   \"added\": 1765000000\n  },\n  {\n   \"name\": \"bot-bridge\",\n   \"repo\": \"Tim/bot-bridge\",\n   \"branch\": \"\",\n   \"label\": \"bot-bridge\",\n   \"origin\": \"migrated\",\n   \"added\": 1765000000\n  },\n  {\n   \"name\": \"kawmeetup-app-2\",\n   \"repo\": \"Tim/kawmeetup-app\",\n   \"branch\": \"next\",\n   \"label\": \"kawmeetup-app-2\",\n   \"origin\": \"migrated\",\n   \"added\": 1765000000\n  }\n ],\n \"groups\": [\n  {\n   \"name\": \"kaw-meetup\",\n   \"label\": \"KAW\",\n   \"copies\": [\n    \"kawmeetup-app\",\n    \"kawmeetup-app-2\"\n   ],\n   \"catalog\": \"kaw-meetup\",\n   \"formerly\": []\n  }\n ]\n}\n",
+      "mode": "0o640"
+     },
+     "lists/tinyguy.json": {
+      "text": "{\n \"version\": 1,\n \"copies\": [\n  {\n   \"name\": \"bot-bridge\",\n   \"repo\": \"Tim/bot-bridge\",\n   \"branch\": \"\",\n   \"label\": \"bot-bridge\",\n   \"origin\": \"migrated\",\n   \"added\": 1765000000\n  }\n ],\n \"groups\": []\n}\n",
+      "mode": "0o640"
+     },
+     "projects.d/clarity.toml": {
+      "text": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+      "mode": "0o644"
+     },
+     "projects.d/kawmeetup-app-2.toml": {
+      "text": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "import_legacy check only",
+   "fn": "lists.import_legacy",
+   "args": [
+    "<DIR>/config.toml",
+    [
+     "tim",
+     "pat",
+     "tinyguy"
+    ],
+    {
+     "tim": [
+      "kawmeetup-app",
+      "kawmeetup-app-2",
+      "kaw-meetup",
+      "bot-bridge"
+     ],
+     "pat": [
+      "clarity-crm"
+     ],
+     "tinyguy": [
+      "bot-bridge"
+     ]
+    }
+   ],
+   "kwargs": {
+    "check_only": true
+   },
+   "setup": {
+    "files": {
+     "config.toml": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+     "projects.d/kawmeetup-app-2.toml": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+     "projects.d/clarity.toml": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+     "groups.d/kaw.toml": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n"
+    }
+   },
+   "result": {
+    "return": "would add 3 repositories and 1 groups to the catalog; would add 3 copies and 1 groups to tim's list; would add 1 copies and 0 groups to pat's list; would add 1 copies and 0 groups to tinyguy's list",
+    "log": [],
+    "files_after": {
+     "config.toml": {
+      "text": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+      "mode": "0o644"
+     },
+     "groups.d/kaw.toml": {
+      "text": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n",
+      "mode": "0o644"
+     },
+     "projects.d/clarity.toml": {
+      "text": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+      "mode": "0o644"
+     },
+     "projects.d/kawmeetup-app-2.toml": {
+      "text": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "import_legacy done before",
+   "fn": "lists.import_legacy",
+   "args": [
+    "<DIR>/config.toml",
+    [
+     "tim"
+    ],
+    {
+     "tim": [
+      "kawmeetup-app",
+      "kawmeetup-app-2",
+      "kaw-meetup",
+      "bot-bridge"
+     ],
+     "pat": [
+      "clarity-crm"
+     ],
+     "tinyguy": [
+      "bot-bridge"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+     "projects.d/kawmeetup-app-2.toml": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+     "projects.d/clarity.toml": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+     "groups.d/kaw.toml": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n",
+     "lists/.legacy-imported.json": "{\"tim\": [\"copy:bot-bridge:tim/bot-bridge\", \"copy:clarity-crm:tim/clarity-crm\", \"copy:kawmeetup-app-2:tim/kawmeetup-app\", \"copy:kawmeetup-app:tim/kawmeetup-app\", \"group:kaw-meetup\"]}",
+     "catalog.d/tim__kawmeetup-app.toml": "repo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n",
+     "catalog.d/tim__bot-bridge.toml": "repo = \"Tim/bot-bridge\"\nlabel = \"bot-bridge\"\n",
+     "catalog.d/tim__clarity-crm.toml": "repo = \"Tim/clarity-crm\"\nlabel = \"clarity-crm\"\n",
+     "catalog-groups.d/kaw-meetup.toml": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nrepos = [\"Tim/kawmeetup-app\"]\n"
+    }
+   },
+   "result": {
+    "return": "nothing to import (done before)",
+    "log": [],
+    "files_after": {
+     "catalog-groups.d/kaw-meetup.toml": {
+      "text": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nrepos = [\"Tim/kawmeetup-app\"]\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__bot-bridge.toml": {
+      "text": "repo = \"Tim/bot-bridge\"\nlabel = \"bot-bridge\"\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__clarity-crm.toml": {
+      "text": "repo = \"Tim/clarity-crm\"\nlabel = \"clarity-crm\"\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__kawmeetup-app.toml": {
+      "text": "repo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n",
+      "mode": "0o644"
+     },
+     "config.toml": {
+      "text": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+      "mode": "0o644"
+     },
+     "groups.d/kaw.toml": {
+      "text": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n",
+      "mode": "0o644"
+     },
+     "lists/.legacy-imported.json": {
+      "text": "{\"tim\": [\"copy:bot-bridge:tim/bot-bridge\", \"copy:clarity-crm:tim/clarity-crm\", \"copy:kawmeetup-app-2:tim/kawmeetup-app\", \"copy:kawmeetup-app:tim/kawmeetup-app\", \"group:kaw-meetup\"]}",
+      "mode": "0o644"
+     },
+     "lists/.lock": {
+      "text": "",
+      "mode": "0o600"
+     },
+     "projects.d/clarity.toml": {
+      "text": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+      "mode": "0o644"
+     },
+     "projects.d/kawmeetup-app-2.toml": {
+      "text": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "import_legacy unreadable home logged",
+   "fn": "lists.import_legacy",
+   "args": [
+    "<DIR>/config.toml",
+    [
+     "tim",
+     "broken"
+    ],
+    {
+     "tim": [
+      "kawmeetup-app",
+      "kawmeetup-app-2",
+      "kaw-meetup",
+      "bot-bridge"
+     ],
+     "pat": [
+      "clarity-crm"
+     ],
+     "tinyguy": [
+      "bot-bridge"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+     "projects.d/kawmeetup-app-2.toml": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+     "projects.d/clarity.toml": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+     "groups.d/kaw.toml": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n"
+    }
+   },
+   "result": {
+    "return": "catalog: added 3 repositories and 1 groups; lists: 1 people's lists",
+    "log": [
+     "  tim: 3 copies, 1 groups",
+     "  broken: not imported (can't read /home/broken); the next upgrade tries again"
+    ],
+    "files_after": {
+     "catalog-groups.d/kaw-meetup.toml": {
+      "text": "# Tiny Guy's catalog: a group of repositories worked on together.\nname = \"kaw-meetup\"\nlabel = \"KAW\"\nrepos = [\"Tim/kawmeetup-app\"]\nadded_by = \"\"\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__bot-bridge.toml": {
+      "text": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"Tim/bot-bridge\"\nlabel = \"bot-bridge\"\nadded_by = \"\"\nadded = 1765000000\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__clarity-crm.toml": {
+      "text": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"Tim/clarity-crm\"\nlabel = \"clarity-crm\"\nadded_by = \"\"\nadded = 1765000000\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__kawmeetup-app.toml": {
+      "text": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\nadded_by = \"\"\nadded = 1765000000\n",
+      "mode": "0o644"
+     },
+     "config.toml": {
+      "text": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+      "mode": "0o644"
+     },
+     "groups.d/kaw.toml": {
+      "text": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n",
+      "mode": "0o644"
+     },
+     "lists/.legacy-imported.json": {
+      "text": "{\n \"tim\": [\n  \"copy:bot-bridge:tim/bot-bridge\",\n  \"copy:clarity-crm:tim/clarity-crm\",\n  \"copy:kawmeetup-app-2:tim/kawmeetup-app\",\n  \"copy:kawmeetup-app:tim/kawmeetup-app\",\n  \"group:kaw-meetup\"\n ]\n}\n",
+      "mode": "0o600"
+     },
+     "lists/.lock": {
+      "text": "",
+      "mode": "0o600"
+     },
+     "lists/tim.json": {
+      "text": "{\n \"version\": 1,\n \"copies\": [\n  {\n   \"name\": \"kawmeetup-app\",\n   \"repo\": \"Tim/kawmeetup-app\",\n   \"branch\": \"\",\n   \"label\": \"KAW app\",\n   \"origin\": \"migrated\",\n   \"added\": 1765000000\n  },\n  {\n   \"name\": \"bot-bridge\",\n   \"repo\": \"Tim/bot-bridge\",\n   \"branch\": \"\",\n   \"label\": \"bot-bridge\",\n   \"origin\": \"migrated\",\n   \"added\": 1765000000\n  },\n  {\n   \"name\": \"kawmeetup-app-2\",\n   \"repo\": \"Tim/kawmeetup-app\",\n   \"branch\": \"next\",\n   \"label\": \"kawmeetup-app-2\",\n   \"origin\": \"migrated\",\n   \"added\": 1765000000\n  }\n ],\n \"groups\": [\n  {\n   \"name\": \"kaw-meetup\",\n   \"label\": \"KAW\",\n   \"copies\": [\n    \"kawmeetup-app\",\n    \"kawmeetup-app-2\"\n   ],\n   \"catalog\": \"kaw-meetup\",\n   \"formerly\": []\n  }\n ]\n}\n",
+      "mode": "0o640"
+     },
+     "projects.d/clarity.toml": {
+      "text": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+      "mode": "0o644"
+     },
+     "projects.d/kawmeetup-app-2.toml": {
+      "text": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "import_legacy broken list logged",
+   "fn": "lists.import_legacy",
+   "args": [
+    "<DIR>/config.toml",
+    [
+     "tim"
+    ],
+    {
+     "tim": [
+      "kawmeetup-app",
+      "kawmeetup-app-2",
+      "kaw-meetup",
+      "bot-bridge"
+     ],
+     "pat": [
+      "clarity-crm"
+     ],
+     "tinyguy": [
+      "bot-bridge"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+     "projects.d/kawmeetup-app-2.toml": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+     "projects.d/clarity.toml": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+     "groups.d/kaw.toml": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n",
+     "lists/tim.json": "nope"
+    }
+   },
+   "result": {
+    "return": "catalog: added 3 repositories and 1 groups",
+    "log": [
+     "  tim: not imported (<DIR>/lists/tim.json: not JSON (Expecting value: line 1 column 1 (char 0))); the next upgrade tries again"
+    ],
+    "files_after": {
+     "catalog-groups.d/kaw-meetup.toml": {
+      "text": "# Tiny Guy's catalog: a group of repositories worked on together.\nname = \"kaw-meetup\"\nlabel = \"KAW\"\nrepos = [\"Tim/kawmeetup-app\"]\nadded_by = \"\"\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__bot-bridge.toml": {
+      "text": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"Tim/bot-bridge\"\nlabel = \"bot-bridge\"\nadded_by = \"\"\nadded = 1765000000\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__clarity-crm.toml": {
+      "text": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"Tim/clarity-crm\"\nlabel = \"clarity-crm\"\nadded_by = \"\"\nadded = 1765000000\n",
+      "mode": "0o644"
+     },
+     "catalog.d/tim__kawmeetup-app.toml": {
+      "text": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\nadded_by = \"\"\nadded = 1765000000\n",
+      "mode": "0o644"
+     },
+     "config.toml": {
+      "text": "domain = \"example.com\"\nadmin_account = \"tinyguy\"\n\n[[project]]\nname = \"kawmeetup-app\"\nrepo = \"Tim/kawmeetup-app\"\nlabel = \"KAW app\"\n\n[[project]]\nname = \"bot-bridge\"\nrepo = \"Tim/bot-bridge\"\n",
+      "mode": "0o644"
+     },
+     "groups.d/kaw.toml": {
+      "text": "name = \"kaw-meetup\"\nlabel = \"KAW\"\nprojects = [\"kawmeetup-app\", \"kawmeetup-app-2\"]\n",
+      "mode": "0o644"
+     },
+     "lists/.lock": {
+      "text": "",
+      "mode": "0o600"
+     },
+     "lists/tim.json": {
+      "text": "nope",
+      "mode": "0o644"
+     },
+     "projects.d/clarity.toml": {
+      "text": "name = \"clarity-crm\"\nrepo = \"Tim/clarity-crm\"\n",
+      "mode": "0o644"
+     },
+     "projects.d/kawmeetup-app-2.toml": {
+      "text": "name = \"kawmeetup-app-2\"\nrepo = \"Tim/kawmeetup-app\"\nbranch = \"next\"\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "import_legacy no projects",
+   "fn": "lists.import_legacy",
+   "args": [
+    "<DIR>/config.toml",
+    [
+     "tim"
+    ],
+    {
+     "tim": [
+      "kawmeetup-app",
+      "kawmeetup-app-2",
+      "kaw-meetup",
+      "bot-bridge"
+     ],
+     "pat": [
+      "clarity-crm"
+     ],
+     "tinyguy": [
+      "bot-bridge"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "domain = \"example.com\"\n"
+    }
+   },
+   "result": {
+    "return": "no repositories on the earlier shared list",
+    "log": [],
+    "files_after": {
+     "config.toml": {
+      "text": "domain = \"example.com\"\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "main no args",
+   "fn": "lists.main",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: tinyguy-lists [-h] [--check] {import-legacy}\ntinyguy-lists: error: the following arguments are required: what\n"
+   }
+  },
+  {
+   "name": "main bad choice",
+   "fn": "lists.main",
+   "args": [
+    [
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: tinyguy-lists [-h] [--check] {import-legacy}\ntinyguy-lists: error: argument what: invalid choice: 'nope' (choose from import-legacy)\n"
+   }
+  },
+  {
+   "name": "main import-legacy not root",
+   "fn": "lists.main",
+   "args": [
+    [
+     "import-legacy"
+    ]
+   ],
+   "kwargs": {},
+   "result": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "NOT OK: import-legacy writes the catalog and people's lists: run it as root\n"
+   }
+  }
+ ]
+}

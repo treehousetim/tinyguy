@@ -1,0 +1,4864 @@
+{
+ "module": "tinyguy.mail",
+ "python": "3.12.8",
+ "conventions": "- \"$TMP\" stands for the case's temporary folder, \"$REPO\" for the checkout's root.\n  - A case's \"setup.http_answers\" are the answers urlopen gives, in order:\n      {\"json\": X}                    200 with JSON body X\n      {\"http_error\": N, \"body\": S}   urllib.error.HTTPError with status N and body S\n      {\"url_error\": S}               urllib.error.URLError(S)\n    and \"requests\" lists what was sent: method, url, JSON body (or null), headers.\n  - \"output\": the lines handed to an out= callback (or printed), in order.\n  - Errors: {\"type\", \"message\"}; DnsApiError adds \"status\" and \"detail\"; SystemExit's\n    message is str(its code).\n  - Bytes are {\"base64\": \"...\"}.\n  - Dicts keyed by tuples (dns.plan's wanted) are given as [[key...], value] pairs.",
+ "note": "Where a case needs fixed paths, mail.MSMTPRC, ALIASES, APT_CONF, UNIT_DIR, STAMP_DIR are moved into $TMP (setup.paths says so). build() has formatdate and make_msgid fixed. $REPO is the checkout (mail.REPO, used in the unit files).",
+ "cases": [
+  {
+   "name": "mail.MARK",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n"
+  },
+  {
+   "name": "mail.WATCHED",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "ifup@.service",
+    "tailscaled.service",
+    "ssh.service",
+    "docker.service",
+    "smartmontools.service",
+    "tinyguy-dashboard.service",
+    "tinyguy-term.service",
+    "tinyguy-term@.service",
+    "tinyguy-provision.service"
+   ]
+  },
+  {
+   "name": "mail.DROPIN_NAME",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "50-tinyguy-alert.conf"
+  },
+  {
+   "name": "mail.ALERT_EVERY",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": 3600
+  },
+  {
+   "name": "mail.CERT_WARN_DAYS",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": 14
+  },
+  {
+   "name": "mail.DISK_WARN_PCT",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": 90
+  },
+  {
+   "name": "mail.SENDMAIL",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/usr/sbin/sendmail"
+  },
+  {
+   "name": "mail.API",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "https://api.resend.com"
+  },
+  {
+   "name": "mail.UA",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "tinyguy/1"
+  },
+  {
+   "name": "mail.ALERT_UNIT",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "tinyguy-alert@.service"
+  },
+  {
+   "name": "mail.DAILY_UNIT",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "tinyguy-mail-daily"
+  },
+  {
+   "name": "mail.DROPIN",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n"
+  },
+  {
+   "name": "mail.MAIL_ENV",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/etc/tinyguy/mail.env"
+  },
+  {
+   "name": "mail.MSMTPRC",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/etc/msmtprc"
+  },
+  {
+   "name": "mail.ALIASES",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/etc/aliases"
+  },
+  {
+   "name": "mail.APT_CONF",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/etc/apt/apt.conf.d/52tinyguy-mail"
+  },
+  {
+   "name": "mail.UNIT_DIR",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/etc/systemd/system"
+  },
+  {
+   "name": "mail.STAMP_DIR",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/run/tinyguy-alert"
+  },
+  {
+   "name": "read_env: full",
+   "fn": "mail.read_env",
+   "args": [
+    "$TMP/mail.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "# c\nRESEND_API_KEY=re_x\nMAIL_FROM=tinyguy@example.com\nALERTS_TO=a@example.com\n"
+   },
+   "result": {
+    "RESEND_API_KEY": "re_x",
+    "MAIL_FROM": "tinyguy@example.com",
+    "ALERTS_TO": "a@example.com"
+   }
+  },
+  {
+   "name": "read_env: quotes",
+   "fn": "mail.read_env",
+   "args": [
+    "$TMP/mail.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "A=\"x\"\nB='y'\n C = z \n"
+   },
+   "result": {
+    "A": "x",
+    "B": "'y'",
+    "C": "z"
+   }
+  },
+  {
+   "name": "read_env: comments",
+   "fn": "mail.read_env",
+   "args": [
+    "$TMP/mail.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "#A=1\n  #B=2\nC=3\nnoequals\n"
+   },
+   "result": {
+    "C": "3"
+   }
+  },
+  {
+   "name": "read_env: equals in value",
+   "fn": "mail.read_env",
+   "args": [
+    "$TMP/mail.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "K=a=b\n"
+   },
+   "result": {
+    "K": "a=b"
+   }
+  },
+  {
+   "name": "read_env: empty",
+   "fn": "mail.read_env",
+   "args": [
+    "$TMP/mail.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": ""
+   },
+   "result": {}
+  },
+  {
+   "name": "read_env: missing",
+   "fn": "mail.read_env",
+   "args": [
+    "$TMP/mail.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": null
+   },
+   "result": {}
+  },
+  {
+   "name": "configured: all set",
+   "fn": "mail.configured",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "configured: empty",
+   "fn": "mail.configured",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "configured: no key",
+   "fn": "mail.configured",
+   "args": [
+    {
+     "RESEND_API_KEY": "",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "configured: no from",
+   "fn": "mail.configured",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "configured: no alerts",
+   "fn": "mail.configured",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)"
+    }
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "configured: no name is fine",
+   "fn": "mail.configured",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "write_env: all",
+   "fn": "mail.write_env",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    "$TMP/etc/mail.env"
+   ],
+   "kwargs": {},
+   "result": {
+    "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\nRESEND_API_KEY=re_sendingkey123\nMAIL_FROM=tinyguy@example.com\nMAIL_NAME=tinyguy (tinyguy.example.com)\nALERTS_TO=a@example.com, b@example.com\n",
+    "mode": "0o600"
+   }
+  },
+  {
+   "name": "write_env: some empty, extra ignored",
+   "fn": "mail.write_env",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_x",
+     "MAIL_FROM": "",
+     "ALERTS_TO": "a@example.com",
+     "OTHER": "z"
+    },
+    "$TMP/etc/mail.env"
+   ],
+   "kwargs": {},
+   "result": {
+    "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\nRESEND_API_KEY=re_x\nALERTS_TO=a@example.com\n",
+    "mode": "0o600"
+   }
+  },
+  {
+   "name": "write_env: none",
+   "fn": "mail.write_env",
+   "args": [
+    {},
+    "$TMP/etc/mail.env"
+   ],
+   "kwargs": {},
+   "result": {
+    "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n",
+    "mode": "0o600"
+   }
+  },
+  {
+   "name": "recipients 'a@example.com'",
+   "fn": "mail.recipients",
+   "args": [
+    {
+     "ALERTS_TO": "a@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "a@example.com"
+   ]
+  },
+  {
+   "name": "recipients 'a@example.com, b@example.com'",
+   "fn": "mail.recipients",
+   "args": [
+    {
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "a@example.com",
+    "b@example.com"
+   ]
+  },
+  {
+   "name": "recipients ' a@example.com ,, b@example.com ,'",
+   "fn": "mail.recipients",
+   "args": [
+    {
+     "ALERTS_TO": " a@example.com ,, b@example.com ,"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "a@example.com",
+    "b@example.com"
+   ]
+  },
+  {
+   "name": "recipients ''",
+   "fn": "mail.recipients",
+   "args": [
+    {
+     "ALERTS_TO": ""
+    }
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "recipients None",
+   "fn": "mail.recipients",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "build: plain",
+   "fn": "mail.build",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    [
+     "a@example.com"
+    ],
+    "Hello",
+    "Body line\n"
+   ],
+   "kwargs": {},
+   "setup": {
+    "formatdate": "Thu, 01 Jan 2026 00:00:00 +0000",
+    "make_msgid": "<fixed.id@{domain}>"
+   },
+   "result": {
+    "headers": [
+     [
+      "From",
+      "\"tinyguy (tinyguy.example.com)\" <tinyguy@example.com>"
+     ],
+     [
+      "To",
+      "a@example.com"
+     ],
+     [
+      "Subject",
+      "Hello"
+     ],
+     [
+      "Date",
+      "Thu, 01 Jan 2026 00:00:00 +0000"
+     ],
+     [
+      "Message-ID",
+      "<fixed.id@example.com>"
+     ],
+     [
+      "Auto-Submitted",
+      "auto-generated"
+     ],
+     [
+      "Content-Type",
+      "text/plain; charset=\"utf-8\""
+     ],
+     [
+      "Content-Transfer-Encoding",
+      "7bit"
+     ],
+     [
+      "MIME-Version",
+      "1.0"
+     ]
+    ],
+    "as_string": "From: \"tinyguy (tinyguy.example.com)\" <tinyguy@example.com>\nTo: a@example.com\nSubject: Hello\nDate: Thu, 01 Jan 2026 00:00:00 +0000\nMessage-ID: <fixed.id@example.com>\nAuto-Submitted: auto-generated\nContent-Type: text/plain; charset=\"utf-8\"\nContent-Transfer-Encoding: 7bit\nMIME-Version: 1.0\n\nBody line\n",
+    "as_bytes": {
+     "base64": "RnJvbTogInRpbnlndXkgKHRpbnlndXkuZXhhbXBsZS5jb20pIiA8dGlueWd1eUBleGFtcGxlLmNvbT4KVG86IGFAZXhhbXBsZS5jb20KU3ViamVjdDogSGVsbG8KRGF0ZTogVGh1LCAwMSBKYW4gMjAyNiAwMDowMDowMCArMDAwMApNZXNzYWdlLUlEOiA8Zml4ZWQuaWRAZXhhbXBsZS5jb20+CkF1dG8tU3VibWl0dGVkOiBhdXRvLWdlbmVyYXRlZApDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9InV0Zi04IgpDb250ZW50LVRyYW5zZmVyLUVuY29kaW5nOiA3Yml0Ck1JTUUtVmVyc2lvbjogMS4wCgpCb2R5IGxpbmUK"
+    }
+   }
+  },
+  {
+   "name": "build: two recipients, no name",
+   "fn": "mail.build",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    [
+     "a@example.com",
+     "b@example.com"
+    ],
+    "Subj",
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "formatdate": "Thu, 01 Jan 2026 00:00:00 +0000",
+    "make_msgid": "<fixed.id@{domain}>"
+   },
+   "result": {
+    "headers": [
+     [
+      "From",
+      "tinyguy <tinyguy@example.com>"
+     ],
+     [
+      "To",
+      "a@example.com, b@example.com"
+     ],
+     [
+      "Subject",
+      "Subj"
+     ],
+     [
+      "Date",
+      "Thu, 01 Jan 2026 00:00:00 +0000"
+     ],
+     [
+      "Message-ID",
+      "<fixed.id@example.com>"
+     ],
+     [
+      "Auto-Submitted",
+      "auto-generated"
+     ],
+     [
+      "Content-Type",
+      "text/plain; charset=\"utf-8\""
+     ],
+     [
+      "Content-Transfer-Encoding",
+      "7bit"
+     ],
+     [
+      "MIME-Version",
+      "1.0"
+     ]
+    ],
+    "as_string": "From: tinyguy <tinyguy@example.com>\nTo: a@example.com, b@example.com\nSubject: Subj\nDate: Thu, 01 Jan 2026 00:00:00 +0000\nMessage-ID: <fixed.id@example.com>\nAuto-Submitted: auto-generated\nContent-Type: text/plain; charset=\"utf-8\"\nContent-Transfer-Encoding: 7bit\nMIME-Version: 1.0\n\nx\n",
+    "as_bytes": {
+     "base64": "RnJvbTogdGlueWd1eSA8dGlueWd1eUBleGFtcGxlLmNvbT4KVG86IGFAZXhhbXBsZS5jb20sIGJAZXhhbXBsZS5jb20KU3ViamVjdDogU3ViagpEYXRlOiBUaHUsIDAxIEphbiAyMDI2IDAwOjAwOjAwICswMDAwCk1lc3NhZ2UtSUQ6IDxmaXhlZC5pZEBleGFtcGxlLmNvbT4KQXV0by1TdWJtaXR0ZWQ6IGF1dG8tZ2VuZXJhdGVkCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD0idXRmLTgiCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IDdiaXQKTUlNRS1WZXJzaW9uOiAxLjAKCngK"
+    }
+   }
+  },
+  {
+   "name": "build: non-ascii",
+   "fn": "mail.build",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    [
+     "a@example.com"
+    ],
+    "Café ✓",
+    "Grüße\n"
+   ],
+   "kwargs": {},
+   "setup": {
+    "formatdate": "Thu, 01 Jan 2026 00:00:00 +0000",
+    "make_msgid": "<fixed.id@{domain}>"
+   },
+   "result": {
+    "headers": [
+     [
+      "From",
+      "\"tinyguy (tinyguy.example.com)\" <tinyguy@example.com>"
+     ],
+     [
+      "To",
+      "a@example.com"
+     ],
+     [
+      "Subject",
+      "Café ✓"
+     ],
+     [
+      "Date",
+      "Thu, 01 Jan 2026 00:00:00 +0000"
+     ],
+     [
+      "Message-ID",
+      "<fixed.id@example.com>"
+     ],
+     [
+      "Auto-Submitted",
+      "auto-generated"
+     ],
+     [
+      "Content-Type",
+      "text/plain; charset=\"utf-8\""
+     ],
+     [
+      "Content-Transfer-Encoding",
+      "8bit"
+     ],
+     [
+      "MIME-Version",
+      "1.0"
+     ]
+    ],
+    "as_string": "From: \"tinyguy (tinyguy.example.com)\" <tinyguy@example.com>\nTo: a@example.com\nSubject: =?utf-8?b?Q2Fmw6kg4pyT?=\nDate: Thu, 01 Jan 2026 00:00:00 +0000\nMessage-ID: <fixed.id@example.com>\nAuto-Submitted: auto-generated\nContent-Type: text/plain; charset=\"utf-8\"\nContent-Transfer-Encoding: base64\nMIME-Version: 1.0\n\nR3LDvMOfZQo=\n",
+    "as_bytes": {
+     "base64": "RnJvbTogInRpbnlndXkgKHRpbnlndXkuZXhhbXBsZS5jb20pIiA8dGlueWd1eUBleGFtcGxlLmNvbT4KVG86IGFAZXhhbXBsZS5jb20KU3ViamVjdDogPT91dGYtOD9iP1EyRm13NmtnNHB5VD89CkRhdGU6IFRodSwgMDEgSmFuIDIwMjYgMDA6MDA6MDAgKzAwMDAKTWVzc2FnZS1JRDogPGZpeGVkLmlkQGV4YW1wbGUuY29tPgpBdXRvLVN1Ym1pdHRlZDogYXV0by1nZW5lcmF0ZWQKQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PSJ1dGYtOCIKQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogOGJpdApNSU1FLVZlcnNpb246IDEuMAoKR3LDvMOfZQo="
+    }
+   }
+  },
+  {
+   "name": "build: long line",
+   "fn": "mail.build",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    [
+     "a@example.com"
+    ],
+    "Long",
+    "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\n"
+   ],
+   "kwargs": {},
+   "setup": {
+    "formatdate": "Thu, 01 Jan 2026 00:00:00 +0000",
+    "make_msgid": "<fixed.id@{domain}>"
+   },
+   "result": {
+    "headers": [
+     [
+      "From",
+      "\"tinyguy (tinyguy.example.com)\" <tinyguy@example.com>"
+     ],
+     [
+      "To",
+      "a@example.com"
+     ],
+     [
+      "Subject",
+      "Long"
+     ],
+     [
+      "Date",
+      "Thu, 01 Jan 2026 00:00:00 +0000"
+     ],
+     [
+      "Message-ID",
+      "<fixed.id@example.com>"
+     ],
+     [
+      "Auto-Submitted",
+      "auto-generated"
+     ],
+     [
+      "Content-Type",
+      "text/plain; charset=\"utf-8\""
+     ],
+     [
+      "Content-Transfer-Encoding",
+      "quoted-printable"
+     ],
+     [
+      "MIME-Version",
+      "1.0"
+     ]
+    ],
+    "as_string": "From: \"tinyguy (tinyguy.example.com)\" <tinyguy@example.com>\nTo: a@example.com\nSubject: Long\nDate: Thu, 01 Jan 2026 00:00:00 +0000\nMessage-ID: <fixed.id@example.com>\nAuto-Submitted: auto-generated\nContent-Type: text/plain; charset=\"utf-8\"\nContent-Transfer-Encoding: quoted-printable\nMIME-Version: 1.0\n\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww=\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\n",
+    "as_bytes": {
+     "base64": "RnJvbTogInRpbnlndXkgKHRpbnlndXkuZXhhbXBsZS5jb20pIiA8dGlueWd1eUBleGFtcGxlLmNvbT4KVG86IGFAZXhhbXBsZS5jb20KU3ViamVjdDogTG9uZwpEYXRlOiBUaHUsIDAxIEphbiAyMDI2IDAwOjAwOjAwICswMDAwCk1lc3NhZ2UtSUQ6IDxmaXhlZC5pZEBleGFtcGxlLmNvbT4KQXV0by1TdWJtaXR0ZWQ6IGF1dG8tZ2VuZXJhdGVkCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD0idXRmLTgiCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IHF1b3RlZC1wcmludGFibGUKTUlNRS1WZXJzaW9uOiAxLjAKCnd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3PQp3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dz0Kd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3c9Cnd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3PQp3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dz0Kd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3c9Cnd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3PQp3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dz0Kd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3c9Cnd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3PQp3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dz0Kd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3c9Cnd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3PQp3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dz0Kd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3c9Cnd3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3dwo="
+    }
+   }
+  },
+  {
+   "name": "build: name with comma",
+   "fn": "mail.build",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "Tiny, Guy",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    [
+     "a@example.com"
+    ],
+    "s",
+    "b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "formatdate": "Thu, 01 Jan 2026 00:00:00 +0000",
+    "make_msgid": "<fixed.id@{domain}>"
+   },
+   "result": {
+    "headers": [
+     [
+      "From",
+      "\"Tiny, Guy\" <tinyguy@example.com>"
+     ],
+     [
+      "To",
+      "a@example.com"
+     ],
+     [
+      "Subject",
+      "s"
+     ],
+     [
+      "Date",
+      "Thu, 01 Jan 2026 00:00:00 +0000"
+     ],
+     [
+      "Message-ID",
+      "<fixed.id@example.com>"
+     ],
+     [
+      "Auto-Submitted",
+      "auto-generated"
+     ],
+     [
+      "Content-Type",
+      "text/plain; charset=\"utf-8\""
+     ],
+     [
+      "Content-Transfer-Encoding",
+      "7bit"
+     ],
+     [
+      "MIME-Version",
+      "1.0"
+     ]
+    ],
+    "as_string": "From: \"Tiny, Guy\" <tinyguy@example.com>\nTo: a@example.com\nSubject: s\nDate: Thu, 01 Jan 2026 00:00:00 +0000\nMessage-ID: <fixed.id@example.com>\nAuto-Submitted: auto-generated\nContent-Type: text/plain; charset=\"utf-8\"\nContent-Transfer-Encoding: 7bit\nMIME-Version: 1.0\n\nb\n",
+    "as_bytes": {
+     "base64": "RnJvbTogIlRpbnksIEd1eSIgPHRpbnlndXlAZXhhbXBsZS5jb20+ClRvOiBhQGV4YW1wbGUuY29tClN1YmplY3Q6IHMKRGF0ZTogVGh1LCAwMSBKYW4gMjAyNiAwMDowMDowMCArMDAwMApNZXNzYWdlLUlEOiA8Zml4ZWQuaWRAZXhhbXBsZS5jb20+CkF1dG8tU3VibWl0dGVkOiBhdXRvLWdlbmVyYXRlZApDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9InV0Zi04IgpDb250ZW50LVRyYW5zZmVyLUVuY29kaW5nOiA3Yml0Ck1JTUUtVmVyc2lvbjogMS4wCgpiCg=="
+    }
+   }
+  },
+  {
+   "name": "build: missing MAIL_FROM",
+   "fn": "mail.build",
+   "args": [
+    {
+     "ALERTS_TO": "a@example.com"
+    },
+    [
+     "a@example.com"
+    ],
+    "s",
+    "b"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'MAIL_FROM'"
+   }
+  },
+  {
+   "name": "send: not configured",
+   "fn": "mail.send",
+   "args": [
+    [
+     "a@example.com"
+    ],
+    "Subject",
+    "Body\n",
+    {}
+   ],
+   "kwargs": {},
+   "setup": {
+    "sendmail": {
+     "returncode": 0,
+     "stdout": "",
+     "stderr": ""
+    }
+   },
+   "error": {
+    "type": "MailError",
+    "message": "mail isn't set up on this machine (dev mail setup)"
+   },
+   "sendmail_calls": []
+  },
+  {
+   "name": "send: no recipient",
+   "fn": "mail.send",
+   "args": [
+    [],
+    "Subject",
+    "Body\n",
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "sendmail": {
+     "returncode": 0,
+     "stdout": "",
+     "stderr": ""
+    }
+   },
+   "error": {
+    "type": "MailError",
+    "message": "no recipient"
+   },
+   "sendmail_calls": []
+  },
+  {
+   "name": "send: ok",
+   "fn": "mail.send",
+   "args": [
+    [
+     "a@example.com",
+     "b@example.com"
+    ],
+    "Subject",
+    "Body\n",
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "sendmail": {
+     "returncode": 0,
+     "stdout": "",
+     "stderr": ""
+    }
+   },
+   "result": null,
+   "sendmail_calls": [
+    {
+     "argv": [
+      "/usr/sbin/sendmail",
+      "-i",
+      "-f",
+      "tinyguy@example.com",
+      "--",
+      "a@example.com",
+      "b@example.com"
+     ],
+     "input": {
+      "base64": "RnJvbTogInRpbnlndXkgKHRpbnlndXkuZXhhbXBsZS5jb20pIiA8dGlueWd1eUBleGFtcGxlLmNvbT4KVG86IGFAZXhhbXBsZS5jb20sIGJAZXhhbXBsZS5jb20KU3ViamVjdDogU3ViamVjdApEYXRlOiBUaHUsIDAxIEphbiAyMDI2IDAwOjAwOjAwICswMDAwCk1lc3NhZ2UtSUQ6IDxmaXhlZC5pZEBleGFtcGxlLmNvbT4KQXV0by1TdWJtaXR0ZWQ6IGF1dG8tZ2VuZXJhdGVkCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD0idXRmLTgiCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IDdiaXQKTUlNRS1WZXJzaW9uOiAxLjAKCkJvZHkK"
+     }
+    }
+   ]
+  },
+  {
+   "name": "send: sendmail fails with stderr",
+   "fn": "mail.send",
+   "args": [
+    [
+     "a@example.com"
+    ],
+    "Subject",
+    "Body\n",
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "sendmail": {
+     "returncode": 78,
+     "stdout": "",
+     "stderr": "msmtp: authentication failed (method PLAIN)\n"
+    }
+   },
+   "error": {
+    "type": "MailError",
+    "message": "msmtp: authentication failed (method PLAIN)"
+   },
+   "sendmail_calls": [
+    {
+     "argv": [
+      "/usr/sbin/sendmail",
+      "-i",
+      "-f",
+      "tinyguy@example.com",
+      "--",
+      "a@example.com"
+     ],
+     "input": {
+      "base64": "RnJvbTogInRpbnlndXkgKHRpbnlndXkuZXhhbXBsZS5jb20pIiA8dGlueWd1eUBleGFtcGxlLmNvbT4KVG86IGFAZXhhbXBsZS5jb20KU3ViamVjdDogU3ViamVjdApEYXRlOiBUaHUsIDAxIEphbiAyMDI2IDAwOjAwOjAwICswMDAwCk1lc3NhZ2UtSUQ6IDxmaXhlZC5pZEBleGFtcGxlLmNvbT4KQXV0by1TdWJtaXR0ZWQ6IGF1dG8tZ2VuZXJhdGVkCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD0idXRmLTgiCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IDdiaXQKTUlNRS1WZXJzaW9uOiAxLjAKCkJvZHkK"
+     }
+    }
+   ]
+  },
+  {
+   "name": "send: sendmail fails with stdout only",
+   "fn": "mail.send",
+   "args": [
+    [
+     "a@example.com"
+    ],
+    "Subject",
+    "Body\n",
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "sendmail": {
+     "returncode": 1,
+     "stdout": "out msg",
+     "stderr": ""
+    }
+   },
+   "error": {
+    "type": "MailError",
+    "message": "out msg"
+   },
+   "sendmail_calls": [
+    {
+     "argv": [
+      "/usr/sbin/sendmail",
+      "-i",
+      "-f",
+      "tinyguy@example.com",
+      "--",
+      "a@example.com"
+     ],
+     "input": {
+      "base64": "RnJvbTogInRpbnlndXkgKHRpbnlndXkuZXhhbXBsZS5jb20pIiA8dGlueWd1eUBleGFtcGxlLmNvbT4KVG86IGFAZXhhbXBsZS5jb20KU3ViamVjdDogU3ViamVjdApEYXRlOiBUaHUsIDAxIEphbiAyMDI2IDAwOjAwOjAwICswMDAwCk1lc3NhZ2UtSUQ6IDxmaXhlZC5pZEBleGFtcGxlLmNvbT4KQXV0by1TdWJtaXR0ZWQ6IGF1dG8tZ2VuZXJhdGVkCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD0idXRmLTgiCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IDdiaXQKTUlNRS1WZXJzaW9uOiAxLjAKCkJvZHkK"
+     }
+    }
+   ]
+  },
+  {
+   "name": "send: sendmail fails silently",
+   "fn": "mail.send",
+   "args": [
+    [
+     "a@example.com"
+    ],
+    "Subject",
+    "Body\n",
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "sendmail": {
+     "returncode": 75,
+     "stdout": "",
+     "stderr": ""
+    }
+   },
+   "error": {
+    "type": "MailError",
+    "message": "sendmail exit 75"
+   },
+   "sendmail_calls": [
+    {
+     "argv": [
+      "/usr/sbin/sendmail",
+      "-i",
+      "-f",
+      "tinyguy@example.com",
+      "--",
+      "a@example.com"
+     ],
+     "input": {
+      "base64": "RnJvbTogInRpbnlndXkgKHRpbnlndXkuZXhhbXBsZS5jb20pIiA8dGlueWd1eUBleGFtcGxlLmNvbT4KVG86IGFAZXhhbXBsZS5jb20KU3ViamVjdDogU3ViamVjdApEYXRlOiBUaHUsIDAxIEphbiAyMDI2IDAwOjAwOjAwICswMDAwCk1lc3NhZ2UtSUQ6IDxmaXhlZC5pZEBleGFtcGxlLmNvbT4KQXV0by1TdWJtaXR0ZWQ6IGF1dG8tZ2VuZXJhdGVkCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD0idXRmLTgiCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IDdiaXQKTUlNRS1WZXJzaW9uOiAxLjAKCkJvZHkK"
+     }
+    }
+   ]
+  },
+  {
+   "name": "send: sendmail long error kept last 300",
+   "fn": "mail.send",
+   "args": [
+    [
+     "a@example.com"
+    ],
+    "Subject",
+    "Body\n",
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "sendmail": {
+     "returncode": 1,
+     "stdout": "",
+     "stderr": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+    }
+   },
+   "error": {
+    "type": "MailError",
+    "message": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+   },
+   "sendmail_calls": [
+    {
+     "argv": [
+      "/usr/sbin/sendmail",
+      "-i",
+      "-f",
+      "tinyguy@example.com",
+      "--",
+      "a@example.com"
+     ],
+     "input": {
+      "base64": "RnJvbTogInRpbnlndXkgKHRpbnlndXkuZXhhbXBsZS5jb20pIiA8dGlueWd1eUBleGFtcGxlLmNvbT4KVG86IGFAZXhhbXBsZS5jb20KU3ViamVjdDogU3ViamVjdApEYXRlOiBUaHUsIDAxIEphbiAyMDI2IDAwOjAwOjAwICswMDAwCk1lc3NhZ2UtSUQ6IDxmaXhlZC5pZEBleGFtcGxlLmNvbT4KQXV0by1TdWJtaXR0ZWQ6IGF1dG8tZ2VuZXJhdGVkCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD0idXRmLTgiCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IDdiaXQKTUlNRS1WZXJzaW9uOiAxLjAKCkJvZHkK"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Resend.call GET",
+   "fn": "mail.Resend.call",
+   "args": [
+    "GET",
+    "/domains"
+   ],
+   "kwargs": {},
+   "setup": {
+    "key": "re_full",
+    "http_answers": [
+     {
+      "json": {
+       "data": []
+      }
+     }
+    ]
+   },
+   "result": {
+    "data": []
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "name": "Resend.call POST",
+   "fn": "mail.Resend.call",
+   "args": [
+    "POST",
+    "/domains",
+    {
+     "name": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "key": "re_full",
+    "http_answers": [
+     {
+      "json": {
+       "id": "d1"
+      }
+     }
+    ]
+   },
+   "result": {
+    "id": "d1"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains",
+     "body": {
+      "name": "example.com"
+     },
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "name": "Resend.call empty body",
+   "fn": "mail.Resend.call",
+   "args": [
+    "POST",
+    "/domains/d1/verify"
+   ],
+   "kwargs": {},
+   "setup": {
+    "key": "re_full",
+    "http_answers": [
+     {
+      "raw": ""
+     }
+    ]
+   },
+   "result": {},
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains/d1/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "name": "Resend.call HTTP error",
+   "fn": "mail.Resend.call",
+   "args": [
+    "GET",
+    "/domains"
+   ],
+   "kwargs": {},
+   "setup": {
+    "key": "re_full",
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"statusCode\":401,\"message\":\"API key is invalid\",\"name\":\"validation_error\"}"
+     }
+    ]
+   },
+   "error": {
+    "type": "MailError",
+    "message": "Resend GET /domains: HTTP 401 {\"statusCode\":401,\"message\":\"API key is invalid\",\"name\":\"validation_error\"}"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "name": "Resend.call HTTP error long body",
+   "fn": "mail.Resend.call",
+   "args": [
+    "GET",
+    "/x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "key": "re_full",
+    "http_answers": [
+     {
+      "http_error": 500,
+      "body": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     }
+    ]
+   },
+   "error": {
+    "type": "MailError",
+    "message": "Resend GET /x: HTTP 500 zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "name": "Resend.domain found",
+   "fn": "mail.Resend.domain",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "key": "re_full",
+    "http_answers": [
+     {
+      "json": {
+       "data": [
+        {
+         "id": "d0",
+         "name": "example.org"
+        },
+        {
+         "id": "d1",
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "name": "example.com",
+       "status": "not_started",
+       "region": "us-east-1",
+       "records": []
+      }
+     }
+    ]
+   },
+   "result": {
+    "id": "d1",
+    "name": "example.com",
+    "status": "not_started",
+    "region": "us-east-1",
+    "records": []
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "name": "Resend.domain added",
+   "fn": "mail.Resend.domain",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "key": "re_full",
+    "http_answers": [
+     {
+      "json": {
+       "data": []
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "name": "example.com",
+       "status": "not_started",
+       "region": "us-east-1",
+       "records": []
+      }
+     }
+    ]
+   },
+   "result": {
+    "id": "d1",
+    "name": "example.com",
+    "status": "not_started",
+    "region": "us-east-1",
+    "records": []
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains",
+     "body": {
+      "name": "example.com"
+     },
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "name": "Resend.domain no data key",
+   "fn": "mail.Resend.domain",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "key": "re_full",
+    "http_answers": [
+     {
+      "json": {}
+     },
+     {
+      "json": {
+       "id": "d1",
+       "name": "example.com",
+       "status": "not_started",
+       "region": "us-east-1",
+       "records": []
+      }
+     }
+    ]
+   },
+   "result": {
+    "id": "d1",
+    "name": "example.com",
+    "status": "not_started",
+    "region": "us-east-1",
+    "records": []
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains",
+     "body": {
+      "name": "example.com"
+     },
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "name": "record_fqdn 'send' 'example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "send",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "send.example.com"
+  },
+  {
+   "name": "record_fqdn 'resend._domainkey' 'example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "resend._domainkey",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "resend._domainkey.example.com"
+  },
+  {
+   "name": "record_fqdn 'send.example.com' 'example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "send.example.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "send.example.com"
+  },
+  {
+   "name": "record_fqdn 'send.example.com.' 'example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "send.example.com.",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "send.example.com"
+  },
+  {
+   "name": "record_fqdn 'other.org.' 'example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "other.org.",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "other.org"
+  },
+  {
+   "name": "record_fqdn '' 'example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "example.com"
+  },
+  {
+   "name": "record_fqdn '@' 'example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "@",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "example.com"
+  },
+  {
+   "name": "record_fqdn 'example.com' 'example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "example.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "example.com"
+  },
+  {
+   "name": "record_fqdn 'SEND' 'Example.COM'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "SEND",
+    "Example.COM"
+   ],
+   "kwargs": {},
+   "result": "send.example.com"
+  },
+  {
+   "name": "record_fqdn 'send.mail' 'mail.example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "send.mail",
+    "mail.example.com"
+   ],
+   "kwargs": {},
+   "result": "send.mail.mail.example.com"
+  },
+  {
+   "name": "record_fqdn 'send.mail.example.com' 'mail.example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    "send.mail.example.com",
+    "mail.example.com"
+   ],
+   "kwargs": {},
+   "result": "send.mail.example.com"
+  },
+  {
+   "name": "record_fqdn '.' 'example.com'",
+   "fn": "mail.record_fqdn",
+   "args": [
+    ".",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "dns_wanted: Resend's usual records",
+   "fn": "mail.dns_wanted",
+   "args": [
+    [
+     {
+      "record": "SPF",
+      "name": "send",
+      "type": "MX",
+      "ttl": "Auto",
+      "status": "not_started",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "record": "SPF",
+      "name": "send",
+      "value": "\"v=spf1 include:amazonses.com ~all\"",
+      "type": "TXT",
+      "ttl": "Auto"
+     },
+     {
+      "record": "DKIM",
+      "name": "resend._domainkey",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "type": "TXT",
+      "ttl": "Auto"
+     },
+     {
+      "record": "DKIM",
+      "name": "x._domainkey",
+      "value": "x.dkim.example.net.",
+      "type": "CNAME"
+     },
+     {
+      "record": "Receiving",
+      "name": "@",
+      "type": "MX",
+      "value": "inbound-smtp.us-east-1.amazonaws.com",
+      "priority": 10
+     },
+     {
+      "record": "Tracking",
+      "name": "links",
+      "type": "CNAME",
+      "value": "links.example.net"
+     },
+     {
+      "record": "DKIM",
+      "name": "weird",
+      "type": "A",
+      "value": "1.2.3.4"
+     }
+    ],
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "type": "MX",
+     "fqdn": "send.example.com",
+     "value": "feedback-smtp.us-east-1.amazonses.com",
+     "priority": 10
+    },
+    {
+     "type": "TXT",
+     "fqdn": "send.example.com",
+     "value": "v=spf1 include:amazonses.com ~all",
+     "priority": null
+    },
+    {
+     "type": "TXT",
+     "fqdn": "resend._domainkey.example.com",
+     "value": "p=MIGfMA0GCSqGSIb3DQEB",
+     "priority": null
+    },
+    {
+     "type": "CNAME",
+     "fqdn": "x._domainkey.example.com",
+     "value": "x.dkim.example.net.",
+     "priority": null
+    }
+   ]
+  },
+  {
+   "name": "dns_wanted: empty",
+   "fn": "mail.dns_wanted",
+   "args": [
+    [],
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "dns_wanted: fully qualified name",
+   "fn": "mail.dns_wanted",
+   "args": [
+    [
+     {
+      "record": "DKIM",
+      "name": "resend._domainkey.example.com.",
+      "type": "TXT",
+      "value": " p=K "
+     }
+    ],
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "type": "TXT",
+     "fqdn": "resend._domainkey.example.com",
+     "value": "p=K",
+     "priority": null
+    }
+   ]
+  },
+  {
+   "name": "dns_wanted: outside the domain",
+   "fn": "mail.dns_wanted",
+   "args": [
+    [
+     {
+      "record": "SPF",
+      "name": "send.example.org.",
+      "type": "TXT",
+      "value": "v=spf1"
+     }
+    ],
+    "example.com"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "MailError",
+    "message": "Resend asked for a record outside example.com: send.example.org"
+   }
+  },
+  {
+   "name": "dns_wanted: missing fields",
+   "fn": "mail.dns_wanted",
+   "args": [
+    [
+     {
+      "record": "SPF",
+      "type": "MX"
+     }
+    ],
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "type": "MX",
+     "fqdn": "example.com",
+     "value": "",
+     "priority": null
+    }
+   ]
+  },
+  {
+   "name": "_norm TXT ' \"v=spf1 -all\" '",
+   "fn": "mail._norm",
+   "args": [
+    "TXT",
+    " \"v=spf1 -all\" "
+   ],
+   "kwargs": {},
+   "result": "v=spf1 -all"
+  },
+  {
+   "name": "_norm TXT 'P=ABC'",
+   "fn": "mail._norm",
+   "args": [
+    "TXT",
+    "P=ABC"
+   ],
+   "kwargs": {},
+   "result": "P=ABC"
+  },
+  {
+   "name": "_norm MX 'Feedback.Example.com.'",
+   "fn": "mail._norm",
+   "args": [
+    "MX",
+    "Feedback.Example.com."
+   ],
+   "kwargs": {},
+   "result": "feedback.example.com"
+  },
+  {
+   "name": "_norm CNAME ' X.example.com '",
+   "fn": "mail._norm",
+   "args": [
+    "CNAME",
+    " X.example.com "
+   ],
+   "kwargs": {},
+   "result": "x.example.com"
+  },
+  {
+   "name": "_norm A '100.64.0.1'",
+   "fn": "mail._norm",
+   "args": [
+    "A",
+    "100.64.0.1"
+   ],
+   "kwargs": {},
+   "result": "100.64.0.1"
+  },
+  {
+   "name": "dns_plan: nothing there",
+   "fn": "mail.dns_plan",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    "example.com",
+    []
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "create",
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     null
+    ],
+    [
+     "create",
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     null
+    ],
+    [
+     "create",
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     },
+     null
+    ]
+   ]
+  },
+  {
+   "name": "dns_plan: all ok (case, dots, quotes)",
+   "fn": "mail.dns_plan",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    "example.com",
+    [
+     {
+      "id": 1,
+      "type": "MX",
+      "name": "send",
+      "data": "Feedback-SMTP.us-east-1.amazonses.com."
+     },
+     {
+      "id": 2,
+      "type": "TXT",
+      "name": "send",
+      "data": "\"v=spf1 include:amazonses.com ~all\""
+     },
+     {
+      "id": 3,
+      "type": "TXT",
+      "name": "resend._domainkey",
+      "data": "p=MIGfMA0GCSqGSIb3DQEB"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "ok",
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     1
+    ],
+    [
+     "ok",
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     2
+    ],
+    [
+     "ok",
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     },
+     3
+    ]
+   ]
+  },
+  {
+   "name": "dns_plan: updates, unrelated TXT left alone",
+   "fn": "mail.dns_plan",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    "example.com",
+    [
+     {
+      "id": 1,
+      "type": "MX",
+      "name": "send",
+      "data": "other.example.com"
+     },
+     {
+      "id": 2,
+      "type": "TXT",
+      "name": "send",
+      "data": "v=spf1 -all"
+     },
+     {
+      "id": 4,
+      "type": "TXT",
+      "name": "send",
+      "data": "google-site-verification=x"
+     },
+     {
+      "id": 3,
+      "type": "TXT",
+      "name": "resend._domainkey",
+      "data": "p=OLD"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "conflict",
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     null
+    ],
+    [
+     "update",
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     2
+    ],
+    [
+     "update",
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     },
+     3
+    ]
+   ]
+  },
+  {
+   "name": "dns_plan: two SPF: conflict",
+   "fn": "mail.dns_plan",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    "example.com",
+    [
+     {
+      "id": 2,
+      "type": "TXT",
+      "name": "send",
+      "data": "v=spf1 -all"
+     },
+     {
+      "id": 5,
+      "type": "TXT",
+      "name": "send",
+      "data": "v=spf1 ~all"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "create",
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     null
+    ],
+    [
+     "conflict",
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     null
+    ],
+    [
+     "create",
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     },
+     null
+    ]
+   ]
+  },
+  {
+   "name": "dns_plan: zone above the domain",
+   "fn": "mail.dns_plan",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.mail.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.mail.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.mail.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    "example.com",
+    [
+     {
+      "id": 9,
+      "type": "TXT",
+      "name": "resend._domainkey.mail",
+      "data": "p=MIGfMA0GCSqGSIb3DQEB"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "create",
+     {
+      "type": "MX",
+      "fqdn": "send.mail.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     null
+    ],
+    [
+     "create",
+     {
+      "type": "TXT",
+      "fqdn": "send.mail.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     null
+    ],
+    [
+     "ok",
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.mail.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     },
+     9
+    ]
+   ]
+  },
+  {
+   "name": "dns_plan: CNAME update",
+   "fn": "mail.dns_plan",
+   "args": [
+    [
+     {
+      "type": "CNAME",
+      "fqdn": "x.example.com",
+      "value": "a.example.net",
+      "priority": null
+     }
+    ],
+    "example.com",
+    [
+     {
+      "id": 1,
+      "type": "CNAME",
+      "name": "x",
+      "data": "b.example.net"
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "update",
+     {
+      "type": "CNAME",
+      "fqdn": "x.example.com",
+      "value": "a.example.net",
+      "priority": null
+     },
+     1
+    ]
+   ]
+  },
+  {
+   "name": "apply_dns: manual provider",
+   "fn": "mail.apply_dns",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    true,
+    "<out>",
+    {
+     "dns": {
+      "provider": "manual"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "credentials_file": "$TMP/dns.env",
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": false,
+   "requests": [],
+   "output": [
+    "  Records at your DNS provider are created by hand. Create these:",
+    "  send.example.com  MX  feedback-smtp.us-east-1.amazonses.com  TTL 300  priority 10",
+    "  send.example.com  TXT  v=spf1 include:amazonses.com ~all  TTL 300",
+    "  resend._domainkey.example.com  TXT  p=MIGfMA0GCSqGSIb3DQEB  TTL 300"
+   ]
+  },
+  {
+   "name": "apply_dns: route53 with MX without priority",
+   "fn": "mail.apply_dns",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "fb.example.net",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    false,
+    "<out>",
+    {
+     "dns": {
+      "provider": "route53"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "credentials_file": "$TMP/dns.env",
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "result": false,
+   "requests": [],
+   "output": [
+    "  Records at Amazon Route 53 are created by hand. Create these:",
+    "  send.example.com  MX  fb.example.net  TTL 300  priority 10",
+    "  send.example.com  TXT  v=spf1 include:amazonses.com ~all  TTL 300",
+    "  resend._domainkey.example.com  TXT  p=MIGfMA0GCSqGSIb3DQEB  TTL 300"
+   ]
+  },
+  {
+   "name": "apply_dns: digitalocean report",
+   "fn": "mail.apply_dns",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    false,
+    "<out>",
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "credentials_file": "$TMP/dns.env",
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     }
+    ]
+   },
+   "result": true,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "• would create: MX    send.example.com -> feedback-smtp.us-east-1.amazonses.com",
+    "• would create: TXT   send.example.com -> v=spf1 include:amazonses.com ~all",
+    "• would create: TXT   resend._domainkey.example.com -> p=MIGfMA0GCSqGSIb3DQEB"
+   ]
+  },
+  {
+   "name": "apply_dns: digitalocean apply",
+   "fn": "mail.apply_dns",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    true,
+    "<out>",
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "credentials_file": "$TMP/dns.env",
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": [
+        {
+         "id": 3,
+         "type": "TXT",
+         "name": "resend._domainkey",
+         "data": "p=OLD"
+        }
+       ]
+      }
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": true,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "MX",
+      "name": "send",
+      "ttl": 300,
+      "data": "feedback-smtp.us-east-1.amazonses.com.",
+      "priority": 10
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "TXT",
+      "name": "send",
+      "ttl": 300,
+      "data": "v=spf1 include:amazonses.com ~all"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "PUT",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records/3",
+     "body": {
+      "type": "TXT",
+      "name": "resend._domainkey",
+      "ttl": 300,
+      "data": "p=MIGfMA0GCSqGSIb3DQEB"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "✓ created: MX    send.example.com -> feedback-smtp.us-east-1.amazonses.com",
+    "✓ created: TXT   send.example.com -> v=spf1 include:amazonses.com ~all",
+    "✓ updated: TXT   resend._domainkey.example.com -> p=MIGfMA0GCSqGSIb3DQEB"
+   ]
+  },
+  {
+   "name": "apply_dns: digitalocean ok and conflict",
+   "fn": "mail.apply_dns",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    true,
+    "<out>",
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "credentials_file": "$TMP/dns.env",
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": [
+        {
+         "id": 1,
+         "type": "MX",
+         "name": "send",
+         "data": "other.example.com."
+        },
+        {
+         "id": 2,
+         "type": "TXT",
+         "name": "send",
+         "data": "v=spf1 include:amazonses.com ~all"
+        },
+        {
+         "id": 3,
+         "type": "TXT",
+         "name": "resend._domainkey",
+         "data": "p=MIGfMA0GCSqGSIb3DQEB"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": false,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "• MX    send.example.com -> feedback-smtp.us-east-1.amazonses.com: a different MX record is there; fix by hand in DigitalOcean",
+    "✓ TXT   send.example.com -> v=spf1 include:amazonses.com ~all",
+    "✓ TXT   resend._domainkey.example.com -> p=MIGfMA0GCSqGSIb3DQEB"
+   ]
+  },
+  {
+   "name": "apply_dns: no zone",
+   "fn": "mail.apply_dns",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    true,
+    "<out>",
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "credentials_file": "$TMP/dns.env",
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.org"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": false,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "✗ send.example.com: no DigitalOcean zone holds it",
+    "✗ send.example.com: no DigitalOcean zone holds it",
+    "✗ resend._domainkey.example.com: no DigitalOcean zone holds it"
+   ]
+  },
+  {
+   "name": "apply_dns: long value shortened in label",
+   "fn": "mail.apply_dns",
+   "args": [
+    [
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "priority": null
+     }
+    ],
+    false,
+    "<out>",
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "credentials_file": "$TMP/dns.env",
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     }
+    ]
+   },
+   "result": true,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "• would create: TXT   resend._domainkey.example.com -> p=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…"
+   ]
+  },
+  {
+   "name": "apply_dns: api error",
+   "fn": "mail.apply_dns",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    true,
+    "<out>",
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "credentials_file": "$TMP/dns.env",
+    "env_file_text": "DO_AUTH_TOKEN=dop-tok\n",
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"message\":\"Unable to authenticate you\"}"
+     }
+    ]
+   },
+   "result": false,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ],
+   "output": [
+    "✗ DigitalOcean GET https://api.digitalocean.com/v2/domains?per_page=200: HTTP 401 {\"message\":\"Unable to authenticate you\"}"
+   ]
+  },
+  {
+   "name": "apply_dns: missing credentials",
+   "fn": "mail.apply_dns",
+   "args": [
+    [
+     {
+      "type": "MX",
+      "fqdn": "send.example.com",
+      "value": "feedback-smtp.us-east-1.amazonses.com",
+      "priority": 10
+     },
+     {
+      "type": "TXT",
+      "fqdn": "send.example.com",
+      "value": "v=spf1 include:amazonses.com ~all",
+      "priority": null
+     },
+     {
+      "type": "TXT",
+      "fqdn": "resend._domainkey.example.com",
+      "value": "p=MIGfMA0GCSqGSIb3DQEB",
+      "priority": null
+     }
+    ],
+    true,
+    "<out>",
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "credentials_file": "$TMP/dns.env",
+    "env_file_text": null,
+    "http_answers": []
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "Can't read $TMP/dns.env (No such file or directory): the DigitalOcean credentials."
+   },
+   "requests": [],
+   "output": []
+  },
+  {
+   "name": "msmtprc",
+   "fn": "mail.msmtprc",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n# Every program's mail (sendmail, mail, smartd, unattended-upgrades, the alerts)\n# goes out through Resend. The key is read from /etc/tinyguy/mail.env at send time.\ndefaults\nauth on\ntls on\ntls_trust_file /etc/ssl/certs/ca-certificates.crt\nsyslog LOG_MAIL\naliases /etc/aliases\n\naccount resend\nhost smtp.resend.com\nport 465\ntls_starttls off\nuser resend\npasswordeval sed -n 's/^RESEND_API_KEY=//p' /etc/tinyguy/mail.env\nfrom tinyguy@example.com\nset_from_header on\n\naccount default : resend\n"
+  },
+  {
+   "name": "msmtprc missing MAIL_FROM",
+   "fn": "mail.msmtprc",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'MAIL_FROM'"
+   }
+  },
+  {
+   "name": "aliases",
+   "fn": "mail.aliases",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n# Mail for local accounts (root, cron, smartd) goes to the machine's admins.\nroot: a@example.com, b@example.com\ndefault: a@example.com, b@example.com\n"
+  },
+  {
+   "name": "aliases none",
+   "fn": "mail.aliases",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n# Mail for local accounts (root, cron, smartd) goes to the machine's admins.\nroot: \ndefault: \n"
+  },
+  {
+   "name": "apt_conf",
+   "fn": "mail.apt_conf",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": "// Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\nUnattended-Upgrade::Mail \"root\";\nUnattended-Upgrade::MailReport \"only-on-error\";\nUnattended-Upgrade::Sender \"tinyguy@example.com\";\n"
+  },
+  {
+   "name": "alert_unit",
+   "fn": "mail.alert_unit",
+   "args": [],
+   "kwargs": {},
+   "result": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nDescription=tinyguy: email the admins that %i failed\n# OnFailure= of the watched services points here (see 50-tinyguy-alert.conf drop-ins).\n\n[Service]\nType=oneshot\nEnvironment=PYTHONPATH=$REPO/lib\nExecStart=/usr/bin/python3 -m tinyguy.mail alert %i\n"
+  },
+  {
+   "name": "daily_units",
+   "fn": "mail.daily_units",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "tinyguy-mail-daily.service": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nDescription=tinyguy: daily check (certificate expiry, disk space); emails the admins\n\n[Service]\nType=oneshot\nEnvironment=PYTHONPATH=$REPO/lib\nExecStart=/usr/bin/python3 -m tinyguy.mail daily\n",
+    "tinyguy-mail-daily.timer": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nDescription=tinyguy: daily check\n\n[Timer]\nOnCalendar=*-*-* 08:00\nRandomizedDelaySec=15m\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n"
+   }
+  },
+  {
+   "name": "system_files",
+   "fn": "mail.system_files",
+   "args": [
+    {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "/etc/msmtprc": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n# Every program's mail (sendmail, mail, smartd, unattended-upgrades, the alerts)\n# goes out through Resend. The key is read from /etc/tinyguy/mail.env at send time.\ndefaults\nauth on\ntls on\ntls_trust_file /etc/ssl/certs/ca-certificates.crt\nsyslog LOG_MAIL\naliases /etc/aliases\n\naccount resend\nhost smtp.resend.com\nport 465\ntls_starttls off\nuser resend\npasswordeval sed -n 's/^RESEND_API_KEY=//p' /etc/tinyguy/mail.env\nfrom tinyguy@example.com\nset_from_header on\n\naccount default : resend\n",
+     "mode": "0o600"
+    },
+    "/etc/aliases": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n# Mail for local accounts (root, cron, smartd) goes to the machine's admins.\nroot: a@example.com, b@example.com\ndefault: a@example.com, b@example.com\n",
+     "mode": "0o644"
+    },
+    "/etc/apt/apt.conf.d/52tinyguy-mail": {
+     "text": "// Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\nUnattended-Upgrade::Mail \"root\";\nUnattended-Upgrade::MailReport \"only-on-error\";\nUnattended-Upgrade::Sender \"tinyguy@example.com\";\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/tinyguy-alert@.service": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nDescription=tinyguy: email the admins that %i failed\n# OnFailure= of the watched services points here (see 50-tinyguy-alert.conf drop-ins).\n\n[Service]\nType=oneshot\nEnvironment=PYTHONPATH=$REPO/lib\nExecStart=/usr/bin/python3 -m tinyguy.mail alert %i\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/tinyguy-mail-daily.service": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nDescription=tinyguy: daily check (certificate expiry, disk space); emails the admins\n\n[Service]\nType=oneshot\nEnvironment=PYTHONPATH=$REPO/lib\nExecStart=/usr/bin/python3 -m tinyguy.mail daily\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/tinyguy-mail-daily.timer": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nDescription=tinyguy: daily check\n\n[Timer]\nOnCalendar=*-*-* 08:00\nRandomizedDelaySec=15m\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/ifup@.service.d/50-tinyguy-alert.conf": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/tailscaled.service.d/50-tinyguy-alert.conf": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/ssh.service.d/50-tinyguy-alert.conf": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/docker.service.d/50-tinyguy-alert.conf": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/smartmontools.service.d/50-tinyguy-alert.conf": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/tinyguy-dashboard.service.d/50-tinyguy-alert.conf": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/tinyguy-term.service.d/50-tinyguy-alert.conf": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/tinyguy-term@.service.d/50-tinyguy-alert.conf": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n",
+     "mode": "0o644"
+    },
+    "/etc/systemd/system/tinyguy-provision.service.d/50-tinyguy-alert.conf": {
+     "text": "# Written by Tiny Guy (lib/tinyguy/mail.py): edit that, not this file.\n[Unit]\nOnFailure=tinyguy-alert@%n.service\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "apply_system: not set up",
+   "fn": "mail.apply_system",
+   "args": [
+    [
+     false
+    ],
+    "<out>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "paths": {
+     "MSMTPRC": "$TMP/msmtprc",
+     "ALIASES": "$TMP/aliases",
+     "APT_CONF": "$TMP/apt/52tinyguy-mail",
+     "UNIT_DIR": "$TMP/systemd"
+    },
+    "mail_env": {},
+    "systemctl is-enabled returncode": 0
+   },
+   "result": {
+    "runs": [
+     {
+      "check": false,
+      "changed": false,
+      "output": [
+       "  • mail not set up (dev mail setup): no alerts are emailed"
+      ]
+     }
+    ],
+    "files": {},
+    "subprocess": []
+   }
+  },
+  {
+   "name": "apply_system: check on empty system",
+   "fn": "mail.apply_system",
+   "args": [
+    [
+     true
+    ],
+    "<out>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "paths": {
+     "MSMTPRC": "$TMP/msmtprc",
+     "ALIASES": "$TMP/aliases",
+     "APT_CONF": "$TMP/apt/52tinyguy-mail",
+     "UNIT_DIR": "$TMP/systemd"
+    },
+    "mail_env": {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    "systemctl is-enabled returncode": 0
+   },
+   "result": {
+    "runs": [
+     {
+      "check": true,
+      "changed": false,
+      "output": [
+       "  • would write $TMP/msmtprc",
+       "  • would write $TMP/aliases",
+       "  • would write $TMP/apt/52tinyguy-mail",
+       "  • would write $TMP/systemd/tinyguy-alert@.service",
+       "  • would write $TMP/systemd/tinyguy-mail-daily.service",
+       "  • would write $TMP/systemd/tinyguy-mail-daily.timer",
+       "  • would write $TMP/systemd/ifup@.service.d/50-tinyguy-alert.conf",
+       "  • would write $TMP/systemd/tailscaled.service.d/50-tinyguy-alert.conf",
+       "  • would write $TMP/systemd/ssh.service.d/50-tinyguy-alert.conf",
+       "  • would write $TMP/systemd/docker.service.d/50-tinyguy-alert.conf",
+       "  • would write $TMP/systemd/smartmontools.service.d/50-tinyguy-alert.conf",
+       "  • would write $TMP/systemd/tinyguy-dashboard.service.d/50-tinyguy-alert.conf",
+       "  • would write $TMP/systemd/tinyguy-term.service.d/50-tinyguy-alert.conf",
+       "  • would write $TMP/systemd/tinyguy-term@.service.d/50-tinyguy-alert.conf",
+       "  • would write $TMP/systemd/tinyguy-provision.service.d/50-tinyguy-alert.conf"
+      ]
+     }
+    ],
+    "files": {},
+    "subprocess": []
+   }
+  },
+  {
+   "name": "apply_system: write, then nothing to do",
+   "fn": "mail.apply_system",
+   "args": [
+    [
+     false,
+     false,
+     true
+    ],
+    "<out>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "paths": {
+     "MSMTPRC": "$TMP/msmtprc",
+     "ALIASES": "$TMP/aliases",
+     "APT_CONF": "$TMP/apt/52tinyguy-mail",
+     "UNIT_DIR": "$TMP/systemd"
+    },
+    "mail_env": {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    "systemctl is-enabled returncode": 0
+   },
+   "result": {
+    "runs": [
+     {
+      "check": false,
+      "changed": true,
+      "output": [
+       "  ✓ wrote $TMP/msmtprc",
+       "  ✓ wrote $TMP/aliases",
+       "  ✓ wrote $TMP/apt/52tinyguy-mail",
+       "  ✓ wrote $TMP/systemd/tinyguy-alert@.service",
+       "  ✓ wrote $TMP/systemd/tinyguy-mail-daily.service",
+       "  ✓ wrote $TMP/systemd/tinyguy-mail-daily.timer",
+       "  ✓ wrote $TMP/systemd/ifup@.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tailscaled.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/ssh.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/docker.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/smartmontools.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tinyguy-dashboard.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tinyguy-term.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tinyguy-term@.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tinyguy-provision.service.d/50-tinyguy-alert.conf"
+      ]
+     },
+     {
+      "check": false,
+      "changed": false,
+      "output": [
+       "  ✓ mail: tinyguy@example.com → a@example.com, b@example.com (msmtp, aliases, alerts on 9 services)"
+      ]
+     },
+     {
+      "check": true,
+      "changed": false,
+      "output": []
+     }
+    ],
+    "files": {
+     "aliases": "0o644",
+     "apt/52tinyguy-mail": "0o644",
+     "msmtprc": "0o600",
+     "systemd/docker.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/ifup@.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/smartmontools.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/ssh.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tailscaled.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tinyguy-alert@.service": "0o644",
+     "systemd/tinyguy-dashboard.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tinyguy-mail-daily.service": "0o644",
+     "systemd/tinyguy-mail-daily.timer": "0o644",
+     "systemd/tinyguy-provision.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tinyguy-term.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tinyguy-term@.service.d/50-tinyguy-alert.conf": "0o644"
+    },
+    "subprocess": [
+     {
+      "argv": [
+       "systemctl",
+       "daemon-reload"
+      ],
+      "input": null
+     },
+     {
+      "argv": [
+       "systemctl",
+       "is-enabled",
+       "-q",
+       "tinyguy-mail-daily.timer"
+      ],
+      "input": null
+     },
+     {
+      "argv": [
+       "systemctl",
+       "is-enabled",
+       "-q",
+       "tinyguy-mail-daily.timer"
+      ],
+      "input": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "apply_system: timer not enabled",
+   "fn": "mail.apply_system",
+   "args": [
+    [
+     false
+    ],
+    "<out>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "paths": {
+     "MSMTPRC": "$TMP/msmtprc",
+     "ALIASES": "$TMP/aliases",
+     "APT_CONF": "$TMP/apt/52tinyguy-mail",
+     "UNIT_DIR": "$TMP/systemd"
+    },
+    "mail_env": {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    "systemctl is-enabled returncode": 1
+   },
+   "result": {
+    "runs": [
+     {
+      "check": false,
+      "changed": true,
+      "output": [
+       "  ✓ wrote $TMP/msmtprc",
+       "  ✓ wrote $TMP/aliases",
+       "  ✓ wrote $TMP/apt/52tinyguy-mail",
+       "  ✓ wrote $TMP/systemd/tinyguy-alert@.service",
+       "  ✓ wrote $TMP/systemd/tinyguy-mail-daily.service",
+       "  ✓ wrote $TMP/systemd/tinyguy-mail-daily.timer",
+       "  ✓ wrote $TMP/systemd/ifup@.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tailscaled.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/ssh.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/docker.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/smartmontools.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tinyguy-dashboard.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tinyguy-term.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tinyguy-term@.service.d/50-tinyguy-alert.conf",
+       "  ✓ wrote $TMP/systemd/tinyguy-provision.service.d/50-tinyguy-alert.conf",
+       "  ✓ enabled tinyguy-mail-daily.timer"
+      ]
+     }
+    ],
+    "files": {
+     "aliases": "0o644",
+     "apt/52tinyguy-mail": "0o644",
+     "msmtprc": "0o600",
+     "systemd/docker.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/ifup@.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/smartmontools.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/ssh.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tailscaled.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tinyguy-alert@.service": "0o644",
+     "systemd/tinyguy-dashboard.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tinyguy-mail-daily.service": "0o644",
+     "systemd/tinyguy-mail-daily.timer": "0o644",
+     "systemd/tinyguy-provision.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tinyguy-term.service.d/50-tinyguy-alert.conf": "0o644",
+     "systemd/tinyguy-term@.service.d/50-tinyguy-alert.conf": "0o644"
+    },
+    "subprocess": [
+     {
+      "argv": [
+       "systemctl",
+       "daemon-reload"
+      ],
+      "input": null
+     },
+     {
+      "argv": [
+       "systemctl",
+       "is-enabled",
+       "-q",
+       "tinyguy-mail-daily.timer"
+      ],
+      "input": null
+     },
+     {
+      "argv": [
+       "systemctl",
+       "enable",
+       "--now",
+       "-q",
+       "tinyguy-mail-daily.timer"
+      ],
+      "input": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "apply_system: drift in text and mode",
+   "fn": "mail.apply_system",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "paths": {
+     "MSMTPRC": "$TMP/msmtprc",
+     "ALIASES": "$TMP/aliases",
+     "APT_CONF": "$TMP/apt/52tinyguy-mail",
+     "UNIT_DIR": "$TMP/systemd"
+    },
+    "mail_env": {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   },
+   "result": {
+    "check": {
+     "changed": false,
+     "output": [
+      "  • would write $TMP/msmtprc",
+      "  • would write $TMP/aliases"
+     ]
+    },
+    "apply": {
+     "changed": true,
+     "output": [
+      "  ✓ wrote $TMP/msmtprc",
+      "  ✓ wrote $TMP/aliases"
+     ]
+    }
+   }
+  },
+  {
+   "name": "status: not set up",
+   "fn": "mail.status",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "paths": {
+     "MSMTPRC": "$TMP/msmtprc",
+     "ALIASES": "$TMP/aliases",
+     "APT_CONF": "$TMP/apt/52tinyguy-mail",
+     "UNIT_DIR": "$TMP/systemd"
+    },
+    "mail_env": {},
+    "system_files_written": false,
+    "dig": "\"p=MIGf\"",
+    "journalctl": "one msmtp line"
+   },
+   "result": 1,
+   "stdout": "mail_domain:  (not set in config)\nmail.env:     not set up (dev mail setup)\n"
+  },
+  {
+   "name": "status: set up, files written",
+   "fn": "mail.status",
+   "args": [
+    {
+     "domain": "example.com",
+     "mail_domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "paths": {
+     "MSMTPRC": "$TMP/msmtprc",
+     "ALIASES": "$TMP/aliases",
+     "APT_CONF": "$TMP/apt/52tinyguy-mail",
+     "UNIT_DIR": "$TMP/systemd"
+    },
+    "mail_env": {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    "system_files_written": true,
+    "dig": "\"p=MIGf\"",
+    "journalctl": "one msmtp line"
+   },
+   "result": 0,
+   "stdout": "mail_domain:  example.com\nfrom:         tinyguy (tinyguy.example.com) <tinyguy@example.com>\nalerts to:    a@example.com, b@example.com\nsending key:  re_sen… (sending only)\nsystem files: all in place\nDKIM in DNS:  yes\nlast sends:\n2026-01-01T00:00:00+0000 host msmtp[1]: host=smtp.resend.com status=250\n"
+  },
+  {
+   "name": "status: set up, files missing, no mail_domain",
+   "fn": "mail.status",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "paths": {
+     "MSMTPRC": "$TMP/msmtprc",
+     "ALIASES": "$TMP/aliases",
+     "APT_CONF": "$TMP/apt/52tinyguy-mail",
+     "UNIT_DIR": "$TMP/systemd"
+    },
+    "mail_env": {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    },
+    "system_files_written": false,
+    "dig": "\"p=MIGf\"",
+    "journalctl": "one msmtp line"
+   },
+   "result": 0,
+   "stdout": "mail_domain:  (not set in config)\nfrom:          <tinyguy@example.com>\nalerts to:    a@example.com, b@example.com\nsending key:  re_sen… (sending only)\nsystem files: out of date: $TMP/msmtprc, $TMP/aliases, $TMP/apt/52tinyguy-mail, $TMP/systemd/tinyguy-alert@.service, $TMP/systemd/tinyguy-mail-daily.service, $TMP/systemd/tinyguy-mail-daily.timer, $TMP/systemd/ifup@.service.d/50-tinyguy-alert.conf, $TMP/systemd/tailscaled.service.d/50-tinyguy-alert.conf, $TMP/systemd/ssh.service.d/50-tinyguy-alert.conf, $TMP/systemd/docker.service.d/50-tinyguy-alert.conf, $TMP/systemd/smartmontools.service.d/50-tinyguy-alert.conf, $TMP/systemd/tinyguy-dashboard.service.d/50-tinyguy-alert.conf, $TMP/systemd/tinyguy-term.service.d/50-tinyguy-alert.conf, $TMP/systemd/tinyguy-term@.service.d/50-tinyguy-alert.conf, $TMP/systemd/tinyguy-provision.service.d/50-tinyguy-alert.conf (dev upgrade)\nlast sends:\n2026-01-01T00:00:00+0000 host msmtp[1]: host=smtp.resend.com status=250\n"
+  },
+  {
+   "name": "alert: first alert",
+   "fn": "mail.alert",
+   "args": [
+    "ssh.service",
+    1767225600
+   ],
+   "kwargs": {},
+   "setup": {
+    "stamp_age_seconds": null,
+    "getfqdn": "box.example.com",
+    "TZ": "UTC",
+    "mail_env": {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   },
+   "result": {
+    "returned": 0,
+    "sent": [
+     {
+      "to": [
+       "a@example.com",
+       "b@example.com"
+      ],
+      "subject": "[box.example.com] ssh.service failed",
+      "body": "ssh.service failed on box.example.com at 2026-01-01 00:00:00 UTC.\nsystemd restarts it if its unit says so; this is a heads-up, sent at most once an hour per service.\n\n● ssh.service - OpenBSD Secure Shell server\n     Active: failed\n\nLast log lines:\n2026-01-01T00:00:00+0000 host sshd[1]: fatal\n"
+     }
+    ],
+    "subprocess": [
+     [
+      "systemctl",
+      "status",
+      "--no-pager",
+      "-l",
+      "-n",
+      "0",
+      "ssh.service"
+     ],
+     [
+      "journalctl",
+      "-u",
+      "ssh.service",
+      "-n",
+      "40",
+      "--no-pager",
+      "-o",
+      "short-iso"
+     ]
+    ],
+    "stamp_exists": true
+   }
+  },
+  {
+   "name": "alert: within the hour: nothing sent",
+   "fn": "mail.alert",
+   "args": [
+    "ssh.service",
+    1767225600
+   ],
+   "kwargs": {},
+   "setup": {
+    "stamp_age_seconds": 600,
+    "getfqdn": "box.example.com",
+    "TZ": "UTC",
+    "mail_env": {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   },
+   "result": {
+    "returned": 0,
+    "sent": [],
+    "subprocess": [],
+    "stamp_exists": true
+   }
+  },
+  {
+   "name": "alert: an hour later",
+   "fn": "mail.alert",
+   "args": [
+    "ssh.service",
+    1767225600
+   ],
+   "kwargs": {},
+   "setup": {
+    "stamp_age_seconds": 3600,
+    "getfqdn": "box.example.com",
+    "TZ": "UTC",
+    "mail_env": {
+     "RESEND_API_KEY": "re_sendingkey123",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "a@example.com, b@example.com"
+    }
+   },
+   "result": {
+    "returned": 0,
+    "sent": [
+     {
+      "to": [
+       "a@example.com",
+       "b@example.com"
+      ],
+      "subject": "[box.example.com] ssh.service failed",
+      "body": "ssh.service failed on box.example.com at 2026-01-01 00:00:00 UTC.\nsystemd restarts it if its unit says so; this is a heads-up, sent at most once an hour per service.\n\n● ssh.service - OpenBSD Secure Shell server\n     Active: failed\n\nLast log lines:\n2026-01-01T00:00:00+0000 host sshd[1]: fatal\n"
+     }
+    ],
+    "subprocess": [
+     [
+      "systemctl",
+      "status",
+      "--no-pager",
+      "-l",
+      "-n",
+      "0",
+      "ssh.service"
+     ],
+     [
+      "journalctl",
+      "-u",
+      "ssh.service",
+      "-n",
+      "40",
+      "--no-pager",
+      "-o",
+      "short-iso"
+     ]
+    ],
+    "stamp_exists": true
+   }
+  },
+  {
+   "name": "alert: stamp name for a unit with a slash",
+   "fn": "mail.alert",
+   "args": [
+    "tinyguy-term@alice/x.service",
+    1767225600
+   ],
+   "kwargs": {},
+   "result": [
+    "tinyguy-term@alice_x.service"
+   ]
+  },
+  {
+   "name": "daily_problems: all well",
+   "fn": "mail.daily_problems",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "cert_days_left": 60.0,
+    "mounts": [
+     "/"
+    ],
+    "disk_usage(total,used,free)": {
+     "/": [
+      107374182400,
+      53687091200,
+      53687091200
+     ]
+    },
+    "failed_units": ""
+   },
+   "result": []
+  },
+  {
+   "name": "daily_problems: cert soon, disks full, failed units",
+   "fn": "mail.daily_problems",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "cert_days_left": 3.4,
+    "mounts": [
+     "/",
+     "/home",
+     "/var/lib/docker"
+    ],
+    "disk_usage(total,used,free)": {
+     "/": [
+      107374182400,
+      102005473280,
+      5368709120
+     ],
+     "/home": [
+      214748364800,
+      193273528320,
+      21474836480
+     ],
+     "/var/lib/docker": [
+      10737418240,
+      1073741824,
+      9663676416
+     ]
+    },
+    "failed_units": "ssh.service loaded failed failed OpenBSD Secure Shell server\n  \ndocker.service loaded failed failed Docker\n"
+   },
+   "result": [
+    "The HTTPS certificate for tinyguy.example.com expires in 3 days. Caddy renews at 30 days left, so renewal is failing: sudo docker compose -f $REPO/edge/compose.yml logs caddy | grep -i error",
+    "/ is 95% full (5.0 GB free). Try: docker system prune, and du -xh --max-depth=2 / | sort -h | tail",
+    "/home is 90% full (20.0 GB free). Try: docker system prune, and du -xh --max-depth=2 / | sort -h | tail",
+    "Failed services:\n  ssh.service\n  docker.service"
+   ]
+  },
+  {
+   "name": "daily_problems: cert check fails (OSError)",
+   "fn": "mail.daily_problems",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "cert_days_left": "OSError:[Errno 61] Connection refused",
+    "mounts": [
+     "/"
+    ],
+    "disk_usage(total,used,free)": {
+     "/": [
+      1,
+      0,
+      1
+     ]
+    },
+    "failed_units": ""
+   },
+   "result": [
+    "Couldn't check the certificate for tinyguy.example.com: [Errno 61] Connection refused"
+   ]
+  },
+  {
+   "name": "daily_problems: cert check fails (KeyError)",
+   "fn": "mail.daily_problems",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "cert_days_left": "KeyError:notAfter",
+    "mounts": [
+     "/"
+    ],
+    "disk_usage(total,used,free)": {
+     "/": [
+      1,
+      0,
+      1
+     ]
+    },
+    "failed_units": ""
+   },
+   "result": [
+    "Couldn't check the certificate for tinyguy.example.com: 'notAfter'"
+   ]
+  },
+  {
+   "name": "daily_problems: exactly 14 days, exactly 90%",
+   "fn": "mail.daily_problems",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "cert_days_left": 14.0,
+    "mounts": [
+     "/"
+    ],
+    "disk_usage(total,used,free)": {
+     "/": [
+      100,
+      90,
+      10
+     ]
+    },
+    "failed_units": ""
+   },
+   "result": [
+    "/ is 90% full (0.0 GB free). Try: docker system prune, and du -xh --max-depth=2 / | sort -h | tail"
+   ]
+  },
+  {
+   "name": "daily_problems: 13.6 days rounds to 14",
+   "fn": "mail.daily_problems",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "cert_days_left": 13.6,
+    "mounts": [
+     "/"
+    ],
+    "disk_usage(total,used,free)": {
+     "/": [
+      100,
+      89,
+      11
+     ]
+    },
+    "failed_units": ""
+   },
+   "result": [
+    "The HTTPS certificate for tinyguy.example.com expires in 14 days. Caddy renews at 30 days left, so renewal is failing: sudo docker compose -f $REPO/edge/compose.yml logs caddy | grep -i error"
+   ]
+  },
+  {
+   "name": "default_alerts_to: admins with addresses",
+   "fn": "mail.default_alerts_to",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "users_json": {
+     "users": [
+      {
+       "login": "a@example.com",
+       "unix": "a",
+       "role": "admin",
+       "status": "active"
+      },
+      {
+       "login": "b@example.com",
+       "unix": "b",
+       "role": "member",
+       "status": "active"
+      },
+      {
+       "login": "c@example.com",
+       "unix": "c",
+       "role": "admin",
+       "status": "invited"
+      },
+      {
+       "login": "plainname",
+       "unix": "d",
+       "role": "admin",
+       "status": "active"
+      },
+      {
+       "login": "e@example.com",
+       "unix": "e",
+       "role": "admin",
+       "status": "active"
+      }
+     ]
+    }
+   },
+   "result": "a@example.com,e@example.com"
+  },
+  {
+   "name": "default_alerts_to: no users file",
+   "fn": "mail.default_alerts_to",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "users_json": null
+   },
+   "result": ""
+  },
+  {
+   "name": "default_alerts_to: bad users file",
+   "fn": "mail.default_alerts_to",
+   "args": [
+    {
+     "domain": "example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "users_json": "{not json"
+   },
+   "result": ""
+  },
+  {
+   "name": "setup: no mail_domain",
+   "fn": "mail.setup",
+   "args": [
+    {
+     "domain": "example.com"
+    },
+    "",
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "getpass": "re_full",
+    "input": "",
+    "mail_env": {},
+    "dns_env": "DO_AUTH_TOKEN=dop-tok\n",
+    "notes": "time.sleep, write_env, apply_system and default_alerts_to('') replaced; gethostname 'box'",
+    "http_answers": []
+   },
+   "result": 2,
+   "requests": [],
+   "stdout": "No mail_domain in TEMPLATE.toml.example. Add e.g. mail_domain = \"example.com\" first.\n",
+   "written_env": []
+  },
+  {
+   "name": "setup: not a Resend key",
+   "fn": "mail.setup",
+   "args": [
+    {
+     "domain": "example.com",
+     "mail_domain": "example.com"
+    },
+    "",
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "getpass": "sk_nope",
+    "input": "",
+    "mail_env": {},
+    "dns_env": "DO_AUTH_TOKEN=dop-tok\n",
+    "notes": "time.sleep, write_env, apply_system and default_alerts_to('') replaced; gethostname 'box'",
+    "http_answers": []
+   },
+   "result": 2,
+   "requests": [],
+   "stdout": "Sending domain: example.com   (from tinyguy@example.com)\n\nPaste a Resend API key with FULL access (resend.com → API Keys → Create, Full access).\nIt's used once, to add the domain and make a sending-only key. It isn't stored;\nyou can delete it in Resend afterwards.\nThat doesn't look like a Resend key (re_…).\n",
+   "written_env": []
+  },
+  {
+   "name": "setup: full flow, new key",
+   "fn": "mail.setup",
+   "args": [
+    {
+     "domain": "example.com",
+     "mail_domain": "example.com"
+    },
+    "ops@example.com",
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "getpass": "re_full",
+    "input": "",
+    "mail_env": {},
+    "dns_env": "DO_AUTH_TOKEN=dop-tok\n",
+    "notes": "time.sleep, write_env, apply_system and default_alerts_to('') replaced; gethostname 'box'",
+    "http_answers": [
+     {
+      "json": {
+       "data": []
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "name": "example.com",
+       "status": "not_started",
+       "region": "us-east-1",
+       "records": [
+        {
+         "record": "SPF",
+         "name": "send",
+         "type": "MX",
+         "ttl": "Auto",
+         "status": "not_started",
+         "value": "feedback-smtp.us-east-1.amazonses.com",
+         "priority": 10
+        },
+        {
+         "record": "SPF",
+         "name": "send",
+         "value": "\"v=spf1 include:amazonses.com ~all\"",
+         "type": "TXT",
+         "ttl": "Auto"
+        },
+        {
+         "record": "DKIM",
+         "name": "resend._domainkey",
+         "value": "p=MIGfMA0GCSqGSIb3DQEB",
+         "type": "TXT",
+         "ttl": "Auto"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {
+       "object": "domain",
+       "id": "d1"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "verified"
+      }
+     },
+     {
+      "json": {
+       "id": "k1",
+       "token": "re_sendingonly"
+      }
+     }
+    ]
+   },
+   "result": 0,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains",
+     "body": {
+      "name": "example.com"
+     },
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "MX",
+      "name": "send",
+      "ttl": 300,
+      "data": "feedback-smtp.us-east-1.amazonses.com.",
+      "priority": 10
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "TXT",
+      "name": "send",
+      "ttl": 300,
+      "data": "v=spf1 include:amazonses.com ~all"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "TXT",
+      "name": "resend._domainkey",
+      "ttl": 300,
+      "data": "p=MIGfMA0GCSqGSIb3DQEB"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains/d1/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/api-keys",
+     "body": {
+      "name": "tinyguy box sending",
+      "permission": "sending_access",
+      "domain_id": "d1"
+     },
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ],
+   "stdout": "Sending domain: example.com   (from tinyguy@example.com)\n\nPaste a Resend API key with FULL access (resend.com → API Keys → Create, Full access).\nIt's used once, to add the domain and make a sending-only key. It isn't stored;\nyou can delete it in Resend afterwards.\n\n✓ Resend domain example.com (not_started, region us-east-1)\n\nDNS (DigitalOcean):\n✓ created: MX    send.example.com -> feedback-smtp.us-east-1.amazonses.com\n✓ created: TXT   send.example.com -> v=spf1 include:amazonses.com ~all\n✓ created: TXT   resend._domainkey.example.com -> p=MIGfMA0GCSqGSIb3DQEB\n✓ Resend verification: verified\n✓ made a sending-only key for this domain\n✓ wrote /etc/tinyguy/mail.env (root, 600): alerts go to ops@example.com\n\nSystem side:\n  (apply_system ran)\n\nNext: dev mail test   (sends one message to ops@example.com)\n",
+   "written_env": [
+    {
+     "RESEND_API_KEY": "re_sendingonly",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)",
+     "ALERTS_TO": "ops@example.com"
+    }
+   ]
+  },
+  {
+   "name": "setup: keeps the key, never verified, alerts from input, bad list",
+   "fn": "mail.setup",
+   "args": [
+    {
+     "domain": "example.com",
+     "mail_domain": "example.com"
+    },
+    "",
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "getpass": " re_full ",
+    "input": "not-an-address",
+    "mail_env": {
+     "RESEND_API_KEY": "re_old",
+     "ALERTS_TO": ""
+    },
+    "dns_env": "DO_AUTH_TOKEN=dop-tok\n",
+    "notes": "time.sleep, write_env, apply_system and default_alerts_to('') replaced; gethostname 'box'",
+    "http_answers": [
+     {
+      "json": {
+       "data": []
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "name": "example.com",
+       "status": "not_started",
+       "region": "us-east-1",
+       "records": [
+        {
+         "record": "SPF",
+         "name": "send",
+         "type": "MX",
+         "ttl": "Auto",
+         "status": "not_started",
+         "value": "feedback-smtp.us-east-1.amazonses.com",
+         "priority": 10
+        },
+        {
+         "record": "SPF",
+         "name": "send",
+         "value": "\"v=spf1 include:amazonses.com ~all\"",
+         "type": "TXT",
+         "ttl": "Auto"
+        },
+        {
+         "record": "DKIM",
+         "name": "resend._domainkey",
+         "value": "p=MIGfMA0GCSqGSIb3DQEB",
+         "type": "TXT",
+         "ttl": "Auto"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {
+       "object": "domain",
+       "id": "d1"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     }
+    ]
+   },
+   "result": 2,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains",
+     "body": {
+      "name": "example.com"
+     },
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "MX",
+      "name": "send",
+      "ttl": 300,
+      "data": "feedback-smtp.us-east-1.amazonses.com.",
+      "priority": 10
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "TXT",
+      "name": "send",
+      "ttl": 300,
+      "data": "v=spf1 include:amazonses.com ~all"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "TXT",
+      "name": "resend._domainkey",
+      "ttl": 300,
+      "data": "p=MIGfMA0GCSqGSIb3DQEB"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains/d1/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ],
+   "stdout": "Sending domain: example.com   (from tinyguy@example.com)\n\nPaste a Resend API key with FULL access (resend.com → API Keys → Create, Full access).\nIt's used once, to add the domain and make a sending-only key. It isn't stored;\nyou can delete it in Resend afterwards.\n\n✓ Resend domain example.com (not_started, region us-east-1)\n\nDNS (DigitalOcean):\n✓ created: MX    send.example.com -> feedback-smtp.us-east-1.amazonses.com\n✓ created: TXT   send.example.com -> v=spf1 include:amazonses.com ~all\n✓ created: TXT   resend._domainkey.example.com -> p=MIGfMA0GCSqGSIb3DQEB\n• Resend verification: pending (DNS can take a few minutes; `dev mail status` shows it later)\n✓ keeping the sending key already in mail.env (--new-key to replace it)\nNot an address list: 'not-an-address'\n",
+   "written_env": []
+  },
+  {
+   "name": "setup: keeps existing ALERTS_TO",
+   "fn": "mail.setup",
+   "args": [
+    {
+     "domain": "example.com",
+     "mail_domain": "example.com"
+    },
+    "",
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "getpass": "re_full",
+    "input": "",
+    "mail_env": {
+     "RESEND_API_KEY": "re_old",
+     "ALERTS_TO": "x@example.com"
+    },
+    "dns_env": "DO_AUTH_TOKEN=dop-tok\n",
+    "notes": "time.sleep, write_env, apply_system and default_alerts_to('') replaced; gethostname 'box'",
+    "http_answers": [
+     {
+      "json": {
+       "data": []
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "name": "example.com",
+       "status": "not_started",
+       "region": "us-east-1",
+       "records": [
+        {
+         "record": "SPF",
+         "name": "send",
+         "type": "MX",
+         "ttl": "Auto",
+         "status": "not_started",
+         "value": "feedback-smtp.us-east-1.amazonses.com",
+         "priority": 10
+        },
+        {
+         "record": "SPF",
+         "name": "send",
+         "value": "\"v=spf1 include:amazonses.com ~all\"",
+         "type": "TXT",
+         "ttl": "Auto"
+        },
+        {
+         "record": "DKIM",
+         "name": "resend._domainkey",
+         "value": "p=MIGfMA0GCSqGSIb3DQEB",
+         "type": "TXT",
+         "ttl": "Auto"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {}
+     },
+     {
+      "json": {
+       "object": "domain",
+       "id": "d1"
+      }
+     },
+     {
+      "json": {
+       "id": "d1",
+       "status": "pending"
+      }
+     },
+     {
+      "json": {
+       "status": "verified"
+      }
+     }
+    ]
+   },
+   "result": 0,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains",
+     "body": {
+      "name": "example.com"
+     },
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "MX",
+      "name": "send",
+      "ttl": 300,
+      "data": "feedback-smtp.us-east-1.amazonses.com.",
+      "priority": 10
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "TXT",
+      "name": "send",
+      "ttl": 300,
+      "data": "v=spf1 include:amazonses.com ~all"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "TXT",
+      "name": "resend._domainkey",
+      "ttl": 300,
+      "data": "p=MIGfMA0GCSqGSIb3DQEB"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.resend.com/domains/d1/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    },
+    {
+     "method": "GET",
+     "url": "https://api.resend.com/domains/d1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer re_full",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 30
+    }
+   ],
+   "stdout": "Sending domain: example.com   (from tinyguy@example.com)\n\nPaste a Resend API key with FULL access (resend.com → API Keys → Create, Full access).\nIt's used once, to add the domain and make a sending-only key. It isn't stored;\nyou can delete it in Resend afterwards.\n\n✓ Resend domain example.com (not_started, region us-east-1)\n\nDNS (DigitalOcean):\n✓ created: MX    send.example.com -> feedback-smtp.us-east-1.amazonses.com\n✓ created: TXT   send.example.com -> v=spf1 include:amazonses.com ~all\n✓ created: TXT   resend._domainkey.example.com -> p=MIGfMA0GCSqGSIb3DQEB\n✓ Resend verification: verified\n✓ keeping the sending key already in mail.env (--new-key to replace it)\n✓ wrote /etc/tinyguy/mail.env (root, 600): alerts go to x@example.com\n\nSystem side:\n  (apply_system ran)\n\nNext: dev mail test   (sends one message to x@example.com)\n",
+   "written_env": [
+    {
+     "RESEND_API_KEY": "re_old",
+     "ALERTS_TO": "x@example.com",
+     "MAIL_FROM": "tinyguy@example.com",
+     "MAIL_NAME": "tinyguy (tinyguy.example.com)"
+    }
+   ]
+  },
+  {
+   "name": "main: non-root",
+   "fn": "mail.main",
+   "args": [
+    [
+     "status"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "euid": 1000
+   },
+   "result": 2,
+   "stdout": "",
+   "stderr": "dev mail runs as root (it reads /etc/tinyguy/mail.env).\n"
+  },
+  {
+   "name": "main: no subcommand",
+   "fn": "mail.main",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "euid": 0
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "stdout": "",
+   "stderr": "usage: dev mail [-h] {setup,status,test,apply,alert,daily} ...\ndev mail: error: the following arguments are required: cmd\n"
+  },
+  {
+   "name": "main: unknown subcommand",
+   "fn": "mail.main",
+   "args": [
+    [
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "euid": 0
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "stdout": "",
+   "stderr": "usage: dev mail [-h] {setup,status,test,apply,alert,daily} ...\ndev mail: error: argument cmd: invalid choice: 'nope' (choose from setup, status, test, apply, alert, daily)\n"
+  },
+  {
+   "name": "main: test, not set up",
+   "fn": "mail.main",
+   "args": [
+    [
+     "test"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "euid": 0
+   },
+   "result": 1,
+   "stdout": "",
+   "stderr": "✗ mail isn't set up on this machine (dev mail setup)\n"
+  },
+  {
+   "name": "main: test to an address",
+   "fn": "mail.main",
+   "args": [
+    [
+     "test",
+     "x@example.com"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "euid": 0
+   },
+   "result": 0,
+   "stdout": "✓ sent to x@example.com\n",
+   "sent": [
+    {
+     "to": [
+      "x@example.com"
+     ],
+     "subject": "[box.example.com] test message",
+     "body": "This is a test from tinyguy.example.com, sent with `dev mail test`.\nAlerts (failed services, disk, certificate) and invitations come from this address.\n"
+    }
+   ]
+  },
+  {
+   "name": "main: daily with problems",
+   "fn": "mail.main",
+   "args": [
+    [
+     "daily"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "euid": 0
+   },
+   "result": 0,
+   "stdout": "2 problem(s)\n",
+   "sent": [
+    {
+     "to": [
+      "a@example.com",
+      "b@example.com"
+     ],
+     "subject": "[box.example.com] daily check: 2 problem(s)",
+     "body": "one\n\ntwo\n"
+    }
+   ]
+  },
+  {
+   "name": "main: apply not set up",
+   "fn": "mail.main",
+   "args": [
+    [
+     "apply",
+     "--check"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "euid": 0
+   },
+   "result": 0,
+   "stdout": "  • mail not set up (dev mail setup): no alerts are emailed\n"
+  }
+ ]
+}

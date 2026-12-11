@@ -1,0 +1,1113 @@
+{
+ "module": "tinyguy.lists",
+ "note": "The Remote Control parts of lists.py: _rc_part, _rc_name, parse refusals for rc_name / repo_names, PersonalList.repo_name / with_repo_name / with_rc_name. Results of the with_* ops are the PersonalList as lists.dumps writes it (parsed back to JSON).",
+ "cases": [
+  {
+   "name": "_rc_part ''",
+   "fn": "lists._rc_part",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_rc_part 'a'",
+   "fn": "lists._rc_part",
+   "args": [
+    "a"
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "_rc_part '  a   b  '",
+   "fn": "lists._rc_part",
+   "args": [
+    "  a   b  "
+   ],
+   "kwargs": {},
+   "result": "a b"
+  },
+  {
+   "name": "_rc_part 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "lists._rc_part",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "_rc_part 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "lists._rc_part",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "_rc_part 'a\\nb'",
+   "fn": "lists._rc_part",
+   "args": [
+    "a\nb"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "_rc_part None",
+   "fn": "lists._rc_part",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "_rc_part 5",
+   "fn": "lists._rc_part",
+   "args": [
+    5
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "_rc_part '\\t'",
+   "fn": "lists._rc_part",
+   "args": [
+    "\t"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "_rc_part 'a\\xa0b'",
+   "fn": "lists._rc_part",
+   "args": [
+    "a b"
+   ],
+   "kwargs": {},
+   "result": "a b"
+  },
+  {
+   "name": "_rc_part 'a\\u3000b'",
+   "fn": "lists._rc_part",
+   "args": [
+    "a　b"
+   ],
+   "kwargs": {},
+   "result": "a b"
+  },
+  {
+   "name": "_rc_name {}",
+   "fn": "lists._rc_name",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_rc_name {'rc_name': 'a'}",
+   "fn": "lists._rc_name",
+   "args": [
+    {
+     "rc_name": "a"
+    }
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "_rc_name {'rc_name': 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'}",
+   "fn": "lists._rc_name",
+   "args": [
+    {
+     "rc_name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_rc_name {'rc_name': 5}",
+   "fn": "lists._rc_name",
+   "args": [
+    {
+     "rc_name": 5
+    }
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_rc_name {'rc_name': ' a  b '}",
+   "fn": "lists._rc_name",
+   "args": [
+    {
+     "rc_name": " a  b "
+    }
+   ],
+   "kwargs": {},
+   "result": " a  b "
+  },
+  {
+   "name": "_rc_name {'rc_name': None}",
+   "fn": "lists._rc_name",
+   "args": [
+    {
+     "rc_name": null
+    }
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "parse rc_name too long",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\", \"rc_name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}]}",
+    "pat"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: rc_name must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "parse rc_name not string",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\", \"rc_name\": 5}]}",
+    "pat"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "web: rc_name must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "parse rc_name newline group",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"groups\": [{\"name\": \"g\", \"copies\": [\"web\"], \"rc_name\": \"a\\nb\"}]}",
+    "pat"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "g: rc_name must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "parse repo_names not table",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"repo_names\": [\"acme/web\"]}",
+    "pat"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "repo_names must be a table of repository: name part"
+   }
+  },
+  {
+   "name": "parse repo_names bad repo",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"repo_names\": {\"acme\": \"x\"}}",
+    "pat"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "repo_names: 'acme' isn't a repository (owner/name)"
+   }
+  },
+  {
+   "name": "parse repo_names bad value",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"repo_names\": {\"acme/web\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}",
+    "pat"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "repo_names: acme/web: must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "parse repo_names non-string value",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"repo_names\": {\"acme/web\": 3}}",
+    "pat"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ListError",
+    "message": "repo_names: acme/web: must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "parse repo_names ok",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"repo_names\": {\"acme/web\": \"W\", \"acme/api\": \"\"}}",
+    "pat"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": [],
+    "repo_names": {
+     "acme/web": "W"
+    }
+   }
+  },
+  {
+   "name": "parse rc_name ok",
+   "fn": "lists.parse",
+   "args": [
+    "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\", \"rc_name\": \"fix\"}]}",
+    "pat"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0,
+      "rc_name": "fix"
+     }
+    ],
+    "groups": []
+   }
+  },
+  {
+   "name": "repo_name 'acme/web'",
+   "fn": "lists.PersonalList.repo_name",
+   "args": [
+    "acme/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": "site"
+  },
+  {
+   "name": "repo_name 'ACME/WEB'",
+   "fn": "lists.PersonalList.repo_name",
+   "args": [
+    "ACME/WEB"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": "site"
+  },
+  {
+   "name": "repo_name 'acme/api'",
+   "fn": "lists.PersonalList.repo_name",
+   "args": [
+    "acme/api"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": ""
+  },
+  {
+   "name": "repo_name ''",
+   "fn": "lists.PersonalList.repo_name",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": ""
+  },
+  {
+   "name": "repo_name 'nope'",
+   "fn": "lists.PersonalList.repo_name",
+   "args": [
+    "nope"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": ""
+  },
+  {
+   "name": "with_repo_name 'acme/api' 'API'",
+   "fn": "lists.PersonalList.with_repo_name",
+   "args": [
+    "acme/api",
+    "API"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "old"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ],
+    "repo_names": {
+     "acme/web": "site",
+     "acme/api": "API"
+    }
+   }
+  },
+  {
+   "name": "with_repo_name 'acme/web' ''",
+   "fn": "lists.PersonalList.with_repo_name",
+   "args": [
+    "acme/web",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "old"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "with_repo_name 'ACME/web' 'new'",
+   "fn": "lists.PersonalList.with_repo_name",
+   "args": [
+    "ACME/web",
+    "new"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "old"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ],
+    "repo_names": {
+     "ACME/web": "new"
+    }
+   }
+  },
+  {
+   "name": "with_repo_name 'acme/web' '  a  b '",
+   "fn": "lists.PersonalList.with_repo_name",
+   "args": [
+    "acme/web",
+    "  a  b "
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "old"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ],
+    "repo_names": {
+     "acme/web": "a b"
+    }
+   }
+  },
+  {
+   "name": "with_repo_name 'bad' 'x'",
+   "fn": "lists.PersonalList.with_repo_name",
+   "args": [
+    "bad",
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "error": {
+    "type": "ListError",
+    "message": "'bad' isn't a repository (owner/name)"
+   }
+  },
+  {
+   "name": "with_repo_name 'acme/api' 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "lists.PersonalList.with_repo_name",
+   "args": [
+    "acme/api",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "with_repo_name 'acme/api' 5",
+   "fn": "lists.PersonalList.with_repo_name",
+   "args": [
+    "acme/api",
+    5
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "with_repo_name 'o/n' 'x'",
+   "fn": "lists.PersonalList.with_repo_name",
+   "args": [
+    "o/n",
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "old"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ],
+    "repo_names": {
+     "acme/web": "site",
+     "o/n": "x"
+    }
+   }
+  },
+  {
+   "name": "with_repo_name 'acme/web' '\\t '",
+   "fn": "lists.PersonalList.with_repo_name",
+   "args": [
+    "acme/web",
+    "\t "
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "with_rc_name 'web' 'fix'",
+   "fn": "lists.PersonalList.with_rc_name",
+   "args": [
+    "web",
+    "fix"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0,
+      "rc_name": "fix"
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "old"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ],
+    "repo_names": {
+     "acme/web": "site"
+    }
+   }
+  },
+  {
+   "name": "with_rc_name 'lib' ''",
+   "fn": "lists.PersonalList.with_rc_name",
+   "args": [
+    "lib",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ],
+    "repo_names": {
+     "acme/web": "site"
+    }
+   }
+  },
+  {
+   "name": "with_rc_name 'lib' 'new  name'",
+   "fn": "lists.PersonalList.with_rc_name",
+   "args": [
+    "lib",
+    "new  name"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "new name"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ],
+    "repo_names": {
+     "acme/web": "site"
+    }
+   }
+  },
+  {
+   "name": "with_rc_name 'g' 'shop'",
+   "fn": "lists.PersonalList.with_rc_name",
+   "args": [
+    "g",
+    "shop"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "old"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": [],
+      "rc_name": "shop"
+     }
+    ],
+    "repo_names": {
+     "acme/web": "site"
+    }
+   }
+  },
+  {
+   "name": "with_rc_name 'g' ''",
+   "fn": "lists.PersonalList.with_rc_name",
+   "args": [
+    "g",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "old"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ],
+    "repo_names": {
+     "acme/web": "site"
+    }
+   }
+  },
+  {
+   "name": "with_rc_name 'nope' 'x'",
+   "fn": "lists.PersonalList.with_rc_name",
+   "args": [
+    "nope",
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "error": {
+    "type": "KeyError",
+    "message": "'nope'"
+   }
+  },
+  {
+   "name": "with_rc_name 'web' 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "lists.PersonalList.with_rc_name",
+   "args": [
+    "web",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "with_rc_name 'web' None",
+   "fn": "lists.PersonalList.with_rc_name",
+   "args": [
+    "web",
+    null
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "error": {
+    "type": "ListError",
+    "message": "a Remote Control name part is one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "with_rc_name 'api' ' '",
+   "fn": "lists.PersonalList.with_rc_name",
+   "args": [
+    "api",
+    " "
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"old\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"lib\"]}], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "version": 1,
+    "copies": [
+     {
+      "name": "web",
+      "repo": "acme/web",
+      "branch": "",
+      "label": "web",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "acme/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "lib",
+      "repo": "acme/lib",
+      "branch": "",
+      "label": "lib",
+      "origin": "",
+      "added": 0,
+      "rc_name": "old"
+     }
+    ],
+    "groups": [
+     {
+      "name": "g",
+      "label": "G",
+      "copies": [
+       "lib"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ],
+    "repo_names": {
+     "acme/web": "site"
+    }
+   }
+  }
+ ]
+}

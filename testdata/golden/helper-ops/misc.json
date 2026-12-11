@@ -1,0 +1,604 @@
+{
+ "module": "tinyguy.provision",
+ "group": "misc",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "printers/anon/base",
+   "fn": "Helper.handle",
+   "op": "printers",
+   "args": [
+    {
+     "op": "printers",
+     "action": "",
+     "default": false,
+     "info": "",
+     "job": "",
+     "location": "",
+     "name": "web",
+     "uri": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "printers/anon/action=\"cancel\"",
+   "fn": "Helper.handle",
+   "op": "printers",
+   "args": [
+    {
+     "op": "printers",
+     "action": "cancel",
+     "default": false,
+     "info": "",
+     "job": "",
+     "location": "",
+     "name": "web",
+     "uri": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "printers/member/base",
+   "fn": "Helper.handle",
+   "op": "printers",
+   "args": [
+    {
+     "op": "printers",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "action": "",
+     "default": false,
+     "info": "",
+     "job": "",
+     "location": "",
+     "name": "web",
+     "uri": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "printers/admin/base",
+   "fn": "Helper.handle",
+   "op": "printers",
+   "args": [
+    {
+     "op": "printers",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "action": "",
+     "default": false,
+     "info": "",
+     "job": "",
+     "location": "",
+     "name": "web",
+     "uri": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "printers/invited/base",
+   "fn": "Helper.handle",
+   "op": "printers",
+   "args": [
+    {
+     "op": "printers",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "action": "",
+     "default": false,
+     "info": "",
+     "job": "",
+     "location": "",
+     "name": "web",
+     "uri": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "printers/invited/action=\"cancel\"",
+   "fn": "Helper.handle",
+   "op": "printers",
+   "args": [
+    {
+     "op": "printers",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "action": "cancel",
+     "default": false,
+     "info": "",
+     "job": "",
+     "location": "",
+     "name": "web",
+     "uri": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "printers/stranger/base",
+   "fn": "Helper.handle",
+   "op": "printers",
+   "args": [
+    {
+     "op": "printers",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "action": "",
+     "default": false,
+     "info": "",
+     "job": "",
+     "location": "",
+     "name": "web",
+     "uri": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "printers/stranger/action=\"cancel\"",
+   "fn": "Helper.handle",
+   "op": "printers",
+   "args": [
+    {
+     "op": "printers",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "action": "cancel",
+     "default": false,
+     "info": "",
+     "job": "",
+     "location": "",
+     "name": "web",
+     "uri": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_keys/anon/base",
+   "fn": "Helper.handle",
+   "op": "watch_keys",
+   "args": [
+    {
+     "op": "watch_keys",
+     "data": "",
+     "quiet": false,
+     "session": "",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_keys/member/base",
+   "fn": "Helper.handle",
+   "op": "watch_keys",
+   "args": [
+    {
+     "op": "watch_keys",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "data": "",
+     "quiet": false,
+     "session": "",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_keys/admin/base",
+   "fn": "Helper.handle",
+   "op": "watch_keys",
+   "args": [
+    {
+     "op": "watch_keys",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "data": "",
+     "quiet": false,
+     "session": "",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "bad session or keys"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_keys/admin/unix=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "watch_keys",
+   "args": [
+    {
+     "op": "watch_keys",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "data": "",
+     "quiet": false,
+     "session": "",
+     "unix": "nope"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no active person with that account"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_keys/invited/base",
+   "fn": "Helper.handle",
+   "op": "watch_keys",
+   "args": [
+    {
+     "op": "watch_keys",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "data": "",
+     "quiet": false,
+     "session": "",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_keys/stranger/base",
+   "fn": "Helper.handle",
+   "op": "watch_keys",
+   "args": [
+    {
+     "op": "watch_keys",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "data": "",
+     "quiet": false,
+     "session": "",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_notice/anon/base",
+   "fn": "Helper.handle",
+   "op": "watch_notice",
+   "args": [
+    {
+     "op": "watch_notice",
+     "session": "",
+     "text": "hello",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_notice/member/base",
+   "fn": "Helper.handle",
+   "op": "watch_notice",
+   "args": [
+    {
+     "op": "watch_notice",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "session": "",
+     "text": "hello",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_notice/admin/base",
+   "fn": "Helper.handle",
+   "op": "watch_notice",
+   "args": [
+    {
+     "op": "watch_notice",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "session": "",
+     "text": "hello",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_notice/admin/unix=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "watch_notice",
+   "args": [
+    {
+     "op": "watch_notice",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "session": "",
+     "text": "hello",
+     "unix": "nope"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no active person with that account"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_notice/invited/base",
+   "fn": "Helper.handle",
+   "op": "watch_notice",
+   "args": [
+    {
+     "op": "watch_notice",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "session": "",
+     "text": "hello",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_notice/stranger/base",
+   "fn": "Helper.handle",
+   "op": "watch_notice",
+   "args": [
+    {
+     "op": "watch_notice",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "session": "",
+     "text": "hello",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_sessions/anon/base",
+   "fn": "Helper.handle",
+   "op": "watch_sessions",
+   "args": [
+    {
+     "op": "watch_sessions",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_sessions/member/base",
+   "fn": "Helper.handle",
+   "op": "watch_sessions",
+   "args": [
+    {
+     "op": "watch_sessions",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_sessions/admin/base",
+   "fn": "Helper.handle",
+   "op": "watch_sessions",
+   "args": [
+    {
+     "op": "watch_sessions",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "sessions": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_sessions/admin/unix=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "watch_sessions",
+   "args": [
+    {
+     "op": "watch_sessions",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "unix": "nope"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no active person with that account"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_sessions/invited/base",
+   "fn": "Helper.handle",
+   "op": "watch_sessions",
+   "args": [
+    {
+     "op": "watch_sessions",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "watch_sessions/stranger/base",
+   "fn": "Helper.handle",
+   "op": "watch_sessions",
+   "args": [
+    {
+     "op": "watch_sessions",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "unix": "pat"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "unknown_op",
+   "fn": "Helper.handle",
+   "op": "rm -rf /",
+   "args": [
+    {
+     "op": "rm -rf /"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "unknown operation 'rm -rf /'"
+   },
+   "files_changed": {}
+  }
+ ]
+}

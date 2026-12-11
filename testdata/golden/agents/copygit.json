@@ -1,0 +1,1949 @@
+{
+ "module": "tinyguy.copygit",
+ "note": "lib/tinyguy/copygit.py on real local repositories (git, no network: origin is a bare repository in the temporary home). Commits use fixed names and dates, so hashes are stable. Messages that quote git's own stderr depend on git's version (recorded with git version 2.50.1 (Apple Git-155)).",
+ "cases": [
+  {
+   "name": "const FILES_LIMIT",
+   "fn": "const:FILES_LIMIT",
+   "args": [],
+   "kwargs": {},
+   "result": 500
+  },
+  {
+   "name": "const BRANCH_RE",
+   "fn": "const:BRANCH_RE",
+   "args": [],
+   "kwargs": {},
+   "result": "^[A-Za-z0-9][A-Za-z0-9._/+@-]{0,199}$"
+  },
+  {
+   "name": "_branch_name 'feat'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "feat"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": "feat"
+  },
+  {
+   "name": "_branch_name 'feat/x'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "feat/x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": "feat/x"
+  },
+  {
+   "name": "_branch_name 'a.b'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a.b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": "a.b"
+  },
+  {
+   "name": "_branch_name 'v1+2@x'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "v1+2@x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": "v1+2@x"
+  },
+  {
+   "name": "_branch_name '-x'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "-x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'-x' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a b'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'a b' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name '--detach'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "--detach"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'--detach' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a..b'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a..b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "git check-ref-format: fatal: 'a..b' is not a valid branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'x.lock'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "x.lock"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "git check-ref-format: fatal: 'x.lock' is not a valid branch name"
+   }
+  },
+  {
+   "name": "_branch_name ''",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a/'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a/"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "git check-ref-format: fatal: 'a/' is not a valid branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a//b'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a//b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "git check-ref-format: fatal: 'a//b' is not a valid branch name"
+   }
+  },
+  {
+   "name": "_branch_name '@'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "@"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'@' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a@{1}'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a@{1}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'a@{1}' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "_branch_name 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'é'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "é"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'é' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'HEAD'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "HEAD"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "git check-ref-format: fatal: 'HEAD' is not a valid branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a~1'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a~1"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'a~1' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a^'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a^"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'a^' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a:b'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a:b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'a:b' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a\\\\b'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a\\b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'a\\\\b' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name '.a'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    ".a"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'.a' isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name 'a.'",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    "a."
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "git check-ref-format: fatal: 'a.' is not a valid branch name"
+   }
+  },
+  {
+   "name": "_branch_name 5",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    5
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "5 isn't a branch name"
+   }
+  },
+  {
+   "name": "_branch_name None",
+   "fn": "tinyguy.copygit._branch_name",
+   "args": [
+    "<home>/projects/app",
+    null
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "error": {
+    "type": "GitError",
+    "message": "None isn't a branch name"
+   }
+  },
+  {
+   "name": "u_status clean",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "origin/main",
+    "ahead": 0,
+    "behind": 0,
+    "files": [],
+    "changed": 0,
+    "truncated": false,
+    "unpushed": {},
+    "stash": 0,
+    "last_commit": {
+     "hash": "83273fb",
+     "subject": "first",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "u_status changes",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "write",
+      "a",
+      "2\n"
+     ],
+     [
+      "write",
+      "b",
+      "x\n"
+     ],
+     [
+      "write",
+      "d/e f",
+      "y\n"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "origin/main",
+    "ahead": 0,
+    "behind": 0,
+    "files": [
+     {
+      "path": "a",
+      "status": "modified"
+     },
+     {
+      "path": "b",
+      "status": "untracked"
+     },
+     {
+      "path": "d/e f",
+      "status": "untracked"
+     }
+    ],
+    "changed": 3,
+    "truncated": false,
+    "unpushed": {},
+    "stash": 0,
+    "last_commit": {
+     "hash": "83273fb",
+     "subject": "first",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "u_status staged add and delete",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "write",
+      "n",
+      "1\n"
+     ],
+     [
+      "git",
+      "add",
+      "n"
+     ],
+     [
+      "git",
+      "rm",
+      "-q",
+      "a"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "origin/main",
+    "ahead": 0,
+    "behind": 0,
+    "files": [
+     {
+      "path": "a",
+      "status": "deleted"
+     },
+     {
+      "path": "n",
+      "status": "added"
+     }
+    ],
+    "changed": 2,
+    "truncated": false,
+    "unpushed": {},
+    "stash": 0,
+    "last_commit": {
+     "hash": "83273fb",
+     "subject": "first",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "u_status ahead one",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "write",
+      "a",
+      "3\n"
+     ],
+     [
+      "git",
+      "commit",
+      "-qam",
+      "second"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "origin/main",
+    "ahead": 1,
+    "behind": 0,
+    "files": [],
+    "changed": 0,
+    "truncated": false,
+    "unpushed": {
+     "main": 1
+    },
+    "stash": 0,
+    "last_commit": {
+     "hash": "c56a45a",
+     "subject": "second",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "u_status behind one",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git-home",
+      "clone",
+      "-q",
+      "o.git",
+      "other"
+     ],
+     [
+      "write",
+      "../../other/a",
+      "9\n"
+     ],
+     [
+      "git",
+      "-C",
+      "../../other",
+      "commit",
+      "-qam",
+      "theirs"
+     ],
+     [
+      "git",
+      "-C",
+      "../../other",
+      "push",
+      "-q"
+     ],
+     [
+      "git",
+      "fetch",
+      "-q"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "origin/main",
+    "ahead": 0,
+    "behind": 1,
+    "files": [],
+    "changed": 0,
+    "truncated": false,
+    "unpushed": {},
+    "stash": 0,
+    "last_commit": {
+     "hash": "83273fb",
+     "subject": "first",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "u_status unpushed other branch",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "switch",
+      "-q",
+      "-c",
+      "side"
+     ],
+     [
+      "write",
+      "s",
+      "1\n"
+     ],
+     [
+      "git",
+      "add",
+      "s"
+     ],
+     [
+      "git",
+      "commit",
+      "-qm",
+      "side work"
+     ],
+     [
+      "git",
+      "switch",
+      "-q",
+      "main"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "origin/main",
+    "ahead": 0,
+    "behind": 0,
+    "files": [],
+    "changed": 0,
+    "truncated": false,
+    "unpushed": {
+     "side": 1
+    },
+    "stash": 0,
+    "last_commit": {
+     "hash": "83273fb",
+     "subject": "first",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "u_status detached",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "checkout",
+      "-q",
+      "--detach",
+      "HEAD"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "",
+    "detached": true,
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "files": [],
+    "changed": 0,
+    "truncated": false,
+    "unpushed": {},
+    "stash": 0,
+    "last_commit": {
+     "hash": "83273fb",
+     "subject": "first",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "u_status stash",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "write",
+      "a",
+      "5\n"
+     ],
+     [
+      "git",
+      "stash",
+      "-q"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "origin/main",
+    "ahead": 0,
+    "behind": 0,
+    "files": [],
+    "changed": 0,
+    "truncated": false,
+    "unpushed": {},
+    "stash": 1,
+    "last_commit": {
+     "hash": "83273fb",
+     "subject": "first",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "u_status unicode name",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "write",
+      "ünï cødé.txt",
+      "x\n"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "origin/main",
+    "ahead": 0,
+    "behind": 0,
+    "files": [
+     {
+      "path": "ünï cødé.txt",
+      "status": "untracked"
+     }
+    ],
+    "changed": 1,
+    "truncated": false,
+    "unpushed": {},
+    "stash": 0,
+    "last_commit": {
+     "hash": "83273fb",
+     "subject": "first",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "u_status no upstream branch",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "switch",
+      "-q",
+      "-c",
+      "loose"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "loose",
+    "detached": false,
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "files": [],
+    "changed": 0,
+    "truncated": false,
+    "unpushed": {},
+    "stash": 0,
+    "last_commit": {
+     "hash": "83273fb",
+     "subject": "first",
+     "when": 1767225600
+    }
+   }
+  },
+  {
+   "name": "status 505 untracked files (truncated; files summarized)",
+   "fn": "tinyguy.copygit.status",
+   "args": [
+    "<home>/projects/app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [],
+    "extra": "505 untracked files f000..f504 containing 'x\\n'",
+    "note": "result.files is summarized here as {count, first, last}"
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "origin/main",
+    "ahead": 0,
+    "behind": 0,
+    "files": {
+     "count": 500,
+     "first": {
+      "path": "f000",
+      "status": "untracked"
+     },
+     "last": {
+      "path": "f499",
+      "status": "untracked"
+     }
+    },
+    "changed": 505,
+    "truncated": true,
+    "unpushed": {},
+    "stash": 0
+   }
+  },
+  {
+   "name": "u_status no commits",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "empty"
+   ],
+   "kwargs": {},
+   "setup": {
+    "steps": [
+     [
+      "git init -b main ~/projects/empty"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "main",
+    "detached": false,
+    "upstream": "",
+    "ahead": 0,
+    "behind": 0,
+    "files": [],
+    "changed": 0,
+    "truncated": false,
+    "unpushed": {},
+    "stash": 0,
+    "last_commit": {}
+   }
+  },
+  {
+   "name": "last_commit no commits",
+   "fn": "tinyguy.copygit.last_commit",
+   "args": [
+    "<home>/projects/empty"
+   ],
+   "kwargs": {},
+   "setup": {
+    "steps": [
+     [
+      "git init -b main ~/projects/empty"
+     ]
+    ]
+   },
+   "result": {}
+  },
+  {
+   "name": "last_commit",
+   "fn": "tinyguy.copygit.last_commit",
+   "args": [
+    "<home>/projects/app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "write",
+      "a",
+      "3\n"
+     ],
+     [
+      "git",
+      "commit",
+      "-qam",
+      "second: with\ttab"
+     ]
+    ]
+   },
+   "result": {
+    "hash": "bc2a2b2",
+    "subject": "second: with\ttab",
+    "when": 1767225600
+   }
+  },
+  {
+   "name": "u_status '../app'",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "../app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "mkdir",
+      "projects/plain"
+     ]
+    ]
+   },
+   "result": {
+    "error": "'../app' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_status 'missing'",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "missing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "mkdir",
+      "projects/plain"
+     ]
+    ]
+   },
+   "result": {
+    "error": "~/projects/missing isn't a git copy"
+   }
+  },
+  {
+   "name": "u_status 'plain'",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "plain"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "mkdir",
+      "projects/plain"
+     ]
+    ]
+   },
+   "result": {
+    "error": "~/projects/plain isn't a git copy"
+   }
+  },
+  {
+   "name": "u_status ''",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "mkdir",
+      "projects/plain"
+     ]
+    ]
+   },
+   "result": {
+    "error": "'' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_status '.hidden'",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    ".hidden"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "mkdir",
+      "projects/plain"
+     ]
+    ]
+   },
+   "result": {
+    "error": "'.hidden' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_status 'a/b'",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "a/b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "mkdir",
+      "projects/plain"
+     ]
+    ]
+   },
+   "result": {
+    "error": "'a/b' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_status 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "mkdir",
+      "projects/plain"
+     ]
+    ]
+   },
+   "result": {
+    "error": "~/projects/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx isn't a git copy"
+   }
+  },
+  {
+   "name": "u_status 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "tinyguy.copygit.u_status",
+   "args": [
+    "<home>",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "mkdir",
+      "projects/plain"
+     ]
+    ]
+   },
+   "result": {
+    "error": "'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_overview",
+   "fn": "tinyguy.copygit.u_overview",
+   "args": [
+    "<home>",
+    [
+     "app",
+     "missing",
+     "plain",
+     "../x"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "write",
+      "a",
+      "3\n"
+     ],
+     [
+      "git",
+      "commit",
+      "-qam",
+      "second"
+     ],
+     [
+      "mkdir",
+      "projects/plain"
+     ]
+    ]
+   },
+   "result": {
+    "app": {
+     "branch": "main",
+     "ahead": 1,
+     "unpushed": 1,
+     "last_commit": {
+      "hash": "c56a45a",
+      "subject": "second",
+      "when": 1767225600
+     }
+    }
+   }
+  },
+  {
+   "name": "u_overview unpushed branch without upstream",
+   "fn": "tinyguy.copygit.u_overview",
+   "args": [
+    "<home>",
+    [
+     "app"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "switch",
+      "-q",
+      "-c",
+      "side"
+     ],
+     [
+      "write",
+      "s",
+      "1\n"
+     ],
+     [
+      "git",
+      "add",
+      "s"
+     ],
+     [
+      "git",
+      "commit",
+      "-qm",
+      "side"
+     ]
+    ]
+   },
+   "result": {
+    "app": {
+     "branch": "side",
+     "ahead": 0,
+     "unpushed": 1,
+     "last_commit": {
+      "hash": "8349e25",
+      "subject": "side",
+      "when": 1767225600
+     }
+    }
+   }
+  },
+  {
+   "name": "u_overview empty",
+   "fn": "tinyguy.copygit.u_overview",
+   "args": [
+    "<home>",
+    []
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "u_branch_create new from here",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "feat",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "branch": "feat"
+   },
+   "branch_after": "feat"
+  },
+  {
+   "name": "u_branch_create uncommitted",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "feat",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "write",
+      "a",
+      "2\n"
+     ]
+    ]
+   },
+   "result": {
+    "error": "this copy has uncommitted changes: commit or stash them first"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_branch_create exists",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "feat",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "branch",
+      "feat"
+     ]
+    ]
+   },
+   "result": {
+    "error": "the branch feat exists"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_branch_create exists main",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "main",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "the branch main exists"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_branch_create from local branch",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "feat",
+    "base"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "branch",
+      "base"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "feat"
+   },
+   "branch_after": "feat"
+  },
+  {
+   "name": "u_branch_create from remote branch",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "feat",
+    "rel"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "push",
+      "-q",
+      "origin",
+      "HEAD:refs/heads/rel"
+     ],
+     [
+      "git",
+      "fetch",
+      "-q"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "feat"
+   },
+   "branch_after": "feat"
+  },
+  {
+   "name": "u_branch_create from missing",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "feat",
+    "nope"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "there is no branch nope in this copy"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_branch_create bad name",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "-x",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "'-x' isn't a branch name"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_branch_create bad name a..b",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "a..b",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "git check-ref-format: fatal: 'a..b' is not a valid branch name"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_branch_create bad name x.lock",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "x.lock",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "git check-ref-format: fatal: 'x.lock' is not a valid branch name"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_branch_create bad start",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "feat",
+    "--detach"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "'--detach' isn't a branch name"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_branch_create empty name",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "'' isn't a branch name"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_branch_create slash name",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "app",
+    "tim/feature-1",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "branch": "tim/feature-1"
+   },
+   "branch_after": "tim/feature-1"
+  },
+  {
+   "name": "u_branch_create not a copy",
+   "fn": "tinyguy.copygit.u_branch_create",
+   "args": [
+    "<home>",
+    "missing",
+    "feat",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "~/projects/missing isn't a git copy"
+   }
+  },
+  {
+   "name": "u_checkout local",
+   "fn": "tinyguy.copygit.u_checkout",
+   "args": [
+    "<home>",
+    "app",
+    "side"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "branch",
+      "side"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "side"
+   },
+   "branch_after": "side"
+  },
+  {
+   "name": "u_checkout remote",
+   "fn": "tinyguy.copygit.u_checkout",
+   "args": [
+    "<home>",
+    "app",
+    "rel"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "push",
+      "-q",
+      "origin",
+      "HEAD:refs/heads/rel"
+     ],
+     [
+      "git",
+      "fetch",
+      "-q"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "rel"
+   },
+   "branch_after": "rel"
+  },
+  {
+   "name": "u_checkout missing",
+   "fn": "tinyguy.copygit.u_checkout",
+   "args": [
+    "<home>",
+    "app",
+    "nope"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "there is no branch nope in this copy (pull to fetch the remote's)"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_checkout same",
+   "fn": "tinyguy.copygit.u_checkout",
+   "args": [
+    "<home>",
+    "app",
+    "main"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "branch": "main"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_checkout bad",
+   "fn": "tinyguy.copygit.u_checkout",
+   "args": [
+    "<home>",
+    "app",
+    "a b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "error": "'a b' isn't a branch name"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_checkout would lose changes",
+   "fn": "tinyguy.copygit.u_checkout",
+   "args": [
+    "<home>",
+    "app",
+    "side"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "switch",
+      "-q",
+      "-c",
+      "side"
+     ],
+     [
+      "write",
+      "a",
+      "side\n"
+     ],
+     [
+      "git",
+      "commit",
+      "-qam",
+      "side"
+     ],
+     [
+      "git",
+      "switch",
+      "-q",
+      "main"
+     ],
+     [
+      "write",
+      "a",
+      "dirty\n"
+     ]
+    ]
+   },
+   "result": {
+    "error": "git switch: error: Your local changes to the following files would be overwritten by checkout:\n\ta\nPlease commit your changes or stash them before you switch branches.\nAborting"
+   },
+   "branch_after": "main"
+  },
+  {
+   "name": "u_checkout not a copy",
+   "fn": "tinyguy.copygit.u_checkout",
+   "args": [
+    "<home>",
+    "../etc",
+    "main"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "'../etc' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_pull up to date",
+   "fn": "tinyguy.copygit.u_pull",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": []
+   },
+   "result": {
+    "branch": "main",
+    "output": "Already up to date.",
+    "changed": false
+   }
+  },
+  {
+   "name": "u_pull fast-forward",
+   "fn": "tinyguy.copygit.u_pull",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git-home",
+      "clone",
+      "-q",
+      "o.git",
+      "other"
+     ],
+     [
+      "write",
+      "../../other/a",
+      "9\n"
+     ],
+     [
+      "git",
+      "-C",
+      "../../other",
+      "commit",
+      "-qam",
+      "theirs"
+     ],
+     [
+      "git",
+      "-C",
+      "../../other",
+      "push",
+      "-q"
+     ]
+    ]
+   },
+   "result": {
+    "branch": "main",
+    "output": "Updating 83273fb..9b63516\nFast-forward\n a | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\nFrom <home>/o\n   83273fb..9b63516  main       -> origin/main",
+    "changed": true
+   }
+  },
+  {
+   "name": "u_pull detached",
+   "fn": "tinyguy.copygit.u_pull",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "checkout",
+      "-q",
+      "--detach",
+      "HEAD"
+     ]
+    ]
+   },
+   "result": {
+    "error": "this copy isn't on a branch: switch to one first"
+   }
+  },
+  {
+   "name": "u_pull diverged",
+   "fn": "tinyguy.copygit.u_pull",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git-home",
+      "clone",
+      "-q",
+      "o.git",
+      "other"
+     ],
+     [
+      "write",
+      "../../other/a",
+      "9\n"
+     ],
+     [
+      "git",
+      "-C",
+      "../../other",
+      "commit",
+      "-qam",
+      "theirs"
+     ],
+     [
+      "git",
+      "-C",
+      "../../other",
+      "push",
+      "-q"
+     ],
+     [
+      "write",
+      "a",
+      "mine\n"
+     ],
+     [
+      "git",
+      "commit",
+      "-qam",
+      "mine"
+     ]
+    ]
+   },
+   "result": {
+    "error": "git pull: hint: \tgit merge --no-ff\nhint:\nhint: or:\nhint:\nhint: \tgit rebase\nhint:\nhint: Disable this message with \"git config set advice.diverging false\"\nfatal: Not possible to fast-forward, aborting."
+   }
+  },
+  {
+   "name": "u_pull no upstream",
+   "fn": "tinyguy.copygit.u_pull",
+   "args": [
+    "<home>",
+    "app"
+   ],
+   "kwargs": {},
+   "setup": {
+    "base": "home with ~/projects/app cloned from <home>/o.git (bare, branch main); a = '1\\n' committed as 'first' and pushed (-u origin main); author/committer Pat <pat@example.com>, dates 2026-01-01T00:00:00Z; then steps",
+    "steps": [
+     [
+      "git",
+      "switch",
+      "-q",
+      "-c",
+      "loose"
+     ]
+    ]
+   },
+   "result": {
+    "error": "git pull: Please specify which branch you want to merge with.\nSee git-pull(1) for details.\n\n    git pull <remote> <branch>\n\nIf you wish to set tracking information for this branch you can do so with:\n\n    git branch --set-upstream-to=origin/<branch> loose"
+   }
+  },
+  {
+   "name": "u_pull not a copy",
+   "fn": "tinyguy.copygit.u_pull",
+   "args": [
+    "<home>",
+    "missing"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "~/projects/missing isn't a git copy"
+   }
+  }
+ ]
+}

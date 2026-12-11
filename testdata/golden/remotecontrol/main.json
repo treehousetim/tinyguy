@@ -1,0 +1,240 @@
+{
+ "module": "tinyguy.remotecontrol",
+ "note": "main(argv): `python3 -m tinyguy.remotecontrol title <name>`. setup: list_json (the person's list, what lists.load_mine returns), domain/dashboard_host/remote_control (cfg.load()'s answer), files under $HOME. result: {exit, stdout}.",
+ "cases": [
+  {
+   "name": "no args",
+   "fn": "remotecontrol.main",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": null,
+    "domain": "example.com",
+    "remote_control": null,
+    "files": {}
+   },
+   "result": {
+    "exit": 1,
+    "stdout": ""
+   }
+  },
+  {
+   "name": "wrong verb",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "name",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": null,
+    "domain": "example.com",
+    "remote_control": null,
+    "files": {}
+   },
+   "result": {
+    "exit": 1,
+    "stdout": ""
+   }
+  },
+  {
+   "name": "too many",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "title",
+     "web",
+     "x"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": null,
+    "domain": "example.com",
+    "remote_control": null,
+    "files": {}
+   },
+   "result": {
+    "exit": 1,
+    "stdout": ""
+   }
+  },
+  {
+   "name": "copy with branch",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "title",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"fix\"}], \"groups\": [{\"name\": \"g\", \"label\": \"Shop\", \"copies\": [\"lib\"]}]}",
+    "domain": "example.com",
+    "remote_control": null,
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "example · web · main\n"
+   }
+  },
+  {
+   "name": "copy without branch",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "title",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"fix\"}], \"groups\": [{\"name\": \"g\", \"label\": \"Shop\", \"copies\": [\"lib\"]}]}",
+    "domain": "example.com",
+    "remote_control": null,
+    "files": {}
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "example · web · web\n"
+   }
+  },
+  {
+   "name": "group",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "title",
+     "g"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"fix\"}], \"groups\": [{\"name\": \"g\", \"label\": \"Shop\", \"copies\": [\"lib\"]}]}",
+    "domain": "example.com",
+    "remote_control": null,
+    "files": {}
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "example · Shop\n"
+   }
+  },
+  {
+   "name": "group member is not a session",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "title",
+     "lib"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"fix\"}], \"groups\": [{\"name\": \"g\", \"label\": \"Shop\", \"copies\": [\"lib\"]}]}",
+    "domain": "example.com",
+    "remote_control": null,
+    "files": {}
+   },
+   "result": {
+    "exit": 1,
+    "stdout": ""
+   }
+  },
+  {
+   "name": "unknown name",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "title",
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"fix\"}], \"groups\": [{\"name\": \"g\", \"label\": \"Shop\", \"copies\": [\"lib\"]}]}",
+    "domain": "example.com",
+    "remote_control": null,
+    "files": {}
+   },
+   "result": {
+    "exit": 1,
+    "stdout": ""
+   }
+  },
+  {
+   "name": "prefix set",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "title",
+     "g"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"fix\"}], \"groups\": [{\"name\": \"g\", \"label\": \"Shop\", \"copies\": [\"lib\"]}]}",
+    "domain": "example.com",
+    "remote_control": {
+     "prefix": "lab"
+    },
+    "files": {}
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "lab · Shop\n"
+   }
+  },
+  {
+   "name": "list unreadable",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "title",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"lib\", \"repo\": \"acme/lib\", \"rc_name\": \"fix\"}], \"groups\": [{\"name\": \"g\", \"label\": \"Shop\", \"copies\": [\"lib\"]}]}",
+    "domain": "example.com",
+    "remote_control": null,
+    "files": {},
+    "list_error": true
+   },
+   "result": {
+    "exit": 1,
+    "stdout": ""
+   }
+  },
+  {
+   "name": "empty domain",
+   "fn": "remotecontrol.main",
+   "args": [
+    [
+     "title",
+     "g"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"o/a\"}], \"groups\": [{\"name\": \"g\", \"label\": \"\", \"copies\": [\"a\"]}]}",
+    "domain": "",
+    "remote_control": null,
+    "files": {}
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "tinyguy · g\n"
+   }
+  }
+ ]
+}

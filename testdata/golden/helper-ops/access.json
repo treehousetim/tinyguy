@@ -1,0 +1,1891 @@
+{
+ "module": "tinyguy.provision",
+ "group": "access",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "api_token_check/anon/base",
+   "fn": "Helper.handle",
+   "op": "api_token_check",
+   "args": [
+    {
+     "op": "api_token_check",
+     "act_as": "",
+     "token": "",
+     "what": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "unauthorized",
+    "error": "That isn't a Tiny Guy API token (they start with tg_). Make one in Settings → Personal → API tokens."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_check/member/base",
+   "fn": "Helper.handle",
+   "op": "api_token_check",
+   "args": [
+    {
+     "op": "api_token_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "act_as": "",
+     "token": "",
+     "what": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "unauthorized",
+    "error": "That isn't a Tiny Guy API token (they start with tg_). Make one in Settings → Personal → API tokens."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_check/admin/base",
+   "fn": "Helper.handle",
+   "op": "api_token_check",
+   "args": [
+    {
+     "op": "api_token_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "act_as": "",
+     "token": "",
+     "what": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "unauthorized",
+    "error": "That isn't a Tiny Guy API token (they start with tg_). Make one in Settings → Personal → API tokens."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_check/invited/base",
+   "fn": "Helper.handle",
+   "op": "api_token_check",
+   "args": [
+    {
+     "op": "api_token_check",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "act_as": "",
+     "token": "",
+     "what": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "unauthorized",
+    "error": "That isn't a Tiny Guy API token (they start with tg_). Make one in Settings → Personal → API tokens."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_check/stranger/base",
+   "fn": "Helper.handle",
+   "op": "api_token_check",
+   "args": [
+    {
+     "op": "api_token_check",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "act_as": "",
+     "token": "",
+     "what": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "unauthorized",
+    "error": "That isn't a Tiny Guy API token (they start with tg_). Make one in Settings → Personal → API tokens."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/anon/base",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "days": 30,
+     "name": "web",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/member/base",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "web",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"pat\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"pat@example.com\",\n   \"name\": \"web\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/member/days=0",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 0,
+     "name": "web",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "The expiry is 1 to 365 days."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/member/days=missing",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "web",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "web",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1772776000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"pat\",\n   \"created\": 1765000000,\n   \"expires\": 1772776000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"pat@example.com\",\n   \"name\": \"web\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 30,
+     "name": "",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "Give the token a name of 1 to 60 characters (where it is used, for example)."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/member/name=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 30,
+     "name": "nope",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "nope",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"pat\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"pat@example.com\",\n   \"name\": \"nope\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/member/name=\"../etc\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 30,
+     "name": "../etc",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "../etc",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"pat\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"pat@example.com\",\n   \"name\": \"../etc\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/member/name=\"team\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 30,
+     "name": "team",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "team",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"pat\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"pat@example.com\",\n   \"name\": \"team\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/member/name=\"Web App!\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 30,
+     "name": "Web App!",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "Web App!",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"pat\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"pat@example.com\",\n   \"name\": \"Web App!\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/member/scopes=[]",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": []
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "Choose at least one scope: read, control or agents."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/member/scopes=[\"x\"]",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": [
+      "x"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "Unknown scope 'x': the scopes are read, control, agents, admin."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/member/scopes=[\"read\", \"write\"]",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "Unknown scope 'write': the scopes are read, control, agents, admin."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/admin/base",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "web",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"alice\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"alice@example.com\",\n   \"name\": \"web\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/admin/days=0",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 0,
+     "name": "web",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "The expiry is 1 to 365 days."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/admin/days=missing",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "web",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "web",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1772776000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"alice\",\n   \"created\": 1765000000,\n   \"expires\": 1772776000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"alice@example.com\",\n   \"name\": \"web\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/admin/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 30,
+     "name": "",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "Give the token a name of 1 to 60 characters (where it is used, for example)."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/admin/name=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 30,
+     "name": "nope",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "nope",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"alice\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"alice@example.com\",\n   \"name\": \"nope\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/admin/name=\"../etc\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 30,
+     "name": "../etc",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "../etc",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"alice\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"alice@example.com\",\n   \"name\": \"../etc\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/admin/name=\"team\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 30,
+     "name": "team",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "team",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"alice\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"alice@example.com\",\n   \"name\": \"team\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/admin/name=\"Web App!\"",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 30,
+     "name": "Web App!",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "token": "tg_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+    "info": {
+     "id": "000000000002",
+     "name": "Web App!",
+     "scopes": [
+      "read"
+     ],
+     "created": 1765000000,
+     "expires": 1767592000,
+     "last_used": 0
+    }
+   },
+   "files_changed": {
+    "api/tokens.json": "{\n \"acted\": {},\n \"tokens\": [\n  {\n   \"account\": \"alice\",\n   \"created\": 1765000000,\n   \"expires\": 1767592000,\n   \"hash\": \"89aa3d2a580f8c7e8e86a897010b256fb16eede42f5b8c2c25816c49c06150ad\",\n   \"id\": \"000000000002\",\n   \"last_used\": 0,\n   \"login\": \"alice@example.com\",\n   \"name\": \"Web App!\",\n   \"scopes\": [\n    \"read\"\n   ]\n  }\n ]\n}"
+   }
+  },
+  {
+   "name": "api_token_create/admin/scopes=[]",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": []
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "Choose at least one scope: read, control or agents."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/admin/scopes=[\"x\"]",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": [
+      "x"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "Unknown scope 'x': the scopes are read, control, agents, admin."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/admin/scopes=[\"read\", \"write\"]",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": [
+      "read",
+      "write"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "bad_request",
+    "error": "Unknown scope 'write': the scopes are read, control, agents, admin."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/invited/base",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_create/stranger/base",
+   "fn": "Helper.handle",
+   "op": "api_token_create",
+   "args": [
+    {
+     "op": "api_token_create",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "days": 30,
+     "name": "web",
+     "scopes": [
+      "read"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_revoke/anon/base",
+   "fn": "Helper.handle",
+   "op": "api_token_revoke",
+   "args": [
+    {
+     "op": "api_token_revoke",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_revoke/member/base",
+   "fn": "Helper.handle",
+   "op": "api_token_revoke",
+   "args": [
+    {
+     "op": "api_token_revoke",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "not_found",
+    "error": "That token isn't there: it was revoked already."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_revoke/admin/base",
+   "fn": "Helper.handle",
+   "op": "api_token_revoke",
+   "args": [
+    {
+     "op": "api_token_revoke",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "code": "not_found",
+    "error": "That token isn't there: it was revoked already."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_revoke/invited/base",
+   "fn": "Helper.handle",
+   "op": "api_token_revoke",
+   "args": [
+    {
+     "op": "api_token_revoke",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_token_revoke/stranger/base",
+   "fn": "Helper.handle",
+   "op": "api_token_revoke",
+   "args": [
+    {
+     "op": "api_token_revoke",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_tokens/anon/base",
+   "fn": "Helper.handle",
+   "op": "api_tokens",
+   "args": [
+    {
+     "op": "api_tokens"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_tokens/member/base",
+   "fn": "Helper.handle",
+   "op": "api_tokens",
+   "args": [
+    {
+     "op": "api_tokens",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "tokens": [],
+    "acted": [],
+    "scopes": [
+     "read",
+     "control",
+     "agents"
+    ],
+    "default_days": 90,
+    "max_days": 365
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_tokens/admin/base",
+   "fn": "Helper.handle",
+   "op": "api_tokens",
+   "args": [
+    {
+     "op": "api_tokens",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "tokens": [],
+    "acted": [],
+    "scopes": [
+     "read",
+     "control",
+     "agents",
+     "admin"
+    ],
+    "default_days": 90,
+    "max_days": 365
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_tokens/invited/base",
+   "fn": "Helper.handle",
+   "op": "api_tokens",
+   "args": [
+    {
+     "op": "api_tokens",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "api_tokens/stranger/base",
+   "fn": "Helper.handle",
+   "op": "api_tokens",
+   "args": [
+    {
+     "op": "api_tokens",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_get/anon/base",
+   "fn": "Helper.handle",
+   "op": "ssh_get",
+   "args": [
+    {
+     "op": "ssh_get"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_get/member/base",
+   "fn": "Helper.handle",
+   "op": "ssh_get",
+   "args": [
+    {
+     "op": "ssh_get",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_get/admin/base",
+   "fn": "Helper.handle",
+   "op": "ssh_get",
+   "args": [
+    {
+     "op": "ssh_get",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "enabled": false,
+    "changed_by": "",
+    "changed_at": 0,
+    "host": "tinyguy.example.com",
+    "allowed": [],
+    "people": [
+     {
+      "login": "alice@example.com",
+      "account": "alice",
+      "status": "active",
+      "allowed": false,
+      "keys": []
+     },
+     {
+      "login": "bob@example.com",
+      "account": "bob",
+      "status": "active",
+      "allowed": false,
+      "keys": []
+     },
+     {
+      "login": "pat@example.com",
+      "account": "pat",
+      "status": "active",
+      "allowed": false,
+      "keys": []
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_get/invited/base",
+   "fn": "Helper.handle",
+   "op": "ssh_get",
+   "args": [
+    {
+     "op": "ssh_get",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_get/stranger/base",
+   "fn": "Helper.handle",
+   "op": "ssh_get",
+   "args": [
+    {
+     "op": "ssh_get",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_add/anon/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "key": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_add/member/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "key": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_add/member/key=\"x\"",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "key": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "That isn't an SSH public key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_add/member/key=\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAA",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f pat@laptop"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "key": {
+     "id": "ZkAslGjFiUHdGf/WUL8rQvkib4PTvQatUV0OUQSncCA",
+     "type": "ssh-ed25519",
+     "comment": "pat@laptop",
+     "fingerprint": "SHA256:ZkAslGjFiUHdGf/WUL8rQvkib4PTvQatUV0OUQSncCA",
+     "added": 1765000000
+    }
+   },
+   "files_changed": {
+    "ssh-keys/pat": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1765000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f pat@laptop\n"
+   }
+  },
+  {
+   "name": "ssh_key_add/member/key=\"ssh-rsa bad\"",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "key": "ssh-rsa bad"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "RSA keys aren't accepted on this machine. Make an Ed25519 key (Make a key, below) and paste its .pub file."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_add/admin/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "key": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_add/admin/key=\"x\"",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "key": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "That isn't an SSH public key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_add/admin/key=\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAA",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f pat@laptop"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "key": {
+     "id": "ZkAslGjFiUHdGf/WUL8rQvkib4PTvQatUV0OUQSncCA",
+     "type": "ssh-ed25519",
+     "comment": "pat@laptop",
+     "fingerprint": "SHA256:ZkAslGjFiUHdGf/WUL8rQvkib4PTvQatUV0OUQSncCA",
+     "added": 1765000000
+    }
+   },
+   "files_changed": {
+    "ssh-keys/alice": "# SSH keys for alice: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for alice (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1765000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f pat@laptop\n"
+   }
+  },
+  {
+   "name": "ssh_key_add/admin/key=\"ssh-rsa bad\"",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "key": "ssh-rsa bad"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "RSA keys aren't accepted on this machine. Make an Ed25519 key (Make a key, below) and paste its .pub file."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_add/invited/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "key": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_add/stranger/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_add",
+   "args": [
+    {
+     "op": "ssh_key_add",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "key": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_remove/anon/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_remove",
+   "args": [
+    {
+     "op": "ssh_key_remove",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_remove/member/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_remove",
+   "args": [
+    {
+     "op": "ssh_key_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "That key isn't there: it was removed already."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_remove/admin/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_remove",
+   "args": [
+    {
+     "op": "ssh_key_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "That key isn't there: it was removed already."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_remove/invited/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_remove",
+   "args": [
+    {
+     "op": "ssh_key_remove",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_key_remove/stranger/base",
+   "fn": "Helper.handle",
+   "op": "ssh_key_remove",
+   "args": [
+    {
+     "op": "ssh_key_remove",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_keys/anon/base",
+   "fn": "Helper.handle",
+   "op": "ssh_keys",
+   "args": [
+    {
+     "op": "ssh_keys"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_keys/member/base",
+   "fn": "Helper.handle",
+   "op": "ssh_keys",
+   "args": [
+    {
+     "op": "ssh_keys",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "enabled": false,
+    "login": {
+     "account": "pat",
+     "host": "tinyguy.example.com"
+    },
+    "keys": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_keys/admin/base",
+   "fn": "Helper.handle",
+   "op": "ssh_keys",
+   "args": [
+    {
+     "op": "ssh_keys",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "enabled": false,
+    "login": {
+     "account": "alice",
+     "host": "tinyguy.example.com"
+    },
+    "keys": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_keys/invited/base",
+   "fn": "Helper.handle",
+   "op": "ssh_keys",
+   "args": [
+    {
+     "op": "ssh_keys",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_keys/stranger/base",
+   "fn": "Helper.handle",
+   "op": "ssh_keys",
+   "args": [
+    {
+     "op": "ssh_keys",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_remove/anon/base",
+   "fn": "Helper.handle",
+   "op": "ssh_remove",
+   "args": [
+    {
+     "op": "ssh_remove",
+     "account": "pat",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_remove/member/base",
+   "fn": "Helper.handle",
+   "op": "ssh_remove",
+   "args": [
+    {
+     "op": "ssh_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "account": "pat",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_remove/admin/base",
+   "fn": "Helper.handle",
+   "op": "ssh_remove",
+   "args": [
+    {
+     "op": "ssh_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "account": "pat",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "That key isn't there: it was removed already."
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_remove/admin/account=\"\"",
+   "fn": "Helper.handle",
+   "op": "ssh_remove",
+   "args": [
+    {
+     "op": "ssh_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "account": "",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "there is no such account"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_remove/invited/base",
+   "fn": "Helper.handle",
+   "op": "ssh_remove",
+   "args": [
+    {
+     "op": "ssh_remove",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "account": "pat",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_remove/stranger/base",
+   "fn": "Helper.handle",
+   "op": "ssh_remove",
+   "args": [
+    {
+     "op": "ssh_remove",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "account": "pat",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_settings/anon/base",
+   "fn": "Helper.handle",
+   "op": "ssh_settings",
+   "args": [
+    {
+     "op": "ssh_settings",
+     "enabled": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_settings/member/base",
+   "fn": "Helper.handle",
+   "op": "ssh_settings",
+   "args": [
+    {
+     "op": "ssh_settings",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "enabled": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_settings/admin/base",
+   "fn": "Helper.handle",
+   "op": "ssh_settings",
+   "args": [
+    {
+     "op": "ssh_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "enabled": true
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "enabled": true,
+    "allowed": []
+   },
+   "files_changed": {
+    "ssh.json": "{\n \"changed_at\": 1765000000,\n \"changed_by\": \"alice@example.com\",\n \"people\": true,\n \"version\": 1\n}\n"
+   }
+  },
+  {
+   "name": "ssh_settings/admin/enabled=false",
+   "fn": "Helper.handle",
+   "op": "ssh_settings",
+   "args": [
+    {
+     "op": "ssh_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "enabled": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "enabled": false,
+    "allowed": []
+   },
+   "files_changed": {
+    "ssh.json": "{\n \"changed_at\": 1765000000,\n \"changed_by\": \"alice@example.com\",\n \"people\": false,\n \"version\": 1\n}\n"
+   }
+  },
+  {
+   "name": "ssh_settings/admin/enabled=\"x\"",
+   "fn": "Helper.handle",
+   "op": "ssh_settings",
+   "args": [
+    {
+     "op": "ssh_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "enabled": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "enabled must be true or false"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_settings/invited/base",
+   "fn": "Helper.handle",
+   "op": "ssh_settings",
+   "args": [
+    {
+     "op": "ssh_settings",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "enabled": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "ssh_settings/stranger/base",
+   "fn": "Helper.handle",
+   "op": "ssh_settings",
+   "args": [
+    {
+     "op": "ssh_settings",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "enabled": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  }
+ ]
+}

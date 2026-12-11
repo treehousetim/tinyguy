@@ -7,13 +7,15 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 P=~/projects
-render() { PYTHONPATH="$HERE/lib" python3 -m tinyguy.render "$@"; }
+# Tiny Guy itself: one program, built into this checkout (setup/build-tinyguy.sh).
+TG=$HERE/bin/tinyguy
+render() { "$TG" render "$@"; }
 
 cmd=${1:-status}; shift || true
 read -r _ admin_account < <(render users 2>/dev/null || echo "- tinyguy")
 
 # Anyone may read the printers; changing them is root's (the machine account: sudo).
-printers_read() { PYTHONPATH="$HERE/lib" python3 -m tinyguy.printers "${@:-queues}"; }
+printers_read() { "$TG" printers "${@:-queues}"; }
 
 # ------------------------------------------------------------------ a person
 if [ "$USER" != "$admin_account" ]; then
@@ -33,14 +35,14 @@ if [ "$USER" != "$admin_account" ]; then
     down|stop) n=$(copy_arg "${1:-}"); systemctl --user stop "tinyguy-serve@$n.service" && echo "stopped $n" ;;
     restart|reload|rebuild) n=$(copy_arg "${1:-}"); served "$n"; systemctl --user restart "tinyguy-serve@$n.service" && echo "restarting $n: dev sitelog $n" ;;
     sitelog|logs) n=$(copy_arg "${1:-}"); exec journalctl --user -f -n 200 -u "tinyguy-serve@$n.service" ;;
-    env) n=$(copy_arg "${1:-}"); PYTHONPATH="$HERE/lib" python3 -m tinyguy.serve env "$n" ;;
-    check|checks) n=$(copy_arg "${1:-}"); shift; PYTHONPATH="$HERE/lib" exec python3 -m tinyguy.serve check "$n" "$@" ;;
-    errors) n=$(copy_arg "${1:-}"); shift; PYTHONPATH="$HERE/lib" exec python3 -m tinyguy.serve errors "$n" "$@" ;;
+    env) n=$(copy_arg "${1:-}"); "$TG" serve env "$n" ;;
+    check|checks) n=$(copy_arg "${1:-}"); shift; exec "$TG" serve check "$n" "$@" ;;
+    errors) n=$(copy_arg "${1:-}"); shift; exec "$TG" serve errors "$n" "$@" ;;
     printers) case "${1:-queues}" in
         queues|jobs|discover|scanners|scan) printers_read "$@" ;;
         *) echo "Changing printers is for admins (the dashboard's Printers panel)." >&2; exit 1 ;;
       esac ;;
-    version) PYTHONPATH="$HERE/lib" python3 -m tinyguy.version ;;
+    version) "$TG" version ;;
     *) cat <<'EOT'
 dev status                    your copies: branch, changes, site state and address
 dev up|down|restart <copy>    start / stop / restart a copy's site (turn it on once on the dashboard)
@@ -100,30 +102,30 @@ case "$cmd" in
       echo "edge Caddy isn't running; start it with: ./install.sh"
     fi ;;
   version)
-    PYTHONPATH="$HERE/lib" python3 -m tinyguy.version ;;
+    "$TG" version ;;
   printers) # docs/PRINTERS.md: reading needs nothing; changing queues needs root
     case "${1:-queues}" in
       queues|jobs|discover|scanners|scan) printers_read "$@" ;;
-      *) sudo env PYTHONPATH="$HERE/lib" PATH="/usr/sbin:/usr/bin:/sbin:/bin" python3 -m tinyguy.printers "$@" ;;
+      *) sudo env PATH="/usr/sbin:/usr/bin:/sbin:/bin" "$TG" printers "$@" ;;
     esac ;;
   upgrade) # the newest release (or main, by the config's [upgrade] channel), with its migrations
     if [ "${1:-}" = "--check" ]; then
-      sudo env PYTHONPATH="$HERE/lib" python3 -m tinyguy.upgrade check
+      sudo "$TG" upgrade check
       sudo "$HERE/setup/base.sh" --admin "$USER" --check
       "$HERE/install.sh" --check
     else
-      sudo env PYTHONPATH="$HERE/lib" python3 -m tinyguy.upgrade run ${1:+--to "$1"}
+      sudo "$TG" upgrade run ${1:+--to "$1"}
     fi ;;
   users) # root owns /etc/tinyguy/users.json; listing needs no sudo
     case "${1:-list}" in
-      list|-h|--help) PYTHONPATH="$HERE/lib" python3 -m tinyguy.users "${@:-list}" ;;
-      *) sudo env PYTHONPATH="$HERE/lib" TINYGUY_ACTOR="${TINYGUY_ACTOR:-$USER}" \
-           ${TINYGUY_CONFIG:+TINYGUY_CONFIG="$TINYGUY_CONFIG"} python3 -m tinyguy.users "$@" ;;
+      list|-h|--help) "$TG" users "${@:-list}" ;;
+      *) sudo env TINYGUY_ACTOR="${TINYGUY_ACTOR:-$USER}" \
+           ${TINYGUY_CONFIG:+TINYGUY_CONFIG="$TINYGUY_CONFIG"} "$TG" users "$@" ;;
     esac ;;
-  mail) # root only: the sending key is in /etc/tinyguy/mail.env (lib/tinyguy/mail.py)
-    sudo env PYTHONPATH="$HERE/lib" ${TINYGUY_CONFIG:+TINYGUY_CONFIG="$TINYGUY_CONFIG"} python3 -m tinyguy.mail "${@:-status}" ;;
+  mail) # root only: the sending key is in /etc/tinyguy/mail.env (internal/mail)
+    sudo env ${TINYGUY_CONFIG:+TINYGUY_CONFIG="$TINYGUY_CONFIG"} "$TG" mail "${@:-status}" ;;
   dns) # root reads the credentials (/etc/edge/dns.env or do.env); keep this machine's config choice
-    sudo env PYTHONPATH="$HERE/lib" ${TINYGUY_CONFIG:+TINYGUY_CONFIG="$TINYGUY_CONFIG"} python3 -m tinyguy.dns "$@" ;;
+    sudo env ${TINYGUY_CONFIG:+TINYGUY_CONFIG="$TINYGUY_CONFIG"} "$TG" dns "$@" ;;
   -h|--help|help) usage ;;
   *) usage; exit 1 ;;
 esac

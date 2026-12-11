@@ -1,7 +1,7 @@
 # Root helper: creates people's accounts from
 # valid invites, writes /etc/tinyguy/users.json, sets up git and GitHub inside a
 # person's own account. Listens on /run/tinyguy/provision.sock, which only the
-# dashboard's account (@USER@) can open. See lib/tinyguy/provision.py.
+# dashboard's account (@USER@) can open. See internal/helper.
 #
 # It runs code from @REPO@, which @USER@ can edit: @USER@ is the admin account and
 # already has sudo, so this grants nothing new. Members can't reach the socket.
@@ -12,9 +12,7 @@ Wants=network-online.target
 
 [Service]
 User=root
-Environment=PYTHONPATH=@REPO@/lib
-Environment=PYTHONUNBUFFERED=1
-ExecStart=/usr/bin/python3 -m tinyguy.provision
+ExecStart=@REPO@/bin/tinyguy provision
 Restart=on-failure
 RestartSec=5
 RuntimeDirectory=tinyguy

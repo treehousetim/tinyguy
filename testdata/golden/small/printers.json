@@ -1,0 +1,6052 @@
+{
+ "module": "tinyguy.printers",
+ "notes": [
+  "Commands are stand-ins (FakeCmds in record.py): setup.commands lists each command's output by argv (argv[0] is the bare name); setup.installed is what shutil.which finds ({name: dir}). after.calls lists the commands run, in order, with their timeout. Nothing real (CUPS, SANE, avahi) is run, so no root, network or printer is needed.",
+  "printers.scanners() keeps a five-minute cache in a module global; it is reset before every case.",
+  "main(): argparse's own errors (unknown subcommand, bad --resolution) are skipped: their usage text is argparse's, not Tiny Guy's. A missing argument prints Python's IndexError text (\"list index out of range\"), recorded verbatim.",
+  "Addresses: 192.0.2.0/24 (TEST-NET-1), *.local and example.com only."
+ ],
+ "cases": [
+  {
+   "name": "constants",
+   "fn": "printers.<constants>",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "QUEUE_RE": "^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$",
+    "URI_RE": "^(ipps?|dnssd)://[^\\s'\\\"`;&|<>]{1,300}$",
+    "JOB_RE": "^[A-Za-z0-9][A-Za-z0-9_-]{0,62}-\\d{1,9}$",
+    "SCANNER_RE": "^[A-Za-z0-9][^\\n\\r\\0`$;&|<>]{0,200}$",
+    "MODES": [
+     "Color",
+     "Gray"
+    ],
+    "RESOLUTIONS": [
+     75,
+     100,
+     150,
+     200,
+     300,
+     600
+    ],
+    "FORMATS": {
+     "pdf": "application/pdf",
+     "jpeg": "image/jpeg",
+     "png": "image/png"
+    },
+    "TESTPAGE": "/usr/share/cups/data/testprint",
+    "SBIN": [
+     "/usr/sbin",
+     "/sbin"
+    ]
+   }
+  },
+  {
+   "name": "QUEUE_RE_0",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "Office"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_1",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "Home_Laser"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_2",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "a"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_3",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "a-b_c9"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_4",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "_lead"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_5",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "-lead"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_6",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "has space"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_7",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "dot.name"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_8",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_9",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_10",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_11",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "café"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_12",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "a/b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "QUEUE_RE_13",
+   "fn": "printers.QUEUE_RE.fullmatch",
+   "args": [
+    "a\n"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_0",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://printer.local/ipp/print"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_1",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipps://192.0.2.10:631/ipp/print"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_2",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "dnssd://Label%20Maker._ipp._tcp.local/"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_3",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "IPP://x"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_4",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "http://x"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_5",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_6",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://a b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_7",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://a;b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_8",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://a'b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_9",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://a\"b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_10",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://a`b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_11",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://a&b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_12",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://a|b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_13",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://a<b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_14",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://a>b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_15",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_16",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_17",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "socket://192.0.2.10"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "URI_RE_18",
+   "fn": "printers.URI_RE.fullmatch",
+   "args": [
+    "ipp://x\n"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_0",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "Office-12"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_1",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "Home_Laser-3"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_2",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "Office-"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_3",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "Office-1234567890"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_4",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "Office-123456789"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_5",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "-12"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_6",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "a-b-1"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_7",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "Office-12a"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_8",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "Office 12"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "JOB_RE_9",
+   "fn": "printers.JOB_RE.fullmatch",
+   "args": [
+    "Office-12\n"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_0",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "airscan:e0:Office Scanner"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_1",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "escl:http://192.0.2.10:80"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_2",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_3",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    ":lead"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_4",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_5",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_6",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a;b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_7",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a$b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_8",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a`b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_9",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a&b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_10",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a|b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_11",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a<b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_12",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a>b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_13",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a\nb"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_14",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a\rb"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_15",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "a\u0000b"
+   ],
+   "kwargs": {},
+   "result": false,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "SCANNER_RE_16",
+   "fn": "printers.SCANNER_RE.fullmatch",
+   "args": [
+    "café"
+   ],
+   "kwargs": {},
+   "result": true,
+   "note": "result: whether the whole string matches"
+  },
+  {
+   "name": "_queue_ok",
+   "fn": "printers._queue",
+   "args": [
+    "Office"
+   ],
+   "kwargs": {},
+   "result": "Office"
+  },
+  {
+   "name": "_queue_empty",
+   "fn": "printers._queue",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PrintError",
+    "message": "a queue name is letters, digits, _ and -"
+   }
+  },
+  {
+   "name": "_queue_none",
+   "fn": "printers._queue",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PrintError",
+    "message": "a queue name is letters, digits, _ and -"
+   }
+  },
+  {
+   "name": "_queue_space",
+   "fn": "printers._queue",
+   "args": [
+    "My Printer"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PrintError",
+    "message": "a queue name is letters, digits, _ and -"
+   }
+  },
+  {
+   "name": "_queue_too_long",
+   "fn": "printers._queue",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PrintError",
+    "message": "a queue name is letters, digits, _ and -"
+   }
+  },
+  {
+   "name": "parse_lpstat_v_sample",
+   "fn": "printers.parse_lpstat_v",
+   "args": [
+    "device for Office: ipp://printer-office.local:631/ipp/print\ndevice for Home_Laser: ipps://192.0.2.10/ipp/print\ndevice for Label: dnssd://Label%20Maker._ipp._tcp.local/\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "Office": "ipp://printer-office.local:631/ipp/print",
+    "Home_Laser": "ipps://192.0.2.10/ipp/print",
+    "Label": "dnssd://Label%20Maker._ipp._tcp.local/"
+   }
+  },
+  {
+   "name": "parse_lpstat_v_empty",
+   "fn": "printers.parse_lpstat_v",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "parse_lpstat_v_junk",
+   "fn": "printers.parse_lpstat_v",
+   "args": [
+    "no devices\nscheduler is running\n"
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "parse_lpstat_v_spaces",
+   "fn": "printers.parse_lpstat_v",
+   "args": [
+    "  device for A: ipp://a.local/  \n"
+   ],
+   "kwargs": {},
+   "result": {
+    "A": "ipp://a.local/"
+   }
+  },
+  {
+   "name": "parse_lpstat_v_colon_in_name",
+   "fn": "printers.parse_lpstat_v",
+   "args": [
+    "device for A:B: ipp://x/\n"
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "parse_lpstat_p_sample",
+   "fn": "printers.parse_lpstat_p",
+   "args": [
+    "printer Home_Laser is idle.  enabled since Mon 01 Jan 2026 10:00:00 AM UTC\n\tForm mounted:\n\tDescription: Home laser\n\tLocation: Study\nprinter Office now printing Office-12.  enabled since Mon 01 Jan 2026\n\tDescription: Office: colour\n\tLocation:\nprinter Label disabled since Mon 01 Jan 2026 -\n\treason unknown\nprinter Orphan is idle.  enabled since x\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "Home_Laser": {
+     "state": "idle",
+     "info": "Home laser",
+     "location": "Study"
+    },
+    "Office": {
+     "state": "printing",
+     "info": "Office: colour",
+     "location": ""
+    },
+    "Label": {
+     "state": "disabled",
+     "info": "",
+     "location": ""
+    },
+    "Orphan": {
+     "state": "idle",
+     "info": "",
+     "location": ""
+    }
+   }
+  },
+  {
+   "name": "parse_lpstat_p_empty",
+   "fn": "printers.parse_lpstat_p",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "parse_lpstat_p_description_before_printer",
+   "fn": "printers.parse_lpstat_p",
+   "args": [
+    "\tDescription: x\nprinter A is idle.\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "A": {
+     "state": "idle",
+     "info": "",
+     "location": ""
+    }
+   }
+  },
+  {
+   "name": "parse_lpstat_p_no_period",
+   "fn": "printers.parse_lpstat_p",
+   "args": [
+    "printer A is idle\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "A": {
+     "state": "idle",
+     "info": "",
+     "location": ""
+    }
+   }
+  },
+  {
+   "name": "parse_lpstat_p_printing_no_period",
+   "fn": "printers.parse_lpstat_p",
+   "args": [
+    "printer B now printing B-1\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "B": {
+     "state": "printing",
+     "info": "",
+     "location": ""
+    }
+   }
+  },
+  {
+   "name": "parse_lpstat_p_unknown_state",
+   "fn": "printers.parse_lpstat_p",
+   "args": [
+    "printer C is stopped.\n\tDescription: x\n"
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "parse_lpstat_p_duplicate",
+   "fn": "printers.parse_lpstat_p",
+   "args": [
+    "printer A is idle.\nprinter A disabled since x\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "A": {
+     "state": "idle",
+     "info": "",
+     "location": ""
+    }
+   }
+  },
+  {
+   "name": "parse_lpstat_p_description_colon",
+   "fn": "printers.parse_lpstat_p",
+   "args": [
+    "printer A is idle.\n\tDescription: a: b: c\n\tLocation:   room 1  \n"
+   ],
+   "kwargs": {},
+   "result": {
+    "A": {
+     "state": "idle",
+     "info": "a: b: c",
+     "location": "room 1"
+    }
+   }
+  },
+  {
+   "name": "parse_jobs_sample",
+   "fn": "printers.parse_jobs",
+   "args": [
+    "Office-12               pat             1024   Mon 01 Jan 2026 10:00:00 AM UTC\nHome_Laser-3            sam           204800   Mon 01 Jan 2026 09:00:00 AM UTC\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "id": "Office-12",
+     "queue": "Office",
+     "user": "pat",
+     "size": 1024,
+     "when": "Mon 01 Jan 2026 10:00:00 AM UTC"
+    },
+    {
+     "id": "Home_Laser-3",
+     "queue": "Home_Laser",
+     "user": "sam",
+     "size": 204800,
+     "when": "Mon 01 Jan 2026 09:00:00 AM UTC"
+    }
+   ]
+  },
+  {
+   "name": "parse_jobs_empty",
+   "fn": "printers.parse_jobs",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_jobs_no_size",
+   "fn": "printers.parse_jobs",
+   "args": [
+    "Office-1 pat Mon\n"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_jobs_dash_queue",
+   "fn": "printers.parse_jobs",
+   "args": [
+    "My-Printer-7 pat 10 now\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "id": "My-Printer-7",
+     "queue": "My-Printer",
+     "user": "pat",
+     "size": 10,
+     "when": "now"
+    }
+   ]
+  },
+  {
+   "name": "parse_jobs_no_id",
+   "fn": "printers.parse_jobs",
+   "args": [
+    "Office pat 10 now\n"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_jobs_indented",
+   "fn": "printers.parse_jobs",
+   "args": [
+    "   Office-1   pat   10   a   b   \n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "id": "Office-1",
+     "queue": "Office",
+     "user": "pat",
+     "size": 10,
+     "when": "a   b"
+    }
+   ]
+  },
+  {
+   "name": "parse_ippfind_sample",
+   "fn": "printers.parse_ippfind",
+   "args": [
+    "ipp://printer-office.local:631/ipp/print\tHP LaserJet Pro M404 series\tprinter-office.local.\nipps://lab.local:631/ipp/print\tBrother HL-L2350DW\tlab.local\nipp://printer-office.local:631/ipp/print\tduplicate\tx\nipp://new.local/ipp/print\t \tnew.local.\nipp://example.com/ipp/print\tEpson ET-2800 Series\texample.com\nhttp://bad.local/\tnot ipp\tbad.local\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "uri": "ipp://printer-office.local:631/ipp/print",
+     "model": "HP LaserJet Pro M404 series",
+     "host": "printer-office.local"
+    },
+    {
+     "uri": "ipps://lab.local:631/ipp/print",
+     "model": "Brother HL-L2350DW",
+     "host": "lab.local"
+    },
+    {
+     "uri": "ipp://new.local/ipp/print",
+     "model": "Printer",
+     "host": "new.local"
+    },
+    {
+     "uri": "ipp://example.com/ipp/print",
+     "model": "Epson ET-2800 Series",
+     "host": "example.com"
+    }
+   ]
+  },
+  {
+   "name": "parse_ippfind_empty",
+   "fn": "printers.parse_ippfind",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_ippfind_one_field",
+   "fn": "printers.parse_ippfind",
+   "args": [
+    "ipp://a.local/\n"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_ippfind_two_fields",
+   "fn": "printers.parse_ippfind",
+   "args": [
+    "ipp://a.local/\tModel\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "uri": "ipp://a.local/",
+     "model": "Model",
+     "host": ""
+    }
+   ]
+  },
+  {
+   "name": "parse_ippfind_empty_model",
+   "fn": "printers.parse_ippfind",
+   "args": [
+    "ipp://a.local/\t\t\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "uri": "ipp://a.local/",
+     "model": "Printer",
+     "host": ""
+    }
+   ]
+  },
+  {
+   "name": "parse_ippfind_many_fields",
+   "fn": "printers.parse_ippfind",
+   "args": [
+    "ipp://a.local/\tM\th.local.\textra\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "uri": "ipp://a.local/",
+     "model": "M",
+     "host": "h.local"
+    }
+   ]
+  },
+  {
+   "name": "parse_scanners_sample",
+   "fn": "printers.parse_scanners",
+   "args": [
+    "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "device": "airscan:e0:Office Scanner",
+     "description": "eSCL HP Office ip=192.0.2.10"
+    },
+    {
+     "device": "airscan:w1:Lab",
+     "description": "WSD Brother Lab"
+    }
+   ]
+  },
+  {
+   "name": "parse_scanners_empty",
+   "fn": "printers.parse_scanners",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_scanners_straight_quote",
+   "fn": "printers.parse_scanners",
+   "args": [
+    "device 'escl:x' is a Thing\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "device": "escl:x",
+     "description": "Thing"
+    }
+   ]
+  },
+  {
+   "name": "parse_scanners_bad_device",
+   "fn": "printers.parse_scanners",
+   "args": [
+    "device `a;b' is a Thing\n"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_scanners_quote_in_name",
+   "fn": "printers.parse_scanners",
+   "args": [
+    "device `a'b' is a c' d\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "device": "a'b",
+     "description": "c' d"
+    }
+   ]
+  },
+  {
+   "name": "_tool_found",
+   "fn": "printers._tool",
+   "args": [
+    "lpstat"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": "/usr/bin/lpstat",
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "_tool_sbin",
+   "fn": "printers._tool",
+   "args": [
+    "lpadmin"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpadmin": "/usr/sbin"
+    }
+   },
+   "result": "/usr/sbin/lpadmin",
+   "after": {
+    "calls": []
+   },
+   "note": "not on PATH but in /usr/sbin: found there via which(path=)"
+  },
+  {
+   "name": "_tool_sbin_only",
+   "fn": "printers._tool",
+   "args": [
+    "lpadmin"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpadmin": "/sbin"
+    }
+   },
+   "result": "/sbin/lpadmin",
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "_tool_missing",
+   "fn": "printers._tool",
+   "args": [
+    "lpstat"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {}
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "lpstat isn't installed (dev upgrade installs it)"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "_run_ok",
+   "fn": "printers._run",
+   "args": [
+    [
+     "lpstat",
+     "-d"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "stdout": "system default destination: Office\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "returncode": 0,
+    "stdout": "system default destination: Office\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "_run_fail_last_line",
+   "fn": "printers._run",
+   "args": [
+    [
+     "lpadmin",
+     "-x",
+     "A"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "A"
+      ],
+      "stdout": "",
+      "rc": 1,
+      "stderr": "first\nlpadmin: The printer or class does not exist.\n"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "lpadmin: The printer or class does not exist."
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "A"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "_run_fail_no_stderr",
+   "fn": "printers._run",
+   "args": [
+    [
+     "lpadmin",
+     "-x",
+     "A"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "A"
+      ],
+      "stdout": "",
+      "rc": 2,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "lpadmin failed"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "A"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "_run_fail_long",
+   "fn": "printers._run",
+   "args": [
+    [
+     "lp",
+     "x"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lp",
+       "x"
+      ],
+      "stdout": "",
+      "rc": 1,
+      "stderr": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lp",
+       "x"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "_run_fail_nocheck",
+   "fn": "printers._run",
+   "args": [
+    [
+     "lp",
+     "x"
+    ]
+   ],
+   "kwargs": {
+    "check": false
+   },
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lp",
+       "x"
+      ],
+      "stdout": "out",
+      "rc": 1,
+      "stderr": "bad"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "returncode": 1,
+    "stdout": "out",
+    "stderr": "bad"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lp",
+       "x"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "_run_timeout",
+   "fn": "printers._run",
+   "args": [
+    [
+     "lpstat",
+     "-v"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "stdout": "",
+      "rc": 0,
+      "stderr": "",
+      "timeout": true
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "lpstat took too long"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "_run_binary_fail",
+   "fn": "printers._run",
+   "args": [
+    [
+     "scanimage",
+     "-L"
+    ]
+   ],
+   "kwargs": {
+    "binary": true
+   },
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "",
+      "rc": 1,
+      "stderr": "scanimage: open of device failed\n"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "scanimage: open of device failed"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 15,
+      "text": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "_run_missing_tool",
+   "fn": "printers._run",
+   "args": [
+    [
+     "lpstat",
+     "-v"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {}
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "lpstat isn't installed (dev upgrade installs it)"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "queues_sample",
+   "fn": "printers.queues",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "stdout": "device for Office: ipp://printer-office.local:631/ipp/print\ndevice for Home_Laser: ipps://192.0.2.10/ipp/print\ndevice for Label: dnssd://Label%20Maker._ipp._tcp.local/\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "stdout": "printer Home_Laser is idle.  enabled since Mon 01 Jan 2026 10:00:00 AM UTC\n\tForm mounted:\n\tDescription: Home laser\n\tLocation: Study\nprinter Office now printing Office-12.  enabled since Mon 01 Jan 2026\n\tDescription: Office: colour\n\tLocation:\nprinter Label disabled since Mon 01 Jan 2026 -\n\treason unknown\nprinter Orphan is idle.  enabled since x\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "stdout": "system default destination: Home_Laser\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Office"
+      ],
+      "stdout": "device-uri=ipp://x printer-is-shared=true printer-info=Office",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Home_Laser"
+      ],
+      "stdout": "printer-is-shared=1",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Label"
+      ],
+      "stdout": "printer-is-shared=false",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": [
+    {
+     "name": "Home_Laser",
+     "device": "ipps://192.0.2.10/ipp/print",
+     "default": true,
+     "shared": true,
+     "state": "idle",
+     "info": "Home laser",
+     "location": "Study"
+    },
+    {
+     "name": "Label",
+     "device": "dnssd://Label%20Maker._ipp._tcp.local/",
+     "default": false,
+     "shared": false,
+     "state": "disabled",
+     "info": "",
+     "location": ""
+    },
+    {
+     "name": "Office",
+     "device": "ipp://printer-office.local:631/ipp/print",
+     "default": false,
+     "shared": true,
+     "state": "printing",
+     "info": "Office: colour",
+     "location": ""
+    },
+    {
+     "name": "Orphan",
+     "device": "",
+     "default": false,
+     "shared": false,
+     "state": "idle",
+     "info": "",
+     "location": ""
+    }
+   ],
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Home_Laser"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Label"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Orphan"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "queues_no_default",
+   "fn": "printers.queues",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "stdout": "device for Office: ipp://printer-office.local:631/ipp/print\ndevice for Home_Laser: ipps://192.0.2.10/ipp/print\ndevice for Label: dnssd://Label%20Maker._ipp._tcp.local/\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "stdout": "no system default destination\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": [
+    {
+     "name": "Home_Laser",
+     "device": "ipps://192.0.2.10/ipp/print",
+     "default": false,
+     "shared": false,
+     "state": "unknown",
+     "info": "",
+     "location": ""
+    },
+    {
+     "name": "Label",
+     "device": "dnssd://Label%20Maker._ipp._tcp.local/",
+     "default": false,
+     "shared": false,
+     "state": "unknown",
+     "info": "",
+     "location": ""
+    },
+    {
+     "name": "Office",
+     "device": "ipp://printer-office.local:631/ipp/print",
+     "default": false,
+     "shared": false,
+     "state": "unknown",
+     "info": "",
+     "location": ""
+    }
+   ],
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Home_Laser"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Label"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "queues_no_cups",
+   "fn": "printers.queues",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {}
+   },
+   "result": [],
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "queues_empty",
+   "fn": "printers.queues",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": [],
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "jobs_sample",
+   "fn": "printers.jobs",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "stdout": "Office-12               pat             1024   Mon 01 Jan 2026 10:00:00 AM UTC\nHome_Laser-3            sam           204800   Mon 01 Jan 2026 09:00:00 AM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "stdout": "Office-11  pat  1100  Sun 31 Dec 2025 01:00:00 PM UTC\nOffice-10  pat  1000  Sun 31 Dec 2025 00:00:00 PM UTC\nOffice-9  pat  900  Sun 31 Dec 2025 09:00:00 PM UTC\nOffice-8  pat  800  Sun 31 Dec 2025 08:00:00 PM UTC\nOffice-7  pat  700  Sun 31 Dec 2025 07:00:00 PM UTC\nOffice-6  pat  600  Sun 31 Dec 2025 06:00:00 PM UTC\nOffice-5  pat  500  Sun 31 Dec 2025 05:00:00 PM UTC\nOffice-4  pat  400  Sun 31 Dec 2025 04:00:00 PM UTC\nOffice-3  pat  300  Sun 31 Dec 2025 03:00:00 PM UTC\nOffice-2  pat  200  Sun 31 Dec 2025 02:00:00 PM UTC\nOffice-1  pat  100  Sun 31 Dec 2025 01:00:00 PM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "active": [
+     {
+      "id": "Office-12",
+      "queue": "Office",
+      "user": "pat",
+      "size": 1024,
+      "when": "Mon 01 Jan 2026 10:00:00 AM UTC"
+     },
+     {
+      "id": "Home_Laser-3",
+      "queue": "Home_Laser",
+      "user": "sam",
+      "size": 204800,
+      "when": "Mon 01 Jan 2026 09:00:00 AM UTC"
+     }
+    ],
+    "recent": [
+     {
+      "id": "Office-11",
+      "queue": "Office",
+      "user": "pat",
+      "size": 1100,
+      "when": "Sun 31 Dec 2025 01:00:00 PM UTC"
+     },
+     {
+      "id": "Office-10",
+      "queue": "Office",
+      "user": "pat",
+      "size": 1000,
+      "when": "Sun 31 Dec 2025 00:00:00 PM UTC"
+     },
+     {
+      "id": "Office-9",
+      "queue": "Office",
+      "user": "pat",
+      "size": 900,
+      "when": "Sun 31 Dec 2025 09:00:00 PM UTC"
+     },
+     {
+      "id": "Office-8",
+      "queue": "Office",
+      "user": "pat",
+      "size": 800,
+      "when": "Sun 31 Dec 2025 08:00:00 PM UTC"
+     },
+     {
+      "id": "Office-7",
+      "queue": "Office",
+      "user": "pat",
+      "size": 700,
+      "when": "Sun 31 Dec 2025 07:00:00 PM UTC"
+     },
+     {
+      "id": "Office-6",
+      "queue": "Office",
+      "user": "pat",
+      "size": 600,
+      "when": "Sun 31 Dec 2025 06:00:00 PM UTC"
+     },
+     {
+      "id": "Office-5",
+      "queue": "Office",
+      "user": "pat",
+      "size": 500,
+      "when": "Sun 31 Dec 2025 05:00:00 PM UTC"
+     },
+     {
+      "id": "Office-4",
+      "queue": "Office",
+      "user": "pat",
+      "size": 400,
+      "when": "Sun 31 Dec 2025 04:00:00 PM UTC"
+     }
+    ]
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "jobs_recent_3",
+   "fn": "printers.jobs",
+   "args": [
+    3
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "stdout": "Office-12               pat             1024   Mon 01 Jan 2026 10:00:00 AM UTC\nHome_Laser-3            sam           204800   Mon 01 Jan 2026 09:00:00 AM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "stdout": "Office-11  pat  1100  Sun 31 Dec 2025 01:00:00 PM UTC\nOffice-10  pat  1000  Sun 31 Dec 2025 00:00:00 PM UTC\nOffice-9  pat  900  Sun 31 Dec 2025 09:00:00 PM UTC\nOffice-8  pat  800  Sun 31 Dec 2025 08:00:00 PM UTC\nOffice-7  pat  700  Sun 31 Dec 2025 07:00:00 PM UTC\nOffice-6  pat  600  Sun 31 Dec 2025 06:00:00 PM UTC\nOffice-5  pat  500  Sun 31 Dec 2025 05:00:00 PM UTC\nOffice-4  pat  400  Sun 31 Dec 2025 04:00:00 PM UTC\nOffice-3  pat  300  Sun 31 Dec 2025 03:00:00 PM UTC\nOffice-2  pat  200  Sun 31 Dec 2025 02:00:00 PM UTC\nOffice-1  pat  100  Sun 31 Dec 2025 01:00:00 PM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "active": [
+     {
+      "id": "Office-12",
+      "queue": "Office",
+      "user": "pat",
+      "size": 1024,
+      "when": "Mon 01 Jan 2026 10:00:00 AM UTC"
+     },
+     {
+      "id": "Home_Laser-3",
+      "queue": "Home_Laser",
+      "user": "sam",
+      "size": 204800,
+      "when": "Mon 01 Jan 2026 09:00:00 AM UTC"
+     }
+    ],
+    "recent": [
+     {
+      "id": "Office-11",
+      "queue": "Office",
+      "user": "pat",
+      "size": 1100,
+      "when": "Sun 31 Dec 2025 01:00:00 PM UTC"
+     },
+     {
+      "id": "Office-10",
+      "queue": "Office",
+      "user": "pat",
+      "size": 1000,
+      "when": "Sun 31 Dec 2025 00:00:00 PM UTC"
+     },
+     {
+      "id": "Office-9",
+      "queue": "Office",
+      "user": "pat",
+      "size": 900,
+      "when": "Sun 31 Dec 2025 09:00:00 PM UTC"
+     }
+    ]
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "jobs_recent_0",
+   "fn": "printers.jobs",
+   "args": [],
+   "kwargs": {
+    "recent": 0
+   },
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "stdout": "Office-12               pat             1024   Mon 01 Jan 2026 10:00:00 AM UTC\nHome_Laser-3            sam           204800   Mon 01 Jan 2026 09:00:00 AM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "stdout": "Office-11  pat  1100  Sun 31 Dec 2025 01:00:00 PM UTC\nOffice-10  pat  1000  Sun 31 Dec 2025 00:00:00 PM UTC\nOffice-9  pat  900  Sun 31 Dec 2025 09:00:00 PM UTC\nOffice-8  pat  800  Sun 31 Dec 2025 08:00:00 PM UTC\nOffice-7  pat  700  Sun 31 Dec 2025 07:00:00 PM UTC\nOffice-6  pat  600  Sun 31 Dec 2025 06:00:00 PM UTC\nOffice-5  pat  500  Sun 31 Dec 2025 05:00:00 PM UTC\nOffice-4  pat  400  Sun 31 Dec 2025 04:00:00 PM UTC\nOffice-3  pat  300  Sun 31 Dec 2025 03:00:00 PM UTC\nOffice-2  pat  200  Sun 31 Dec 2025 02:00:00 PM UTC\nOffice-1  pat  100  Sun 31 Dec 2025 01:00:00 PM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "active": [
+     {
+      "id": "Office-12",
+      "queue": "Office",
+      "user": "pat",
+      "size": 1024,
+      "when": "Mon 01 Jan 2026 10:00:00 AM UTC"
+     },
+     {
+      "id": "Home_Laser-3",
+      "queue": "Home_Laser",
+      "user": "sam",
+      "size": 204800,
+      "when": "Mon 01 Jan 2026 09:00:00 AM UTC"
+     }
+    ],
+    "recent": []
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "jobs_no_cups",
+   "fn": "printers.jobs",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {}
+   },
+   "result": {
+    "active": [],
+    "recent": []
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "job_owner_found",
+   "fn": "printers.job_owner",
+   "args": [
+    "Home_Laser-3"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "stdout": "Office-12               pat             1024   Mon 01 Jan 2026 10:00:00 AM UTC\nHome_Laser-3            sam           204800   Mon 01 Jan 2026 09:00:00 AM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "stdout": "Office-11  pat  1100  Sun 31 Dec 2025 01:00:00 PM UTC\nOffice-10  pat  1000  Sun 31 Dec 2025 00:00:00 PM UTC\nOffice-9  pat  900  Sun 31 Dec 2025 09:00:00 PM UTC\nOffice-8  pat  800  Sun 31 Dec 2025 08:00:00 PM UTC\nOffice-7  pat  700  Sun 31 Dec 2025 07:00:00 PM UTC\nOffice-6  pat  600  Sun 31 Dec 2025 06:00:00 PM UTC\nOffice-5  pat  500  Sun 31 Dec 2025 05:00:00 PM UTC\nOffice-4  pat  400  Sun 31 Dec 2025 04:00:00 PM UTC\nOffice-3  pat  300  Sun 31 Dec 2025 03:00:00 PM UTC\nOffice-2  pat  200  Sun 31 Dec 2025 02:00:00 PM UTC\nOffice-1  pat  100  Sun 31 Dec 2025 01:00:00 PM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": "sam",
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "job_owner_done_only",
+   "fn": "printers.job_owner",
+   "args": [
+    "Office-5"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "stdout": "Office-12               pat             1024   Mon 01 Jan 2026 10:00:00 AM UTC\nHome_Laser-3            sam           204800   Mon 01 Jan 2026 09:00:00 AM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "stdout": "Office-11  pat  1100  Sun 31 Dec 2025 01:00:00 PM UTC\nOffice-10  pat  1000  Sun 31 Dec 2025 00:00:00 PM UTC\nOffice-9  pat  900  Sun 31 Dec 2025 09:00:00 PM UTC\nOffice-8  pat  800  Sun 31 Dec 2025 08:00:00 PM UTC\nOffice-7  pat  700  Sun 31 Dec 2025 07:00:00 PM UTC\nOffice-6  pat  600  Sun 31 Dec 2025 06:00:00 PM UTC\nOffice-5  pat  500  Sun 31 Dec 2025 05:00:00 PM UTC\nOffice-4  pat  400  Sun 31 Dec 2025 04:00:00 PM UTC\nOffice-3  pat  300  Sun 31 Dec 2025 03:00:00 PM UTC\nOffice-2  pat  200  Sun 31 Dec 2025 02:00:00 PM UTC\nOffice-1  pat  100  Sun 31 Dec 2025 01:00:00 PM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": "",
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "discover_sample",
+   "fn": "printers.discover",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "ippfind",
+       "-T",
+       "5",
+       "_ipp._tcp",
+       "-x",
+       "printf",
+       "%s\t%s\t%s\n",
+       "{}",
+       "{txt_ty}",
+       "{service_hostname}",
+       ";"
+      ],
+      "stdout": "ipp://printer-office.local:631/ipp/print\tHP LaserJet Pro M404 series\tprinter-office.local.\nipps://lab.local:631/ipp/print\tBrother HL-L2350DW\tlab.local\nipp://printer-office.local:631/ipp/print\tduplicate\tx\nipp://new.local/ipp/print\t \tnew.local.\nipp://example.com/ipp/print\tEpson ET-2800 Series\texample.com\nhttp://bad.local/\tnot ipp\tbad.local\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "stdout": "device for Office: ipp://printer-office.local:631/ipp/print\ndevice for Home_Laser: ipps://192.0.2.10/ipp/print\ndevice for Label: dnssd://Label%20Maker._ipp._tcp.local/\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "stdout": "printer Home_Laser is idle.  enabled since Mon 01 Jan 2026 10:00:00 AM UTC\n\tForm mounted:\n\tDescription: Home laser\n\tLocation: Study\nprinter Office now printing Office-12.  enabled since Mon 01 Jan 2026\n\tDescription: Office: colour\n\tLocation:\nprinter Label disabled since Mon 01 Jan 2026 -\n\treason unknown\nprinter Orphan is idle.  enabled since x\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "stdout": "system default destination: Home_Laser\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Office"
+      ],
+      "stdout": "device-uri=ipp://x printer-is-shared=true printer-info=Office",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Home_Laser"
+      ],
+      "stdout": "printer-is-shared=1",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Label"
+      ],
+      "stdout": "printer-is-shared=false",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "lab.local"
+      ],
+      "stdout": "lab.local\t192.0.2.10\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "new.local"
+      ],
+      "stdout": "Failed to resolve host name 'new.local'\n",
+      "rc": 1,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": [
+    {
+     "uri": "ipp://printer-office.local:631/ipp/print",
+     "model": "HP LaserJet Pro M404 series",
+     "host": "printer-office.local",
+     "address": "",
+     "queue": "Office",
+     "suggested_name": "HP_LaserJet_Pro_M404"
+    },
+    {
+     "uri": "ipps://lab.local:631/ipp/print",
+     "model": "Brother HL-L2350DW",
+     "host": "lab.local",
+     "address": "192.0.2.10",
+     "queue": "Home_Laser",
+     "suggested_name": "Brother_HL_L2350DW"
+    },
+    {
+     "uri": "ipp://new.local/ipp/print",
+     "model": "Printer",
+     "host": "new.local",
+     "address": "",
+     "queue": "",
+     "suggested_name": "Printer"
+    },
+    {
+     "uri": "ipp://example.com/ipp/print",
+     "model": "Epson ET-2800 Series",
+     "host": "example.com",
+     "address": "",
+     "queue": "",
+     "suggested_name": "Epson_ET_2800"
+    }
+   ],
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "ippfind",
+       "-T",
+       "5",
+       "_ipp._tcp",
+       "-x",
+       "printf",
+       "%s\t%s\t%s\n",
+       "{}",
+       "{txt_ty}",
+       "{service_hostname}",
+       ";"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Home_Laser"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Label"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Orphan"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "printer-office.local"
+      ],
+      "timeout": 5,
+      "text": true
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "lab.local"
+      ],
+      "timeout": 5,
+      "text": true
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "new.local"
+      ],
+      "timeout": 5,
+      "text": true
+     }
+    ]
+   },
+   "note": "lab.local resolves to 192.0.2.10, Home_Laser's address: matched by address"
+  },
+  {
+   "name": "discover_seconds",
+   "fn": "printers.discover",
+   "args": [
+    2
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "ippfind",
+       "-T",
+       "2",
+       "_ipp._tcp",
+       "-x",
+       "printf",
+       "%s\t%s\t%s\n",
+       "{}",
+       "{txt_ty}",
+       "{service_hostname}",
+       ";"
+      ],
+      "stdout": "ipp://Office Jet Pro 9010 Series.local/ipp\tHP OfficeJet Pro 9010 series\tOffice Jet.local.\nipp://x.local/\t!!!\tx.local\nipp://y.local/\tModel   With   Spaces SERIES\t\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": [
+    {
+     "uri": "ipp://x.local/",
+     "model": "!!!",
+     "host": "x.local",
+     "address": "",
+     "queue": "",
+     "suggested_name": "Printer"
+    },
+    {
+     "uri": "ipp://y.local/",
+     "model": "Model   With   Spaces SERIES",
+     "host": "",
+     "address": "",
+     "queue": "",
+     "suggested_name": "Model_With_Spaces"
+    }
+   ],
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "ippfind",
+       "-T",
+       "2",
+       "_ipp._tcp",
+       "-x",
+       "printf",
+       "%s\t%s\t%s\n",
+       "{}",
+       "{txt_ty}",
+       "{service_hostname}",
+       ";"
+      ],
+      "timeout": 12,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "discover_nothing",
+   "fn": "printers.discover",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": [],
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "ippfind",
+       "-T",
+       "5",
+       "_ipp._tcp",
+       "-x",
+       "printf",
+       "%s\t%s\t%s\n",
+       "{}",
+       "{txt_ty}",
+       "{service_hostname}",
+       ";"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "_resolve_ok",
+   "fn": "printers._resolve",
+   "args": [
+    "lab.local"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "lab.local"
+      ],
+      "stdout": "lab.local\t192.0.2.10\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": "192.0.2.10",
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "lab.local"
+      ],
+      "timeout": 5,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "_resolve_not_local",
+   "fn": "printers._resolve",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": "",
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "_resolve_empty",
+   "fn": "printers._resolve",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": "",
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "_resolve_no_avahi",
+   "fn": "printers._resolve",
+   "args": [
+    "lab.local"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {}
+   },
+   "result": "",
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "_resolve_odd_output",
+   "fn": "printers._resolve",
+   "args": [
+    "lab.local"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "lab.local"
+      ],
+      "stdout": "lab.local 192.0.2.10 extra\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": "",
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "lab.local"
+      ],
+      "timeout": 5,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "scanners_sample",
+   "fn": "printers.scanners",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": [
+    {
+     "device": "airscan:e0:Office Scanner",
+     "description": "eSCL HP Office ip=192.0.2.10"
+    },
+    {
+     "device": "airscan:w1:Lab",
+     "description": "WSD Brother Lab"
+    }
+   ],
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "scanners_none",
+   "fn": "printers.scanners",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "No scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": [],
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "scanners_no_sane",
+   "fn": "printers.scanners",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {}
+   },
+   "result": [],
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "scanners_cache",
+   "fn": "printers.scanners",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "first": [
+     {
+      "device": "airscan:e0:Office Scanner",
+      "description": "eSCL HP Office ip=192.0.2.10"
+     },
+     {
+      "device": "airscan:w1:Lab",
+      "description": "WSD Brother Lab"
+     }
+    ],
+    "second_cached": [
+     {
+      "device": "airscan:e0:Office Scanner",
+      "description": "eSCL HP Office ip=192.0.2.10"
+     },
+     {
+      "device": "airscan:w1:Lab",
+      "description": "WSD Brother Lab"
+     }
+    ],
+    "fresh_empty_keeps_last": [
+     {
+      "device": "airscan:e0:Office Scanner",
+      "description": "eSCL HP Office ip=192.0.2.10"
+     },
+     {
+      "device": "airscan:w1:Lab",
+      "description": "WSD Brother Lab"
+     }
+    ],
+    "second_calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   },
+   "note": "first call finds two; then scanimage -L finds none: the cached list comes back without running it, and fresh=True runs it and still returns the last non-empty list"
+  },
+  {
+   "name": "scan_ok",
+   "fn": "printers.scan",
+   "args": [
+    "airscan:e0:Office Scanner"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "stdout": "",
+      "rc": 0,
+      "stderr": "",
+      "stdout_base64": "JVBERi0xLjQKJeLjz9MKZmFrZQo="
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "base64": "JVBERi0xLjQKJeLjz9MKZmFrZQo="
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "timeout": 180,
+      "text": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan_gray_png",
+   "fn": "printers.scan",
+   "args": [
+    "airscan:w1:Lab",
+    "Gray",
+    75,
+    "png"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:w1:Lab",
+       "--mode",
+       "Gray",
+       "--resolution",
+       "75",
+       "--format=png"
+      ],
+      "stdout": "",
+      "rc": 0,
+      "stderr": "",
+      "stdout_base64": "iVBORw=="
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "base64": "iVBORw=="
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:w1:Lab",
+       "--mode",
+       "Gray",
+       "--resolution",
+       "75",
+       "--format=png"
+      ],
+      "timeout": 180,
+      "text": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan_unknown_device",
+   "fn": "printers.scan",
+   "args": [
+    "airscan:zz"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "no such scanner (is it on?)"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   },
+   "note": "looked up twice: the cached list, then a fresh one"
+  },
+  {
+   "name": "scan_bad_device_text",
+   "fn": "printers.scan",
+   "args": [
+    "a;rm"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "no such scanner (is it on?)"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "scan_bad_mode",
+   "fn": "printers.scan",
+   "args": [
+    "airscan:e0:Office Scanner",
+    "Lineart",
+    300,
+    "pdf"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "unsupported scan settings"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan_bad_res",
+   "fn": "printers.scan",
+   "args": [
+    "airscan:e0:Office Scanner",
+    "Color",
+    301,
+    "pdf"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "unsupported scan settings"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan_bad_fmt",
+   "fn": "printers.scan",
+   "args": [
+    "airscan:e0:Office Scanner",
+    "Color",
+    300,
+    "tiff"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "unsupported scan settings"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan_nothing_back",
+   "fn": "printers.scan",
+   "args": [
+    "airscan:e0:Office Scanner"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "stdout": "",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "the scanner sent nothing back"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "timeout": 180,
+      "text": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan_fails",
+   "fn": "printers.scan",
+   "args": [
+    "airscan:e0:Office Scanner"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "stdout": "",
+      "rc": 9,
+      "stderr": "scanimage: sane_start: Device busy\n"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "scanimage: sane_start: Device busy"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "timeout": 180,
+      "text": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan_timeout",
+   "fn": "printers.scan",
+   "args": [
+    "airscan:e0:Office Scanner"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "stdout": "",
+      "rc": 0,
+      "stderr": "",
+      "timeout": true
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "scanimage took too long"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "timeout": 180,
+      "text": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "add_ok",
+   "fn": "printers.add",
+   "args": [
+    "Office",
+    "ipp://printer-office.local:631/ipp/print"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": null,
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-p",
+       "Office",
+       "-E",
+       "-v",
+       "ipp://printer-office.local:631/ipp/print",
+       "-m",
+       "everywhere",
+       "-o",
+       "printer-is-shared=true"
+      ],
+      "timeout": 60,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsenable",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsaccept",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "add_all",
+   "fn": "printers.add",
+   "args": [
+    "Office",
+    "ipp://printer-office.local:631/ipp/print",
+    true,
+    "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+    "Study"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": null,
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-p",
+       "Office",
+       "-E",
+       "-v",
+       "ipp://printer-office.local:631/ipp/print",
+       "-m",
+       "everywhere",
+       "-o",
+       "printer-is-shared=true",
+       "-D",
+       "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+       "-L",
+       "Study"
+      ],
+      "timeout": 60,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsenable",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsaccept",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpadmin",
+       "-d",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "add_bad_name",
+   "fn": "printers.add",
+   "args": [
+    "My Printer",
+    "ipp://printer-office.local:631/ipp/print"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "a queue name is letters, digits, _ and -"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "add_bad_uri_http",
+   "fn": "printers.add",
+   "args": [
+    "Office",
+    "http://x/"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "that isn't a printer address (ipp://, ipps:// or dnssd://)"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "add_bad_uri_empty",
+   "fn": "printers.add",
+   "args": [
+    "Office",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "that isn't a printer address (ipp://, ipps:// or dnssd://)"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "add_bad_uri_none",
+   "fn": "printers.add",
+   "args": [
+    "Office",
+    null
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "that isn't a printer address (ipp://, ipps:// or dnssd://)"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "add_bad_uri_quote",
+   "fn": "printers.add",
+   "args": [
+    "Office",
+    "ipp://x'y"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "that isn't a printer address (ipp://, ipps:// or dnssd://)"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "add_lpadmin_fails",
+   "fn": "printers.add",
+   "args": [
+    "Office",
+    "ipp://printer-office.local:631/ipp/print",
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpadmin",
+       "-p",
+       "Office",
+       "-E",
+       "-v",
+       "ipp://printer-office.local:631/ipp/print",
+       "-m",
+       "everywhere",
+       "-o",
+       "printer-is-shared=true"
+      ],
+      "stdout": "",
+      "rc": 1,
+      "stderr": "lpadmin: Unable to connect to printer.\n"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "lpadmin: Unable to connect to printer."
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-p",
+       "Office",
+       "-E",
+       "-v",
+       "ipp://printer-office.local:631/ipp/print",
+       "-m",
+       "everywhere",
+       "-o",
+       "printer-is-shared=true"
+      ],
+      "timeout": 60,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "add_enable_fails_ignored",
+   "fn": "printers.add",
+   "args": [
+    "Office",
+    "ipp://printer-office.local:631/ipp/print"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "cupsenable",
+       "Office"
+      ],
+      "stdout": "",
+      "rc": 1,
+      "stderr": "x"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": null,
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-p",
+       "Office",
+       "-E",
+       "-v",
+       "ipp://printer-office.local:631/ipp/print",
+       "-m",
+       "everywhere",
+       "-o",
+       "printer-is-shared=true"
+      ],
+      "timeout": 60,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsenable",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsaccept",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "add_default_fails",
+   "fn": "printers.add",
+   "args": [
+    "Office",
+    "ipp://printer-office.local:631/ipp/print",
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpadmin",
+       "-d",
+       "Office"
+      ],
+      "stdout": "",
+      "rc": 1,
+      "stderr": "lpadmin: nope\n"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "lpadmin: nope"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-p",
+       "Office",
+       "-E",
+       "-v",
+       "ipp://printer-office.local:631/ipp/print",
+       "-m",
+       "everywhere",
+       "-o",
+       "printer-is-shared=true"
+      ],
+      "timeout": 60,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsenable",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsaccept",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpadmin",
+       "-d",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "remove_ok",
+   "fn": "printers.remove",
+   "args": [
+    "Office"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": null,
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "remove_bad",
+   "fn": "printers.remove",
+   "args": [
+    "../x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "a queue name is letters, digits, _ and -"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "remove_fails",
+   "fn": "printers.remove",
+   "args": [
+    "Gone"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "Gone"
+      ],
+      "stdout": "",
+      "rc": 1,
+      "stderr": "lpadmin: The printer or class does not exist.\n"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "lpadmin: The printer or class does not exist."
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "Gone"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "set_default_ok",
+   "fn": "printers.set_default",
+   "args": [
+    "Office"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": null,
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-d",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "set_default_bad",
+   "fn": "printers.set_default",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "a queue name is letters, digits, _ and -"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "test_page_ok",
+   "fn": "printers.test_page",
+   "args": [
+    "Office"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lp",
+       "-d",
+       "Office",
+       "-t",
+       "Tiny Guy test page",
+       "/usr/share/cups/data/testprint"
+      ],
+      "stdout": "request id is Office-13 (1 file(s))\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": "request id is Office-13 (1 file(s))",
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lp",
+       "-d",
+       "Office",
+       "-t",
+       "Tiny Guy test page",
+       "/usr/share/cups/data/testprint"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "test_page_bad",
+   "fn": "printers.test_page",
+   "args": [
+    "a b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "a queue name is letters, digits, _ and -"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "cancel_ok",
+   "fn": "printers.cancel",
+   "args": [
+    "Office-12"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": null,
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "cancel",
+       "Office-12"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "cancel_bad",
+   "fn": "printers.cancel",
+   "args": [
+    "Office"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "no such job"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "cancel_none",
+   "fn": "printers.cancel",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "no such job"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "cancel_injection",
+   "fn": "printers.cancel",
+   "args": [
+    "Office-1;x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "no such job"
+   },
+   "after": {
+    "calls": []
+   }
+  },
+  {
+   "name": "cancel_fails",
+   "fn": "printers.cancel",
+   "args": [
+    "Office-99"
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "cancel",
+       "Office-99"
+      ],
+      "stdout": "",
+      "rc": 1,
+      "stderr": "cancel: Job #99 does not exist.\n"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "error": {
+    "type": "PrintError",
+    "message": "cancel: Job #99 does not exist."
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "cancel",
+       "Office-99"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "main_queues",
+   "fn": "printers.main",
+   "args": [
+    [
+     "queues"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "stdout": "device for Office: ipp://printer-office.local:631/ipp/print\ndevice for Home_Laser: ipps://192.0.2.10/ipp/print\ndevice for Label: dnssd://Label%20Maker._ipp._tcp.local/\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "stdout": "printer Home_Laser is idle.  enabled since Mon 01 Jan 2026 10:00:00 AM UTC\n\tForm mounted:\n\tDescription: Home laser\n\tLocation: Study\nprinter Office now printing Office-12.  enabled since Mon 01 Jan 2026\n\tDescription: Office: colour\n\tLocation:\nprinter Label disabled since Mon 01 Jan 2026 -\n\treason unknown\nprinter Orphan is idle.  enabled since x\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "stdout": "system default destination: Home_Laser\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Office"
+      ],
+      "stdout": "device-uri=ipp://x printer-is-shared=true printer-info=Office",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Home_Laser"
+      ],
+      "stdout": "printer-is-shared=1",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Label"
+      ],
+      "stdout": "printer-is-shared=false",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "[\n {\n  \"name\": \"Home_Laser\",\n  \"device\": \"ipps://192.0.2.10/ipp/print\",\n  \"default\": true,\n  \"shared\": true,\n  \"state\": \"idle\",\n  \"info\": \"Home laser\",\n  \"location\": \"Study\"\n },\n {\n  \"name\": \"Label\",\n  \"device\": \"dnssd://Label%20Maker._ipp._tcp.local/\",\n  \"default\": false,\n  \"shared\": false,\n  \"state\": \"disabled\",\n  \"info\": \"\",\n  \"location\": \"\"\n },\n {\n  \"name\": \"Office\",\n  \"device\": \"ipp://printer-office.local:631/ipp/print\",\n  \"default\": false,\n  \"shared\": true,\n  \"state\": \"printing\",\n  \"info\": \"Office: colour\",\n  \"location\": \"\"\n },\n {\n  \"name\": \"Orphan\",\n  \"device\": \"\",\n  \"default\": false,\n  \"shared\": false,\n  \"state\": \"idle\",\n  \"info\": \"\",\n  \"location\": \"\"\n }\n]\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Home_Laser"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Label"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Orphan"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_jobs",
+   "fn": "printers.main",
+   "args": [
+    [
+     "jobs"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "stdout": "Office-12               pat             1024   Mon 01 Jan 2026 10:00:00 AM UTC\nHome_Laser-3            sam           204800   Mon 01 Jan 2026 09:00:00 AM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "stdout": "Office-11  pat  1100  Sun 31 Dec 2025 01:00:00 PM UTC\nOffice-10  pat  1000  Sun 31 Dec 2025 00:00:00 PM UTC\nOffice-9  pat  900  Sun 31 Dec 2025 09:00:00 PM UTC\nOffice-8  pat  800  Sun 31 Dec 2025 08:00:00 PM UTC\nOffice-7  pat  700  Sun 31 Dec 2025 07:00:00 PM UTC\nOffice-6  pat  600  Sun 31 Dec 2025 06:00:00 PM UTC\nOffice-5  pat  500  Sun 31 Dec 2025 05:00:00 PM UTC\nOffice-4  pat  400  Sun 31 Dec 2025 04:00:00 PM UTC\nOffice-3  pat  300  Sun 31 Dec 2025 03:00:00 PM UTC\nOffice-2  pat  200  Sun 31 Dec 2025 02:00:00 PM UTC\nOffice-1  pat  100  Sun 31 Dec 2025 01:00:00 PM UTC\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "{\n \"active\": [\n  {\n   \"id\": \"Office-12\",\n   \"queue\": \"Office\",\n   \"user\": \"pat\",\n   \"size\": 1024,\n   \"when\": \"Mon 01 Jan 2026 10:00:00 AM UTC\"\n  },\n  {\n   \"id\": \"Home_Laser-3\",\n   \"queue\": \"Home_Laser\",\n   \"user\": \"sam\",\n   \"size\": 204800,\n   \"when\": \"Mon 01 Jan 2026 09:00:00 AM UTC\"\n  }\n ],\n \"recent\": [\n  {\n   \"id\": \"Office-11\",\n   \"queue\": \"Office\",\n   \"user\": \"pat\",\n   \"size\": 1100,\n   \"when\": \"Sun 31 Dec 2025 01:00:00 PM UTC\"\n  },\n  {\n   \"id\": \"Office-10\",\n   \"queue\": \"Office\",\n   \"user\": \"pat\",\n   \"size\": 1000,\n   \"when\": \"Sun 31 Dec 2025 00:00:00 PM UTC\"\n  },\n  {\n   \"id\": \"Office-9\",\n   \"queue\": \"Office\",\n   \"user\": \"pat\",\n   \"size\": 900,\n   \"when\": \"Sun 31 Dec 2025 09:00:00 PM UTC\"\n  },\n  {\n   \"id\": \"Office-8\",\n   \"queue\": \"Office\",\n   \"user\": \"pat\",\n   \"size\": 800,\n   \"when\": \"Sun 31 Dec 2025 08:00:00 PM UTC\"\n  },\n  {\n   \"id\": \"Office-7\",\n   \"queue\": \"Office\",\n   \"user\": \"pat\",\n   \"size\": 700,\n   \"when\": \"Sun 31 Dec 2025 07:00:00 PM UTC\"\n  },\n  {\n   \"id\": \"Office-6\",\n   \"queue\": \"Office\",\n   \"user\": \"pat\",\n   \"size\": 600,\n   \"when\": \"Sun 31 Dec 2025 06:00:00 PM UTC\"\n  },\n  {\n   \"id\": \"Office-5\",\n   \"queue\": \"Office\",\n   \"user\": \"pat\",\n   \"size\": 500,\n   \"when\": \"Sun 31 Dec 2025 05:00:00 PM UTC\"\n  },\n  {\n   \"id\": \"Office-4\",\n   \"queue\": \"Office\",\n   \"user\": \"pat\",\n   \"size\": 400,\n   \"when\": \"Sun 31 Dec 2025 04:00:00 PM UTC\"\n  }\n ]\n}\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "not-completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-W",
+       "completed",
+       "-o"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_scanners",
+   "fn": "printers.main",
+   "args": [
+    [
+     "scanners"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "[\n {\n  \"device\": \"airscan:e0:Office Scanner\",\n  \"description\": \"eSCL HP Office ip=192.0.2.10\"\n },\n {\n  \"device\": \"airscan:w1:Lab\",\n  \"description\": \"WSD Brother Lab\"\n }\n]\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_discover",
+   "fn": "printers.main",
+   "args": [
+    [
+     "discover"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "ippfind",
+       "-T",
+       "5",
+       "_ipp._tcp",
+       "-x",
+       "printf",
+       "%s\t%s\t%s\n",
+       "{}",
+       "{txt_ty}",
+       "{service_hostname}",
+       ";"
+      ],
+      "stdout": "ipp://printer-office.local:631/ipp/print\tHP LaserJet Pro M404 series\tprinter-office.local.\nipps://lab.local:631/ipp/print\tBrother HL-L2350DW\tlab.local\nipp://printer-office.local:631/ipp/print\tduplicate\tx\nipp://new.local/ipp/print\t \tnew.local.\nipp://example.com/ipp/print\tEpson ET-2800 Series\texample.com\nhttp://bad.local/\tnot ipp\tbad.local\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "stdout": "device for Office: ipp://printer-office.local:631/ipp/print\ndevice for Home_Laser: ipps://192.0.2.10/ipp/print\ndevice for Label: dnssd://Label%20Maker._ipp._tcp.local/\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "stdout": "printer Home_Laser is idle.  enabled since Mon 01 Jan 2026 10:00:00 AM UTC\n\tForm mounted:\n\tDescription: Home laser\n\tLocation: Study\nprinter Office now printing Office-12.  enabled since Mon 01 Jan 2026\n\tDescription: Office: colour\n\tLocation:\nprinter Label disabled since Mon 01 Jan 2026 -\n\treason unknown\nprinter Orphan is idle.  enabled since x\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "stdout": "system default destination: Home_Laser\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Office"
+      ],
+      "stdout": "device-uri=ipp://x printer-is-shared=true printer-info=Office",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Home_Laser"
+      ],
+      "stdout": "printer-is-shared=1",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Label"
+      ],
+      "stdout": "printer-is-shared=false",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "lab.local"
+      ],
+      "stdout": "lab.local\t192.0.2.10\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "new.local"
+      ],
+      "stdout": "Failed to resolve host name 'new.local'\n",
+      "rc": 1,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "[\n {\n  \"uri\": \"ipp://printer-office.local:631/ipp/print\",\n  \"model\": \"HP LaserJet Pro M404 series\",\n  \"host\": \"printer-office.local\",\n  \"address\": \"\",\n  \"queue\": \"Office\",\n  \"suggested_name\": \"HP_LaserJet_Pro_M404\"\n },\n {\n  \"uri\": \"ipps://lab.local:631/ipp/print\",\n  \"model\": \"Brother HL-L2350DW\",\n  \"host\": \"lab.local\",\n  \"address\": \"192.0.2.10\",\n  \"queue\": \"Home_Laser\",\n  \"suggested_name\": \"Brother_HL_L2350DW\"\n },\n {\n  \"uri\": \"ipp://new.local/ipp/print\",\n  \"model\": \"Printer\",\n  \"host\": \"new.local\",\n  \"address\": \"\",\n  \"queue\": \"\",\n  \"suggested_name\": \"Printer\"\n },\n {\n  \"uri\": \"ipp://example.com/ipp/print\",\n  \"model\": \"Epson ET-2800 Series\",\n  \"host\": \"example.com\",\n  \"address\": \"\",\n  \"queue\": \"\",\n  \"suggested_name\": \"Epson_ET_2800\"\n }\n]\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "ippfind",
+       "-T",
+       "5",
+       "_ipp._tcp",
+       "-x",
+       "printf",
+       "%s\t%s\t%s\n",
+       "{}",
+       "{txt_ty}",
+       "{service_hostname}",
+       ";"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-v"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-l",
+       "-p"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpstat",
+       "-d"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Home_Laser"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Label"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpoptions",
+       "-p",
+       "Orphan"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "printer-office.local"
+      ],
+      "timeout": 5,
+      "text": true
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "lab.local"
+      ],
+      "timeout": 5,
+      "text": true
+     },
+     {
+      "argv": [
+       "avahi-resolve-host-name",
+       "-4",
+       "new.local"
+      ],
+      "timeout": 5,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_add",
+   "fn": "printers.main",
+   "args": [
+    [
+     "add",
+     "Office",
+     "ipp://printer-office.local:631/ipp/print",
+     "--default",
+     "--info",
+     "Front office",
+     "--location",
+     "Hall"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "added Office\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-p",
+       "Office",
+       "-E",
+       "-v",
+       "ipp://printer-office.local:631/ipp/print",
+       "-m",
+       "everywhere",
+       "-o",
+       "printer-is-shared=true",
+       "-D",
+       "Front office",
+       "-L",
+       "Hall"
+      ],
+      "timeout": 60,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsenable",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "cupsaccept",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     },
+     {
+      "argv": [
+       "lpadmin",
+       "-d",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_add_missing_uri",
+   "fn": "printers.main",
+   "args": [
+    [
+     "add",
+     "Office"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "printers: list index out of range\n"
+   },
+   "after": {
+    "calls": []
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_add_bad",
+   "fn": "printers.main",
+   "args": [
+    [
+     "add",
+     "bad name",
+     "ipp://printer-office.local:631/ipp/print"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "printers: a queue name is letters, digits, _ and -\n"
+   },
+   "after": {
+    "calls": []
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_remove",
+   "fn": "printers.main",
+   "args": [
+    [
+     "remove",
+     "Office"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "removed Office\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_remove_missing",
+   "fn": "printers.main",
+   "args": [
+    [
+     "remove"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "printers: list index out of range\n"
+   },
+   "after": {
+    "calls": []
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_default",
+   "fn": "printers.main",
+   "args": [
+    [
+     "default",
+     "Office"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "Office is the default\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-d",
+       "Office"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_test",
+   "fn": "printers.main",
+   "args": [
+    [
+     "test",
+     "Office"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lp",
+       "-d",
+       "Office",
+       "-t",
+       "Tiny Guy test page",
+       "/usr/share/cups/data/testprint"
+      ],
+      "stdout": "request id is Office-13 (1 file(s))\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "request id is Office-13 (1 file(s))\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lp",
+       "-d",
+       "Office",
+       "-t",
+       "Tiny Guy test page",
+       "/usr/share/cups/data/testprint"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_cancel",
+   "fn": "printers.main",
+   "args": [
+    [
+     "cancel",
+     "Office-12"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "canceled Office-12\n",
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "cancel",
+       "Office-12"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_cancel_bad",
+   "fn": "printers.main",
+   "args": [
+    [
+     "cancel",
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "printers: no such job\n"
+   },
+   "after": {
+    "calls": []
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_scan",
+   "fn": "printers.main",
+   "args": [
+    [
+     "scan",
+     "airscan:e0:Office Scanner",
+     "--format",
+     "pdf"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "stdout": "",
+      "rc": 0,
+      "stderr": "",
+      "stdout_base64": "JVBERi0xLjQKJeLjz9MKZmFrZQo="
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": {
+     "base64": "JVBERi0xLjQKJeLjz9MKZmFrZQo="
+    },
+    "stderr": ""
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     },
+     {
+      "argv": [
+       "scanimage",
+       "-d",
+       "airscan:e0:Office Scanner",
+       "--mode",
+       "Color",
+       "--resolution",
+       "300",
+       "--format=pdf"
+      ],
+      "timeout": 180,
+      "text": false
+     }
+    ]
+   },
+   "note": "stdout is the scan's bytes (base64 when not UTF-8). result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_scan_bad_mode",
+   "fn": "printers.main",
+   "args": [
+    [
+     "scan",
+     "airscan:e0:Office Scanner",
+     "--mode",
+     "Lineart"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "stdout": "device `airscan:e0:Office Scanner' is a eSCL HP Office ip=192.0.2.10\ndevice `airscan:w1:Lab' is a WSD Brother Lab\nNo scanners were identified.\n",
+      "rc": 0,
+      "stderr": ""
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "printers: unsupported scan settings\n"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "scanimage",
+       "-L"
+      ],
+      "timeout": 45,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_lpadmin_fails",
+   "fn": "printers.main",
+   "args": [
+    [
+     "remove",
+     "Gone"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "Gone"
+      ],
+      "stdout": "",
+      "rc": 1,
+      "stderr": "lpadmin: The printer or class does not exist.\n"
+     }
+    ],
+    "installed": {
+     "lpstat": "/usr/bin",
+     "lpoptions": "/usr/bin",
+     "ippfind": "/usr/bin",
+     "lp": "/usr/bin",
+     "cancel": "/usr/bin",
+     "scanimage": "/usr/bin",
+     "avahi-resolve-host-name": "/usr/bin",
+     "lpadmin": "/usr/sbin",
+     "cupsenable": "/usr/sbin",
+     "cupsaccept": "/usr/sbin"
+    }
+   },
+   "result": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "printers: lpadmin: The printer or class does not exist.\n"
+   },
+   "after": {
+    "calls": [
+     {
+      "argv": [
+       "lpadmin",
+       "-x",
+       "Gone"
+      ],
+      "timeout": 15,
+      "text": true
+     }
+    ]
+   },
+   "note": "result: {exit, stdout, stderr}"
+  },
+  {
+   "name": "main_no_tool",
+   "fn": "printers.main",
+   "args": [
+    [
+     "default",
+     "Office"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "commands": [],
+    "installed": {}
+   },
+   "result": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "printers: lpadmin isn't installed (dev upgrade installs it)\n"
+   },
+   "after": {
+    "calls": []
+   },
+   "note": "result: {exit, stdout, stderr}"
+  }
+ ]
+}

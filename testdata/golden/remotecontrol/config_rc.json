@@ -1,0 +1,471 @@
+{
+ "module": "tinyguy.config",
+ "note": "The Remote Control parts of config.py: rc_part_ok, parse_remote_control, remote_control_toml.",
+ "cases": [
+  {
+   "name": "rc_part_ok ''",
+   "fn": "config.rc_part_ok",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "rc_part_ok 'lab'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "lab"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "rc_part_ok 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "rc_part_ok 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok 'a b'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "a b"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "rc_part_ok 'a\\nb'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "a\nb"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok 'a\\tb'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "a\tb"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok '\\x7f'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok '\\x80'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok '\\x9f'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok '\\xa0'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    " "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "rc_part_ok 'éééééééééééééééééééééééééééééééééééééééé'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "éééééééééééééééééééééééééééééééééééééééé"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "rc_part_ok None",
+   "fn": "config.rc_part_ok",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok 5",
+   "fn": "config.rc_part_ok",
+   "args": [
+    5
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok True",
+   "fn": "config.rc_part_ok",
+   "args": [
+    true
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok ['a']",
+   "fn": "config.rc_part_ok",
+   "args": [
+    [
+     "a"
+    ]
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok '😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "rc_part_ok '😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "rc_part_ok ' lead'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    " lead"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "rc_part_ok '\\x1f'",
+   "fn": "config.rc_part_ok",
+   "args": [
+    "\u001f"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "parse_remote_control None",
+   "fn": "config.parse_remote_control",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": {
+    "prefix": ""
+   }
+  },
+  {
+   "name": "parse_remote_control {}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": {
+    "prefix": ""
+   }
+  },
+  {
+   "name": "parse_remote_control {'prefix': 'lab'}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "prefix": "lab"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "prefix": "lab"
+   }
+  },
+  {
+   "name": "parse_remote_control {'prefix': ''}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "prefix": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "prefix": ""
+   }
+  },
+  {
+   "name": "parse_remote_control {'prefix': '  a   b  '}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "prefix": "  a   b  "
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "prefix": "a b"
+   }
+  },
+  {
+   "name": "parse_remote_control {'prefix': 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "prefix": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "[remote_control] prefix must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "parse_remote_control {'prefix': 'a\\nb'}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "prefix": "a\nb"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "[remote_control] prefix must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "parse_remote_control {'prefix': 5}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "prefix": 5
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "[remote_control] prefix must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "parse_remote_control {'prefix': None}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "prefix": null
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "[remote_control] prefix must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "parse_remote_control {'other': 1}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "other": 1
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "[remote_control]: unknown key(s) other (known: prefix)"
+   }
+  },
+  {
+   "name": "parse_remote_control {'b': 1, 'a': 2, 'prefix': 'x'}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "b": 1,
+     "a": 2,
+     "prefix": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "[remote_control]: unknown key(s) a, b (known: prefix)"
+   }
+  },
+  {
+   "name": "parse_remote_control 'lab'",
+   "fn": "config.parse_remote_control",
+   "args": [
+    "lab"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "remote_control must be a table: [remote_control]"
+   }
+  },
+  {
+   "name": "parse_remote_control ['prefix']",
+   "fn": "config.parse_remote_control",
+   "args": [
+    [
+     "prefix"
+    ]
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "remote_control must be a table: [remote_control]"
+   }
+  },
+  {
+   "name": "parse_remote_control 5",
+   "fn": "config.parse_remote_control",
+   "args": [
+    5
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "remote_control must be a table: [remote_control]"
+   }
+  },
+  {
+   "name": "parse_remote_control {'prefix': '\\t'}",
+   "fn": "config.parse_remote_control",
+   "args": [
+    {
+     "prefix": "\t"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "[remote_control] prefix must be one line of up to 40 characters"
+   }
+  },
+  {
+   "name": "remote_control_toml ''",
+   "fn": "config.remote_control_toml",
+   "args": [
+    "$RC"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix": ""
+   },
+   "result": "prefix = \"\"\n"
+  },
+  {
+   "name": "remote_control_toml 'lab'",
+   "fn": "config.remote_control_toml",
+   "args": [
+    "$RC"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix": "lab"
+   },
+   "result": "prefix = \"lab\"\n"
+  },
+  {
+   "name": "remote_control_toml 'a\"b'",
+   "fn": "config.remote_control_toml",
+   "args": [
+    "$RC"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix": "a\"b"
+   },
+   "result": "prefix = \"a\\\"b\"\n"
+  },
+  {
+   "name": "remote_control_toml 'a\\\\b'",
+   "fn": "config.remote_control_toml",
+   "args": [
+    "$RC"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix": "a\\b"
+   },
+   "result": "prefix = \"a\\\\b\"\n"
+  },
+  {
+   "name": "remote_control_toml 'ü'",
+   "fn": "config.remote_control_toml",
+   "args": [
+    "$RC"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix": "ü"
+   },
+   "result": "prefix = \"ü\"\n"
+  },
+  {
+   "name": "remote_control_toml '😀'",
+   "fn": "config.remote_control_toml",
+   "args": [
+    "$RC"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix": "😀"
+   },
+   "result": "prefix = \"😀\"\n"
+  },
+  {
+   "name": "remote_control_toml 'a\\u2028b'",
+   "fn": "config.remote_control_toml",
+   "args": [
+    "$RC"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix": "a b"
+   },
+   "result": "prefix = \"a b\"\n"
+  }
+ ]
+}

@@ -1,0 +1,3994 @@
+{
+ "module": "tinyguy.foldertrust",
+ "note": "lib/tinyguy/foldertrust.py. Grok's decided_at is time.time() = 1700000000.",
+ "cases": [
+  {
+   "name": "const AGENTS",
+   "fn": "const:AGENTS",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "claude",
+    "codex",
+    "grok"
+   ]
+  },
+  {
+   "name": "const LABELS",
+   "fn": "const:LABELS",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "claude": "Claude Code",
+    "codex": "Codex CLI",
+    "grok": "Grok Build"
+   }
+  },
+  {
+   "name": "const CLAUDE_FILE",
+   "fn": "const:CLAUDE_FILE",
+   "args": [],
+   "kwargs": {},
+   "result": ".claude.json"
+  },
+  {
+   "name": "const CODEX_FILE",
+   "fn": "const:CODEX_FILE",
+   "args": [],
+   "kwargs": {},
+   "result": ".codex/config.toml"
+  },
+  {
+   "name": "const GROK_FILE",
+   "fn": "const:GROK_FILE",
+   "args": [],
+   "kwargs": {},
+   "result": ".grok/trusted_folders.toml"
+  },
+  {
+   "name": "const CLAUDE_LOCK_STALE",
+   "fn": "const:CLAUDE_LOCK_STALE",
+   "args": [],
+   "kwargs": {},
+   "result": 10.0
+  },
+  {
+   "name": "const LOCK_WAIT",
+   "fn": "const:LOCK_WAIT",
+   "args": [],
+   "kwargs": {},
+   "result": 15.0
+  },
+  {
+   "name": "qualifies 'catalog' Org/web",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Org/web",
+     "origin": "catalog"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": true
+  },
+  {
+   "name": "qualifies 'catalog' Org/gone",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Org/gone",
+     "origin": "catalog"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": true
+  },
+  {
+   "name": "qualifies 'given:admin@example.com' Someone/else",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Someone/else",
+     "origin": "given:admin@example.com"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": true
+  },
+  {
+   "name": "qualifies 'given:' X/y",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "X/y",
+     "origin": "given:"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": true
+  },
+  {
+   "name": "qualifies 'migrated' Someone/else",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Someone/else",
+     "origin": "migrated"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": true
+  },
+  {
+   "name": "qualifies 'github' Org/web",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Org/web",
+     "origin": "github"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "qualifies 'github' Me/mine",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Me/mine",
+     "origin": "github"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "qualifies 'list' org/WEB",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "org/WEB",
+     "origin": "list"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": true
+  },
+  {
+   "name": "qualifies 'list' Org/gone",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Org/gone",
+     "origin": "list"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "qualifies 'list' Me/mine",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Me/mine",
+     "origin": "list"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "qualifies '' Org/web",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Org/web",
+     "origin": ""
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "qualifies 'Catalog' Org/web",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Org/web",
+     "origin": "Catalog"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "qualifies 'given' Org/web",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Org/web",
+     "origin": "given"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "qualifies None Org/web",
+   "fn": "tinyguy.foldertrust.qualifies",
+   "args": [
+    {
+     "name": "x",
+     "repo": "Org/web",
+     "origin": null
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "agents_on {}",
+   "fn": "tinyguy.foldertrust.agents_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    }
+   },
+   "result": [
+    "claude"
+   ]
+  },
+  {
+   "name": "agents_on {'claude': False}",
+   "fn": "tinyguy.foldertrust.agents_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false
+     }
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "agents_on {'claude': False, 'codex': True, 'grok': True, 'agy': True}",
+   "fn": "tinyguy.foldertrust.agents_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false,
+      "codex": true,
+      "grok": true,
+      "agy": true
+     }
+    }
+   },
+   "result": [
+    "codex",
+    "grok"
+   ]
+  },
+  {
+   "name": "agents_on {'codex': True}",
+   "fn": "tinyguy.foldertrust.agents_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    }
+   },
+   "result": [
+    "claude",
+    "codex"
+   ]
+  },
+  {
+   "name": "agents_on {'agy': True}",
+   "fn": "tinyguy.foldertrust.agents_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy": true
+     }
+    }
+   },
+   "result": [
+    "claude"
+   ]
+  },
+  {
+   "name": "folders names=None",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {
+    "names": null
+   },
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    }
+   },
+   "result": [
+    "projects/web",
+    "projects/api",
+    "projects/tool",
+    "projects/solo",
+    "projects/shop"
+   ]
+  },
+  {
+   "name": "folders names=['web']",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "web"
+    ]
+   },
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    }
+   },
+   "result": [
+    "projects/web",
+    "projects/shop"
+   ]
+  },
+  {
+   "name": "folders names=['shop']",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "shop"
+    ]
+   },
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    }
+   },
+   "result": [
+    "projects/web",
+    "projects/api",
+    "projects/shop"
+   ]
+  },
+  {
+   "name": "folders names=['mixed']",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "mixed"
+    ]
+   },
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    }
+   },
+   "result": [
+    "projects/tool"
+   ]
+  },
+  {
+   "name": "folders names=['mine']",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "mine"
+    ]
+   },
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "folders names=['tool']",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "tool"
+    ]
+   },
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    }
+   },
+   "result": [
+    "projects/tool"
+   ]
+  },
+  {
+   "name": "folders names=['nope']",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "nope"
+    ]
+   },
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "folders names=[]",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {
+    "names": []
+   },
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "folders names=['solo', 'api']",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "solo",
+     "api"
+    ]
+   },
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    }
+   },
+   "result": [
+    "projects/api",
+    "projects/solo",
+    "projects/shop"
+   ]
+  },
+  {
+   "name": "folders member missing from copies",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      }
+     ],
+     "groups": [
+      {
+       "name": "g",
+       "members": [
+        {
+         "name": "web",
+         "repo": "Org/web",
+         "origin": "catalog"
+        },
+        {
+         "name": "ghost",
+         "repo": "Org/api",
+         "origin": "catalog"
+        }
+       ]
+      }
+     ]
+    },
+    "note": "groups built directly (lists.check not run)"
+   },
+   "result": [
+    "projects/web",
+    "projects/g"
+   ]
+  },
+  {
+   "name": "folders empty group",
+   "fn": "tinyguy.foldertrust.folders",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "list": {
+     "copies": [],
+     "groups": [
+      {
+       "name": "empty",
+       "members": []
+      }
+     ]
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "claude_trust None ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    null,
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "claude_trust None ['/home/pat/projects/web', '/home/pat/projects/shop']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    null,
+    [
+     "/home/pat/projects/web",
+     "/home/pat/projects/shop"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"/home/pat/projects/shop\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    2
+   ]
+  },
+  {
+   "name": "claude_trust None []",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    null,
+    []
+   ],
+   "kwargs": {},
+   "result": [
+    null,
+    0
+   ]
+  },
+  {
+   "name": "claude_trust '{}' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{}",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "claude_trust '{\"numStartups\": 3}' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"numStartups\": 3}",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"numStartups\": 3,\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "claude_trust '{\"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": true}}}' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": true}}}",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": true}}}",
+    0
+   ]
+  },
+  {
+   "name": "claude_trust '{\"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": false, \"x\": 1}}}' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": false, \"x\": 1}}}",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"hasTrustDialogAccepted\": true,\n      \"x\": 1\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "claude_trust '{\"projects\": {\"/home/pat/projects/web\": {\"allowedTools\": []}}}' ['/home/pat/projects/web', '/home/pat/projects/shop']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"projects\": {\"/home/pat/projects/web\": {\"allowedTools\": []}}}",
+    [
+     "/home/pat/projects/web",
+     "/home/pat/projects/shop"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"allowedTools\": [],\n      \"hasTrustDialogAccepted\": true\n    },\n    \"/home/pat/projects/shop\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    2
+   ]
+  },
+  {
+   "name": "claude_trust '{\"projects\": {\"/home/pat/projects/web\": \"odd\"}}' ['/home/pat/projects/web', '/home/pat/projects/shop']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"projects\": {\"/home/pat/projects/web\": \"odd\"}}",
+    [
+     "/home/pat/projects/web",
+     "/home/pat/projects/shop"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": \"odd\",\n    \"/home/pat/projects/shop\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "claude_trust '{\"projects\": {\"/home/pat/projects/web\": null}}' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"projects\": {\"/home/pat/projects/web\": null}}",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "claude_trust '{\"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": 1}}}' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": 1}}}",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "claude_trust '{\"projects\": []}' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"projects\": []}",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    null,
+    0
+   ]
+  },
+  {
+   "name": "claude_trust '{\"projects\": null}' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"projects\": null}",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "claude_trust '[]' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "[]",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    null,
+    0
+   ]
+  },
+  {
+   "name": "claude_trust 'not json' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "not json",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    null,
+    0
+   ]
+  },
+  {
+   "name": "claude_trust '' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    null,
+    0
+   ]
+  },
+  {
+   "name": "claude_trust '{\"a\": \"é\", \"projects\": {}}' ['/home/pat/projects/ünï']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\"a\": \"é\", \"projects\": {}}",
+    [
+     "/home/pat/projects/ünï"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"a\": \"é\",\n  \"projects\": {\n    \"/home/pat/projects/ünï\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "claude_trust '{\\n  \"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": true}}\\n}' ['/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{\n  \"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": true}}\n}",
+    [
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\"/home/pat/projects/web\": {\"hasTrustDialogAccepted\": true}}\n}",
+    0
+   ]
+  },
+  {
+   "name": "claude_trust '{}' ['/home/pat/projects/web', '/home/pat/projects/web']",
+   "fn": "tinyguy.foldertrust.claude_trust",
+   "args": [
+    "{}",
+    [
+     "/home/pat/projects/web",
+     "/home/pat/projects/web"
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "{\n  \"projects\": {\n    \"/home/pat/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+    1
+   ]
+  },
+  {
+   "name": "_toml_value True",
+   "fn": "tinyguy.foldertrust._toml_value",
+   "args": [
+    true
+   ],
+   "kwargs": {},
+   "result": "true"
+  },
+  {
+   "name": "_toml_value False",
+   "fn": "tinyguy.foldertrust._toml_value",
+   "args": [
+    false
+   ],
+   "kwargs": {},
+   "result": "false"
+  },
+  {
+   "name": "_toml_value 0",
+   "fn": "tinyguy.foldertrust._toml_value",
+   "args": [
+    0
+   ],
+   "kwargs": {},
+   "result": "0"
+  },
+  {
+   "name": "_toml_value 17",
+   "fn": "tinyguy.foldertrust._toml_value",
+   "args": [
+    17
+   ],
+   "kwargs": {},
+   "result": "17"
+  },
+  {
+   "name": "_toml_value 'x'",
+   "fn": "tinyguy.foldertrust._toml_value",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "result": "\"x\""
+  },
+  {
+   "name": "_toml_value 'a\"b'",
+   "fn": "tinyguy.foldertrust._toml_value",
+   "args": [
+    "a\"b"
+   ],
+   "kwargs": {},
+   "result": "\"a\\\"b\""
+  },
+  {
+   "name": "_toml_value 'é'",
+   "fn": "tinyguy.foldertrust._toml_value",
+   "args": [
+    "é"
+   ],
+   "kwargs": {},
+   "result": "\"é\""
+  },
+  {
+   "name": "_toml_value 1.5",
+   "fn": "tinyguy.foldertrust._toml_value",
+   "args": [
+    1.5
+   ],
+   "kwargs": {},
+   "result": "\"1.5\""
+  },
+  {
+   "name": "_toml_value None",
+   "fn": "tinyguy.foldertrust._toml_value",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": "\"None\""
+  },
+  {
+   "name": "toml_trust projects '' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "[projects.\"/home/pat/projects/web\"]\ntrust_level = \"trusted\"\n"
+  },
+  {
+   "name": "toml_trust projects 'model = \"o3\"' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "model = \"o3\"",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "model = \"o3\"\n\n[projects.\"/home/pat/projects/web\"]\ntrust_level = \"trusted\"\n"
+  },
+  {
+   "name": "toml_trust projects 'model = \"o3\"\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "model = \"o3\"\n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "model = \"o3\"\n\n[projects.\"/home/pat/projects/web\"]\ntrust_level = \"trusted\"\n"
+  },
+  {
+   "name": "toml_trust projects '[projects.\"/home/pat/projects/web\"]\\ntrust_level = \"untrusted\"\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "[projects.\"/home/pat/projects/web\"]\ntrust_level = \"untrusted\"\n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "[projects.\"/home/pat/projects/web\"]\ntrust_level = \"untrusted\"\n"
+  },
+  {
+   "name": "toml_trust projects '[projects.\"/home/pat/projects/web\"]\\nother = 1\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "[projects.\"/home/pat/projects/web\"]\nother = 1\n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_trust projects '[projects]\\n\"/home/pat/projects/web\" = 3\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "[projects]\n\"/home/pat/projects/web\" = 3\n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_trust projects 'projects = 3\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "projects = 3\n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_trust projects 'bad = \\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "bad = \n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_trust projects '[projects.\"/home/pat/projects/shop\"]\\ntrust_level = \"trusted\"\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "[projects.\"/home/pat/projects/shop\"]\ntrust_level = \"trusted\"\n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "[projects.\"/home/pat/projects/shop\"]\ntrust_level = \"trusted\"\n\n[projects.\"/home/pat/projects/web\"]\ntrust_level = \"trusted\"\n"
+  },
+  {
+   "name": "toml_trust folders '' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "",
+    "folders",
+    "/home/pat/projects/web",
+    [
+     [
+      "trusted",
+      true
+     ],
+     [
+      "decided_at",
+      1700000000
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "[folders.\"/home/pat/projects/web\"]\ntrusted = true\ndecided_at = 1700000000\n"
+  },
+  {
+   "name": "toml_trust folders '[folders.\"/home/pat/projects/web\"]\\ntrusted = false\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "[folders.\"/home/pat/projects/web\"]\ntrusted = false\n",
+    "folders",
+    "/home/pat/projects/web",
+    [
+     [
+      "trusted",
+      true
+     ],
+     [
+      "decided_at",
+      1700000000
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "[folders.\"/home/pat/projects/web\"]\ntrusted = false\n"
+  },
+  {
+   "name": "toml_trust projects '' /home/pat/projects/we\"ird",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "",
+    "projects",
+    "/home/pat/projects/we\"ird",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "[projects.\"/home/pat/projects/we\\\"ird\"]\ntrust_level = \"trusted\"\n"
+  },
+  {
+   "name": "toml_trust projects '' /home/pat/projects/ünï",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "",
+    "projects",
+    "/home/pat/projects/ünï",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "[projects.\"/home/pat/projects/ünï\"]\ntrust_level = \"trusted\"\n"
+  },
+  {
+   "name": "toml_trust projects 'x = 1\\n\\n\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "x = 1\n\n\n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "x = 1\n\n\n\n[projects.\"/home/pat/projects/web\"]\ntrust_level = \"trusted\"\n"
+  },
+  {
+   "name": "toml_trust projects '[projects]\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "[projects]\n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": "[projects]\n\n[projects.\"/home/pat/projects/web\"]\ntrust_level = \"trusted\"\n"
+  },
+  {
+   "name": "toml_trust projects 'a = [\\n1,\\n' /home/pat/projects/web",
+   "fn": "tinyguy.foldertrust.toml_trust",
+   "args": [
+    "a = [\n1,\n",
+    "projects",
+    "/home/pat/projects/web",
+    [
+     [
+      "trust_level",
+      "trusted"
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "u_trust claude new file",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web",
+     "projects/shop"
+    ],
+    [
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web",
+     "<home>/projects/shop"
+    ],
+    "written": {
+     "claude": 2
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude.json": "{\n  \"projects\": {\n    \"<home>/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"<home>/projects/shop\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}"
+    },
+    "modes": {
+     ".claude.json": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust all three",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web",
+     "projects/shop"
+    ],
+    [
+     "claude",
+     "codex",
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web",
+     "<home>/projects/shop"
+    ],
+    "written": {
+     "claude": 2,
+     "codex": 2,
+     "grok": 2
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude.json": "{\n  \"projects\": {\n    \"<home>/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"<home>/projects/shop\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}",
+     ".codex/config.toml": "[projects.\"<home>/projects/web\"]\ntrust_level = \"trusted\"\n\n[projects.\"<home>/projects/shop\"]\ntrust_level = \"trusted\"\n",
+     ".grok/trusted_folders.toml": "[folders.\"<home>/projects/web\"]\ntrusted = true\ndecided_at = 1700000000\n\n[folders.\"<home>/projects/shop\"]\ntrusted = true\ndecided_at = 1700000000\n",
+     ".grok/trusted_folders.toml.lock": ""
+    },
+    "modes": {
+     ".claude.json": "0600",
+     ".codex/config.toml": "0600",
+     ".grok/trusted_folders.toml": "0600",
+     ".grok/trusted_folders.toml.lock": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust agy and unknown ignored",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "agy",
+     "nope",
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "codex": 1
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "[projects.\"<home>/projects/web\"]\ntrust_level = \"trusted\"\n"
+    },
+    "modes": {
+     ".codex/config.toml": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust missing and outside skipped",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/missing",
+     "projects",
+     "projects/../projects/web",
+     "projects/out",
+     ".",
+     "/etc",
+     "projects/web",
+     "projects/web"
+    ],
+    [
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {
+     "projects/out": "<home>/elsewhere"
+    },
+    "home_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "claude": 1
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude.json": "{\n  \"projects\": {\n    \"<home>/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}"
+    },
+    "modes": {
+     ".claude.json": "0600"
+    },
+    "links": {
+     "projects/out": "<home>/elsewhere"
+    },
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust link inside projects resolves",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/api"
+    ],
+    [
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {
+     "projects/api": "<home>/projects/shop/api"
+    },
+    "home_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/shop/api"
+    ],
+    "written": {
+     "claude": 1
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude.json": "{\n  \"projects\": {\n    \"<home>/projects/shop/api\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}"
+    },
+    "modes": {
+     ".claude.json": "0600"
+    },
+    "links": {
+     "projects/api": "<home>/projects/shop/api"
+    },
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust nothing wanted",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [],
+    [
+     "claude",
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [],
+    "written": {},
+    "kept": []
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust claude existing kept keys",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {
+     ".claude.json": "{\"numStartups\": 2, \"projects\": {\"P\": {\"x\": 1}}}"
+    },
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "claude": 1
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude.json": "{\n  \"numStartups\": 2,\n  \"projects\": {\n    \"P\": {\n      \"x\": 1\n    },\n    \"<home>/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}"
+    },
+    "modes": {
+     ".claude.json": "0644"
+    },
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust claude already trusted",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {
+     ".claude.json": "{\"projects\": {\"<home>/projects/web\": {\"hasTrustDialogAccepted\": true}}}"
+    },
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "claude": 0
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude.json": "{\"projects\": {\"<home>/projects/web\": {\"hasTrustDialogAccepted\": true}}}"
+    },
+    "modes": {
+     ".claude.json": "0644"
+    },
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust claude not an object",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {
+     ".claude.json": "[1]"
+    },
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "claude": 0
+    },
+    "kept": [
+     "~/.claude.json isn't a JSON object: left as it is"
+    ]
+   },
+   "after": {
+    "files": {
+     ".claude.json": "[1]"
+    },
+    "modes": {
+     ".claude.json": "0644"
+    },
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust codex keeps an answer",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web",
+     "projects/other"
+    ],
+    [
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {
+     ".codex/config.toml": "model = \"o3\"\n\n[projects.\"<home>/projects/web\"]\ntrust_level = \"untrusted\"\n"
+    },
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web",
+     "<home>/projects/other"
+    ],
+    "written": {
+     "codex": 1
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "model = \"o3\"\n\n[projects.\"<home>/projects/web\"]\ntrust_level = \"untrusted\"\n\n[projects.\"<home>/projects/other\"]\ntrust_level = \"trusted\"\n"
+    },
+    "modes": {
+     ".codex/config.toml": "0644"
+    },
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust codex invalid",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {
+     ".codex/config.toml": "x = \n"
+    },
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "codex": 0
+    },
+    "kept": [
+     "~/.codex/config.toml can't take [projects.\"<home>/projects/web\"]: left as it is"
+    ]
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "x = \n"
+    },
+    "modes": {
+     ".codex/config.toml": "0644"
+    },
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust grok existing",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     "projects/shop/api",
+     "projects/other"
+    ],
+    "home_links": {},
+    "home_files": {
+     ".grok/trusted_folders.toml": "[folders.\"/x\"]\ntrusted = true\ndecided_at = 5\n"
+    },
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "grok": 1
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".grok/trusted_folders.toml": "[folders.\"/x\"]\ntrusted = true\ndecided_at = 5\n\n[folders.\"<home>/projects/web\"]\ntrusted = true\ndecided_at = 1700000000\n",
+     ".grok/trusted_folders.toml.lock": ""
+    },
+    "modes": {
+     ".grok/trusted_folders.toml": "0644",
+     ".grok/trusted_folders.toml.lock": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/other",
+     "projects/shop/api",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust agent files are links",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "claude",
+     "codex",
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web"
+    ],
+    "home_files": {
+     "real.json": "{}",
+     "real.toml": ""
+    },
+    "home_links": {
+     ".claude.json": "<home>/real.json",
+     ".codex/config.toml": "<home>/real.toml",
+     ".grok/trusted_folders.toml": "<home>/real.toml"
+    }
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "claude": 0,
+     "codex": 0,
+     "grok": 0
+    },
+    "kept": [
+     "~/.claude.json is a link: left as it is",
+     "~/.codex/config.toml is a link: left as it is",
+     "~/.grok/trusted_folders.toml is a link: left as it is"
+    ]
+   },
+   "after": {
+    "files": {
+     "real.json": "{}",
+     "real.toml": ""
+    },
+    "modes": {
+     "real.json": "0644",
+     "real.toml": "0644"
+    },
+    "links": {
+     ".claude.json": "<home>/real.json",
+     ".codex/config.toml": "<home>/real.toml",
+     ".grok/trusted_folders.toml": "<home>/real.toml"
+    },
+    "dirs": [
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust claude lock held",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     ".claude.json.lock"
+    ],
+    "note": "lock folder fresh; LOCK_WAIT 0"
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "claude": 0
+    },
+    "kept": [
+     "Claude Code: <home>/.claude.json.lock is held"
+    ]
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": [
+     ".claude.json.lock",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust claude lock stale",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     ".claude.json.lock"
+    ],
+    "note": "lock folder's mtime 100s+ old"
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "claude": 1
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude.json": "{\n  \"projects\": {\n    \"<home>/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}"
+    },
+    "modes": {
+     ".claude.json": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "u_trust grok lock held",
+   "fn": "tinyguy.foldertrust.u_trust",
+   "args": [
+    "<home>",
+    [
+     "projects/web"
+    ],
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     "projects/web",
+     ".grok"
+    ],
+    "note": "trusted_folders.toml.lock flocked by another holder; LOCK_WAIT 0"
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web"
+    ],
+    "written": {
+     "grok": 0
+    },
+    "kept": [
+     "Grok Build: <home>/.grok/trusted_folders.toml.lock is held"
+    ]
+   },
+   "after": {
+    "files": {
+     ".grok/trusted_folders.toml.lock": ""
+    },
+    "modes": {
+     ".grok/trusted_folders.toml.lock": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "lock_dir free",
+   "fn": "tinyguy.foldertrust.lock_dir",
+   "args": [
+    "<tmp>/a.lock"
+   ],
+   "kwargs": {
+    "wait": 0
+   },
+   "result": {
+    "held_inside": true,
+    "removed_after": true
+   }
+  },
+  {
+   "name": "lock_dir held",
+   "fn": "tinyguy.foldertrust.lock_dir",
+   "args": [
+    "<tmp>/b.lock"
+   ],
+   "kwargs": {
+    "wait": 0
+   },
+   "setup": {
+    "dirs": [
+     "b.lock"
+    ]
+   },
+   "error": {
+    "type": "TimeoutError",
+    "message": "<tmp>/b.lock is held"
+   }
+  },
+  {
+   "name": "lock_dir stale taken over",
+   "fn": "tinyguy.foldertrust.lock_dir",
+   "args": [
+    "<tmp>/c.lock"
+   ],
+   "kwargs": {
+    "wait": 0
+   },
+   "setup": {
+    "dirs": [
+     "c.lock"
+    ],
+    "mtime_age": 60
+   },
+   "result": {
+    "removed_after": true
+   }
+  },
+  {
+   "name": "lock_file free (made)",
+   "fn": "tinyguy.foldertrust.lock_file",
+   "args": [
+    "<tmp>/x/f.lock"
+   ],
+   "kwargs": {
+    "wait": 0
+   },
+   "result": {
+    "exists_after": true
+   }
+  },
+  {
+   "name": "lock_file on a folder",
+   "fn": "tinyguy.foldertrust.lock_file",
+   "args": [
+    "<tmp>/dirlock"
+   ],
+   "kwargs": {
+    "wait": 0
+   },
+   "result": "entered"
+  },
+  {
+   "name": "lock_file held",
+   "fn": "tinyguy.foldertrust.lock_file",
+   "args": [
+    "<tmp>/h.lock"
+   ],
+   "kwargs": {
+    "wait": 0
+   },
+   "setup": {
+    "note": "flocked by another holder"
+   },
+   "error": {
+    "type": "TimeoutError",
+    "message": "<tmp>/h.lock is held"
+   }
+  },
+  {
+   "name": "summary {'folders': [], 'written': {}, 'kept': []}",
+   "fn": "tinyguy.foldertrust.summary",
+   "args": [
+    {
+     "folders": [],
+     "written": {},
+     "kept": []
+    }
+   ],
+   "kwargs": {},
+   "result": "folder trust: up to date (0 folder(s))"
+  },
+  {
+   "name": "summary {'folders': ['a', 'b'], 'written': {'claude': 0}, 'kept': []}",
+   "fn": "tinyguy.foldertrust.summary",
+   "args": [
+    {
+     "folders": [
+      "a",
+      "b"
+     ],
+     "written": {
+      "claude": 0
+     },
+     "kept": []
+    }
+   ],
+   "kwargs": {},
+   "result": "folder trust: up to date (2 folder(s))"
+  },
+  {
+   "name": "summary {'folders': ['a'], 'written': {'claude': 2, 'codex': 0, 'grok': 1}, 'kept': []}",
+   "fn": "tinyguy.foldertrust.summary",
+   "args": [
+    {
+     "folders": [
+      "a"
+     ],
+     "written": {
+      "claude": 2,
+      "codex": 0,
+      "grok": 1
+     },
+     "kept": []
+    }
+   ],
+   "kwargs": {},
+   "result": "folder trust recorded (Claude Code 2, Grok Build 1)"
+  },
+  {
+   "name": "summary {'folders': ['a'], 'written': {'codex': 1}, 'kept': ['~/.claude.json is a link: left as it is', 'x']}",
+   "fn": "tinyguy.foldertrust.summary",
+   "args": [
+    {
+     "folders": [
+      "a"
+     ],
+     "written": {
+      "codex": 1
+     },
+     "kept": [
+      "~/.claude.json is a link: left as it is",
+      "x"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": "folder trust recorded (Codex CLI 1); ~/.claude.json is a link: left as it is; x"
+  },
+  {
+   "name": "summary {'folders': ['a'], 'written': {'claude': 0}, 'kept': ['why']}",
+   "fn": "tinyguy.foldertrust.summary",
+   "args": [
+    {
+     "folders": [
+      "a"
+     ],
+     "written": {
+      "claude": 0
+     },
+     "kept": [
+      "why"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": "folder trust: up to date (1 folder(s)); why"
+  },
+  {
+   "name": "summary {}",
+   "fn": "tinyguy.foldertrust.summary",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": "folder trust: up to date (0 folder(s))"
+  },
+  {
+   "name": "mine claude on names=None",
+   "fn": "tinyguy.foldertrust.mine",
+   "args": [],
+   "kwargs": {
+    "names": null
+   },
+   "setup": {
+    "config": {
+     "agents": {},
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web",
+     "projects/api",
+     "projects/mine",
+     "projects/tool",
+     "projects/solo",
+     "projects/shop",
+     "projects/mixed"
+    ],
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web",
+     "<home>/projects/api",
+     "<home>/projects/tool",
+     "<home>/projects/solo",
+     "<home>/projects/shop"
+    ],
+    "written": {
+     "claude": 5
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude.json": "{\n  \"projects\": {\n    \"<home>/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"<home>/projects/api\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"<home>/projects/tool\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"<home>/projects/solo\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"<home>/projects/shop\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}"
+    },
+    "modes": {
+     ".claude.json": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/api",
+     "projects/mine",
+     "projects/mixed",
+     "projects/shop",
+     "projects/solo",
+     "projects/tool",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "mine claude on names=['web']",
+   "fn": "tinyguy.foldertrust.mine",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "web"
+    ]
+   },
+   "setup": {
+    "config": {
+     "agents": {},
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web",
+     "projects/api",
+     "projects/mine",
+     "projects/tool",
+     "projects/solo",
+     "projects/shop",
+     "projects/mixed"
+    ],
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web",
+     "<home>/projects/shop"
+    ],
+    "written": {
+     "claude": 2
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude.json": "{\n  \"projects\": {\n    \"<home>/projects/web\": {\n      \"hasTrustDialogAccepted\": true\n    },\n    \"<home>/projects/shop\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  }\n}"
+    },
+    "modes": {
+     ".claude.json": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/api",
+     "projects/mine",
+     "projects/mixed",
+     "projects/shop",
+     "projects/solo",
+     "projects/tool",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "mine all off names=None",
+   "fn": "tinyguy.foldertrust.mine",
+   "args": [],
+   "kwargs": {
+    "names": null
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false
+     },
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web",
+     "projects/api",
+     "projects/mine",
+     "projects/tool",
+     "projects/solo",
+     "projects/shop",
+     "projects/mixed"
+    ],
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [],
+    "written": {},
+    "kept": []
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": [
+     "projects/api",
+     "projects/mine",
+     "projects/mixed",
+     "projects/shop",
+     "projects/solo",
+     "projects/tool",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "mine all off names=['web']",
+   "fn": "tinyguy.foldertrust.mine",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "web"
+    ]
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false
+     },
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web",
+     "projects/api",
+     "projects/mine",
+     "projects/tool",
+     "projects/solo",
+     "projects/shop",
+     "projects/mixed"
+    ],
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [],
+    "written": {},
+    "kept": []
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": [
+     "projects/api",
+     "projects/mine",
+     "projects/mixed",
+     "projects/shop",
+     "projects/solo",
+     "projects/tool",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "mine codex and grok names=None",
+   "fn": "tinyguy.foldertrust.mine",
+   "args": [],
+   "kwargs": {
+    "names": null
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false,
+      "codex": true,
+      "grok": true
+     },
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web",
+     "projects/api",
+     "projects/mine",
+     "projects/tool",
+     "projects/solo",
+     "projects/shop",
+     "projects/mixed"
+    ],
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web",
+     "<home>/projects/api",
+     "<home>/projects/tool",
+     "<home>/projects/solo",
+     "<home>/projects/shop"
+    ],
+    "written": {
+     "codex": 5,
+     "grok": 5
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "[projects.\"<home>/projects/web\"]\ntrust_level = \"trusted\"\n\n[projects.\"<home>/projects/api\"]\ntrust_level = \"trusted\"\n\n[projects.\"<home>/projects/tool\"]\ntrust_level = \"trusted\"\n\n[projects.\"<home>/projects/solo\"]\ntrust_level = \"trusted\"\n\n[projects.\"<home>/projects/shop\"]\ntrust_level = \"trusted\"\n",
+     ".grok/trusted_folders.toml": "[folders.\"<home>/projects/web\"]\ntrusted = true\ndecided_at = 1700000000\n\n[folders.\"<home>/projects/api\"]\ntrusted = true\ndecided_at = 1700000000\n\n[folders.\"<home>/projects/tool\"]\ntrusted = true\ndecided_at = 1700000000\n\n[folders.\"<home>/projects/solo\"]\ntrusted = true\ndecided_at = 1700000000\n\n[folders.\"<home>/projects/shop\"]\ntrusted = true\ndecided_at = 1700000000\n",
+     ".grok/trusted_folders.toml.lock": ""
+    },
+    "modes": {
+     ".codex/config.toml": "0600",
+     ".grok/trusted_folders.toml": "0600",
+     ".grok/trusted_folders.toml.lock": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/api",
+     "projects/mine",
+     "projects/mixed",
+     "projects/shop",
+     "projects/solo",
+     "projects/tool",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "mine codex and grok names=['web']",
+   "fn": "tinyguy.foldertrust.mine",
+   "args": [],
+   "kwargs": {
+    "names": [
+     "web"
+    ]
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false,
+      "codex": true,
+      "grok": true
+     },
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      },
+      {
+       "name": "api",
+       "repo": "Org/api",
+       "origin": "list"
+      },
+      {
+       "name": "mine",
+       "repo": "Me/mine",
+       "origin": "github"
+      },
+      {
+       "name": "tool",
+       "repo": "X/tool",
+       "origin": "given:a@example.com"
+      },
+      {
+       "name": "solo",
+       "repo": "Org/web",
+       "origin": "migrated"
+      }
+     ],
+     "groups": [
+      {
+       "name": "shop",
+       "members": [
+        "web",
+        "api"
+       ]
+      },
+      {
+       "name": "mixed",
+       "members": [
+        "mine",
+        "tool"
+       ]
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web",
+     "projects/api",
+     "projects/mine",
+     "projects/tool",
+     "projects/solo",
+     "projects/shop",
+     "projects/mixed"
+    ],
+    "time": 1700000000
+   },
+   "result": {
+    "folders": [
+     "<home>/projects/web",
+     "<home>/projects/shop"
+    ],
+    "written": {
+     "codex": 2,
+     "grok": 2
+    },
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "[projects.\"<home>/projects/web\"]\ntrust_level = \"trusted\"\n\n[projects.\"<home>/projects/shop\"]\ntrust_level = \"trusted\"\n",
+     ".grok/trusted_folders.toml": "[folders.\"<home>/projects/web\"]\ntrusted = true\ndecided_at = 1700000000\n\n[folders.\"<home>/projects/shop\"]\ntrusted = true\ndecided_at = 1700000000\n",
+     ".grok/trusted_folders.toml.lock": ""
+    },
+    "modes": {
+     ".codex/config.toml": "0600",
+     ".grok/trusted_folders.toml": "0600",
+     ".grok/trusted_folders.toml.lock": "0600"
+    },
+    "links": {},
+    "dirs": [
+     "projects/api",
+     "projects/mine",
+     "projects/mixed",
+     "projects/shop",
+     "projects/solo",
+     "projects/tool",
+     "projects/web"
+    ]
+   }
+  },
+  {
+   "name": "main ok",
+   "fn": "tinyguy.foldertrust.main",
+   "args": [
+    [
+     "mine"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web"
+    ],
+    "home_files": {},
+    "fail": null
+   },
+   "result": 0,
+   "stdout": "folder trust recorded (Claude Code 1)\n",
+   "stderr": ""
+  },
+  {
+   "name": "main names",
+   "fn": "tinyguy.foldertrust.main",
+   "args": [
+    [
+     "mine",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web"
+    ],
+    "home_files": {},
+    "fail": null
+   },
+   "result": 0,
+   "stdout": "folder trust recorded (Claude Code 1)\n",
+   "stderr": ""
+  },
+  {
+   "name": "main config error",
+   "fn": "tinyguy.foldertrust.main",
+   "args": [
+    [
+     "mine"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web"
+    ],
+    "home_files": {},
+    "fail": "config"
+   },
+   "result": 2,
+   "stdout": "",
+   "stderr": "folder trust: config.toml: domain is missing\n"
+  },
+  {
+   "name": "main list error",
+   "fn": "tinyguy.foldertrust.main",
+   "args": [
+    [
+     "mine"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web"
+    ],
+    "home_files": {},
+    "fail": "list"
+   },
+   "result": 2,
+   "stdout": "",
+   "stderr": "folder trust: ~/.tinyguy/list.json isn't JSON\n"
+  },
+  {
+   "name": "main kept exits 1",
+   "fn": "tinyguy.foldertrust.main",
+   "args": [
+    [
+     "mine"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web"
+    ],
+    "home_files": {
+     ".claude.json": "[1]"
+    },
+    "fail": "kept"
+   },
+   "result": 1,
+   "stdout": "folder trust: up to date (1 folder(s)); ~/.claude.json isn't a JSON object: left as it is\n",
+   "stderr": ""
+  },
+  {
+   "name": "main bad what",
+   "fn": "tinyguy.foldertrust.main",
+   "args": [
+    [
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "catalog": [
+      {
+       "repo": "Org/web",
+       "label": "Web"
+      },
+      {
+       "repo": "Org/api",
+       "label": "API"
+      },
+      {
+       "repo": "Org/gone",
+       "label": "Gone",
+       "removed_at": 9,
+       "removed_by": "admin@example.com"
+      }
+     ]
+    },
+    "list": {
+     "copies": [
+      {
+       "name": "web",
+       "repo": "Org/web",
+       "origin": "catalog"
+      }
+     ]
+    },
+    "home_dirs": [
+     "projects/web"
+    ],
+    "home_files": {},
+    "fail": null
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "stdout": "",
+   "stderr": "usage: tinyguy-foldertrust [-h] {mine} [names ...]\ntinyguy-foldertrust: error: argument what: invalid choice: 'nope' (choose from mine)\n"
+  }
+ ]
+}

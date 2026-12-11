@@ -1,0 +1,1395 @@
+{
+ "module": "dashboard/api_v1_agents.py, api_v1_copies.py, api_v1_sites.py (helpers)",
+ "notes": "Recorded by record.py with python3.12 under tests/hermetic.py; see record.py's docstring for the conventions (setup.people/tokens/now, setup.helper, $bytes_b64, $bytes_repeat, job ids, Date dropped).",
+ "cases": [
+  {
+   "name": "const api_v1_agents.WAIT_MAX",
+   "fn": "api_v1_agents.WAIT_MAX",
+   "args": [],
+   "kwargs": {},
+   "result": 600
+  },
+  {
+   "name": "const api_v1_agents.LINES_DEFAULT",
+   "fn": "api_v1_agents.LINES_DEFAULT",
+   "args": [],
+   "kwargs": {},
+   "result": 80
+  },
+  {
+   "name": "const api_v1_agents.LINES_MAX",
+   "fn": "api_v1_agents.LINES_MAX",
+   "args": [],
+   "kwargs": {},
+   "result": 2000
+  },
+  {
+   "name": "const api_v1_agents.TEXT_MAX",
+   "fn": "api_v1_agents.TEXT_MAX",
+   "args": [],
+   "kwargs": {},
+   "result": 16000
+  },
+  {
+   "name": "const api_v1_agents._ANSI_RE",
+   "fn": "api_v1_agents._ANSI_RE",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "$regex": "\\x1b\\[[0-?]*[ -/]*[@-~]|\\x1b\\][^\\x07\\x1b]*(?:\\x07|\\x1b\\\\)|\\x1b[@-Z\\\\-_]|[\\x00-\\x08\\x0b-\\x1f\\x7f]"
+   }
+  },
+  {
+   "name": "const agents.ORDER",
+   "fn": "agents.ORDER",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "claude",
+    "codex",
+    "grok",
+    "agy"
+   ]
+  },
+  {
+   "name": "const api_v1_copies.SOURCES",
+   "fn": "api_v1_copies.SOURCES",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "catalog",
+    "list",
+    "github"
+   ]
+  },
+  {
+   "name": "const api_v1_sites.ACTIONS",
+   "fn": "api_v1_sites.ACTIONS",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "start": "on",
+    "stop": "off",
+    "restart": "restart"
+   }
+  },
+  {
+   "name": "const api_v1_sites.LOG_LINES",
+   "fn": "api_v1_sites.LOG_LINES",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    200,
+    5000
+   ]
+  },
+  {
+   "name": "const api_v1_sites.RC_FIELDS",
+   "fn": "api_v1_sites.RC_FIELDS",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "on",
+    "state",
+    "session_name",
+    "agent",
+    "started_at",
+    "last_activity",
+    "url",
+    "group"
+   ]
+  },
+  {
+   "name": "strip_ansi ''",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "strip_ansi None",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "strip_ansi 'plain'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "plain"
+   ],
+   "kwargs": {},
+   "result": "plain"
+  },
+  {
+   "name": "strip_ansi '\\x1b[31mred\\x1b[0m'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b[31mred\u001b[0m"
+   ],
+   "kwargs": {},
+   "result": "red"
+  },
+  {
+   "name": "strip_ansi '\\x1b[1;2;3m'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b[1;2;3m"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "strip_ansi '\\x1b[?25l\\x1b[?25h'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b[?25l\u001b[?25h"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "strip_ansi '\\x1b]0;title\\x07after'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b]0;title\u0007after"
+   ],
+   "kwargs": {},
+   "result": "after"
+  },
+  {
+   "name": "strip_ansi '\\x1b]8;;https://example.com\\x1b\\\\link\\x1b]8;;\\x1b\\\\'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b]8;;https://example.com\u001b\\link\u001b]8;;\u001b\\"
+   ],
+   "kwargs": {},
+   "result": "link"
+  },
+  {
+   "name": "strip_ansi '\\x1bMup'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001bMup"
+   ],
+   "kwargs": {},
+   "result": "up"
+  },
+  {
+   "name": "strip_ansi '\\x1b7save\\x1b8'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b7save\u001b8"
+   ],
+   "kwargs": {},
+   "result": "7save8"
+  },
+  {
+   "name": "strip_ansi 'tab\\tnew\\nline'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "tab\tnew\nline"
+   ],
+   "kwargs": {},
+   "result": "tab\tnew\nline"
+  },
+  {
+   "name": "strip_ansi 'cr\\r\\nbell\\x07nul\\x00del\\x7f'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "cr\r\nbell\u0007nul\u0000del"
+   ],
+   "kwargs": {},
+   "result": "cr\nbellnuldel"
+  },
+  {
+   "name": "strip_ansi '\\x1b['",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b["
+   ],
+   "kwargs": {},
+   "result": "["
+  },
+  {
+   "name": "strip_ansi '\\x1b'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "strip_ansi '\\x1b]unterminated'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b]unterminated"
+   ],
+   "kwargs": {},
+   "result": "unterminated"
+  },
+  {
+   "name": "strip_ansi '\\x0bv\\x0cf'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u000bv\ff"
+   ],
+   "kwargs": {},
+   "result": "vf"
+  },
+  {
+   "name": "strip_ansi 'é ✓ \\u200b'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "é ✓ ​"
+   ],
+   "kwargs": {},
+   "result": "é ✓ ​"
+  },
+  {
+   "name": "strip_ansi '\\x1b[38;5;196mx\\x1b[48;2;1;2;3my'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b[38;5;196mx\u001b[48;2;1;2;3my"
+   ],
+   "kwargs": {},
+   "result": "xy"
+  },
+  {
+   "name": "strip_ansi '\\x1b(B\\x1b)0'",
+   "fn": "api_v1_agents.strip_ansi",
+   "args": [
+    "\u001b(B\u001b)0"
+   ],
+   "kwargs": {},
+   "result": "(B)0"
+  },
+  {
+   "name": "_int None wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    null,
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_int '' wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    "",
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_int 0 wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    0,
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_int 5 wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    5,
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "result": 5
+  },
+  {
+   "name": "_int 600 wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    600,
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "result": 600
+  },
+  {
+   "name": "_int 601 wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    601,
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "wait must be a number from 0 to 600",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "wait must be a number from 0 to 600"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int -1 wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    -1,
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "wait must be a number from 0 to 600",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "wait must be a number from 0 to 600"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int '5' wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    "5",
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "result": 5
+  },
+  {
+   "name": "_int ' 7 ' wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    " 7 ",
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "result": 7
+  },
+  {
+   "name": "_int 'abc' wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    "abc",
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "wait must be a number from 0 to 600",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "wait must be a number from 0 to 600"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int '-3' wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    "-3",
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "wait must be a number from 0 to 600",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "wait must be a number from 0 to 600"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int '1.5' wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    "1.5",
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "wait must be a number from 0 to 600",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "wait must be a number from 0 to 600"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int True wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    true,
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "wait must be a number from 0 to 600",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "wait must be a number from 0 to 600"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int False wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    false,
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "wait must be a number from 0 to 600",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "wait must be a number from 0 to 600"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int 3.0 wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    3.0,
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "wait must be a number from 0 to 600",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "wait must be a number from 0 to 600"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int '０' wait 0..600",
+   "fn": "api_v1_agents._int",
+   "args": [
+    "０",
+    "wait",
+    0,
+    600,
+    0
+   ],
+   "kwargs": {},
+   "result": 0
+  },
+  {
+   "name": "_int None lines 1..2000",
+   "fn": "api_v1_agents._int",
+   "args": [
+    null,
+    "lines",
+    1,
+    2000,
+    80
+   ],
+   "kwargs": {},
+   "result": 80
+  },
+  {
+   "name": "_int 0 lines 1..2000",
+   "fn": "api_v1_agents._int",
+   "args": [
+    0,
+    "lines",
+    1,
+    2000,
+    80
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "lines must be a number from 1 to 2000",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "lines must be a number from 1 to 2000"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int 1 lines 1..2000",
+   "fn": "api_v1_agents._int",
+   "args": [
+    1,
+    "lines",
+    1,
+    2000,
+    80
+   ],
+   "kwargs": {},
+   "result": 1
+  },
+  {
+   "name": "_int 2000 lines 1..2000",
+   "fn": "api_v1_agents._int",
+   "args": [
+    2000,
+    "lines",
+    1,
+    2000,
+    80
+   ],
+   "kwargs": {},
+   "result": 2000
+  },
+  {
+   "name": "_int 2001 lines 1..2000",
+   "fn": "api_v1_agents._int",
+   "args": [
+    2001,
+    "lines",
+    1,
+    2000,
+    80
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "lines must be a number from 1 to 2000",
+    "status": 400,
+    "code": "bad_request",
+    "body": {
+     "error": {
+      "code": "bad_request",
+      "message": "lines must be a number from 1 to 2000"
+     }
+    }
+   }
+  },
+  {
+   "name": "_int '80' lines 1..2000",
+   "fn": "api_v1_agents._int",
+   "args": [
+    "80",
+    "lines",
+    1,
+    2000,
+    80
+   ],
+   "kwargs": {},
+   "result": 80
+  },
+  {
+   "name": "_agent 'claude'",
+   "fn": "api_v1_agents._agent",
+   "args": [
+    {
+     "agent": "claude"
+    }
+   ],
+   "kwargs": {},
+   "result": "claude"
+  },
+  {
+   "name": "_agent 'codex'",
+   "fn": "api_v1_agents._agent",
+   "args": [
+    {
+     "agent": "codex"
+    }
+   ],
+   "kwargs": {},
+   "result": "codex"
+  },
+  {
+   "name": "_agent 'grok'",
+   "fn": "api_v1_agents._agent",
+   "args": [
+    {
+     "agent": "grok"
+    }
+   ],
+   "kwargs": {},
+   "result": "grok"
+  },
+  {
+   "name": "_agent 'agy'",
+   "fn": "api_v1_agents._agent",
+   "args": [
+    {
+     "agent": "agy"
+    }
+   ],
+   "kwargs": {},
+   "result": "agy"
+  },
+  {
+   "name": "_agent 'Claude'",
+   "fn": "api_v1_agents._agent",
+   "args": [
+    {
+     "agent": "Claude"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "'Claude' isn't an agent. The agents: claude, codex, grok, agy.",
+    "status": 404,
+    "code": "not_found",
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "'Claude' isn't an agent. The agents: claude, codex, grok, agy."
+     }
+    }
+   }
+  },
+  {
+   "name": "_agent ''",
+   "fn": "api_v1_agents._agent",
+   "args": [
+    {
+     "agent": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "'' isn't an agent. The agents: claude, codex, grok, agy.",
+    "status": 404,
+    "code": "not_found",
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "'' isn't an agent. The agents: claude, codex, grok, agy."
+     }
+    }
+   }
+  },
+  {
+   "name": "_agent 'gpt'",
+   "fn": "api_v1_agents._agent",
+   "args": [
+    {
+     "agent": "gpt"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "'gpt' isn't an agent. The agents: claude, codex, grok, agy.",
+    "status": 404,
+    "code": "not_found",
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "'gpt' isn't an agent. The agents: claude, codex, grok, agy."
+     }
+    }
+   }
+  },
+  {
+   "name": "_agent None",
+   "fn": "api_v1_agents._agent",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ApiError",
+    "message": "'' isn't an agent. The agents: claude, codex, grok, agy.",
+    "status": 404,
+    "code": "not_found",
+    "body": {
+     "error": {
+      "code": "not_found",
+      "message": "'' isn't an agent. The agents: claude, codex, grok, agy."
+     }
+    }
+   }
+  },
+  {
+   "name": "_entry minimal",
+   "fn": "api_v1_copies._entry",
+   "args": [
+    "x",
+    {},
+    {},
+    {},
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "x",
+    "repo": "",
+    "label": "",
+    "branch": "",
+    "cloned": false,
+    "dirty": 0,
+    "ahead": 0,
+    "last_commit": {},
+    "site": {
+     "state": "inactive",
+     "url": ""
+    }
+   }
+  },
+  {
+   "name": "_entry full",
+   "fn": "api_v1_copies._entry",
+   "args": [
+    "web",
+    {
+     "repo": "o/web",
+     "label": "Web",
+     "branch": "main",
+     "removed_at": 1700000000
+    },
+    {
+     "exists": true,
+     "ref": "dev",
+     "changed": "3",
+     "serve": "active",
+     "site": "https://web-pat.example.com",
+     "clone": {
+      "cloning": true
+     }
+    },
+    {
+     "branch": "feature",
+     "ahead": 2,
+     "last_commit": {
+      "sha": "abc"
+     }
+    },
+    "stack"
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "web",
+    "repo": "o/web",
+    "label": "Web",
+    "branch": "feature",
+    "cloned": true,
+    "dirty": 3,
+    "ahead": 2,
+    "last_commit": {
+     "sha": "abc"
+    },
+    "site": {
+     "state": "active",
+     "url": "https://web-pat.example.com"
+    },
+    "clone": {
+     "cloning": true
+    },
+    "group": "stack",
+    "removed_at": 1700000000
+   }
+  },
+  {
+   "name": "_entry branch from live ref",
+   "fn": "api_v1_copies._entry",
+   "args": [
+    "w",
+    {
+     "branch": "main"
+    },
+    {
+     "ref": "dev"
+    },
+    {},
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "w",
+    "repo": "",
+    "label": "",
+    "branch": "dev",
+    "cloned": false,
+    "dirty": 0,
+    "ahead": 0,
+    "last_commit": {},
+    "site": {
+     "state": "inactive",
+     "url": ""
+    }
+   }
+  },
+  {
+   "name": "_entry branch from the list",
+   "fn": "api_v1_copies._entry",
+   "args": [
+    "w",
+    {
+     "branch": "main"
+    },
+    {},
+    {
+     "branch": ""
+    },
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "w",
+    "repo": "",
+    "label": "",
+    "branch": "main",
+    "cloned": false,
+    "dirty": 0,
+    "ahead": 0,
+    "last_commit": {},
+    "site": {
+     "state": "inactive",
+     "url": ""
+    }
+   }
+  },
+  {
+   "name": "_entry nulls",
+   "fn": "api_v1_copies._entry",
+   "args": [
+    "w",
+    {},
+    {
+     "changed": null,
+     "exists": 0
+    },
+    {
+     "ahead": null,
+     "last_commit": null
+    },
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "w",
+    "repo": "",
+    "label": "",
+    "branch": "",
+    "cloned": false,
+    "dirty": 0,
+    "ahead": 0,
+    "last_commit": {},
+    "site": {
+     "state": "inactive",
+     "url": ""
+    }
+   }
+  },
+  {
+   "name": "_blockers {}",
+   "fn": "api_v1_copies._blockers",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": {
+    "git": true,
+    "working": 0,
+    "unpushed": {},
+    "stash": 0
+   }
+  },
+  {
+   "name": "_blockers {'git': False}",
+   "fn": "api_v1_copies._blockers",
+   "args": [
+    {
+     "git": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "git": false,
+    "working": 0,
+    "unpushed": {},
+    "stash": 0
+   }
+  },
+  {
+   "name": "_blockers {'working': '2', 'branches': {'a': '1', 'b': 0}, 'stash': None}",
+   "fn": "api_v1_copies._blockers",
+   "args": [
+    {
+     "working": "2",
+     "branches": {
+      "a": "1",
+      "b": 0
+     },
+     "stash": null
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "git": true,
+    "working": 2,
+    "unpushed": {
+     "a": 1,
+     "b": 0
+    },
+    "stash": 0
+   }
+  },
+  {
+   "name": "_blockers {'git': True, 'working': 0, 'branches': None, 'stash': 3, 'files': ['x']}",
+   "fn": "api_v1_copies._blockers",
+   "args": [
+    {
+     "git": true,
+     "working": 0,
+     "branches": null,
+     "stash": 3,
+     "files": [
+      "x"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "git": true,
+    "working": 0,
+    "unpushed": {},
+    "stash": 3
+   }
+  },
+  {
+   "name": "_rc_entry {}",
+   "fn": "api_v1_sites._rc_entry",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "_rc_entry {'on': True, 'state': 'idle', 'name': 'x', 'kind': 'copy', 'extra': 1}",
+   "fn": "api_v1_sites._rc_entry",
+   "args": [
+    {
+     "on": true,
+     "state": "idle",
+     "name": "x",
+     "kind": "copy",
+     "extra": 1
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "on": true,
+    "state": "idle"
+   }
+  },
+  {
+   "name": "_rc_entry {'on': 'on', 'state': 'state', 'session_name': 'session_name', 'agent': 'agent', 'started_at': 'started_at', 'last_activity': 'last_activity', 'url': 'url', 'group': 'group'}",
+   "fn": "api_v1_sites._rc_entry",
+   "args": [
+    {
+     "on": "on",
+     "state": "state",
+     "session_name": "session_name",
+     "agent": "agent",
+     "started_at": "started_at",
+     "last_activity": "last_activity",
+     "url": "url",
+     "group": "group"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "on": "on",
+    "state": "state",
+    "session_name": "session_name",
+    "agent": "agent",
+    "started_at": "started_at",
+    "last_activity": "last_activity",
+    "url": "url",
+    "group": "group"
+   }
+  },
+  {
+   "name": "_clone_follow failed",
+   "fn": "api_v1_copies._clone_follow",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "helper": {
+     "copies": {
+      "ok": true,
+      "copies": {
+       "x": {
+        "clone": {
+         "failed": "Repository not found"
+        }
+       }
+      }
+     }
+    },
+    "note": "the follow function called once: (state, output_tail, result)"
+   },
+   "result": {
+    "answer": [
+     "failed",
+     "Repository not found",
+     {
+      "failed": "Repository not found"
+     }
+    ],
+    "calls": [
+     {
+      "op": "copies"
+     }
+    ]
+   }
+  },
+  {
+   "name": "_clone_follow cloning with pct",
+   "fn": "api_v1_copies._clone_follow",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "helper": {
+     "copies": {
+      "ok": true,
+      "copies": {
+       "x": {
+        "clone": {
+         "cloning": true,
+         "phase": "Receiving",
+         "pct": 40
+        }
+       }
+      }
+     }
+    },
+    "note": "the follow function called once: (state, output_tail, result)"
+   },
+   "result": {
+    "answer": [
+     "running",
+     "Receiving 40",
+     {
+      "cloning": true,
+      "phase": "Receiving",
+      "pct": 40
+     }
+    ],
+    "calls": [
+     {
+      "op": "copies"
+     }
+    ]
+   }
+  },
+  {
+   "name": "_clone_follow cloning pct 0",
+   "fn": "api_v1_copies._clone_follow",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "helper": {
+     "copies": {
+      "ok": true,
+      "copies": {
+       "x": {
+        "clone": {
+         "cloning": true,
+         "phase": "Receiving",
+         "pct": 0
+        }
+       }
+      }
+     }
+    },
+    "note": "the follow function called once: (state, output_tail, result)"
+   },
+   "result": {
+    "answer": [
+     "running",
+     "Receiving 0",
+     {
+      "cloning": true,
+      "phase": "Receiving",
+      "pct": 0
+     }
+    ],
+    "calls": [
+     {
+      "op": "copies"
+     }
+    ]
+   }
+  },
+  {
+   "name": "_clone_follow cloning no phase",
+   "fn": "api_v1_copies._clone_follow",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "helper": {
+     "copies": {
+      "ok": true,
+      "copies": {
+       "x": {
+        "clone": {
+         "cloning": true
+        }
+       }
+      }
+     }
+    },
+    "note": "the follow function called once: (state, output_tail, result)"
+   },
+   "result": {
+    "answer": [
+     "running",
+     "",
+     {
+      "cloning": true
+     }
+    ],
+    "calls": [
+     {
+      "op": "copies"
+     }
+    ]
+   }
+  },
+  {
+   "name": "_clone_follow done",
+   "fn": "api_v1_copies._clone_follow",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "helper": {
+     "copies": {
+      "ok": true,
+      "copies": {
+       "x": {
+        "clone": {
+         "done": true,
+         "note": "cloned"
+        },
+        "ref": "main"
+       }
+      }
+     }
+    },
+    "note": "the follow function called once: (state, output_tail, result)"
+   },
+   "result": {
+    "answer": [
+     "done",
+     "cloned",
+     {
+      "name": "x",
+      "branch": "main"
+     }
+    ],
+    "calls": [
+     {
+      "op": "copies"
+     }
+    ]
+   }
+  },
+  {
+   "name": "_clone_follow exists without clone state",
+   "fn": "api_v1_copies._clone_follow",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "helper": {
+     "copies": {
+      "ok": true,
+      "copies": {
+       "x": {
+        "exists": true
+       }
+      }
+     }
+    },
+    "note": "the follow function called once: (state, output_tail, result)"
+   },
+   "result": {
+    "answer": [
+     "done",
+     "",
+     {
+      "name": "x",
+      "branch": ""
+     }
+    ],
+    "calls": [
+     {
+      "op": "copies"
+     }
+    ]
+   }
+  },
+  {
+   "name": "_clone_follow gone",
+   "fn": "api_v1_copies._clone_follow",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "helper": {
+     "copies": {
+      "ok": true,
+      "copies": {}
+     }
+    },
+    "note": "the follow function called once: (state, output_tail, result)"
+   },
+   "result": {
+    "answer": [
+     "failed",
+     "the clone stopped before it finished",
+     {}
+    ],
+    "calls": [
+     {
+      "op": "copies"
+     }
+    ]
+   }
+  },
+  {
+   "name": "_clone_follow not a copy",
+   "fn": "api_v1_copies._clone_follow",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "helper": {
+     "copies": {
+      "ok": true,
+      "copies": {
+       "y": {
+        "exists": true
+       }
+      }
+     }
+    },
+    "note": "the follow function called once: (state, output_tail, result)"
+   },
+   "result": {
+    "answer": [
+     "failed",
+     "the clone stopped before it finished",
+     {}
+    ],
+    "calls": [
+     {
+      "op": "copies"
+     }
+    ]
+   }
+  }
+ ]
+}

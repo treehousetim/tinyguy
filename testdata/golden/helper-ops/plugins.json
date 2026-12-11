@@ -1,0 +1,1438 @@
+{
+ "module": "tinyguy.provision",
+ "group": "plugins",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "plugin_call/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugin_call",
+   "args": [
+    {
+     "op": "plugin_call",
+     "id": "",
+     "name": "web",
+     "request": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_call/member/base",
+   "fn": "Helper.handle",
+   "op": "plugin_call",
+   "args": [
+    {
+     "op": "plugin_call",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "",
+     "name": "web",
+     "request": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a plugin id"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_call/member/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "plugin_call",
+   "args": [
+    {
+     "op": "plugin_call",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "abcdef012345",
+     "name": "web",
+     "request": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the plugin abcdef012345 isn't on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_call/member/id=\"web\"",
+   "fn": "Helper.handle",
+   "op": "plugin_call",
+   "args": [
+    {
+     "op": "plugin_call",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "web",
+     "name": "web",
+     "request": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the plugin web isn't on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_call/admin/base",
+   "fn": "Helper.handle",
+   "op": "plugin_call",
+   "args": [
+    {
+     "op": "plugin_call",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "",
+     "name": "web",
+     "request": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a plugin id"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_call/admin/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "plugin_call",
+   "args": [
+    {
+     "op": "plugin_call",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "abcdef012345",
+     "name": "web",
+     "request": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the plugin abcdef012345 isn't on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_call/admin/id=\"web\"",
+   "fn": "Helper.handle",
+   "op": "plugin_call",
+   "args": [
+    {
+     "op": "plugin_call",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "web",
+     "name": "web",
+     "request": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the plugin web isn't on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_call/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugin_call",
+   "args": [
+    {
+     "op": "plugin_call",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "id": "",
+     "name": "web",
+     "request": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_call/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugin_call",
+   "args": [
+    {
+     "op": "plugin_call",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "id": "",
+     "name": "web",
+     "request": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_file/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugin_file",
+   "args": [
+    {
+     "op": "plugin_file",
+     "copy": "web",
+     "id": "",
+     "path": "README.md",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_file/member/base",
+   "fn": "Helper.handle",
+   "op": "plugin_file",
+   "args": [
+    {
+     "op": "plugin_file",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "copy": "web",
+     "id": "",
+     "path": "README.md",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a plugin id"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_file/member/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "plugin_file",
+   "args": [
+    {
+     "op": "plugin_file",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "copy": "web",
+     "id": "abcdef012345",
+     "path": "README.md",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the plugin abcdef012345 isn't on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_file/member/id=\"web\"",
+   "fn": "Helper.handle",
+   "op": "plugin_file",
+   "args": [
+    {
+     "op": "plugin_file",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "copy": "web",
+     "id": "web",
+     "path": "README.md",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the plugin web isn't on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_file/admin/base",
+   "fn": "Helper.handle",
+   "op": "plugin_file",
+   "args": [
+    {
+     "op": "plugin_file",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "copy": "web",
+     "id": "",
+     "path": "README.md",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a plugin id"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_file/admin/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "plugin_file",
+   "args": [
+    {
+     "op": "plugin_file",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "copy": "web",
+     "id": "abcdef012345",
+     "path": "README.md",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the plugin abcdef012345 isn't on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_file/admin/id=\"web\"",
+   "fn": "Helper.handle",
+   "op": "plugin_file",
+   "args": [
+    {
+     "op": "plugin_file",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "copy": "web",
+     "id": "web",
+     "path": "README.md",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the plugin web isn't on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_file/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugin_file",
+   "args": [
+    {
+     "op": "plugin_file",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "copy": "web",
+     "id": "",
+     "path": "README.md",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugin_file/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugin_file",
+   "args": [
+    {
+     "op": "plugin_file",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "copy": "web",
+     "id": "",
+     "path": "README.md",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_check/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugins_check",
+   "args": [
+    {
+     "op": "plugins_check"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_check/member/base",
+   "fn": "Helper.handle",
+   "op": "plugins_check",
+   "args": [
+    {
+     "op": "plugins_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_check/admin/base",
+   "fn": "Helper.handle",
+   "op": "plugins_check",
+   "args": [
+    {
+     "op": "plugins_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_check/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugins_check",
+   "args": [
+    {
+     "op": "plugins_check",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_check/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugins_check",
+   "args": [
+    {
+     "op": "plugins_check",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_install/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugins_install",
+   "args": [
+    {
+     "op": "plugins_install",
+     "commit": "",
+     "id": "",
+     "source": "https://example.com/plugins.git",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_install/member/base",
+   "fn": "Helper.handle",
+   "op": "plugins_install",
+   "args": [
+    {
+     "op": "plugins_install",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "commit": "",
+     "id": "",
+     "source": "https://example.com/plugins.git",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_install/admin/base",
+   "fn": "Helper.handle",
+   "op": "plugins_install",
+   "args": [
+    {
+     "op": "plugins_install",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "commit": "",
+     "id": "",
+     "source": "https://example.com/plugins.git",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a plugin id"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_install/admin/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "plugins_install",
+   "args": [
+    {
+     "op": "plugins_install",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "commit": "",
+     "id": "abcdef012345",
+     "source": "https://example.com/plugins.git",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't one of this machine's plugin sources"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_install/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugins_install",
+   "args": [
+    {
+     "op": "plugins_install",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "commit": "",
+     "id": "",
+     "source": "https://example.com/plugins.git",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_install/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugins_install",
+   "args": [
+    {
+     "op": "plugins_install",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "commit": "",
+     "id": "",
+     "source": "https://example.com/plugins.git",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_list/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugins_list",
+   "args": [
+    {
+     "op": "plugins_list"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_list/member/base",
+   "fn": "Helper.handle",
+   "op": "plugins_list",
+   "args": [
+    {
+     "op": "plugins_list",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_list/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugins_list",
+   "args": [
+    {
+     "op": "plugins_list",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_list/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugins_list",
+   "args": [
+    {
+     "op": "plugins_list",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_on/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugins_on",
+   "args": [
+    {
+     "op": "plugins_on",
+     "id": "",
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_on/member/base",
+   "fn": "Helper.handle",
+   "op": "plugins_on",
+   "args": [
+    {
+     "op": "plugins_on",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "",
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_on/admin/base",
+   "fn": "Helper.handle",
+   "op": "plugins_on",
+   "args": [
+    {
+     "op": "plugins_on",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "",
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a plugin id"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_on/admin/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "plugins_on",
+   "args": [
+    {
+     "op": "plugins_on",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "abcdef012345",
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "abcdef012345 isn't installed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_on/admin/id=\"web\"",
+   "fn": "Helper.handle",
+   "op": "plugins_on",
+   "args": [
+    {
+     "op": "plugins_on",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "web",
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "web isn't installed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_on/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugins_on",
+   "args": [
+    {
+     "op": "plugins_on",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "id": "",
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_on/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugins_on",
+   "args": [
+    {
+     "op": "plugins_on",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "id": "",
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_remove/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugins_remove",
+   "args": [
+    {
+     "op": "plugins_remove",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_remove/member/base",
+   "fn": "Helper.handle",
+   "op": "plugins_remove",
+   "args": [
+    {
+     "op": "plugins_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_remove/admin/base",
+   "fn": "Helper.handle",
+   "op": "plugins_remove",
+   "args": [
+    {
+     "op": "plugins_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a plugin id"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_remove/admin/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "plugins_remove",
+   "args": [
+    {
+     "op": "plugins_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "abcdef012345"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "abcdef012345 isn't installed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_remove/admin/id=\"web\"",
+   "fn": "Helper.handle",
+   "op": "plugins_remove",
+   "args": [
+    {
+     "op": "plugins_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "web isn't installed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_remove/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugins_remove",
+   "args": [
+    {
+     "op": "plugins_remove",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_remove/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugins_remove",
+   "args": [
+    {
+     "op": "plugins_remove",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "id": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_settings/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugins_settings",
+   "args": [
+    {
+     "op": "plugins_settings",
+     "id": "",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_settings/member/base",
+   "fn": "Helper.handle",
+   "op": "plugins_settings",
+   "args": [
+    {
+     "op": "plugins_settings",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_settings/admin/base",
+   "fn": "Helper.handle",
+   "op": "plugins_settings",
+   "args": [
+    {
+     "op": "plugins_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a plugin id"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_settings/admin/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "plugins_settings",
+   "args": [
+    {
+     "op": "plugins_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "abcdef012345",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "abcdef012345 isn't installed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_settings/admin/id=\"web\"",
+   "fn": "Helper.handle",
+   "op": "plugins_settings",
+   "args": [
+    {
+     "op": "plugins_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "web",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "web isn't installed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_settings/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugins_settings",
+   "args": [
+    {
+     "op": "plugins_settings",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "id": "",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_settings/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugins_settings",
+   "args": [
+    {
+     "op": "plugins_settings",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "id": "",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_sources/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugins_sources",
+   "args": [
+    {
+     "op": "plugins_sources",
+     "sources": [
+      "https://example.com/plugins.git"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_sources/member/base",
+   "fn": "Helper.handle",
+   "op": "plugins_sources",
+   "args": [
+    {
+     "op": "plugins_sources",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "sources": [
+      "https://example.com/plugins.git"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_sources/admin/base",
+   "fn": "Helper.handle",
+   "op": "plugins_sources",
+   "args": [
+    {
+     "op": "plugins_sources",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "sources": [
+      "https://example.com/plugins.git"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "sources": [
+     "https://example.com/plugins"
+    ],
+    "changed": true
+   },
+   "files_changed": {
+    "m.toml": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n\n[plugins]\nsources = [\"https://example.com/plugins\"]\non = []\n",
+    "m.toml.bak": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n"
+   }
+  },
+  {
+   "name": "plugins_sources/admin/sources=[]",
+   "fn": "Helper.handle",
+   "op": "plugins_sources",
+   "args": [
+    {
+     "op": "plugins_sources",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "sources": []
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "sources": [],
+    "changed": true
+   },
+   "files_changed": {
+    "m.toml": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n\n[plugins]\nsources = []\non = []\n",
+    "m.toml.bak": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n"
+   }
+  },
+  {
+   "name": "plugins_sources/admin/sources=\"x\"",
+   "fn": "Helper.handle",
+   "op": "plugins_sources",
+   "args": [
+    {
+     "op": "plugins_sources",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "sources": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "[plugins] sources must be a list of git addresses (https://... or file:///...)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_sources/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugins_sources",
+   "args": [
+    {
+     "op": "plugins_sources",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "sources": [
+      "https://example.com/plugins.git"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_sources/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugins_sources",
+   "args": [
+    {
+     "op": "plugins_sources",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "sources": [
+      "https://example.com/plugins.git"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_update/anon/base",
+   "fn": "Helper.handle",
+   "op": "plugins_update",
+   "args": [
+    {
+     "op": "plugins_update",
+     "commit": "",
+     "id": "",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_update/member/base",
+   "fn": "Helper.handle",
+   "op": "plugins_update",
+   "args": [
+    {
+     "op": "plugins_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "commit": "",
+     "id": "",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_update/admin/base",
+   "fn": "Helper.handle",
+   "op": "plugins_update",
+   "args": [
+    {
+     "op": "plugins_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "commit": "",
+     "id": "",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a plugin id"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_update/admin/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "plugins_update",
+   "args": [
+    {
+     "op": "plugins_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "commit": "",
+     "id": "abcdef012345",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "abcdef012345 isn't installed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_update/admin/id=\"web\"",
+   "fn": "Helper.handle",
+   "op": "plugins_update",
+   "args": [
+    {
+     "op": "plugins_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "commit": "",
+     "id": "web",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "web isn't installed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_update/invited/base",
+   "fn": "Helper.handle",
+   "op": "plugins_update",
+   "args": [
+    {
+     "op": "plugins_update",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "commit": "",
+     "id": "",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "plugins_update/stranger/base",
+   "fn": "Helper.handle",
+   "op": "plugins_update",
+   "args": [
+    {
+     "op": "plugins_update",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "commit": "",
+     "id": "",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  }
+ ]
+}

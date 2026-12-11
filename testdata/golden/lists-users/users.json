@@ -1,0 +1,6977 @@
+{
+ "module": "tinyguy.users",
+ "source": "lib/tinyguy/users.py",
+ "note": "Golden cases for lib/tinyguy/users.py. secrets.token_urlsafe(24) is patched to return 'CODE-24-fixed' in invite cases; the invite_hash is sha256 of that. time.time() is 1765000000 and TZ=UTC. users.main runs as a non-root account (changes refused) with USERS_FILE patched; config comes from config/TEMPLATE.toml.example via tests/hermetic.py.",
+ "cases": [
+  {
+   "name": "suggest_unix 'alice.smith@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "alice.smith@example.com"
+   ],
+   "kwargs": {},
+   "result": "alice-smith"
+  },
+  {
+   "name": "suggest_unix 'Bob@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "Bob@example.com"
+   ],
+   "kwargs": {},
+   "result": "bob"
+  },
+  {
+   "name": "suggest_unix '123@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "123@example.com"
+   ],
+   "kwargs": {},
+   "result": "u-123"
+  },
+  {
+   "name": "suggest_unix '_x_@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "_x_@example.com"
+   ],
+   "kwargs": {},
+   "result": "x"
+  },
+  {
+   "name": "suggest_unix 'a+b@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "a+b@example.com"
+   ],
+   "kwargs": {},
+   "result": "a-b"
+  },
+  {
+   "name": "suggest_unix 'noat'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "noat"
+   ],
+   "kwargs": {},
+   "result": "noat"
+  },
+  {
+   "name": "suggest_unix '@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "@example.com"
+   ],
+   "kwargs": {},
+   "result": "u"
+  },
+  {
+   "name": "suggest_unix '---@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "---@example.com"
+   ],
+   "kwargs": {},
+   "result": "u"
+  },
+  {
+   "name": "suggest_unix 'é@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "é@example.com"
+   ],
+   "kwargs": {},
+   "result": "u"
+  },
+  {
+   "name": "suggest_unix 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com"
+   ],
+   "kwargs": {},
+   "result": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "suggest_unix 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b@example'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b@example.com"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "suggest_unix 'user@github'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "user@github"
+   ],
+   "kwargs": {},
+   "result": "user"
+  },
+  {
+   "name": "suggest_unix 'Ünïcode.Name@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "Ünïcode.Name@example.com"
+   ],
+   "kwargs": {},
+   "result": "n-code-name"
+  },
+  {
+   "name": "suggest_unix 'a..b@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "a..b@example.com"
+   ],
+   "kwargs": {},
+   "result": "a-b"
+  },
+  {
+   "name": "suggest_unix '9lives@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "9lives@example.com"
+   ],
+   "kwargs": {},
+   "result": "u-9lives"
+  },
+  {
+   "name": "suggest_unix '-lead@example.com'",
+   "fn": "users.suggest_unix",
+   "args": [
+    "-lead@example.com"
+   ],
+   "kwargs": {},
+   "result": "lead"
+  },
+  {
+   "name": "suggest_unix ''",
+   "fn": "users.suggest_unix",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": "u"
+  },
+  {
+   "name": "validate ok",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "validate ok active admin",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "pat",
+     "role": "admin",
+     "status": "active",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "validate login upper",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "Pat@example.com",
+     "unix": "pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'Pat@example.com' isn't a Tailscale login (lower-case, like name@example.com)"
+   }
+  },
+  {
+   "name": "validate login no at",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat",
+     "unix": "pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'pat' isn't a Tailscale login (lower-case, like name@example.com)"
+   }
+  },
+  {
+   "name": "validate login space",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "p at@example.com",
+     "unix": "pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'p at@example.com' isn't a Tailscale login (lower-case, like name@example.com)"
+   }
+  },
+  {
+   "name": "validate login two ats",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "a@b@example.com",
+     "unix": "pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'a@b@example.com' isn't a Tailscale login (lower-case, like name@example.com)"
+   }
+  },
+  {
+   "name": "validate login empty",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "",
+     "unix": "pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'' isn't a Tailscale login (lower-case, like name@example.com)"
+   }
+  },
+  {
+   "name": "validate unix upper",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "Pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'Pat' isn't a valid account name (a-z, 0-9, '-', starting with a letter)"
+   }
+  },
+  {
+   "name": "validate unix starts with digit",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "1pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'1pat' isn't a valid account name (a-z, 0-9, '-', starting with a letter)"
+   }
+  },
+  {
+   "name": "validate unix too long",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "pppppppppppppppppppppppppppppppp",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'pppppppppppppppppppppppppppppppp' isn't a valid account name (a-z, 0-9, '-', starting with a letter)"
+   }
+  },
+  {
+   "name": "validate unix 31 ok",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "ppppppppppppppppppppppppppppppp",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "validate unix underscore",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "p_t",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'p_t' isn't a valid account name (a-z, 0-9, '-', starting with a letter)"
+   }
+  },
+  {
+   "name": "validate unix empty",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'' isn't a valid account name (a-z, 0-9, '-', starting with a letter)"
+   }
+  },
+  {
+   "name": "validate reserved admin",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "admin",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'admin' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved backup",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "backup",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'backup' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved bin",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "bin",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'bin' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved daemon",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "daemon",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'daemon' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved docker",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "docker",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'docker' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved games",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "games",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'games' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved irc",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "irc",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'irc' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved list",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "list",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'list' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved lp",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "lp",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'lp' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved mail",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "mail",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'mail' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved man",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "man",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'man' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved messagebus",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "messagebus",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'messagebus' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved news",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "news",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'news' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved nobody",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "nobody",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'nobody' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved print",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "print",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'print' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved proxy",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "proxy",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'proxy' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved root",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "root",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'root' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved sshd",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "sshd",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'sshd' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved sudo",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "sudo",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'sudo' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved sync",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "sync",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'sync' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved sys",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "sys",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'sys' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved systemd-network",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "systemd-network",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'systemd-network' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved systemd-resolve",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "systemd-resolve",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'systemd-resolve' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved tinyguy",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "tinyguy",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'tinyguy' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved uucp",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "uucp",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'uucp' is reserved"
+   }
+  },
+  {
+   "name": "validate reserved www-data",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "www-data",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'www-data' is reserved"
+   }
+  },
+  {
+   "name": "validate admin_account reserved",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {
+    "admin_account": "pat"
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "'pat' is reserved"
+   }
+  },
+  {
+   "name": "validate admin_account other ok",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {
+    "admin_account": "tinyguy2"
+   },
+   "result": null
+  },
+  {
+   "name": "validate bad role",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "pat",
+     "role": "owner",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "role must be one of admin, member"
+   }
+  },
+  {
+   "name": "validate bad status",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "pat@example.com",
+     "unix": "pat",
+     "role": "member",
+     "status": "gone",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "status must be one of active, invited, revoked"
+   }
+  },
+  {
+   "name": "validate login before unix",
+   "fn": "users.validate",
+   "args": [
+    {
+     "login": "BAD",
+     "unix": "root",
+     "role": "x",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'BAD' isn't a Tailscale login (lower-case, like name@example.com)"
+   }
+  },
+  {
+   "name": "User.is_admin admin active",
+   "fn": "users.User.is_admin",
+   "args": [
+    {
+     "login": "a@example.com",
+     "unix": "a",
+     "role": "admin",
+     "status": "active",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "User.is_admin admin invited",
+   "fn": "users.User.is_admin",
+   "args": [
+    {
+     "login": "a@example.com",
+     "unix": "a",
+     "role": "admin",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "User.is_admin admin revoked",
+   "fn": "users.User.is_admin",
+   "args": [
+    {
+     "login": "a@example.com",
+     "unix": "a",
+     "role": "admin",
+     "status": "revoked",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "User.is_admin member active",
+   "fn": "users.User.is_admin",
+   "args": [
+    {
+     "login": "a@example.com",
+     "unix": "a",
+     "role": "member",
+     "status": "active",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "User.is_admin member invited",
+   "fn": "users.User.is_admin",
+   "args": [
+    {
+     "login": "a@example.com",
+     "unix": "a",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "User.is_admin member revoked",
+   "fn": "users.User.is_admin",
+   "args": [
+    {
+     "login": "a@example.com",
+     "unix": "a",
+     "role": "member",
+     "status": "revoked",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "Registry.load missing",
+   "fn": "users.Registry.load",
+   "args": [
+    "<DIR>/users.json"
+   ],
+   "kwargs": {},
+   "result": {
+    "users": []
+   }
+  },
+  {
+   "name": "Registry.load file",
+   "fn": "users.Registry.load",
+   "args": [
+    "<DIR>/users.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{\"users\": [{\"login\": \"tim@example.com\", \"unix\": \"tim\", \"role\": \"admin\", \"status\": \"active\", \"name\": \"Tim\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"mem@example.com\", \"unix\": \"mem\", \"role\": \"member\", \"status\": \"active\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000, \"extra\": \"dropped\"}]}"
+    }
+   },
+   "result": {
+    "users": [
+     {
+      "login": "tim@example.com",
+      "unix": "tim",
+      "role": "admin",
+      "status": "active",
+      "name": "Tim",
+      "invite_hash": "",
+      "invite_expires": 0,
+      "created": 1700000000,
+      "is_admin": true
+     },
+     {
+      "login": "mem@example.com",
+      "unix": "mem",
+      "role": "member",
+      "status": "active",
+      "name": "",
+      "invite_hash": "",
+      "invite_expires": 0,
+      "created": 1700000000,
+      "is_admin": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "Registry.load no users key",
+   "fn": "users.Registry.load",
+   "args": [
+    "<DIR>/users.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{}"
+    }
+   },
+   "result": {
+    "users": []
+   }
+  },
+  {
+   "name": "Registry.load bad JSON",
+   "fn": "users.Registry.load",
+   "args": [
+    "<DIR>/users.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "nope"
+    }
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "<DIR>/users.json: Expecting value: line 1 column 1 (char 0)"
+   }
+  },
+  {
+   "name": "Registry.load folder",
+   "fn": "users.Registry.load",
+   "args": [
+    "<DIR>/users.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "dirs": [
+     "users.json"
+    ]
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "<DIR>/users.json: [Errno 21] Is a directory: '<DIR>/users.json'"
+   }
+  },
+  {
+   "name": "Registry.load missing required field",
+   "fn": "users.Registry.load",
+   "args": [
+    "<DIR>/users.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{\"users\": [{\"login\": \"a@example.com\"}]}"
+    }
+   },
+   "error": {
+    "type": "TypeError",
+    "message": "User.__init__() missing 1 required positional argument: 'unix'"
+   }
+  },
+  {
+   "name": "Registry.save",
+   "fn": "users.Registry.save",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ],
+     "path": "<DIR>/etc/users.json"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "files_after": {
+     "etc/users.json": {
+      "text": "{\n  \"users\": [\n    {\n      \"login\": \"tim@example.com\",\n      \"unix\": \"tim\",\n      \"role\": \"admin\",\n      \"status\": \"active\",\n      \"name\": \"Tim\",\n      \"invite_hash\": \"\",\n      \"invite_expires\": 0,\n      \"created\": 1700000000\n    },\n    {\n      \"login\": \"pat@example.com\",\n      \"unix\": \"pat\",\n      \"role\": \"member\",\n      \"status\": \"invited\",\n      \"name\": \"\",\n      \"invite_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\",\n      \"invite_expires\": 1765000100,\n      \"created\": 1700000000\n    },\n    {\n      \"login\": \"gone@example.com\",\n      \"unix\": \"gone\",\n      \"role\": \"member\",\n      \"status\": \"revoked\",\n      \"name\": \"\",\n      \"invite_hash\": \"\",\n      \"invite_expires\": 0,\n      \"created\": 1700000000\n    },\n    {\n      \"login\": \"mem@example.com\",\n      \"unix\": \"mem\",\n      \"role\": \"member\",\n      \"status\": \"active\",\n      \"name\": \"\",\n      \"invite_hash\": \"\",\n      \"invite_expires\": 0,\n      \"created\": 1700000000\n    }\n  ]\n}\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "Registry.save empty",
+   "fn": "users.Registry.save",
+   "args": [
+    {
+     "users": []
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "files_after": {
+     "users.json": {
+      "text": "{\n  \"users\": []\n}\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "by_login exact",
+   "fn": "users.Registry.by_login",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "tim@example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "tim@example.com",
+     "unix": "tim",
+     "role": "admin",
+     "status": "active",
+     "name": "Tim",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": true
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "by_login lowercases",
+   "fn": "users.Registry.by_login",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "TIM@Example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "tim@example.com",
+     "unix": "tim",
+     "role": "admin",
+     "status": "active",
+     "name": "Tim",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": true
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "by_login missing",
+   "fn": "users.Registry.by_login",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "x@example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": null,
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "by_unix found",
+   "fn": "users.Registry.by_unix",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "pat"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "pat@example.com",
+     "unix": "pat",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "invite_expires": 1765000100,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "by_unix case-sensitive",
+   "fn": "users.Registry.by_unix",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "PAT"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": null,
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "has_active_admin yes",
+   "fn": "users.Registry.has_active_admin",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "return": true,
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "has_active_admin no",
+   "fn": "users.Registry.has_active_admin",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "return": false,
+    "registry": {
+     "users": [
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "has_active_admin revoked admin",
+   "fn": "users.Registry.has_active_admin",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "a@example.com",
+       "unix": "a",
+       "role": "admin",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "b@example.com",
+       "unix": "b",
+       "role": "admin",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "return": false,
+    "registry": {
+     "users": [
+      {
+       "login": "a@example.com",
+       "unix": "a",
+       "role": "admin",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "b@example.com",
+       "unix": "b",
+       "role": "admin",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "has_active_admin empty",
+   "fn": "users.Registry.has_active_admin",
+   "args": [
+    {
+     "users": []
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "return": false,
+    "registry": {
+     "users": []
+    }
+   }
+  },
+  {
+   "name": "add ok",
+   "fn": "users.Registry.add",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    {
+     "login": "new@example.com",
+     "unix": "newbie",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "new@example.com",
+     "unix": "newbie",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "new@example.com",
+       "unix": "newbie",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "add login listed",
+   "fn": "users.Registry.add",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    {
+     "login": "tim@example.com",
+     "unix": "tim2",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "tim@example.com is already listed"
+   }
+  },
+  {
+   "name": "add unix taken",
+   "fn": "users.Registry.add",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    {
+     "login": "tim2@example.com",
+     "unix": "tim",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "account tim is already taken"
+   }
+  },
+  {
+   "name": "add invalid",
+   "fn": "users.Registry.add",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    {
+     "login": "x@example.com",
+     "unix": "root",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "'root' is reserved"
+   }
+  },
+  {
+   "name": "add admin_account",
+   "fn": "users.Registry.add",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    {
+     "login": "x@example.com",
+     "unix": "tinyguy2",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000
+    }
+   ],
+   "kwargs": {
+    "admin_account": "tinyguy2"
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "'tinyguy2' is reserved"
+   }
+  },
+  {
+   "name": "invite new",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "  New.Person@Example.com "
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "result": {
+    "return": {
+     "user": {
+      "login": "new.person@example.com",
+      "unix": "new-person",
+      "role": "member",
+      "status": "invited",
+      "name": "",
+      "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+      "invite_expires": 1765172800,
+      "created": 1765000000,
+      "is_admin": false
+     },
+     "code": "CODE-24-fixed"
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "new.person@example.com",
+       "unix": "new-person",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765172800,
+       "created": 1765000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "invite new admin with unix",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "boss@example.com",
+    "boss",
+    "admin"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "result": {
+    "return": {
+     "user": {
+      "login": "boss@example.com",
+      "unix": "boss",
+      "role": "admin",
+      "status": "invited",
+      "name": "",
+      "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+      "invite_expires": 1765172800,
+      "created": 1765000000,
+      "is_admin": false
+     },
+     "code": "CODE-24-fixed"
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "boss@example.com",
+       "unix": "boss",
+       "role": "admin",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765172800,
+       "created": 1765000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "invite again refreshes code",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "pat@example.com"
+   ],
+   "kwargs": {
+    "now": 1765000005
+   },
+   "result": {
+    "return": {
+     "user": {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "status": "invited",
+      "name": "",
+      "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+      "invite_expires": 1765172805,
+      "created": 1700000000,
+      "is_admin": false
+     },
+     "code": "CODE-24-fixed"
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765172805,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "invite revoked re-invites",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "gone@example.com"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "result": {
+    "return": {
+     "user": {
+      "login": "gone@example.com",
+      "unix": "gone",
+      "role": "member",
+      "status": "invited",
+      "name": "",
+      "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+      "invite_expires": 1765172800,
+      "created": 1700000000,
+      "is_admin": false
+     },
+     "code": "CODE-24-fixed"
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765172800,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "invite active refused",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "mem@example.com"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "mem@example.com is already set up (mem)"
+   }
+  },
+  {
+   "name": "invite bad login",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "nope"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "'nope' isn't a Tailscale login (lower-case, like name@example.com)"
+   }
+  },
+  {
+   "name": "invite suggested unix reserved",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "root@example.com"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "'root' is reserved"
+   }
+  },
+  {
+   "name": "invite suggested unix taken",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "tim@other.example.com"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "account tim is already taken"
+   }
+  },
+  {
+   "name": "invite admin_account",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "tg@example.com",
+    "tg"
+   ],
+   "kwargs": {
+    "admin_account": "tg",
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "'tg' is reserved"
+   }
+  },
+  {
+   "name": "invite bad role",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "r@example.com"
+   ],
+   "kwargs": {
+    "role": "owner",
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "role must be one of admin, member"
+   }
+  },
+  {
+   "name": "invite now from clock",
+   "fn": "users.Registry.invite",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "clock@example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "user": {
+      "login": "clock@example.com",
+      "unix": "clock",
+      "role": "member",
+      "status": "invited",
+      "name": "",
+      "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+      "invite_expires": 1765172800,
+      "created": 1765000000,
+      "is_admin": false
+     },
+     "code": "CODE-24-fixed"
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "clock@example.com",
+       "unix": "clock",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765172800,
+       "created": 1765000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "redeem ok",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "inv@example.com",
+    "CODE-24-fixed"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "result": {
+    "return": {
+     "login": "inv@example.com",
+     "unix": "inv",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+     "invite_expires": 1765000010,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "redeem ok at expiry",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "inv@example.com",
+    "CODE-24-fixed"
+   ],
+   "kwargs": {
+    "now": 1765000010
+   },
+   "result": {
+    "return": {
+     "login": "inv@example.com",
+     "unix": "inv",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+     "invite_expires": 1765000010,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "redeem uppercase login",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "INV@example.com",
+    "CODE-24-fixed"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "result": {
+    "return": {
+     "login": "inv@example.com",
+     "unix": "inv",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+     "invite_expires": 1765000010,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "redeem expired",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "inv@example.com",
+    "CODE-24-fixed"
+   ],
+   "kwargs": {
+    "now": 1765000011
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "this invite has expired; ask an admin for a new one"
+   }
+  },
+  {
+   "name": "redeem wrong code",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "inv@example.com",
+    "wrong"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "that invite code isn't right"
+   }
+  },
+  {
+   "name": "redeem expired checked before code",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "inv@example.com",
+    "wrong"
+   ],
+   "kwargs": {
+    "now": 1765000099
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "this invite has expired; ask an admin for a new one"
+   }
+  },
+  {
+   "name": "redeem not listed",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "x@example.com",
+    "CODE-24-fixed"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "there's no open invite for this login"
+   }
+  },
+  {
+   "name": "redeem active",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "mem@example.com",
+    "CODE-24-fixed"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "there's no open invite for this login"
+   }
+  },
+  {
+   "name": "redeem revoked",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "gone@example.com",
+    "CODE-24-fixed"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "there's no open invite for this login"
+   }
+  },
+  {
+   "name": "redeem no hash",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "nohash@example.com",
+    "CODE-24-fixed"
+   ],
+   "kwargs": {
+    "now": 1765000000
+   },
+   "error": {
+    "type": "UsersError",
+    "message": "there's no open invite for this login"
+   }
+  },
+  {
+   "name": "redeem now from clock",
+   "fn": "users.Registry.redeem",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "inv@example.com",
+    "CODE-24-fixed"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "inv@example.com",
+     "unix": "inv",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+     "invite_expires": 1765000010,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "activate",
+   "fn": "users.Registry.activate",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "inv@example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "inv@example.com",
+     "unix": "inv",
+     "role": "member",
+     "status": "active",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "activate revoked",
+   "fn": "users.Registry.activate",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "gone@example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "gone@example.com",
+     "unix": "gone",
+     "role": "member",
+     "status": "active",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "activate missing",
+   "fn": "users.Registry.activate",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "x@example.com"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "x@example.com isn't listed"
+   }
+  },
+  {
+   "name": "set_role promote",
+   "fn": "users.Registry.set_role",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "mem@example.com",
+    "admin"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "mem@example.com",
+     "unix": "mem",
+     "role": "admin",
+     "status": "active",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": true
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "admin",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "set_role same",
+   "fn": "users.Registry.set_role",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "tim@example.com",
+    "admin"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "tim@example.com",
+     "unix": "tim",
+     "role": "admin",
+     "status": "active",
+     "name": "Tim",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": true
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "set_role last admin refused",
+   "fn": "users.Registry.set_role",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "tim@example.com",
+    "member"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "that's the last admin; make someone else admin first"
+   }
+  },
+  {
+   "name": "set_role bad role",
+   "fn": "users.Registry.set_role",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "mem@example.com",
+    "owner"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "role must be one of admin, member"
+   }
+  },
+  {
+   "name": "set_role missing",
+   "fn": "users.Registry.set_role",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "x@example.com",
+    "admin"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "x@example.com isn't listed"
+   }
+  },
+  {
+   "name": "set_role uppercase login",
+   "fn": "users.Registry.set_role",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "MEM@example.com",
+    "admin"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "mem@example.com",
+     "unix": "mem",
+     "role": "admin",
+     "status": "active",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": true
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "admin",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "set_role demote with two admins",
+   "fn": "users.Registry.set_role",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "ann@example.com",
+       "unix": "ann",
+       "role": "admin",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "tim@example.com",
+    "member"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "tim@example.com",
+     "unix": "tim",
+     "role": "member",
+     "status": "active",
+     "name": "Tim",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "member",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "ann@example.com",
+       "unix": "ann",
+       "role": "admin",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "set_role invited admin demoted",
+   "fn": "users.Registry.set_role",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "ia@example.com",
+       "unix": "ia",
+       "role": "admin",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "ia@example.com",
+    "member"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "ia@example.com",
+     "unix": "ia",
+     "role": "member",
+     "status": "invited",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "ia@example.com",
+       "unix": "ia",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "revoke member",
+   "fn": "users.Registry.revoke",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "ac9e9b03d95d1f616a8f5bb2ad2936f9ef99f1a79519d25a8d7272f20e835688",
+       "invite_expires": 1765000010,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "inv@example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "inv@example.com",
+     "unix": "inv",
+     "role": "member",
+     "status": "revoked",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "inv@example.com",
+       "unix": "inv",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "nohash@example.com",
+       "unix": "nohash",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "revoke last admin refused",
+   "fn": "users.Registry.revoke",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "tim@example.com"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "that's the last admin; make someone else admin first"
+   }
+  },
+  {
+   "name": "revoke admin with two",
+   "fn": "users.Registry.revoke",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "ann@example.com",
+       "unix": "ann",
+       "role": "admin",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "ann@example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "ann@example.com",
+     "unix": "ann",
+     "role": "admin",
+     "status": "revoked",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "ann@example.com",
+       "unix": "ann",
+       "role": "admin",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "revoke missing",
+   "fn": "users.Registry.revoke",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "x@example.com"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "x@example.com isn't listed"
+   }
+  },
+  {
+   "name": "revoke again",
+   "fn": "users.Registry.revoke",
+   "args": [
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "gone@example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "login": "gone@example.com",
+     "unix": "gone",
+     "role": "member",
+     "status": "revoked",
+     "name": "",
+     "invite_hash": "",
+     "invite_expires": 0,
+     "created": 1700000000,
+     "is_admin": false
+    },
+    "registry": {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": true
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000,
+       "is_admin": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "decide '' with admin",
+   "fn": "users.decide",
+   "args": [
+    "",
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": false,
+    "login": "",
+    "unix": "",
+    "role": "",
+    "reason": "no Tailscale login",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "decide None with admin",
+   "fn": "users.decide",
+   "args": [
+    null,
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": false,
+    "login": "",
+    "unix": "",
+    "role": "",
+    "reason": "no Tailscale login",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "decide 'tim@example.com' with admin",
+   "fn": "users.decide",
+   "args": [
+    "tim@example.com",
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": true,
+    "login": "tim@example.com",
+    "unix": "tim",
+    "role": "admin",
+    "reason": "ok",
+    "is_admin": true
+   }
+  },
+  {
+   "name": "decide 'TIM@EXAMPLE.COM' with admin",
+   "fn": "users.decide",
+   "args": [
+    "TIM@EXAMPLE.COM",
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": true,
+    "login": "tim@example.com",
+    "unix": "tim",
+    "role": "admin",
+    "reason": "ok",
+    "is_admin": true
+   }
+  },
+  {
+   "name": "decide 'pat@example.com' with admin",
+   "fn": "users.decide",
+   "args": [
+    "pat@example.com",
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": true,
+    "login": "pat@example.com",
+    "unix": "pat",
+    "role": "invited",
+    "reason": "invited",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "decide 'gone@example.com' with admin",
+   "fn": "users.decide",
+   "args": [
+    "gone@example.com",
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": false,
+    "login": "gone@example.com",
+    "unix": "",
+    "role": "",
+    "reason": "access revoked",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "decide 'mem@example.com' with admin",
+   "fn": "users.decide",
+   "args": [
+    "mem@example.com",
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": true,
+    "login": "mem@example.com",
+    "unix": "mem",
+    "role": "member",
+    "reason": "ok",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "decide 'stranger@example.com' with admin",
+   "fn": "users.decide",
+   "args": [
+    "stranger@example.com",
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": false,
+    "login": "stranger@example.com",
+    "unix": "",
+    "role": "",
+    "reason": "not on this machine's user list",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "decide bootstrap 'owner@example.com' owner 'Owner@Example.com'",
+   "fn": "users.decide",
+   "args": [
+    "owner@example.com",
+    {
+     "users": [
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "Owner@Example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": true,
+    "login": "owner@example.com",
+    "unix": "tinyguy",
+    "role": "admin",
+    "reason": "owner (no admin listed yet)",
+    "is_admin": true
+   }
+  },
+  {
+   "name": "decide bootstrap 'mem@example.com' owner 'owner@example.com'",
+   "fn": "users.decide",
+   "args": [
+    "mem@example.com",
+    {
+     "users": [
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": false,
+    "login": "mem@example.com",
+    "unix": "",
+    "role": "",
+    "reason": "no users are set up yet; only the machine's owner can get in",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "decide bootstrap 'owner@example.com' owner ''",
+   "fn": "users.decide",
+   "args": [
+    "owner@example.com",
+    {
+     "users": [
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": false,
+    "login": "owner@example.com",
+    "unix": "",
+    "role": "",
+    "reason": "no users are set up yet; only the machine's owner can get in",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "decide bootstrap '' owner 'owner@example.com'",
+   "fn": "users.decide",
+   "args": [
+    "",
+    {
+     "users": [
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "owner@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": false,
+    "login": "",
+    "unix": "",
+    "role": "",
+    "reason": "no Tailscale login",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "decide bootstrap empty registry",
+   "fn": "users.decide",
+   "args": [
+    "owner@example.com",
+    {
+     "users": []
+    },
+    "owner@example.com",
+    "admin1"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": true,
+    "login": "owner@example.com",
+    "unix": "admin1",
+    "role": "admin",
+    "reason": "owner (no admin listed yet)",
+    "is_admin": true
+   }
+  },
+  {
+   "name": "decide owner listed as member once admin exists",
+   "fn": "users.decide",
+   "args": [
+    "mem@example.com",
+    {
+     "users": [
+      {
+       "login": "tim@example.com",
+       "unix": "tim",
+       "role": "admin",
+       "status": "active",
+       "name": "Tim",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "pat@example.com",
+       "unix": "pat",
+       "role": "member",
+       "status": "invited",
+       "name": "",
+       "invite_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+       "invite_expires": 1765000100,
+       "created": 1700000000
+      },
+      {
+       "login": "gone@example.com",
+       "unix": "gone",
+       "role": "member",
+       "status": "revoked",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      },
+      {
+       "login": "mem@example.com",
+       "unix": "mem",
+       "role": "member",
+       "status": "active",
+       "name": "",
+       "invite_hash": "",
+       "invite_expires": 0,
+       "created": 1700000000
+      }
+     ]
+    },
+    "mem@example.com",
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowed": true,
+    "login": "mem@example.com",
+    "unix": "mem",
+    "role": "member",
+    "reason": "ok",
+    "is_admin": false
+   }
+  },
+  {
+   "name": "invitation_text default",
+   "fn": "users.invitation_text",
+   "args": [
+    "tinyguy.example.com",
+    "pat@example.com",
+    "abc123"
+   ],
+   "kwargs": {},
+   "result": "You're invited to the tinyguy.example.com development server (tinyguy.example.com).\n\n1. Install Tailscale (it's what connects you to the server; free):\n     Mac:      https://tailscale.com/download/mac   (or the Mac App Store)\n     Windows:  https://tailscale.com/download/windows\n     iPhone:   App Store, \"Tailscale\"   ·   Android: Play Store, \"Tailscale\"\n     Linux:    https://tailscale.com/download/linux\n   Open it and sign in. Use this login: pat@example.com\n\n2. Tell your administrator you've signed in, so they can add you to the\n   tinyguy.example.com Tailscale network. You'll see the network in the Tailscale app once\n   they have. (Until then the link below won't open.)\n\n3. On that device, open:\n     https://tinyguy.example.com/welcome?code=abc123\n   It sets up your account step by step: your name and email for commits,\n   your own GitHub token (it shows you exactly which settings), and your own\n   Claude login. About 10 minutes.\n\nThis invitation works once, only for pat@example.com, until 48 hours.\n"
+  },
+  {
+   "name": "invitation_text team and expiry",
+   "fn": "users.invitation_text",
+   "args": [
+    "tinyguy.example.com",
+    "pat@example.com",
+    "abc123"
+   ],
+   "kwargs": {
+    "team": "Acme",
+    "expires": 1765172800
+   },
+   "result": "You're invited to the Acme development server (tinyguy.example.com).\n\n1. Install Tailscale (it's what connects you to the server; free):\n     Mac:      https://tailscale.com/download/mac   (or the Mac App Store)\n     Windows:  https://tailscale.com/download/windows\n     iPhone:   App Store, \"Tailscale\"   ·   Android: Play Store, \"Tailscale\"\n     Linux:    https://tailscale.com/download/linux\n   Open it and sign in. Use this login: pat@example.com\n\n2. Tell your administrator you've signed in, so they can add you to the\n   Acme Tailscale network. You'll see the network in the Tailscale app once\n   they have. (Until then the link below won't open.)\n\n3. On that device, open:\n     https://tinyguy.example.com/welcome?code=abc123\n   It sets up your account step by step: your name and email for commits,\n   your own GitHub token (it shows you exactly which settings), and your own\n   Claude login. About 10 minutes.\n\nThis invitation works once, only for pat@example.com, until Mon Dec 8, 05:46 UTC.\n"
+  },
+  {
+   "name": "invitation_text expiry single-digit day",
+   "fn": "users.invitation_text",
+   "args": [
+    "dev.example.com",
+    "x@github",
+    "C"
+   ],
+   "kwargs": {
+    "expires": 1767312000
+   },
+   "result": "You're invited to the dev.example.com development server (dev.example.com).\n\n1. Install Tailscale (it's what connects you to the server; free):\n     Mac:      https://tailscale.com/download/mac   (or the Mac App Store)\n     Windows:  https://tailscale.com/download/windows\n     iPhone:   App Store, \"Tailscale\"   ·   Android: Play Store, \"Tailscale\"\n     Linux:    https://tailscale.com/download/linux\n   Open it and sign in. Use this login: x@github\n\n2. Tell your administrator you've signed in, so they can add you to the\n   dev.example.com Tailscale network. You'll see the network in the Tailscale app once\n   they have. (Until then the link below won't open.)\n\n3. On that device, open:\n     https://dev.example.com/welcome?code=C\n   It sets up your account step by step: your name and email for commits,\n   your own GitHub token (it shows you exactly which settings), and your own\n   Claude login. About 10 minutes.\n\nThis invitation works once, only for x@github, until Fri Jan 2, 00:00 UTC.\n"
+  },
+  {
+   "name": "main default list empty",
+   "fn": "users.main",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "result": {
+    "exit": 0,
+    "stdout": "The list is empty. While no admin is listed, only the machine's Tailscale owner gets in (as admin).\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main list table",
+   "fn": "users.main",
+   "args": [
+    [
+     "list"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{\"users\": [{\"login\": \"tim@example.com\", \"unix\": \"tim\", \"role\": \"admin\", \"status\": \"active\", \"name\": \"Tim\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"pat@example.com\", \"unix\": \"pat\", \"role\": \"member\", \"status\": \"invited\", \"name\": \"\", \"invite_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"invite_expires\": 1765000100, \"created\": 1700000000}, {\"login\": \"gone@example.com\", \"unix\": \"gone\", \"role\": \"member\", \"status\": \"revoked\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"mem@example.com\", \"unix\": \"mem\", \"role\": \"member\", \"status\": \"active\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}]}"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "LOGIN                            ACCOUNT          ROLE    STATUS\nmem@example.com                  mem              member  active\ntim@example.com                  tim              admin   active\ngone@example.com                 gone             member  revoked\npat@example.com                  pat              member  invited until Dec 6 05:48\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main list json (no invite_hash)",
+   "fn": "users.main",
+   "args": [
+    [
+     "list",
+     "--json"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{\"users\": [{\"login\": \"tim@example.com\", \"unix\": \"tim\", \"role\": \"admin\", \"status\": \"active\", \"name\": \"Tim\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"pat@example.com\", \"unix\": \"pat\", \"role\": \"member\", \"status\": \"invited\", \"name\": \"\", \"invite_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"invite_expires\": 1765000100, \"created\": 1700000000}, {\"login\": \"gone@example.com\", \"unix\": \"gone\", \"role\": \"member\", \"status\": \"revoked\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"mem@example.com\", \"unix\": \"mem\", \"role\": \"member\", \"status\": \"active\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}]}"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "[\n  {\n    \"login\": \"tim@example.com\",\n    \"unix\": \"tim\",\n    \"role\": \"admin\",\n    \"status\": \"active\",\n    \"name\": \"Tim\",\n    \"invite_expires\": 0,\n    \"created\": 1700000000\n  },\n  {\n    \"login\": \"pat@example.com\",\n    \"unix\": \"pat\",\n    \"role\": \"member\",\n    \"status\": \"invited\",\n    \"name\": \"\",\n    \"invite_expires\": 1765000100,\n    \"created\": 1700000000\n  },\n  {\n    \"login\": \"gone@example.com\",\n    \"unix\": \"gone\",\n    \"role\": \"member\",\n    \"status\": \"revoked\",\n    \"name\": \"\",\n    \"invite_expires\": 0,\n    \"created\": 1700000000\n  },\n  {\n    \"login\": \"mem@example.com\",\n    \"unix\": \"mem\",\n    \"role\": \"member\",\n    \"status\": \"active\",\n    \"name\": \"\",\n    \"invite_expires\": 0,\n    \"created\": 1700000000\n  }\n]\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main list expired invite",
+   "fn": "users.main",
+   "args": [
+    [
+     "list"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{\"users\": [{\"login\": \"old@example.com\", \"unix\": \"old\", \"role\": \"member\", \"status\": \"invited\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 1764999999, \"created\": 1700000000}]}"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "LOGIN                            ACCOUNT          ROLE    STATUS\nold@example.com                  old              member  invited (expired)\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main list bad file",
+   "fn": "users.main",
+   "args": [
+    [
+     "list"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "nope"
+    }
+   },
+   "result": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "✗ <DIR>/users.json: Expecting value: line 1 column 1 (char 0)\n"
+   }
+  },
+  {
+   "name": "main invite not root",
+   "fn": "users.main",
+   "args": [
+    [
+     "invite",
+     "x@example.com"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{\"users\": [{\"login\": \"tim@example.com\", \"unix\": \"tim\", \"role\": \"admin\", \"status\": \"active\", \"name\": \"Tim\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"pat@example.com\", \"unix\": \"pat\", \"role\": \"member\", \"status\": \"invited\", \"name\": \"\", \"invite_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"invite_expires\": 1765000100, \"created\": 1700000000}, {\"login\": \"gone@example.com\", \"unix\": \"gone\", \"role\": \"member\", \"status\": \"revoked\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"mem@example.com\", \"unix\": \"mem\", \"role\": \"member\", \"status\": \"active\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}]}"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "Changing the user list needs root (dev users runs it through sudo).\n"
+   }
+  },
+  {
+   "name": "main role not root",
+   "fn": "users.main",
+   "args": [
+    [
+     "role",
+     "tim@example.com",
+     "member"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{\"users\": [{\"login\": \"tim@example.com\", \"unix\": \"tim\", \"role\": \"admin\", \"status\": \"active\", \"name\": \"Tim\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"pat@example.com\", \"unix\": \"pat\", \"role\": \"member\", \"status\": \"invited\", \"name\": \"\", \"invite_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"invite_expires\": 1765000100, \"created\": 1700000000}, {\"login\": \"gone@example.com\", \"unix\": \"gone\", \"role\": \"member\", \"status\": \"revoked\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"mem@example.com\", \"unix\": \"mem\", \"role\": \"member\", \"status\": \"active\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}]}"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "Changing the user list needs root (dev users runs it through sudo).\n"
+   }
+  },
+  {
+   "name": "main revoke not root",
+   "fn": "users.main",
+   "args": [
+    [
+     "revoke",
+     "tim@example.com"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{\"users\": [{\"login\": \"tim@example.com\", \"unix\": \"tim\", \"role\": \"admin\", \"status\": \"active\", \"name\": \"Tim\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"pat@example.com\", \"unix\": \"pat\", \"role\": \"member\", \"status\": \"invited\", \"name\": \"\", \"invite_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"invite_expires\": 1765000100, \"created\": 1700000000}, {\"login\": \"gone@example.com\", \"unix\": \"gone\", \"role\": \"member\", \"status\": \"revoked\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"mem@example.com\", \"unix\": \"mem\", \"role\": \"member\", \"status\": \"active\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}]}"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "Changing the user list needs root (dev users runs it through sudo).\n"
+   }
+  },
+  {
+   "name": "main docker not root",
+   "fn": "users.main",
+   "args": [
+    [
+     "docker",
+     "tim@example.com"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "users.json": "{\"users\": [{\"login\": \"tim@example.com\", \"unix\": \"tim\", \"role\": \"admin\", \"status\": \"active\", \"name\": \"Tim\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"pat@example.com\", \"unix\": \"pat\", \"role\": \"member\", \"status\": \"invited\", \"name\": \"\", \"invite_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"invite_expires\": 1765000100, \"created\": 1700000000}, {\"login\": \"gone@example.com\", \"unix\": \"gone\", \"role\": \"member\", \"status\": \"revoked\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}, {\"login\": \"mem@example.com\", \"unix\": \"mem\", \"role\": \"member\", \"status\": \"active\", \"name\": \"\", \"invite_hash\": \"\", \"invite_expires\": 0, \"created\": 1700000000}]}"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "Changing the user list needs root (dev users runs it through sudo).\n"
+   }
+  },
+  {
+   "name": "main bad role choice",
+   "fn": "users.main",
+   "args": [
+    [
+     "role",
+     "tim@example.com",
+     "owner"
+    ]
+   ],
+   "kwargs": {},
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: dev users role [-h] login {admin,member}\ndev users role: error: argument role: invalid choice: 'owner' (choose from admin, member)\n"
+   }
+  },
+  {
+   "name": "main unknown command",
+   "fn": "users.main",
+   "args": [
+    [
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: dev users [-h] {list,invite,role,revoke,docker} ...\ndev users: error: argument cmd: invalid choice: 'nope' (choose from list, invite, role, revoke, docker)\n"
+   }
+  }
+ ]
+}

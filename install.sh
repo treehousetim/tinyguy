@@ -13,7 +13,8 @@
 #                           or config/projects.toml.
 #
 # What it does, in order (each step skips itself when already done):
-#   1. checks prerequisites (Tailscale up, Docker, Python 3.11+, tmux, Claude Code while it's on)
+#   1. builds bin/tinyguy (setup/build-tinyguy.sh) and checks prerequisites (Tailscale up,
+#      Docker, Python 3.11+ for plugins, tmux, Claude Code while it's on)
 #   2. installs ttyd (pinned version, SHA-256 verified) to /usr/local/bin
 #   3. writes /etc/edge/edge.env (tailnet addresses, domain) and edge/.env (which Caddy
 #      DNS module to build, which credentials file to pass), and checks the DNS
@@ -21,7 +22,7 @@
 #      DigitalOcean machine); the credentials are never in this repository
 #   4. installs the systemd units from systemd/, filling in your user and paths
 #   5. links bin/dev as ~/.local/bin/dev and /usr/local/bin/dev (for everyone), and
-#      /opt/tinyguy/core to this checkout (where plugins find tinyguy.pluginapi); makes
+#      /opt/tinyguy/core to this checkout (where plugins find tinyguy.pluginapi, in lib/); makes
 #      /opt/tinyguy/bin (plugins' commands) and puts it at the end of people's PATH
 #      (/etc/profile.d/tinyguy-plugins.sh; never root's or the machine account's); removes
 #      links in /usr/local/bin to bin/tg-* or into /opt/tinyguy/plugins
@@ -64,6 +65,17 @@ doit() { if [ $CHECK = 1 ]; then note "would run: $*"; else "$@"; fi; }
 
 # ------------------------------------------------------------------ 1
 step "Prerequisites"
+# Tiny Guy's program, built from this checkout (an upgrade has built it already: then
+# this finds it up to date). --check changes nothing: it needs one built before.
+TG=$REPO/bin/tinyguy
+if [ $CHECK = 1 ]; then
+  out=$("$REPO/setup/build-tinyguy.sh" --check 2>&1) || die "${out#NOT OK: }"
+  case $out in ok\ *) ok "${out#ok }" ;; *) note "$out" ;; esac
+  [ -x "$TG" ] || die "bin/tinyguy isn't built: run ./install.sh without --check (or setup/build-tinyguy.sh)"
+else
+  out=$("$REPO/setup/build-tinyguy.sh" 2>&1) || die "${out//$'\n'/; }"
+  ok "${out#ok }"
+fi
 command -v tailscale >/dev/null || die "Tailscale isn't installed."
 IP4=$(tailscale ip -4 2>/dev/null | head -1); IP6=$(tailscale ip -6 2>/dev/null | head -1)
 [ -n "$IP4" ] && [ -n "$IP6" ] || die "Tailscale isn't up (no tailnet address)."
@@ -71,19 +83,21 @@ FQDN=$(tailscale status --json --peers=false | python3 -c 'import json,sys; prin
 ok "tailnet: $IP4  $IP6  $FQDN"
 command -v docker >/dev/null && docker compose version >/dev/null 2>&1 || die "Docker with the compose plugin is needed."
 id -nG | tr ' ' '\n' | grep -qx docker || note "you're not in the docker group; using sudo for docker"
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "Python 3.11+ is needed (tomllib)."
+# Plugins' programs use the Python plugin API (lib/tinyguy/pluginapi.py), which reads the
+# config with tomllib.
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "Python 3.11+ is needed (tomllib, for plugins)."
 command -v tmux >/dev/null || die "tmux is needed: sudo apt install tmux"
-CONFIG=$(PYTHONPATH="$REPO/lib" python3 -m tinyguy.render path) || die "this machine's config doesn't load."
+CONFIG=$("$TG" render path) || die "this machine's config doesn't load."
 # Claude Code only while it's turned on ([agents] claude; none of the agents is required).
-if PYTHONPATH="$REPO/lib" python3 -c 'import sys; from tinyguy import config; sys.exit(0 if config.load().agents.claude else 1)'; then
+if "$TG" __agent-on claude; then
   [ -x "$HOME/.local/bin/claude" ] || die "Claude Code isn't installed at ~/.local/bin/claude (setup/base.sh installs it; or turn it off: [agents] claude = false)."
   HAVE_CLAUDE=", claude"
 else
   HAVE_CLAUDE=""
 fi
-DOMAIN=$(PYTHONPATH="$REPO/lib" python3 -m tinyguy.render domain) || die "$CONFIG doesn't load."
-DASH_HOST=$(PYTHONPATH="$REPO/lib" python3 -m tinyguy.render dashboard-host)
-read -r _ ADMIN_ACCOUNT < <(PYTHONPATH="$REPO/lib" python3 -m tinyguy.render users)
+DOMAIN=$("$TG" render domain) || die "$CONFIG doesn't load."
+DASH_HOST=$("$TG" render dashboard-host)
+read -r _ ADMIN_ACCOUNT < <("$TG" render users)
 # Where the dashboard and the web terminals listen: Unix sockets in folders only their
 # own account (and root, so the edge Caddy) can open; other accounts on the machine
 # must not reach them.
@@ -132,8 +146,8 @@ else
   sudo install -m 644 "$CONFIG" /etc/tinyguy/config.toml
   ok "copied ${CONFIG#"$REPO"/} to /etc/tinyguy/config.toml (this machine's config; edit it there)"
   # A new machine: cleanup is on (Settings → Machine → Cleanup). A machine upgraded from a
-  # release before it has no /var/lib/tinyguy/cleanup.json, which is off (lib/tinyguy/cleanup.py).
-  if out=$(sudo env PYTHONPATH="$REPO/lib" python3 -m tinyguy.cleanup fresh 2>&1); then ok "$out"
+  # release before it has no /var/lib/tinyguy/cleanup.json, which is off (internal/cleanup).
+  if out=$(sudo "$TG" cleanup fresh 2>&1); then ok "$out"
   else note "NOT OK: $out"; fi
   if [ -d "$REPO/workspaces" ] && [ ! -d /etc/tinyguy/workspaces ]; then
     sudo cp -a "$REPO/workspaces" /etc/tinyguy/workspaces && sudo chown -R root:root /etc/tinyguy/workspaces
@@ -153,7 +167,7 @@ fi
 # The DNS provider ([dns] in the config; DigitalOcean without it): the Caddy module the
 # edge image is built with, and the credentials file Caddy gets (/etc/edge/dns.env, or
 # /etc/edge/do.env on a DigitalOcean machine without dns.env).
-render() { PYTHONPATH="$REPO/lib" python3 -m tinyguy.render "$@"; }
+render() { "$TG" render "$@"; }
 DNS_PROVIDER=$(render dns-provider) || die "$CONFIG: [dns] doesn't load."
 DNS_MODULE=$(render dns-module)
 DNS_ENV_FILE=$(render dns-env-file)
@@ -229,7 +243,7 @@ if [ ${#old_units[@]} -gt 0 ]; then
   else
     mapfile -t running < <(systemctl list-units --all --plain --no-legend 'tinyguy-site@*' 'claude-rc@*' | awk '{print $1}')
     [ ${#running[@]} = 0 ] || sudo systemctl disable --now "${running[@]}" >/dev/null 2>&1 || true
-    # (with the email alert drop-in lib/tinyguy/mail.py gave each)
+    # (with the email alert drop-in internal/mail gave each)
     for u in "${old_units[@]}"; do sudo rm -rf "/etc/systemd/system/$u" "/etc/systemd/system/$u.d"; done
     rm -f "$HOME/.local/state/tinyguy/sites.caddy"
     sudo systemctl daemon-reload
@@ -247,8 +261,8 @@ else ln -sfn "$REPO/bin/dev" "$HOME/.local/bin/dev"; ok "linked ~/.local/bin/dev
 if [ "$(readlink -f /usr/local/bin/dev 2>/dev/null)" = "$REPO/bin/dev" ]; then ok "/usr/local/bin/dev → bin/dev (for everyone)"
 elif [ $CHECK = 1 ]; then note "would link /usr/local/bin/dev → bin/dev"
 else sudo ln -sfn "$REPO/bin/dev" /usr/local/bin/dev; ok "linked /usr/local/bin/dev → bin/dev (for everyone)"; fi
-# Plugins (lib/tinyguy/plugins.py): installed in /opt/tinyguy/plugins (root's); their
-# programs find Tiny Guy's plugin API through /opt/tinyguy/core -> this checkout.
+# Plugins (internal/plugins): installed in /opt/tinyguy/plugins (root's); their programs
+# find Tiny Guy's plugin API (lib/tinyguy/pluginapi.py) through /opt/tinyguy/core -> this checkout.
 if [ "$(readlink /opt/tinyguy/core 2>/dev/null)" = "$REPO" ]; then ok "/opt/tinyguy/core → $REPO"
 elif [ $CHECK = 1 ]; then note "would link /opt/tinyguy/core → $REPO"
 else
@@ -288,7 +302,7 @@ done
 # offer is there straight after an install or an upgrade, including one run by an older
 # release's upgrader (which doesn't do this itself). With [upgrade] auto = true it is installed.
 if [ $CHECK = 0 ] && sudo python3 -c 'import json,sys; sys.exit(0 if json.load(open("/var/lib/tinyguy/plugins.json")).get("pending") else 1)' 2>/dev/null; then
-  if sudo env PYTHONPATH="$REPO/lib" python3 -m tinyguy.pluginjob requests 2>&1 | sed 's/^/  /'; then :
+  if sudo "$TG" pluginjob requests 2>&1 | sed 's/^/  /'; then :
   else note "couldn't check the plugin sources for the requested plugins: Settings → Plugins → Check now"; fi
 fi
 # The old shell hook (shell/dev-env.sh: a machine site's settings inside its folder) is gone.
@@ -303,7 +317,7 @@ fi
 # ------------------------------------------------------------------ 6
 step "dev sync"
 if [ $CHECK = 1 ]; then note "would run: dev sync"
-else PYTHONPATH="$REPO/lib" python3 -m tinyguy.render sync | sed 's/^/  /'; fi
+else "$TG" render sync | sed 's/^/  /'; fi
 
 # ------------------------------------------------------------------ 7
 step "Services"
@@ -330,7 +344,7 @@ if [ $CHECK = 0 ]; then
   # Daily; it does nothing while cleanup is off (Settings → Machine → Cleanup).
   sudo systemctl enable --now tinyguy-cleanup.timer >/dev/null 2>&1 && ok "daily cleanup scheduled (it runs while cleanup is on)"
   # The copy sites' routes, in this release's form (sign-in, header rules), then Caddy reloads.
-  if sudo env PYTHONPATH="$REPO/lib" python3 -m tinyguy.provision routes; then ok "copy site routes written"
+  if sudo "$TG" provision routes; then ok "copy site routes written"
   else note "NOT OK: couldn't write the copy site routes"; fi
   sudo systemctl enable --now tinyguy-upgrade.timer >/dev/null 2>&1 && ok "daily release check scheduled"
   sudo systemctl restart tinyguy-dashboard.service tinyguy-term.service
@@ -389,20 +403,20 @@ fi
 # config it loads; after this step nothing rolls back. Run again, it changes nothing.
 if [ -f /etc/tinyguy/config.toml ]; then
   if [ $CHECK = 1 ]; then
-    out=$(PYTHONPATH="$REPO/lib" TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml python3 -m tinyguy.config migrate-agents --check 2>&1) || true
+    out=$(TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml "$TG" config migrate-agents --check 2>&1) || true
     [ -n "$out" ] && note "$out"
   elif [ $fails = 0 ]; then
-    if out=$(sudo env PYTHONPATH="$REPO/lib" TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml python3 -m tinyguy.config migrate-agents 2>&1); then
+    if out=$(sudo env TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml "$TG" config migrate-agents 2>&1); then
       [ -n "$out" ] && ok "$out"
     else
       note "NOT OK: [agents] wasn't renamed: ${out//$'\n'/; }"; fails=1
     fi
-  elif PYTHONPATH="$REPO/lib" TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml python3 -m tinyguy.config migrate-agents --check 2>/dev/null | grep -q .; then
+  elif TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml "$TG" config migrate-agents --check 2>/dev/null | grep -q .; then
     note "[agents] keeps gemini (agy's earlier name) until install.sh runs without a NOT OK"
   fi
 fi
 
-# The catalog and each person's list (lib/tinyguy/lists.py). First the catch-up: anything on
+# The catalog and each person's list (internal/lists). First the catch-up: anything on
 # the earlier shared list (config.toml's [[project]] / [[workspace]], projects.d, groups.d)
 # that migration 0003 hasn't copied yet (added after an upgrade that failed and went back to
 # the release before) goes into the catalog and the lists of the people with folders for it.
@@ -410,17 +424,17 @@ fi
 # removed (they are in the catalog; the previous file is config.toml.lists.bak). projects.d
 # and groups.d stay. Run again, both change nothing.
 if [ -f /etc/tinyguy/config.toml ]; then
-  lists_env=(PYTHONPATH="$REPO/lib" TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml TINYGUY_CONFIG=/etc/tinyguy/config.toml)
+  lists_env=(TINYGUY_MACHINE_CONFIG=/etc/tinyguy/config.toml TINYGUY_CONFIG=/etc/tinyguy/config.toml)
   if [ $CHECK = 1 ]; then
-    out=$(env "${lists_env[@]}" python3 -m tinyguy.lists import-legacy --check 2>&1) || true
+    out=$(env "${lists_env[@]}" "$TG" lists import-legacy --check 2>&1) || true
     case $out in "nothing to import"*|"no repositories"*|"") ;; *) note "$out" ;; esac
-    out=$(env "${lists_env[@]}" python3 -m tinyguy.config migrate-catalog --check 2>&1) || true
+    out=$(env "${lists_env[@]}" "$TG" config migrate-catalog --check 2>&1) || true
     [ -n "$out" ] && note "$out"
   else
-    if out=$(sudo env "${lists_env[@]}" python3 -m tinyguy.lists import-legacy 2>&1); then
+    if out=$(sudo env "${lists_env[@]}" "$TG" lists import-legacy 2>&1); then
       case $out in "nothing to import"*|"no repositories"*|"") ;; *) ok "earlier shared list: ${out//$'\n'/; }" ;; esac
       if [ $fails = 0 ]; then
-        if out=$(sudo env "${lists_env[@]}" python3 -m tinyguy.config migrate-catalog 2>&1); then
+        if out=$(sudo env "${lists_env[@]}" "$TG" config migrate-catalog 2>&1); then
           [ -n "$out" ] && ok "$out"
         else
           note "NOT OK: ${out//$'\n'/; }"; fails=1

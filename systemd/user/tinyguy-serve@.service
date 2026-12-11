@@ -1,6 +1,6 @@
-# Serve one of a person's project copies (its dev site): `python3 -m tinyguy.serve start
-# <copy>` in *their* account, with *their* rootless Docker. How the repository runs is
-# worked out from the repository (lib/tinyguy/serve.py); its ports come from
+# Serve one of a person's project copies (its dev site): `tinyguy serve start <copy>`
+# in *their* account, with *their* rootless Docker. How the repository runs is
+# worked out from the repository (internal/serve); its ports come from
 # ~/.config/tinyguy/serve/<copy>/ports.env, which the account helper writes with the
 # edge web server's route. A systemd user service (installed to /etc/systemd/user/ by
 # install.sh, @REPO@ filled in); instance = the copy = ~/projects/<copy>.
@@ -15,11 +15,9 @@ StartLimitBurst=3
 [Service]
 Type=simple
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-Environment=PYTHONPATH=@REPO@/lib
-Environment=PYTHONUNBUFFERED=1
 Environment=DOCKER_HOST=unix://%t/docker.sock
-ExecStart=/usr/bin/python3 -m tinyguy.serve start %i
-ExecStop=/usr/bin/python3 -m tinyguy.serve stop %i
+ExecStart=@REPO@/bin/tinyguy serve start %i
+ExecStop=@REPO@/bin/tinyguy serve stop %i
 Restart=on-failure
 RestartSec=20
 TimeoutStopSec=180

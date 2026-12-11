@@ -1,0 +1,3587 @@
+{
+ "module": "lib/tinyguy/serve.py (the .tinyguy.toml file)",
+ "conventions": {
+  "args": "JSON values; {\"$environ\": true} is the process environment (a dict: CONVENTIONS.process, with PATH as setup makes it); {\"$str\": s} is s with $COPY, $HOME, $TMP expanded; {\"$path\": s} is a pathlib.Path (s with $COPY, $HOME, $TMP expanded); {\"$recipe\": fields} is serve.Recipe(**fields); {\"$entry\": fields} is errorlog.Entry(**fields); {\"$config\": raw} is config.parse(raw); {\"$workspace\": {name, label?, members: [copy names], formerly?, catalog?}} is a config.Workspace whose members are Project(name, 'owner/<name>', name)",
+  "paths": "$HOME is the case's home folder (emptied before each case), $COPY is $HOME/projects/<setup.copy or 'web'> (created unless setup.copy_exists is false), $TMP the hermetic temporary folder (tests/hermetic.py sets every TINYGUY_* path under it: seed folder $TMP/seed, lists $TMP/lists), $REPO the repository; config.PROJECTS_DIR is $HOME/projects. Paths in results, messages and output are written with these names.",
+  "setup": "files: {path under $COPY: text}; home_files / tmp_files: under $HOME / $TMP; dirs / home_dirs / tmp_dirs: folders; exec: files made executable; symlinks / home_symlinks: {path: target} ($COPY/$HOME/$TMP expanded in texts and targets); docker: a fake `docker` is the only program on PATH: `... config ...` prints setup.docker.config as JSON, `ps` prints .ps, `compose logs` prints .logs (or .logs_error on stderr, exit 1), `info` exits .info_rc (default 0); fake_bins: {name: exit code} programs on PATH; config_file: TINYGUY_CONFIG's text; list: the running account's list file ($TMP/lists/alice.json); env: extra environment. Without docker/fake_bins PATH holds no programs (no docker, systemctl, tmux, setfacl, bash, node, doppler).",
+  "process": "the process environment is only HOME, PATH, USER=alice and tests/hermetic.py's TINYGUY_* paths (plus setup.env / TINYGUY_CONFIG); the running account is alice.",
+  "results": "result: the return value JSON-encoded (dataclasses as dicts, tuples as lists, Paths as strings, sets sorted); error: the exception's type and str(); SystemExit: its code and message; stdout/stderr: what was printed; after: the folder trees named by observe (home=$HOME, state=the copy's state folder, tmp-out=$TMP/out), each {relative path: {dir} | {file: text} | {link: target}}, with YYYY-MM-DDTHH:MM:SS+zzzz times and the number after \"started\": (errors.start) written $TIME."
+ },
+ "cases": [
+  {
+   "name": "drop_other_hosts nested",
+   "fn": "serve.drop_other_hosts",
+   "args": [
+    {
+     "serve": {
+      "command": "x",
+      "x-toby-timeout": 5
+     },
+     "x-top": {
+      "a": 1
+     },
+     "errors": {
+      "files": [
+       {
+        "path": "a",
+        "x-tag": 1
+       },
+       "b"
+      ]
+     },
+     "plain": [
+      1,
+      2
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "serve": {
+      "command": "x"
+     },
+     "errors": {
+      "files": [
+       {
+        "path": "a"
+       },
+       "b"
+      ]
+     },
+     "plain": [
+      1,
+      2
+     ]
+    },
+    [
+     "serve.x-toby-timeout",
+     "x-top",
+     "errors.files[0].x-tag"
+    ]
+   ]
+  },
+  {
+   "name": "drop_other_hosts with prefix",
+   "fn": "serve.drop_other_hosts",
+   "args": [
+    {
+     "x-a": 1,
+     "b": {
+      "x-c": 2
+     }
+    },
+    "root"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "b": {}
+    },
+    [
+     "root.x-a",
+     "root.b.x-c"
+    ]
+   ]
+  },
+  {
+   "name": "drop_other_hosts empty",
+   "fn": "serve.drop_other_hosts",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": [
+    {},
+    []
+   ]
+  },
+  {
+   "name": "load_file empty",
+   "fn": "serve.load_file",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": [
+    {},
+    []
+   ]
+  },
+  {
+   "name": "load_file minimal",
+   "fn": "serve.load_file",
+   "args": [
+    "[serve]\ncommand = \"npm start\"\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "serve": {
+      "command": "npm start"
+     }
+    },
+    []
+   ]
+  },
+  {
+   "name": "load_file spec 1",
+   "fn": "serve.load_file",
+   "args": [
+    "spec = 1\n[serve]\ncommand = \"x\"\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "spec": 1,
+     "serve": {
+      "command": "x"
+     }
+    },
+    []
+   ]
+  },
+  {
+   "name": "load_file spec 2",
+   "fn": "serve.load_file",
+   "args": [
+    "spec = 2\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "written for spec 2; this Tiny Guy reads up to spec 1 (upgrade Tiny Guy)"
+   }
+  },
+  {
+   "name": "load_file spec 0",
+   "fn": "serve.load_file",
+   "args": [
+    "spec = 0\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "spec must be a whole number, 1 or higher"
+   }
+  },
+  {
+   "name": "load_file spec true",
+   "fn": "serve.load_file",
+   "args": [
+    "spec = true\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "spec must be a whole number, 1 or higher"
+   }
+  },
+  {
+   "name": "load_file spec string",
+   "fn": "serve.load_file",
+   "args": [
+    "spec = \"1\"\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "spec must be a whole number, 1 or higher"
+   }
+  },
+  {
+   "name": "load_file spec float",
+   "fn": "serve.load_file",
+   "args": [
+    "spec = 1.0\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "spec must be a whole number, 1 or higher"
+   }
+  },
+  {
+   "name": "load_file unknown top",
+   "fn": "serve.load_file",
+   "args": [
+    "foo = 1\nbar = 2\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "unknown key(s) at the top level: bar, foo"
+   }
+  },
+  {
+   "name": "load_file x- top ignored",
+   "fn": "serve.load_file",
+   "args": [
+    "x-other = 1\n[x-host]\na = 1\n[serve]\ncommand = \"x\"\nx-timeout = 3\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "serve": {
+      "command": "x"
+     }
+    },
+    [
+     "x-other",
+     "x-host",
+     "serve.x-timeout"
+    ]
+   ]
+  },
+  {
+   "name": "load_file seed_files not table",
+   "fn": "serve.load_file",
+   "args": [
+    "seed_files = [\"a\"]\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "[seed_files] must be a table of \"name\" = \"description\""
+   }
+  },
+  {
+   "name": "load_file serve not table",
+   "fn": "serve.load_file",
+   "args": [
+    "serve = 1\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "serve must be a table ([serve])"
+   }
+  },
+  {
+   "name": "load_file links not table",
+   "fn": "serve.load_file",
+   "args": [
+    "links = \"x\"\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "links must be a table ([links])"
+   }
+  },
+  {
+   "name": "load_file env not table",
+   "fn": "serve.load_file",
+   "args": [
+    "env = []\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env must be a table ([env])"
+   }
+  },
+  {
+   "name": "load_file options not table",
+   "fn": "serve.load_file",
+   "args": [
+    "options = 3\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "options must be a table ([options])"
+   }
+  },
+  {
+   "name": "load_file checks not table",
+   "fn": "serve.load_file",
+   "args": [
+    "checks = 3\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks must be a table ([checks])"
+   }
+  },
+  {
+   "name": "load_file errors not table",
+   "fn": "serve.load_file",
+   "args": [
+    "errors = \"x\"\n"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors must be a table ([errors])"
+   }
+  },
+  {
+   "name": "load_file secrets not table passes",
+   "fn": "serve.load_file",
+   "args": [
+    "secrets = 3\n"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "secrets": 3
+    },
+    []
+   ]
+  },
+  {
+   "name": "load_file bad toml",
+   "fn": "serve.load_file",
+   "args": [
+    "[serve\n"
+   ],
+   "kwargs": {},
+   "note": "TOML parser messages after \"doesn't parse: \" are Python tomllib's",
+   "error": {
+    "type": "ValueError",
+    "message": "doesn't parse: Expected ']' at the end of a table declaration (at line 1, column 7)"
+   }
+  },
+  {
+   "name": "load_file bad toml duplicate",
+   "fn": "serve.load_file",
+   "args": [
+    "a = 1\na = 2\n"
+   ],
+   "kwargs": {},
+   "note": "TOML parser messages after \"doesn't parse: \" are Python tomllib's",
+   "error": {
+    "type": "ValueError",
+    "message": "doesn't parse: Cannot overwrite a value (at line 2, column 6)"
+   }
+  },
+  {
+   "name": "parse command",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "npm run dev"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "npm run dev",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse command with dir",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "dir": "app"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": "app",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "x",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse static",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "static": "public"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "python3 -m http.server \"$PORT\" --bind 127.0.0.1 --directory \"public\"",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "public",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind",
+     "command"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse static with dir",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "static": "dist/site",
+     "dir": "web",
+     "health": "/index.html"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": "web",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "python3 -m http.server \"$PORT\" --bind 127.0.0.1 --directory \"dist/site\"",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "/index.html",
+    "static": "dist/site",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind",
+     "command"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse static with command",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "static": "public",
+     "command": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "static can't be combined with command, up or down"
+   }
+  },
+  {
+   "name": "parse static with kind compose",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "static": "public",
+     "kind": "compose"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "static can't be combined with command, up or down"
+   }
+  },
+  {
+   "name": "parse static abs",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "static": "/srv"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "static must be a folder inside the repository"
+   }
+  },
+  {
+   "name": "parse static parent",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "static": "../x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "static must be a folder inside the repository"
+   }
+  },
+  {
+   "name": "parse kind command no command",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "kind": "command"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "a dev server needs command"
+   }
+  },
+  {
+   "name": "parse kind bad",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "kind": "docker"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "kind must be one of command, compose, scripts"
+   }
+  },
+  {
+   "name": "parse unknown keys",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "zzz": 1,
+     "aaa": 2
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "unknown key(s): aaa, zzz"
+   }
+  },
+  {
+   "name": "parse source not allowed",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "source": "y"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "unknown key(s): source"
+   }
+  },
+  {
+   "name": "parse links key not allowed",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "links": []
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "unknown key(s): links"
+   }
+  },
+  {
+   "name": "parse string type",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": 3
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "command must be a string"
+   }
+  },
+  {
+   "name": "parse multi-line",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "a\nb"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "command must be one line"
+   }
+  },
+  {
+   "name": "parse list type",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "needs": "docker"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "needs must be a list of strings"
+   }
+  },
+  {
+   "name": "parse list of non-strings",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "notes": [
+      1
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "notes must be a list of strings"
+   }
+  },
+  {
+   "name": "parse proxy_host not bool",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "proxy_host": "yes"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "proxy_host must be true or false"
+   }
+  },
+  {
+   "name": "parse proxy_host true",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "proxy_host": true
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "x",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": true,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse dir abs",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "dir": "/abs"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "dir must be a folder inside the repository"
+   }
+  },
+  {
+   "name": "parse dir parent",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "dir": "a/../.."
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "dir must be a folder inside the repository"
+   }
+  },
+  {
+   "name": "parse dir empty",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "dir": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "dir must be a folder inside the repository"
+   }
+  },
+  {
+   "name": "parse health ok",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "health": "/up?x=1"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "x",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "/up?x=1",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse health no slash",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "health": "up"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "health must be a path on the site, starting with /"
+   }
+  },
+  {
+   "name": "parse health space",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "health": "/a b"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "health must be a path on the site, starting with /"
+   }
+  },
+  {
+   "name": "parse health too long",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "health": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "health must be a path on the site, starting with /"
+   }
+  },
+  {
+   "name": "parse compose without copy",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "up": "docker compose up -d",
+     "kind": "compose"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "no compose file found in its folder: set compose_files (paths inside the repository)"
+   }
+  },
+  {
+   "name": "parse compose with files",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "compose_files": [
+      "docker/compose.yml"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "compose",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "docker/compose.yml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse compose files abs",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "compose_files": [
+      "/etc/compose.yml"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "no compose file found in its folder: set compose_files (paths inside the repository)"
+   }
+  },
+  {
+   "name": "parse scripts",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "up": "./up.sh",
+     "compose_files": [
+      "compose.yaml"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "scripts",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "./up.sh",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse scripts no up",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "kind": "scripts",
+     "compose_files": [
+      "compose.yaml"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "scripts need up"
+   }
+  },
+  {
+   "name": "parse scripts down only",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "down": "./down",
+     "compose_files": [
+      "compose.yaml"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "scripts need up"
+   }
+  },
+  {
+   "name": "parse compose needs kept",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "compose_files": [
+      "c.yml"
+     ],
+     "needs": [
+      "node",
+      "docker"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "compose",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "c.yml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "node",
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse prepare default command",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "prepare": "make"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "make",
+    "prepare_when": "always",
+    "command": "x",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind",
+     "prepare_when"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse prepare default compose",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "compose_files": [
+      "c.yml"
+     ],
+     "prepare": "make"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "compose",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "make",
+    "prepare_when": "always",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "c.yml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind",
+     "prepare_when"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse prepare_when missing ok",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "prepare": "make",
+     "prepare_when": "missing:vendor/autoload.php"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "make",
+    "prepare_when": "missing:vendor/autoload.php",
+    "command": "x",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse prepare_when missing abs",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "prepare_when": "missing:/x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "prepare_when must be always, images, never or missing:<path>"
+   }
+  },
+  {
+   "name": "parse prepare_when bad",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "prepare_when": "sometimes"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "prepare_when must be always, images, never or missing:<path>"
+   }
+  },
+  {
+   "name": "parse prepare_when images",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "compose_files": [
+      "c.yml"
+     ],
+     "prepare": "build",
+     "prepare_when": "images"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "compose",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "build",
+    "prepare_when": "images",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "c.yml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse needs unknown",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "needs": [
+      "docker",
+      "php",
+      "ruby"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "needs: unknown php, ruby (known: docker, doppler, node)"
+   }
+  },
+  {
+   "name": "parse needs node prepare",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "needs": [
+      "node"
+     ],
+     "prepare": "npm ci",
+     "dir": "src"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": "src",
+    "up": "",
+    "down": "",
+    "prepare": "npm ci",
+    "prepare_when": "missing:src/node_modules",
+    "command": "x",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "node"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind",
+     "prepare_when"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse doppler ok",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "doppler": [
+      "proj/dev",
+      "a.b_c-d/stg"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "x",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "doppler"
+    ],
+    "doppler": [
+     "proj/dev",
+     "a.b_c-d/stg"
+    ],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse doppler bad",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "doppler": [
+      "proj"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "doppler: 'proj' isn't project/config"
+   }
+  },
+  {
+   "name": "parse doppler already needed",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "doppler": [
+      "p/c"
+     ],
+     "needs": [
+      "doppler"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "x",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "doppler"
+    ],
+    "doppler": [
+     "p/c"
+    ],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse everything",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "x",
+     "migrate": "m",
+     "seed": "s",
+     "reset": "r",
+     "notes": [
+      "n1"
+     ],
+     "project_name": "p",
+     "site_service": "web",
+     "health": "/h"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "x",
+    "migrate": "m",
+    "seed": "s",
+    "reset": "r",
+    "compose_files": [],
+    "project_name": "p",
+    "site_service": "web",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [
+     "n1"
+    ],
+    "health": "/h",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse compose finds file in copy",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "up": "docker compose up -d",
+     "kind": "compose"
+    },
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yml": "services: {}\n",
+     "docker-compose.yml": "x"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "compose_files"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse compose finds file in dir",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "dir": "docker"
+    },
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "docker/docker-compose.yaml": "x"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": ".tinyguy.toml",
+    "dir": "docker",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "docker/docker-compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind",
+     "compose_files"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse compose dir missing",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "dir": "nope"
+    },
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "error": {
+    "type": "ValueError",
+    "message": "no compose file found in its folder: set compose_files (paths inside the repository)"
+   }
+  },
+  {
+   "name": "parse command with package.json",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "npm run dev"
+    },
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{}"
+    }
+   },
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "npm run dev",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "node"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse command with package.json and prepare",
+   "fn": "serve.parse",
+   "args": [
+    {
+     "command": "npm run dev",
+     "prepare": "npm ci"
+    },
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{}"
+    }
+   },
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "npm ci",
+    "prepare_when": "missing:node_modules",
+    "command": "npm run dev",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "node"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind",
+     "prepare_when"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "parse_links none",
+   "fn": "serve.parse_links",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_links not table",
+   "fn": "serve.parse_links",
+   "args": [
+    [
+     "/a"
+    ]
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "[links] must be a table of \"/path\" = \"description\""
+   }
+  },
+  {
+   "name": "parse_links ok",
+   "fn": "serve.parse_links",
+   "args": [
+    {
+     "/": "Home",
+     "/admin": "  Admin panel  "
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "/",
+     "Home"
+    ],
+    [
+     "/admin",
+     "Admin panel"
+    ]
+   ]
+  },
+  {
+   "name": "parse_links no slash",
+   "fn": "serve.parse_links",
+   "args": [
+    {
+     "admin": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "links: 'admin' must be a path on the site, starting with /"
+   }
+  },
+  {
+   "name": "parse_links space",
+   "fn": "serve.parse_links",
+   "args": [
+    {
+     "/a b": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "links: '/a b' must be a path on the site, starting with /"
+   }
+  },
+  {
+   "name": "parse_links empty desc",
+   "fn": "serve.parse_links",
+   "args": [
+    {
+     "/": "  "
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "links: '/' needs a one-line description"
+   }
+  },
+  {
+   "name": "parse_links newline desc",
+   "fn": "serve.parse_links",
+   "args": [
+    {
+     "/": "a\nb"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "links: '/' needs a one-line description"
+   }
+  },
+  {
+   "name": "parse_links desc not string",
+   "fn": "serve.parse_links",
+   "args": [
+    {
+     "/": 3
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "links: '/' needs a one-line description"
+   }
+  },
+  {
+   "name": "parse_links long desc",
+   "fn": "serve.parse_links",
+   "args": [
+    {
+     "/": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "/",
+     "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    ]
+   ]
+  },
+  {
+   "name": "parse_env none",
+   "fn": "serve.parse_env",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "parse_env not table",
+   "fn": "serve.parse_env",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "[env] must be a table of NAME = \"value\""
+   }
+  },
+  {
+   "name": "parse_env ok",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "APP_ENV": "local",
+     "URL": "${SITE_URL}/api"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "APP_ENV": "local",
+    "URL": "${SITE_URL}/api"
+   }
+  },
+  {
+   "name": "parse_env bool and numbers",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "DEBUG": true,
+     "OFF": false,
+     "N": 3,
+     "F": 1.5
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "DEBUG": "true",
+    "OFF": "false",
+    "N": "3",
+    "F": "1.5"
+   }
+  },
+  {
+   "name": "parse_env lowercase",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "app": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: app isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "parse_env reserved",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "PORT": "1"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: PORT isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "parse_env reserved prefix",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "PORT_2": "1"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: PORT_2 isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "parse_env compose prefix",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "COMPOSE_FILE": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: COMPOSE_FILE isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "parse_env compose profiles",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "COMPOSE_PROFILES": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: COMPOSE_PROFILES isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "parse_env tinyguy prefix",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "TINYGUY_X": "1"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: TINYGUY_X isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "parse_env seed dir",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "SEED_DIR": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: SEED_DIR isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "parse_env errors url",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "ERRORS_URL": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: ERRORS_URL isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "parse_env list value",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "A": [
+      1
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: A must be a one-line value"
+   }
+  },
+  {
+   "name": "parse_env newline",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "A": "a\nb"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: A must be a one-line value"
+   }
+  },
+  {
+   "name": "parse_env denied option still ok in env",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "NODE_OPTIONS": "--x"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "NODE_OPTIONS": "--x"
+   }
+  },
+  {
+   "name": "parse_env too long name",
+   "fn": "serve.parse_env",
+   "args": [
+    {
+     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "env: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "parse_checks none",
+   "fn": "serve.parse_checks",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_checks ok",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "test": {
+      "run": "./test",
+      "required": true
+     },
+     "lint": {
+      "run": "npm run lint",
+      "needs": "site",
+      "report": "out/junit.xml",
+      "timeout": 60
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "name": "test",
+     "run": "./test",
+     "needs": "none",
+     "report": "",
+     "required": true,
+     "timeout": 0
+    },
+    {
+     "name": "lint",
+     "run": "npm run lint",
+     "needs": "site",
+     "report": "out/junit.xml",
+     "required": false,
+     "timeout": 60
+    }
+   ]
+  },
+  {
+   "name": "parse_checks bad name",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "Test": {
+      "run": "x"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks: \"Test\" isn't a valid check name (lowercase letters, digits, - and _, starting with a letter)"
+   }
+  },
+  {
+   "name": "parse_checks bad name unicode",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "tést": {
+      "run": "x"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks: \"tést\" isn't a valid check name (lowercase letters, digits, - and _, starting with a letter)"
+   }
+  },
+  {
+   "name": "parse_checks not table",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "test": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.test must be a table ([checks.test])"
+   }
+  },
+  {
+   "name": "parse_checks unknown key",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "zz": 1,
+      "aa": 2
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: unknown key(s): aa, zz"
+   }
+  },
+  {
+   "name": "parse_checks no run",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: run is required"
+   }
+  },
+  {
+   "name": "parse_checks run not string",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": 1
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: run must be a string"
+   }
+  },
+  {
+   "name": "parse_checks run multi-line",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "a\nb"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: run must be one line"
+   }
+  },
+  {
+   "name": "parse_checks run tab ok",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "a\tb"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "name": "t",
+     "run": "a\tb",
+     "needs": "none",
+     "report": "",
+     "required": false,
+     "timeout": 0
+    }
+   ]
+  },
+  {
+   "name": "parse_checks run u2028",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "a b"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: run must be one line"
+   }
+  },
+  {
+   "name": "parse_checks run blank",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "   "
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: run is required"
+   }
+  },
+  {
+   "name": "parse_checks needs bad",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "needs": "docker"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: needs must be site or none"
+   }
+  },
+  {
+   "name": "parse_checks needs none",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "needs": "none"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "name": "t",
+     "run": "x",
+     "needs": "none",
+     "report": "",
+     "required": false,
+     "timeout": 0
+    }
+   ]
+  },
+  {
+   "name": "parse_checks report abs",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "report": "/tmp/r.xml"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: report must be a path inside the repository"
+   }
+  },
+  {
+   "name": "parse_checks report not string",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "report": 1
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: report must be a path inside the repository"
+   }
+  },
+  {
+   "name": "parse_checks report empty",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "report": ""
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: report must be a path inside the repository"
+   }
+  },
+  {
+   "name": "parse_checks required not bool",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "required": "yes"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: required must be true or false"
+   }
+  },
+  {
+   "name": "parse_checks timeout bool",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "timeout": true
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: timeout must be a whole number of seconds, 1 or higher"
+   }
+  },
+  {
+   "name": "parse_checks timeout zero",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "timeout": 0
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: timeout must be a whole number of seconds, 1 or higher"
+   }
+  },
+  {
+   "name": "parse_checks timeout float",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "timeout": 1.5
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "checks.t: timeout must be a whole number of seconds, 1 or higher"
+   }
+  },
+  {
+   "name": "parse_checks timeout big",
+   "fn": "serve.parse_checks",
+   "args": [
+    {
+     "t": {
+      "run": "x",
+      "timeout": 99999
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "name": "t",
+     "run": "x",
+     "needs": "none",
+     "report": "",
+     "required": false,
+     "timeout": 99999
+    }
+   ]
+  },
+  {
+   "name": "parse_secrets none",
+   "fn": "serve.parse_secrets",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "parse_secrets not table",
+   "fn": "serve.parse_secrets",
+   "args": [
+    [
+     1
+    ]
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "[secrets] must be a table of NAME = \"description\""
+   }
+  },
+  {
+   "name": "parse_secrets ok",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "API_KEY": "  The API key  ",
+     "DB_PASSWORD": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "API_KEY": "The API key",
+    "DB_PASSWORD": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+   }
+  },
+  {
+   "name": "parse_secrets lowercase",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "api": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: api isn't allowed (UPPER_CASE, and not one the host sets itself)"
+   }
+  },
+  {
+   "name": "parse_secrets denied",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "NODE_OPTIONS": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: NODE_OPTIONS isn't allowed (UPPER_CASE, and not one the host sets itself)"
+   }
+  },
+  {
+   "name": "parse_secrets reserved",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "HOME": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: HOME isn't allowed (UPPER_CASE, and not one the host sets itself)"
+   }
+  },
+  {
+   "name": "parse_secrets compose profiles",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "COMPOSE_PROFILES": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: COMPOSE_PROFILES isn't allowed (UPPER_CASE, and not one the host sets itself)"
+   }
+  },
+  {
+   "name": "parse_secrets allowed node env",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "NODE_ENV": "x"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "NODE_ENV": "x"
+   }
+  },
+  {
+   "name": "parse_secrets suffix denied",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "HTTP_PROXY": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: HTTP_PROXY isn't allowed (UPPER_CASE, and not one the host sets itself)"
+   }
+  },
+  {
+   "name": "parse_secrets desc empty",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "A": " "
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: A must have a one-line description"
+   }
+  },
+  {
+   "name": "parse_secrets desc not string",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "A": 1
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: A must have a one-line description"
+   }
+  },
+  {
+   "name": "parse_secrets desc control",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "A": "a\u0007b"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: A must have a one-line description"
+   }
+  },
+  {
+   "name": "parse_secrets in env",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "A": "x"
+    },
+    {
+     "A": "1"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: A is also in [env]"
+   }
+  },
+  {
+   "name": "parse_secrets in options",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "A": "x"
+    },
+    {},
+    {
+     "A": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "secrets: A is also in [options]"
+   }
+  },
+  {
+   "name": "parse_secrets options not dict",
+   "fn": "serve.parse_secrets",
+   "args": [
+    {
+     "A": "x"
+    },
+    null,
+    [
+     "A"
+    ]
+   ],
+   "kwargs": {},
+   "result": {
+    "A": "x"
+   }
+  },
+  {
+   "name": "seed_name_ok 'dump.sql.gz'",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    "dump.sql.gz"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "seed_name_ok 'a'",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    "a"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "seed_name_ok '_x'",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    "_x"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "seed_name_ok '-x'",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    "-x"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "seed_name_ok '.hidden'",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    ".hidden"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "seed_name_ok 'a..b'",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    "a..b"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "seed_name_ok 'a/b'",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    "a/b"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "seed_name_ok ''",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "seed_name_ok 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "seed_name_ok 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' [2]",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "seed_name_ok 'ok-name_1.tar'",
+   "fn": "serve.seed_name_ok",
+   "args": [
+    "ok-name_1.tar"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "parse_seed_files none",
+   "fn": "serve.parse_seed_files",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_seed_files ok",
+   "fn": "serve.parse_seed_files",
+   "args": [
+    {
+     "dump.sql.gz": "  Database dump  ",
+     "media.tar": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     "dump.sql.gz",
+     "Database dump"
+    ],
+    [
+     "media.tar",
+     "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+    ]
+   ]
+  },
+  {
+   "name": "parse_seed_files bad name",
+   "fn": "serve.parse_seed_files",
+   "args": [
+    {
+     "../x": "d"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "seed_files: \"../x\" isn't a valid file name"
+   }
+  },
+  {
+   "name": "parse_seed_files desc empty",
+   "fn": "serve.parse_seed_files",
+   "args": [
+    {
+     "a": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "seed_files: \"a\" must have a one-line description"
+   }
+  },
+  {
+   "name": "parse_seed_files desc newline",
+   "fn": "serve.parse_seed_files",
+   "args": [
+    {
+     "a": "x\ny"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "seed_files: \"a\" must have a one-line description"
+   }
+  },
+  {
+   "name": "parse_seed_files desc not str",
+   "fn": "serve.parse_seed_files",
+   "args": [
+    {
+     "a": 1
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "seed_files: \"a\" must have a one-line description"
+   }
+  },
+  {
+   "name": "parse_errors none",
+   "fn": "serve.parse_errors",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_errors files plain",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      "storage/logs/laravel.log"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "file": "storage/logs/laravel.log",
+     "format": "plain"
+    }
+   ]
+  },
+  {
+   "name": "parse_errors services with format",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "services": [
+      "php",
+      {
+       "service": "nginx",
+       "format": "nginx"
+      }
+     ],
+     "format": "php-fpm"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "service": "php",
+     "format": "php-fpm"
+    },
+    {
+     "service": "nginx",
+     "format": "nginx"
+    }
+   ]
+  },
+  {
+   "name": "parse_errors mixed",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      {
+       "path": "log/app.jsonl",
+       "format": "json-lines"
+      },
+      "log/x.log"
+     ],
+     "services": [
+      "web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "file": "log/app.jsonl",
+     "format": "json-lines"
+    },
+    {
+     "file": "log/x.log",
+     "format": "plain"
+    },
+    {
+     "service": "web",
+     "format": "plain"
+    }
+   ]
+  },
+  {
+   "name": "parse_errors unknown key",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      "a"
+     ],
+     "zz": 1
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: unknown key(s): zz"
+   }
+  },
+  {
+   "name": "parse_errors bad default format",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      "a"
+     ],
+     "format": "csv"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: format must be one of php-fpm, nginx, json-lines, plain"
+   }
+  },
+  {
+   "name": "parse_errors files not list",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": "a"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: files must be a list"
+   }
+  },
+  {
+   "name": "parse_errors entry unknown keys",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      {
+       "path": "a",
+       "service": "b"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: files: unknown key(s) service (an entry has path and format)"
+   }
+  },
+  {
+   "name": "parse_errors entry no name",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      {
+       "format": "plain"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: each of files is a file name, or { path = \"…\", format = \"…\" }"
+   }
+  },
+  {
+   "name": "parse_errors entry empty name",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "services": [
+      ""
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: each of services is a service name, or { service = \"…\", format = \"…\" }"
+   }
+  },
+  {
+   "name": "parse_errors entry not string",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      3
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: each of files is a file name, or { path = \"…\", format = \"…\" }"
+   }
+  },
+  {
+   "name": "parse_errors entry bad format",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "services": [
+      {
+       "service": "a",
+       "format": "xml"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: a: format must be one of php-fpm, nginx, json-lines, plain"
+   }
+  },
+  {
+   "name": "parse_errors file abs",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      "/var/log/x"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: '/var/log/x' must be a path inside the repository"
+   }
+  },
+  {
+   "name": "parse_errors file parent",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      "../x"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: '../x' must be a path inside the repository"
+   }
+  },
+  {
+   "name": "parse_errors file newline",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "files": [
+      "a\nb"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: 'a\\nb' must be a path inside the repository"
+   }
+  },
+  {
+   "name": "parse_errors service bad name",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "services": [
+      "-web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: '-web' isn't a compose service name"
+   }
+  },
+  {
+   "name": "parse_errors service too long",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "services": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' isn't a compose service name"
+   }
+  },
+  {
+   "name": "parse_errors empty",
+   "fn": "serve.parse_errors",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: needs files or services"
+   }
+  },
+  {
+   "name": "parse_errors only format",
+   "fn": "serve.parse_errors",
+   "args": [
+    {
+     "format": "nginx"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "errors: needs files or services"
+   }
+  },
+  {
+   "name": "_rel_ok 'a'",
+   "fn": "serve._rel_ok",
+   "args": [
+    "a"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "_rel_ok 'a/b'",
+   "fn": "serve._rel_ok",
+   "args": [
+    "a/b"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "_rel_ok './a'",
+   "fn": "serve._rel_ok",
+   "args": [
+    "./a"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "_rel_ok ''",
+   "fn": "serve._rel_ok",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "_rel_ok '/a'",
+   "fn": "serve._rel_ok",
+   "args": [
+    "/a"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "_rel_ok 'a/../b'",
+   "fn": "serve._rel_ok",
+   "args": [
+    "a/../b"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "_rel_ok '..'",
+   "fn": "serve._rel_ok",
+   "args": [
+    ".."
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "_rel_ok 'a/..b'",
+   "fn": "serve._rel_ok",
+   "args": [
+    "a/..b"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "_rel_ok 'a/..'",
+   "fn": "serve._rel_ok",
+   "args": [
+    "a/.."
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "Recipe.to_toml command minimal",
+   "fn": "serve.Recipe.to_toml",
+   "args": [
+    {
+     "$recipe": {
+      "kind": "command",
+      "command": "npm run dev",
+      "implied": [
+       "kind"
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "[serve]\ncommand = \"npm run dev\"\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n"
+  },
+  {
+   "name": "Recipe.to_toml command with everything",
+   "fn": "serve.Recipe.to_toml",
+   "args": [
+    {
+     "$recipe": {
+      "kind": "command",
+      "command": "x",
+      "dir": "app",
+      "prepare": "npm ci",
+      "prepare_when": "missing:app/node_modules",
+      "migrate": "m",
+      "seed": "s",
+      "reset": "r",
+      "proxy_host": true,
+      "doppler": [
+       "p/c"
+      ],
+      "health": "/up",
+      "env": {
+       "A": "1"
+      },
+      "secrets": {
+       "K": "the key — ünïcode"
+      },
+      "links": [
+       [
+        "/",
+        "Home"
+       ],
+       [
+        "/a",
+        "A"
+       ]
+      ],
+      "checks": [
+       {
+        "name": "test",
+        "run": "./t",
+        "needs": "site",
+        "report": "r.xml",
+        "required": true,
+        "timeout": 30
+       },
+       {
+        "name": "lint",
+        "run": "l",
+        "needs": "none",
+        "report": "",
+        "required": false,
+        "timeout": 0
+       }
+      ],
+      "seed_files": [
+       [
+        "dump.sql",
+        "Dump"
+       ]
+      ],
+      "errors": [
+       {
+        "file": "a.log",
+        "format": "plain"
+       },
+       {
+        "service": "web",
+        "format": "nginx"
+       },
+       {
+        "file": "b.jsonl",
+        "format": "json-lines"
+       }
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "[serve]\ndir = \"app\"\ncommand = \"x\"\nprepare = \"npm ci\"\nprepare_when = \"missing:app/node_modules\"\nmigrate = \"m\"\nseed = \"s\"\nreset = \"r\"\nproxy_host = true\ndoppler = [\"p/c\"]\nhealth = \"/up\"\n\n[env]\nA = \"1\"\n\n[secrets]\nK = \"the key — ünïcode\"\n\n[links]\n\"/\" = \"Home\"\n\"/a\" = \"A\"\n\n[checks.test]\nrun = \"./t\"\nneeds = \"site\"\nreport = \"r.xml\"\nrequired = true\ntimeout = 30\n\n[checks.lint]\nrun = \"l\"\n\n[seed_files]\n\"dump.sql\" = \"Dump\"\n\n[errors]\nfiles = [{ path = \"a.log\", format = \"plain\" }, { path = \"b.jsonl\", format = \"json-lines\" }]\nservices = [{ service = \"web\", format = \"nginx\" }]\n"
+  },
+  {
+   "name": "Recipe.to_toml static implied",
+   "fn": "serve.Recipe.to_toml",
+   "args": [
+    {
+     "$recipe": {
+      "kind": "command",
+      "static": "public",
+      "command": "python3 -m http.server",
+      "implied": [
+       "kind",
+       "command"
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "[serve]\nstatic = \"public\"\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n"
+  },
+  {
+   "name": "Recipe.to_toml compose implied",
+   "fn": "serve.Recipe.to_toml",
+   "args": [
+    {
+     "$recipe": {
+      "kind": "compose",
+      "up": "docker compose up -d",
+      "down": "docker compose down",
+      "compose_files": [
+       "compose.yml"
+      ],
+      "implied": [
+       "kind",
+       "compose_files"
+      ],
+      "site_service": "web",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "[serve]\nup = \"docker compose up -d\"\ndown = \"docker compose down\"\nsite_service = \"web\"\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n"
+  },
+  {
+   "name": "Recipe.to_toml dir dot skipped",
+   "fn": "serve.Recipe.to_toml",
+   "args": [
+    {
+     "$recipe": {
+      "kind": "compose",
+      "dir": ".",
+      "compose_files": [
+       "c.yml"
+      ],
+      "up": "u",
+      "down": "d",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "[serve]\nup = \"u\"\ndown = \"d\"\ncompose_files = [\"c.yml\"]\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n"
+  },
+  {
+   "name": "Recipe.to_toml only services errors",
+   "fn": "serve.Recipe.to_toml",
+   "args": [
+    {
+     "$recipe": {
+      "kind": "command",
+      "command": "x",
+      "errors": [
+       {
+        "service": "web",
+        "format": "plain"
+       }
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "[serve]\ncommand = \"x\"\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n\n[errors]\nservices = [{ service = \"web\", format = \"plain\" }]\n"
+  }
+ ]
+}

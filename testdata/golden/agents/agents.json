@@ -1,0 +1,7477 @@
+{
+ "module": "tinyguy.agents",
+ "note": "lib/tinyguy/agents.py. Constants are recorded as cases of fn 'const:<NAME>'.",
+ "cases": [
+  {
+   "name": "const ORDER",
+   "fn": "const:ORDER",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "claude",
+    "codex",
+    "grok",
+    "agy"
+   ]
+  },
+  {
+   "name": "const PERSON_PROGRAMS",
+   "fn": "const:PERSON_PROGRAMS",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "claude": ".local/bin/claude",
+    "grok": ".grok/bin/grok",
+    "agy": ".local/bin/agy"
+   }
+  },
+  {
+   "name": "const OPTIONAL",
+   "fn": "const:OPTIONAL",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "codex",
+    "grok",
+    "agy"
+   ]
+  },
+  {
+   "name": "const GROK_INSTALLER",
+   "fn": "const:GROK_INSTALLER",
+   "args": [],
+   "kwargs": {},
+   "result": "https://x.ai/cli/install.sh"
+  },
+  {
+   "name": "const AGY_INSTALLER",
+   "fn": "const:AGY_INSTALLER",
+   "args": [],
+   "kwargs": {},
+   "result": "https://antigravity.google/cli/install.sh"
+  },
+  {
+   "name": "const AGY_MANIFEST",
+   "fn": "const:AGY_MANIFEST",
+   "args": [],
+   "kwargs": {},
+   "result": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json"
+  },
+  {
+   "name": "const RETIRED_NPM",
+   "fn": "const:RETIRED_NPM",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "@google/gemini-cli"
+   ]
+  },
+  {
+   "name": "const LATEST_URLS",
+   "fn": "const:LATEST_URLS",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "claude": [
+     "https://downloads.claude.ai/claude-code-releases/latest"
+    ],
+    "codex": [
+     "https://registry.npmjs.org/@openai/codex/latest"
+    ],
+    "grok": [
+     "https://x.ai/cli/stable",
+     "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable"
+    ],
+    "agy": [
+     "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json"
+    ]
+   }
+  },
+  {
+   "name": "const UPDATE_MARK",
+   "fn": "const:UPDATE_MARK",
+   "args": [],
+   "kwargs": {},
+   "result": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off."
+  },
+  {
+   "name": "const TOML_SETTINGS",
+   "fn": "const:TOML_SETTINGS",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "codex": [
+     ".codex/config.toml",
+     "",
+     "check_for_update_on_startup"
+    ],
+    "grok": [
+     ".grok/config.toml",
+     "cli",
+     "auto_update"
+    ]
+   }
+  },
+  {
+   "name": "const UPDATE_SETTINGS",
+   "fn": "const:UPDATE_SETTINGS",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "codex": "~/.codex/config.toml: check_for_update_on_startup",
+    "grok": "~/.grok/config.toml: [cli] auto_update",
+    "agy": "AGY_CLI_DISABLE_AUTO_UPDATE=true in its windows' environment"
+   }
+  },
+  {
+   "name": "const SHARED_SKILL",
+   "fn": "const:SHARED_SKILL",
+   "args": [],
+   "kwargs": {},
+   "result": ".agents/skills/{name}/SKILL.md"
+  },
+  {
+   "name": "const PLUGIN_FILES",
+   "fn": "const:PLUGIN_FILES",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "claude": {
+     "skill": ".claude/skills/{name}/SKILL.md",
+     "command": ".claude/commands/{name}.md"
+    },
+    "codex": {
+     "skill": ".agents/skills/{name}/SKILL.md",
+     "command": ".codex/prompts/{name}.md"
+    },
+    "grok": {
+     "skill": ".agents/skills/{name}/SKILL.md",
+     "command": ".grok/skills/{name}/SKILL.md"
+    },
+    "agy": {
+     "skill": ".gemini/config/skills/{name}/SKILL.md",
+     "command": ".gemini/antigravity-cli/skills/{name}/SKILL.md"
+    }
+   }
+  },
+  {
+   "name": "const AGY_REMOVE",
+   "fn": "const:AGY_REMOVE",
+   "args": [],
+   "kwargs": {},
+   "result": "\nset -u\nrm -f \"$HOME/.local/bin/agy\"\nrm -rf \"$HOME/.cache/antigravity\"\nfor rc in \"$HOME/.bashrc\" \"$HOME/.profile\" \"$HOME/.zshrc\"; do\n  if [ -f \"$rc\" ] && [ ! -L \"$rc\" ] && grep -qxF '# Added by Antigravity CLI installer' \"$rc\"; then\n    perl -0pi -e 's/(^|\\n)\\n*# Added by Antigravity CLI installer\\nexport PATH=\"[^\"\\n]*\\/\\.local\\/bin:\\$PATH\"\\n/$1/g' \"$rc\"\n  fi\ndone\nexit 0\n"
+  },
+  {
+   "name": "const GROK_REMOVE",
+   "fn": "const:GROK_REMOVE",
+   "args": [],
+   "kwargs": {},
+   "result": "\nset -u\nrm -rf \"$HOME/.grok/bin\" \"$HOME/.grok/downloads\" \"$HOME/.grok/completions\"\nrm -f \"$HOME/.config/fish/completions/grok.fish\"\nfor n in grok agent; do\n  l=\"$HOME/.local/bin/$n\"\n  if [ -L \"$l\" ]; then case $(readlink \"$l\") in *\"/.grok/\"*) rm -f \"$l\" ;; esac; fi\ndone\nrc=\"$HOME/.bashrc\"\nif [ -f \"$rc\" ] && grep -qF '# >>> grok installer >>>' \"$rc\"; then\n  sed -i '/^# >>> grok installer >>>$/,/^# <<< grok installer <<<$/d' \"$rc\"\nfi\nexit 0\n"
+  },
+  {
+   "name": "const ID_RE",
+   "fn": "const:ID_RE",
+   "args": [],
+   "kwargs": {},
+   "result": "^[a-z]{1,20}$"
+  },
+  {
+   "name": "const VERSION_RE",
+   "fn": "const:VERSION_RE",
+   "args": [],
+   "kwargs": {},
+   "result": "[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}(?:-[0-9A-Za-z][0-9A-Za-z._]{0,39})?"
+  },
+  {
+   "name": "registry claude",
+   "fn": "const:AGENTS",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "claude",
+    "label": "Claude Code",
+    "command": [
+     "claude"
+    ],
+    "install": "person",
+    "package": "",
+    "version": "",
+    "signin": "claude",
+    "signin_note": "In Claude, type /login and follow the link.",
+    "needs": "A Claude subscription (Pro or Max) or an Anthropic Console account.",
+    "creds": [
+     ".claude/.credentials.json"
+    ],
+    "key_files": [],
+    "instructions": ".claude/CLAUDE.md",
+    "remote_control": true,
+    "untested": false,
+    "env": [],
+    "exact": true,
+    "full_label": ""
+   }
+  },
+  {
+   "name": "registry codex",
+   "fn": "const:AGENTS",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "codex",
+    "label": "Codex CLI",
+    "command": [
+     "codex"
+    ],
+    "install": "machine",
+    "package": "@openai/codex",
+    "version": "0.174.0",
+    "signin": "codex login --device-auth",
+    "signin_note": "Open the link it prints and enter the code it shows.",
+    "needs": "A ChatGPT plan that includes Codex, or an OpenAI API key.",
+    "creds": [
+     ".codex/auth.json"
+    ],
+    "key_files": [],
+    "instructions": ".codex/AGENTS.md",
+    "remote_control": false,
+    "untested": true,
+    "env": [],
+    "exact": true,
+    "full_label": ""
+   }
+  },
+  {
+   "name": "registry grok",
+   "fn": "const:AGENTS",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "grok",
+    "label": "Grok Build",
+    "command": [
+     "grok"
+    ],
+    "install": "person",
+    "package": "",
+    "version": "1.0.104",
+    "signin": "grok login --device-auth",
+    "signin_note": "Open the link it prints and enter the code it shows.",
+    "needs": "An xAI account with Grok Build access, or an xAI API key.",
+    "creds": [
+     ".grok/auth.json"
+    ],
+    "key_files": [
+     [
+      ".grok/config.toml",
+      "api_key"
+     ]
+    ],
+    "instructions": ".grok/AGENTS.md",
+    "remote_control": false,
+    "untested": false,
+    "env": [],
+    "exact": true,
+    "full_label": ""
+   }
+  },
+  {
+   "name": "registry agy",
+   "fn": "const:AGENTS",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "agy",
+    "label": "agy",
+    "command": [
+     "agy"
+    ],
+    "install": "person",
+    "package": "",
+    "version": "1.5.25",
+    "signin": "agy",
+    "signin_note": "Choose Google OAuth; open the link it prints, sign in, and paste the code it shows back here.",
+    "needs": "A Google account (Google AI Pro and Ultra included), or a Google Cloud project.",
+    "creds": [
+     ".gemini/antigravity-cli/antigravity-oauth-token"
+    ],
+    "key_files": [],
+    "instructions": ".gemini/AGENTS.md",
+    "remote_control": false,
+    "untested": false,
+    "env": [
+     [
+      "AGY_CLI_DISABLE_AUTO_UPDATE",
+      "true"
+     ],
+     [
+      "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
+      "true"
+     ]
+    ],
+    "exact": false,
+    "full_label": "agy (Antigravity CLI)"
+   }
+  },
+  {
+   "name": "npm_program claude prefix /usr/local",
+   "fn": "tinyguy.agents.npm_program",
+   "args": [
+    "claude",
+    "/usr/local"
+   ],
+   "kwargs": {},
+   "result": "/usr/local/bin/claude"
+  },
+  {
+   "name": "npm_program codex prefix /usr/local",
+   "fn": "tinyguy.agents.npm_program",
+   "args": [
+    "codex",
+    "/usr/local"
+   ],
+   "kwargs": {},
+   "result": "/usr/local/bin/codex"
+  },
+  {
+   "name": "npm_program grok prefix /usr/local",
+   "fn": "tinyguy.agents.npm_program",
+   "args": [
+    "grok",
+    "/usr/local"
+   ],
+   "kwargs": {},
+   "result": "/usr/local/bin/grok"
+  },
+  {
+   "name": "npm_program agy prefix /usr/local",
+   "fn": "tinyguy.agents.npm_program",
+   "args": [
+    "agy",
+    "/usr/local"
+   ],
+   "kwargs": {},
+   "result": "/usr/local/bin/agy"
+  },
+  {
+   "name": "npm_program codex prefix /opt/npm",
+   "fn": "tinyguy.agents.npm_program",
+   "args": [
+    "codex",
+    "/opt/npm"
+   ],
+   "kwargs": {},
+   "result": "/opt/npm/bin/codex"
+  },
+  {
+   "name": "turned_on defaults",
+   "fn": "tinyguy.agents.turned_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    }
+   },
+   "result": [
+    "claude"
+   ]
+  },
+  {
+   "name": "turned_on claude off",
+   "fn": "tinyguy.agents.turned_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false
+     }
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "turned_on all on",
+   "fn": "tinyguy.agents.turned_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": true,
+      "codex": true,
+      "grok": true,
+      "agy": true
+     }
+    }
+   },
+   "result": [
+    "claude",
+    "codex",
+    "grok",
+    "agy"
+   ]
+  },
+  {
+   "name": "turned_on only codex",
+   "fn": "tinyguy.agents.turned_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false,
+      "codex": true
+     }
+    }
+   },
+   "result": [
+    "codex"
+   ]
+  },
+  {
+   "name": "turned_on grok and agy",
+   "fn": "tinyguy.agents.turned_on",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "grok": true,
+      "agy": true
+     }
+    }
+   },
+   "result": [
+    "claude",
+    "grok",
+    "agy"
+   ]
+  },
+  {
+   "name": "public claude on=True",
+   "fn": "tinyguy.agents.public",
+   "args": [
+    "claude",
+    true
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "claude",
+    "label": "Claude Code",
+    "on": true,
+    "install": "person",
+    "version": "",
+    "needs": "A Claude subscription (Pro or Max) or an Anthropic Console account.",
+    "remote_control": true,
+    "untested": false,
+    "updates_itself": true,
+    "exact": true,
+    "full_label": "Claude Code"
+   }
+  },
+  {
+   "name": "public claude on=False",
+   "fn": "tinyguy.agents.public",
+   "args": [
+    "claude",
+    false
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "claude",
+    "label": "Claude Code",
+    "on": false,
+    "install": "person",
+    "version": "",
+    "needs": "A Claude subscription (Pro or Max) or an Anthropic Console account.",
+    "remote_control": true,
+    "untested": false,
+    "updates_itself": true,
+    "exact": true,
+    "full_label": "Claude Code"
+   }
+  },
+  {
+   "name": "public codex on=True",
+   "fn": "tinyguy.agents.public",
+   "args": [
+    "codex",
+    true
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "codex",
+    "label": "Codex CLI",
+    "on": true,
+    "install": "machine",
+    "version": "0.174.0",
+    "needs": "A ChatGPT plan that includes Codex, or an OpenAI API key.",
+    "remote_control": false,
+    "untested": true,
+    "updates_itself": false,
+    "exact": true,
+    "full_label": "Codex CLI"
+   }
+  },
+  {
+   "name": "public codex on=False",
+   "fn": "tinyguy.agents.public",
+   "args": [
+    "codex",
+    false
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "codex",
+    "label": "Codex CLI",
+    "on": false,
+    "install": "machine",
+    "version": "0.174.0",
+    "needs": "A ChatGPT plan that includes Codex, or an OpenAI API key.",
+    "remote_control": false,
+    "untested": true,
+    "updates_itself": false,
+    "exact": true,
+    "full_label": "Codex CLI"
+   }
+  },
+  {
+   "name": "public grok on=True",
+   "fn": "tinyguy.agents.public",
+   "args": [
+    "grok",
+    true
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "grok",
+    "label": "Grok Build",
+    "on": true,
+    "install": "person",
+    "version": "1.0.104",
+    "needs": "An xAI account with Grok Build access, or an xAI API key.",
+    "remote_control": false,
+    "untested": false,
+    "updates_itself": false,
+    "exact": true,
+    "full_label": "Grok Build"
+   }
+  },
+  {
+   "name": "public grok on=False",
+   "fn": "tinyguy.agents.public",
+   "args": [
+    "grok",
+    false
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "grok",
+    "label": "Grok Build",
+    "on": false,
+    "install": "person",
+    "version": "1.0.104",
+    "needs": "An xAI account with Grok Build access, or an xAI API key.",
+    "remote_control": false,
+    "untested": false,
+    "updates_itself": false,
+    "exact": true,
+    "full_label": "Grok Build"
+   }
+  },
+  {
+   "name": "public agy on=True",
+   "fn": "tinyguy.agents.public",
+   "args": [
+    "agy",
+    true
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "agy",
+    "label": "agy",
+    "on": true,
+    "install": "person",
+    "version": "1.5.25",
+    "needs": "A Google account (Google AI Pro and Ultra included), or a Google Cloud project.",
+    "remote_control": false,
+    "untested": false,
+    "updates_itself": false,
+    "exact": false,
+    "full_label": "agy (Antigravity CLI)"
+   }
+  },
+  {
+   "name": "public agy on=False",
+   "fn": "tinyguy.agents.public",
+   "args": [
+    "agy",
+    false
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "agy",
+    "label": "agy",
+    "on": false,
+    "install": "person",
+    "version": "1.5.25",
+    "needs": "A Google account (Google AI Pro and Ultra included), or a Google Cloud project.",
+    "remote_control": false,
+    "untested": false,
+    "updates_itself": false,
+    "exact": false,
+    "full_label": "agy (Antigravity CLI)"
+   }
+  },
+  {
+   "name": "version_key '1.2.3'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    1,
+    []
+   ]
+  },
+  {
+   "name": "version_key '0.0.0'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "0.0.0"
+   ],
+   "kwargs": {},
+   "result": [
+    0,
+    0,
+    0,
+    1,
+    []
+   ]
+  },
+  {
+   "name": "version_key '10.20.30'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "10.20.30"
+   ],
+   "kwargs": {},
+   "result": [
+    10,
+    20,
+    30,
+    1,
+    []
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-beta.1'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-beta.1"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    0,
+    [
+     [
+      1,
+      0,
+      "beta"
+     ],
+     [
+      0,
+      1,
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-beta.2'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-beta.2"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    0,
+    [
+     [
+      1,
+      0,
+      "beta"
+     ],
+     [
+      0,
+      2,
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-beta.10'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-beta.10"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    0,
+    [
+     [
+      1,
+      0,
+      "beta"
+     ],
+     [
+      0,
+      10,
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-alpha'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-alpha"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    0,
+    [
+     [
+      1,
+      0,
+      "alpha"
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-1'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-1"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    0,
+    [
+     [
+      0,
+      1,
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-rc.1.x'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-rc.1.x"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    0,
+    [
+     [
+      1,
+      0,
+      "rc"
+     ],
+     [
+      0,
+      1,
+      ""
+     ],
+     [
+      1,
+      0,
+      "x"
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "version_key '1.2'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2"
+   ],
+   "kwargs": {},
+   "result": [
+    -1
+   ]
+  },
+  {
+   "name": "version_key '1.2.3.4'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3.4"
+   ],
+   "kwargs": {},
+   "result": [
+    -1
+   ]
+  },
+  {
+   "name": "version_key 'v1.2.3'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "v1.2.3"
+   ],
+   "kwargs": {},
+   "result": [
+    -1
+   ]
+  },
+  {
+   "name": "version_key ''",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": [
+    -1
+   ]
+  },
+  {
+   "name": "version_key 'abc'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "abc"
+   ],
+   "kwargs": {},
+   "result": [
+    -1
+   ]
+  },
+  {
+   "name": "version_key '01.002.3'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "01.002.3"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    1,
+    []
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-"
+   ],
+   "kwargs": {},
+   "result": [
+    -1
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-a.b.c'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-a.b.c"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    0,
+    [
+     [
+      1,
+      0,
+      "a"
+     ],
+     [
+      1,
+      0,
+      "b"
+     ],
+     [
+      1,
+      0,
+      "c"
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "version_key '999999.0.0'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "999999.0.0"
+   ],
+   "kwargs": {},
+   "result": [
+    999999,
+    0,
+    0,
+    1,
+    []
+   ]
+  },
+  {
+   "name": "version_key '1.2.3 '",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3 "
+   ],
+   "kwargs": {},
+   "result": [
+    -1
+   ]
+  },
+  {
+   "name": "version_key ' 1.2.3'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    " 1.2.3"
+   ],
+   "kwargs": {},
+   "result": [
+    -1
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-0'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-0"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    0,
+    [
+     [
+      0,
+      0,
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "version_key '1.2.3-x-y'",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    "1.2.3-x-y"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3,
+    0,
+    [
+     [
+      1,
+      0,
+      "x-y"
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "version_key None",
+   "fn": "tinyguy.agents.version_key",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": [
+    -1
+   ]
+  },
+  {
+   "name": "newer '1.2.4' '1.2.3'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.4",
+    "1.2.3"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '1.2.3' '1.2.4'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3",
+    "1.2.4"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "newer '1.2.3' '1.2.3'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3",
+    "1.2.3"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "newer '1.10.0' '1.9.9'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.10.0",
+    "1.9.9"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '2.0.0' '10.0.0'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "2.0.0",
+    "10.0.0"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "newer '1.2.3' '1.2.3-beta.1'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3",
+    "1.2.3-beta.1"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '1.2.3-beta.1' '1.2.3'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3-beta.1",
+    "1.2.3"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "newer '1.2.3-beta.10' '1.2.3-beta.2'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3-beta.10",
+    "1.2.3-beta.2"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '1.2.3-beta' '1.2.3-alpha'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3-beta",
+    "1.2.3-alpha"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '1.2.3-2' '1.2.3-beta'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3-2",
+    "1.2.3-beta"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "newer '1.2.3-beta' '1.2.3-2'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3-beta",
+    "1.2.3-2"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '1.2.3-1.2' '1.2.3-1'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3-1.2",
+    "1.2.3-1"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '1.2.3' ''",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3",
+    ""
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '' '1.2.3'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "",
+    "1.2.3"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "newer '' ''",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "",
+    ""
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "newer 'x' 'y'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "x",
+    "y"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "newer '0.0.1' 'nope'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "0.0.1",
+    "nope"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '1.0.120' '1.0.104'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.0.120",
+    "1.0.104"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '0.174.0' '0.175.0'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "0.174.0",
+    "0.175.0"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "newer '1.5.26' '1.5.25'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.5.26",
+    "1.5.25"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newer '1.2.3-a.1' '1.2.3-a.b'",
+   "fn": "tinyguy.agents.newer",
+   "args": [
+    "1.2.3-a.1",
+    "1.2.3-a.b"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "wanted claude {}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "wanted claude {'claude': True}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": true
+     }
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "wanted codex {}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    }
+   },
+   "result": "0.174.0"
+  },
+  {
+   "name": "wanted codex {'codex_version': '0.175.0'}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex_version": "0.175.0"
+     }
+    }
+   },
+   "result": "0.175.0"
+  },
+  {
+   "name": "wanted codex {'codex_version': '0.100.0'}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex_version": "0.100.0"
+     }
+    }
+   },
+   "result": "0.174.0"
+  },
+  {
+   "name": "wanted codex {'codex_version': '0.174.0'}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex_version": "0.174.0"
+     }
+    }
+   },
+   "result": "0.174.0"
+  },
+  {
+   "name": "wanted grok {'grok_version': '99.2.0'}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "grok_version": "99.2.0"
+     }
+    }
+   },
+   "result": "99.2.0"
+  },
+  {
+   "name": "wanted grok {'grok_version': '1.0.104-beta.1'}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "grok_version": "1.0.104-beta.1"
+     }
+    }
+   },
+   "result": "1.0.104"
+  },
+  {
+   "name": "wanted grok {}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    }
+   },
+   "result": "1.0.104"
+  },
+  {
+   "name": "wanted agy {}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    }
+   },
+   "result": "1.5.25"
+  },
+  {
+   "name": "wanted agy {'agy_version': '1.5.26'}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy_version": "1.5.26"
+     }
+    }
+   },
+   "result": "1.5.26"
+  },
+  {
+   "name": "wanted agy {'agy_version': '1.0.0'}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy_version": "1.0.0"
+     }
+    }
+   },
+   "result": "1.5.25"
+  },
+  {
+   "name": "wanted codex {'codex_version': '0.174.0-rc.1'}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex_version": "0.174.0-rc.1"
+     }
+    }
+   },
+   "result": "0.174.0"
+  },
+  {
+   "name": "wanted codex {'codex_version': '0.174.1-rc.1'}",
+   "fn": "tinyguy.agents.wanted",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex_version": "0.174.1-rc.1"
+     }
+    }
+   },
+   "result": "0.174.1-rc.1"
+  },
+  {
+   "name": "find_version 'codex-cli 0.174.0'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "codex-cli 0.174.0"
+   ],
+   "kwargs": {},
+   "result": "0.174.0"
+  },
+  {
+   "name": "find_version '1.0.104'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1.0.104"
+   ],
+   "kwargs": {},
+   "result": "1.0.104"
+  },
+  {
+   "name": "find_version 'grok 1.0.104 (abc123)'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "grok 1.0.104 (abc123)"
+   ],
+   "kwargs": {},
+   "result": "1.0.104"
+  },
+  {
+   "name": "find_version '2.0.31 (Claude Code)'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "2.0.31 (Claude Code)"
+   ],
+   "kwargs": {},
+   "result": "2.0.31"
+  },
+  {
+   "name": "find_version 'agy version 1.5.25-beta.3'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "agy version 1.5.25-beta.3"
+   ],
+   "kwargs": {},
+   "result": "1.5.25-beta.3"
+  },
+  {
+   "name": "find_version 'no version here'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "no version here"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "find_version ''",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "find_version '1.2'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1.2"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "find_version 'v1.2.3'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "v1.2.3"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "find_version '1.2.3.4'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1.2.3.4"
+   ],
+   "kwargs": {},
+   "result": "1.2.3"
+  },
+  {
+   "name": "find_version 'x1.2.3'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "x1.2.3"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "find_version '1.2.3-'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1.2.3-"
+   ],
+   "kwargs": {},
+   "result": "1.2.3"
+  },
+  {
+   "name": "find_version '1.2.3-_bad'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1.2.3-_bad"
+   ],
+   "kwargs": {},
+   "result": "1.2.3"
+  },
+  {
+   "name": "find_version '1234567.1.1'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1234567.1.1"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "find_version 'version 1.2.3-rc.1+build'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "version 1.2.3-rc.1+build"
+   ],
+   "kwargs": {},
+   "result": "1.2.3-rc.1"
+  },
+  {
+   "name": "find_version '1.2.3-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1.2.3-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "find_version '1.2.3-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1.2.3-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "result": "1.2.3-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "find_version 'first 1.0.0 then 2.0.0'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "first 1.0.0 then 2.0.0"
+   ],
+   "kwargs": {},
+   "result": "1.0.0"
+  },
+  {
+   "name": "find_version '1.2.3abc'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1.2.3abc"
+   ],
+   "kwargs": {},
+   "result": "1.2.3"
+  },
+  {
+   "name": "find_version 'ver=10.20.30\\n'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "ver=10.20.30\n"
+   ],
+   "kwargs": {},
+   "result": "10.20.30"
+  },
+  {
+   "name": "find_version 'foo_1.2.3'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "foo_1.2.3"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "find_version '1.2.3-a.b_c'",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    "1.2.3-a.b_c"
+   ],
+   "kwargs": {},
+   "result": "1.2.3-a.b_c"
+  },
+  {
+   "name": "find_version None",
+   "fn": "tinyguy.agents.find_version",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "fetch_latest claude #0",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "2.1.0\n"
+     }
+    ]
+   },
+   "result": "2.1.0",
+   "requested": [
+    {
+     "url": "https://downloads.claude.ai/claude-code-releases/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest claude #1",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "  2.1.0  \nmore\n"
+     }
+    ]
+   },
+   "result": "2.1.0",
+   "requested": [
+    {
+     "url": "https://downloads.claude.ai/claude-code-releases/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest claude #2",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": ""
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://downloads.claude.ai/claude-code-releases/latest didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://downloads.claude.ai/claude-code-releases/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest claude #3",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "<html>"
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://downloads.claude.ai/claude-code-releases/latest didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://downloads.claude.ai/claude-code-releases/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest claude #4",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "error": [
+       "OSError",
+       "down"
+      ]
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://downloads.claude.ai/claude-code-releases/latest: down"
+   },
+   "requested": [
+    {
+     "url": "https://downloads.claude.ai/claude-code-releases/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest claude #5",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "error": [
+       "URLError",
+       "timed out"
+      ]
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://downloads.claude.ai/claude-code-releases/latest: timed out"
+   },
+   "requested": [
+    {
+     "url": "https://downloads.claude.ai/claude-code-releases/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest codex #6",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "{\"version\": \"0.175.0\", \"name\": \"@openai/codex\"}"
+     }
+    ]
+   },
+   "result": "0.175.0",
+   "requested": [
+    {
+     "url": "https://registry.npmjs.org/@openai/codex/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest codex #7",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "{\"version\": \"1.2.3; x\"}"
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://registry.npmjs.org/@openai/codex/latest didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://registry.npmjs.org/@openai/codex/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest codex #8",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "not json"
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://registry.npmjs.org/@openai/codex/latest didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://registry.npmjs.org/@openai/codex/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest codex #9",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "[1, 2]"
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://registry.npmjs.org/@openai/codex/latest didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://registry.npmjs.org/@openai/codex/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest codex #10",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "{\"version\": 5}"
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://registry.npmjs.org/@openai/codex/latest didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://registry.npmjs.org/@openai/codex/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest codex #11",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "{\"name\": \"x\"}"
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://registry.npmjs.org/@openai/codex/latest didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://registry.npmjs.org/@openai/codex/latest",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest grok #12",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "1.0.120\r\n"
+     }
+    ]
+   },
+   "result": "1.0.120",
+   "requested": [
+    {
+     "url": "https://x.ai/cli/stable",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest grok #13",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "error": [
+       "OSError",
+       "down"
+      ]
+     },
+     {
+      "body": "1.0.120\r\n"
+     }
+    ]
+   },
+   "result": "1.0.120",
+   "requested": [
+    {
+     "url": "https://x.ai/cli/stable",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    },
+    {
+     "url": "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest grok #14",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "nope"
+     },
+     {
+      "body": "1.0.121"
+     }
+    ]
+   },
+   "result": "1.0.121",
+   "requested": [
+    {
+     "url": "https://x.ai/cli/stable",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    },
+    {
+     "url": "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest grok #15",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "nope"
+     },
+     {
+      "body": "still nope"
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://x.ai/cli/stable",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    },
+    {
+     "url": "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest grok #16",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "error": [
+       "URLError",
+       "refused"
+      ]
+     },
+     {
+      "error": [
+       "OSError",
+       "down"
+      ]
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable: down"
+   },
+   "requested": [
+    {
+     "url": "https://x.ai/cli/stable",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    },
+    {
+     "url": "https://storage.googleapis.com/grok-build-public-artifacts/cli/stable",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest agy #17",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "{\"version\": \"1.5.30\", \"url\": \"https://example.com/agy\", \"sha512\": \"00\"}"
+     }
+    ]
+   },
+   "result": "1.5.30",
+   "requested": [
+    {
+     "url": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest agy #18",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "{\"version\": \"v1.5.30\"}"
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "fetch_latest agy #19",
+   "fn": "tinyguy.agents.fetch_latest",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "responses": [
+     {
+      "body": "1.5.30"
+     }
+    ]
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json didn't give a version"
+   },
+   "requested": [
+    {
+     "url": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
+     "headers": {
+      "Accept": "application/json, text/plain",
+      "User-agent": "tinyguy-agents"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "read_versions missing",
+   "fn": "tinyguy.agents.read_versions",
+   "args": [
+    "<tmp>/v.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {}
+  },
+  {
+   "name": "read_versions object",
+   "fn": "tinyguy.agents.read_versions",
+   "args": [
+    "<tmp>/v.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "v.json": "{\"checked\": 1, \"agents\": {}}"
+    }
+   },
+   "result": {
+    "checked": 1,
+    "agents": {}
+   }
+  },
+  {
+   "name": "read_versions list",
+   "fn": "tinyguy.agents.read_versions",
+   "args": [
+    "<tmp>/v.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "v.json": "[1]"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "read_versions not json",
+   "fn": "tinyguy.agents.read_versions",
+   "args": [
+    "<tmp>/v.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "v.json": "{"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "read_versions empty",
+   "fn": "tinyguy.agents.read_versions",
+   "args": [
+    "<tmp>/v.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "v.json": ""
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "read_versions string",
+   "fn": "tinyguy.agents.read_versions",
+   "args": [
+    "<tmp>/v.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "v.json": "\"x\""
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "write_versions",
+   "fn": "tinyguy.agents.write_versions",
+   "args": [
+    {
+     "checked": 1700000000,
+     "agents": {
+      "agy": {
+       "latest": "1.5.30",
+       "update": true
+      }
+     }
+    },
+    "<tmp>/sub/v.json"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "files": {
+     "sub/v.json": "{\n \"checked\": 1700000000,\n \"agents\": {\n  \"agy\": {\n   \"latest\": \"1.5.30\",\n   \"update\": true\n  }\n }\n}"
+    },
+    "modes": {
+     "sub/v.json": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "updates_available empty",
+   "fn": "tinyguy.agents.updates_available",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "updates_available none",
+   "fn": "tinyguy.agents.updates_available",
+   "args": [
+    {
+     "agents": null
+    }
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "updates_available some",
+   "fn": "tinyguy.agents.updates_available",
+   "args": [
+    {
+     "agents": {
+      "agy": {
+       "update": true
+      },
+      "grok": {
+       "update": true
+      },
+      "codex": {
+       "update": false
+      },
+      "claude": {
+       "update": true
+      }
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "grok",
+    "agy"
+   ]
+  },
+  {
+   "name": "updates_available codex only",
+   "fn": "tinyguy.agents.updates_available",
+   "args": [
+    {
+     "agents": {
+      "codex": {
+       "update": 1
+      }
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "codex"
+   ]
+  },
+  {
+   "name": "updates_available null agent",
+   "fn": "tinyguy.agents.updates_available",
+   "args": [
+    {
+     "agents": {
+      "codex": null,
+      "grok": {
+       "update": "yes"
+      }
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "grok"
+   ]
+  },
+  {
+   "name": "updates_available order",
+   "fn": "tinyguy.agents.updates_available",
+   "args": [
+    {
+     "agents": {
+      "agy": {
+       "update": true
+      },
+      "codex": {
+       "update": true
+      }
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "codex",
+    "agy"
+   ]
+  },
+  {
+   "name": "npm_installed_version codex installed",
+   "fn": "tinyguy.agents.npm_installed_version",
+   "args": [
+    "codex",
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.174.0\"}"
+    }
+   },
+   "result": "0.174.0"
+  },
+  {
+   "name": "npm_installed_version codex missing",
+   "fn": "tinyguy.agents.npm_installed_version",
+   "args": [
+    "codex",
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix_files": {}
+   },
+   "result": ""
+  },
+  {
+   "name": "npm_installed_version codex bad json",
+   "fn": "tinyguy.agents.npm_installed_version",
+   "args": [
+    "codex",
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{"
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "npm_installed_version codex no version",
+   "fn": "tinyguy.agents.npm_installed_version",
+   "args": [
+    "codex",
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"name\": \"x\"}"
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "npm_installed_version codex numeric version",
+   "fn": "tinyguy.agents.npm_installed_version",
+   "args": [
+    "codex",
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": 3}"
+    }
+   },
+   "result": "3"
+  },
+  {
+   "name": "npm_installed_version grok (a person's agent)",
+   "fn": "tinyguy.agents.npm_installed_version",
+   "args": [
+    "grok",
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "machine_plan off, none",
+   "fn": "tinyguy.agents.machine_plan",
+   "args": [
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "prefix_files": {}
+   },
+   "result": [
+    [
+     "codex",
+     ""
+    ]
+   ]
+  },
+  {
+   "name": "machine_plan off, installed",
+   "fn": "tinyguy.agents.machine_plan",
+   "args": [
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.1.0\"}"
+    }
+   },
+   "result": [
+    [
+     "codex",
+     "remove"
+    ]
+   ]
+  },
+  {
+   "name": "machine_plan on, none",
+   "fn": "tinyguy.agents.machine_plan",
+   "args": [
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "prefix_files": {}
+   },
+   "result": [
+    [
+     "codex",
+     "install"
+    ]
+   ]
+  },
+  {
+   "name": "machine_plan on, at pin",
+   "fn": "tinyguy.agents.machine_plan",
+   "args": [
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.174.0\"}"
+    }
+   },
+   "result": [
+    [
+     "codex",
+     ""
+    ]
+   ]
+  },
+  {
+   "name": "machine_plan on, older",
+   "fn": "tinyguy.agents.machine_plan",
+   "args": [
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.170.0\"}"
+    }
+   },
+   "result": [
+    [
+     "codex",
+     "install"
+    ]
+   ]
+  },
+  {
+   "name": "machine_plan on, chosen newer",
+   "fn": "tinyguy.agents.machine_plan",
+   "args": [
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true,
+      "codex_version": "0.180.0"
+     }
+    },
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.174.0\"}"
+    }
+   },
+   "result": [
+    [
+     "codex",
+     "install"
+    ]
+   ]
+  },
+  {
+   "name": "machine_plan on, chosen newer, installed",
+   "fn": "tinyguy.agents.machine_plan",
+   "args": [
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true,
+      "codex_version": "0.180.0"
+     }
+    },
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.180.0\"}"
+    }
+   },
+   "result": [
+    [
+     "codex",
+     ""
+    ]
+   ]
+  },
+  {
+   "name": "machine_plan on, newer installed",
+   "fn": "tinyguy.agents.machine_plan",
+   "args": [
+    "<tmp>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.190.0\"}"
+    }
+   },
+   "result": [
+    [
+     "codex",
+     "install"
+    ]
+   ]
+  },
+  {
+   "name": "npm_args ('codex', 'install', '/usr/local', '')",
+   "fn": "tinyguy.agents.npm_args",
+   "args": [
+    "codex",
+    "install",
+    "/usr/local",
+    ""
+   ],
+   "kwargs": {},
+   "result": [
+    "npm",
+    "install",
+    "--global",
+    "--prefix",
+    "/usr/local",
+    "--no-fund",
+    "--no-audit",
+    "@openai/codex@0.174.0"
+   ]
+  },
+  {
+   "name": "npm_args ('codex', 'install', '/usr/local', '0.180.0')",
+   "fn": "tinyguy.agents.npm_args",
+   "args": [
+    "codex",
+    "install",
+    "/usr/local",
+    "0.180.0"
+   ],
+   "kwargs": {},
+   "result": [
+    "npm",
+    "install",
+    "--global",
+    "--prefix",
+    "/usr/local",
+    "--no-fund",
+    "--no-audit",
+    "@openai/codex@0.180.0"
+   ]
+  },
+  {
+   "name": "npm_args ('codex', 'install', '/p', '1.2.3-beta.1')",
+   "fn": "tinyguy.agents.npm_args",
+   "args": [
+    "codex",
+    "install",
+    "/p",
+    "1.2.3-beta.1"
+   ],
+   "kwargs": {},
+   "result": [
+    "npm",
+    "install",
+    "--global",
+    "--prefix",
+    "/p",
+    "--no-fund",
+    "--no-audit",
+    "@openai/codex@1.2.3-beta.1"
+   ]
+  },
+  {
+   "name": "npm_args ('codex', 'install', '/p', '1.2.3; rm -rf /')",
+   "fn": "tinyguy.agents.npm_args",
+   "args": [
+    "codex",
+    "install",
+    "/p",
+    "1.2.3; rm -rf /"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "'1.2.3; rm -rf /' isn't a version"
+   }
+  },
+  {
+   "name": "npm_args ('codex', 'install', '/p', 'latest')",
+   "fn": "tinyguy.agents.npm_args",
+   "args": [
+    "codex",
+    "install",
+    "/p",
+    "latest"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "'latest' isn't a version"
+   }
+  },
+  {
+   "name": "npm_args ('codex', 'remove', '/usr/local', '')",
+   "fn": "tinyguy.agents.npm_args",
+   "args": [
+    "codex",
+    "remove",
+    "/usr/local",
+    ""
+   ],
+   "kwargs": {},
+   "result": [
+    "npm",
+    "uninstall",
+    "--global",
+    "--prefix",
+    "/usr/local",
+    "@openai/codex"
+   ]
+  },
+  {
+   "name": "npm_args ('codex', 'uninstall', '/p', 'x')",
+   "fn": "tinyguy.agents.npm_args",
+   "args": [
+    "codex",
+    "uninstall",
+    "/p",
+    "x"
+   ],
+   "kwargs": {},
+   "result": [
+    "npm",
+    "uninstall",
+    "--global",
+    "--prefix",
+    "/p",
+    "@openai/codex"
+   ]
+  },
+  {
+   "name": "npm_args ('grok', 'install', '/p', '1.0.0')",
+   "fn": "tinyguy.agents.npm_args",
+   "args": [
+    "grok",
+    "install",
+    "/p",
+    "1.0.0"
+   ],
+   "kwargs": {},
+   "result": [
+    "npm",
+    "install",
+    "--global",
+    "--prefix",
+    "/p",
+    "--no-fund",
+    "--no-audit",
+    "@1.0.0"
+   ]
+  },
+  {
+   "name": "machine check, all off, nothing installed",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": true
+   },
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {},
+    "npm_result": null
+   },
+   "result": 0,
+   "said": [
+    "ok Codex CLI (off)"
+   ],
+   "calls": []
+  },
+  {
+   "name": "machine check, codex on",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": true
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {},
+    "npm_result": null
+   },
+   "result": 0,
+   "said": [
+    "would install Codex CLI 0.174.0"
+   ],
+   "calls": []
+  },
+  {
+   "name": "machine check, codex off but installed, retired there",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": true
+   },
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.1.0\"}",
+     "lib/node_modules/@google/gemini-cli/package.json": "{}"
+    },
+    "npm_result": null
+   },
+   "result": 0,
+   "said": [
+    "would remove @google/gemini-cli (an agent earlier releases installed)",
+    "would remove Codex CLI"
+   ],
+   "calls": []
+  },
+  {
+   "name": "machine check, codex at its version",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": true
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.174.0\"}"
+    },
+    "npm_result": null
+   },
+   "result": 0,
+   "said": [
+    "ok Codex CLI 0.174.0"
+   ],
+   "calls": []
+  },
+  {
+   "name": "machine run, install ok",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": false
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true,
+      "codex_version": "0.180.0"
+     }
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {},
+    "npm_result": [
+     0,
+     "",
+     ""
+    ]
+   },
+   "result": 0,
+   "said": [
+    "installed Codex CLI 0.180.0"
+   ],
+   "calls": [
+    [
+     "npm",
+     "install",
+     "--global",
+     "--prefix",
+     "<prefix>",
+     "--no-fund",
+     "--no-audit",
+     "@openai/codex@0.180.0"
+    ]
+   ]
+  },
+  {
+   "name": "machine run, install fails",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": false
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {},
+    "npm_result": [
+     1,
+     "",
+     "npm ERR! one\nnpm ERR! two\nnpm ERR! three\nnpm ERR! four\n"
+    ]
+   },
+   "result": 1,
+   "said": [
+    "NOT OK: Codex CLI didn't install: npm ERR! two | npm ERR! three | npm ERR! four"
+   ],
+   "calls": [
+    [
+     "npm",
+     "install",
+     "--global",
+     "--prefix",
+     "<prefix>",
+     "--no-fund",
+     "--no-audit",
+     "@openai/codex@0.174.0"
+    ]
+   ]
+  },
+  {
+   "name": "machine run, install fails stdout only",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": false
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {},
+    "npm_result": [
+     1,
+     "only stdout\n",
+     ""
+    ]
+   },
+   "result": 1,
+   "said": [
+    "NOT OK: Codex CLI didn't install: only stdout"
+   ],
+   "calls": [
+    [
+     "npm",
+     "install",
+     "--global",
+     "--prefix",
+     "<prefix>",
+     "--no-fund",
+     "--no-audit",
+     "@openai/codex@0.174.0"
+    ]
+   ]
+  },
+  {
+   "name": "machine run, remove and retired ok",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": false
+   },
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.1.0\"}",
+     "lib/node_modules/@google/gemini-cli/package.json": "{}"
+    },
+    "npm_result": [
+     0,
+     "",
+     ""
+    ]
+   },
+   "result": 0,
+   "said": [
+    "removed @google/gemini-cli (an agent earlier releases installed)",
+    "removed Codex CLI"
+   ],
+   "calls": [
+    [
+     "npm",
+     "uninstall",
+     "--global",
+     "--prefix",
+     "<prefix>",
+     "@google/gemini-cli"
+    ],
+    [
+     "npm",
+     "uninstall",
+     "--global",
+     "--prefix",
+     "<prefix>",
+     "@openai/codex"
+    ]
+   ]
+  },
+  {
+   "name": "machine run, retired removal fails",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": false
+   },
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {
+     "lib/node_modules/@google/gemini-cli/package.json": "{}"
+    },
+    "npm_result": [
+     1,
+     "",
+     "EACCES\n"
+    ]
+   },
+   "result": 1,
+   "said": [
+    "NOT OK: @google/gemini-cli wasn't removed: EACCES",
+    "ok Codex CLI (off)"
+   ],
+   "calls": [
+    [
+     "npm",
+     "uninstall",
+     "--global",
+     "--prefix",
+     "<prefix>",
+     "@google/gemini-cli"
+    ]
+   ]
+  },
+  {
+   "name": "machine run, ok at version",
+   "fn": "tinyguy.agents.machine",
+   "args": [],
+   "kwargs": {
+    "check": false
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "NPM_PREFIX": "<prefix>",
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.174.0\"}"
+    },
+    "npm_result": [
+     0,
+     "",
+     ""
+    ]
+   },
+   "result": 0,
+   "said": [
+    "ok Codex CLI 0.174.0"
+   ],
+   "calls": []
+  },
+  {
+   "name": "check_versions all on, codex fails",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy": true,
+      "codex": true,
+      "grok": true
+     }
+    },
+    "people_versions": {
+     "pat@example.com": {
+      "claude": "2.0.1",
+      "grok": "1.0.100",
+      "agy": "1.5.25"
+     },
+     "al@example.com": {
+      "claude": "2.0.3",
+      "grok": "",
+      "agy": "1.5.26"
+     }
+    },
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": {
+      "raise": "ValueError",
+      "message": "registry down"
+     },
+     "grok": "1.0.200"
+    },
+    "prefix_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "2.0.3",
+       "pat@example.com": "2.0.1"
+      },
+      "installed": "2.0.1"
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": true,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "registry down",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": true,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "1.0.200",
+      "error": "",
+      "update": true,
+      "people": {
+       "al@example.com": "",
+       "pat@example.com": "1.0.100"
+      },
+      "installed": "1.0.100"
+     },
+     "agy": {
+      "label": "agy",
+      "on": true,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "99.0.0",
+      "error": "",
+      "update": true,
+      "people": {
+       "al@example.com": "1.5.26",
+       "pat@example.com": "1.5.25"
+      },
+      "installed": "1.5.25"
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "2.0.3",
+       "pat@example.com": "2.0.1"
+      },
+      "installed": "2.0.1"
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": true,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "registry down",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": true,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "1.0.200",
+      "error": "",
+      "update": true,
+      "people": {
+       "al@example.com": "",
+       "pat@example.com": "1.0.100"
+      },
+      "installed": "1.0.100"
+     },
+     "agy": {
+      "label": "agy",
+      "on": true,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "99.0.0",
+      "error": "",
+      "update": true,
+      "people": {
+       "al@example.com": "1.5.26",
+       "pat@example.com": "1.5.25"
+      },
+      "installed": "1.5.25"
+     }
+    }
+   }
+  },
+  {
+   "name": "check_versions defaults",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "people_versions": {
+     "pat@example.com": {
+      "claude": "2.0.1",
+      "grok": "1.0.100",
+      "agy": "1.5.25"
+     },
+     "al@example.com": {
+      "claude": "2.0.3",
+      "grok": "",
+      "agy": "1.5.26"
+     }
+    },
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": "0.0.1",
+     "grok": "1.0.200"
+    },
+    "prefix_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "2.0.3",
+       "pat@example.com": "2.0.1"
+      },
+      "installed": "2.0.1"
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "2.0.3",
+       "pat@example.com": "2.0.1"
+      },
+      "installed": "2.0.1"
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "check_versions codex installed older",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "people_versions": {},
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": "0.0.1",
+     "grok": "1.0.200"
+    },
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.170.0\"}"
+    },
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": true,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "0.0.1",
+      "error": "",
+      "update": false,
+      "installed": "0.170.0"
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": true,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "0.0.1",
+      "error": "",
+      "update": false,
+      "installed": "0.170.0"
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "check_versions codex newest older than installed",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "people_versions": {},
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": "0.100.0",
+     "grok": "1.0.200"
+    },
+    "prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.174.0\"}"
+    },
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": true,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "0.100.0",
+      "error": "",
+      "update": false,
+      "installed": "0.174.0"
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": true,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "0.100.0",
+      "error": "",
+      "update": false,
+      "installed": "0.174.0"
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "check_versions codex not installed, latest newer than wanted",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "people_versions": {},
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": "0.200.0",
+     "grok": "1.0.200"
+    },
+    "prefix_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": true,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "0.200.0",
+      "error": "",
+      "update": true,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": true,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "0.200.0",
+      "error": "",
+      "update": true,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "check_versions grok nobody has it",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "grok": true
+     }
+    },
+    "people_versions": {
+     "pat@example.com": {
+      "grok": ""
+     }
+    },
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": "0.0.1",
+     "grok": "1.0.200"
+    },
+    "prefix_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": true,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "1.0.200",
+      "error": "",
+      "update": true,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": true,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "1.0.200",
+      "error": "",
+      "update": true,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "check_versions grok missing key for a person",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "grok": true
+     }
+    },
+    "people_versions": {
+     "pat@example.com": {}
+    },
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": "0.0.1",
+     "grok": "1.0.200"
+    },
+    "prefix_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": true,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "1.0.200",
+      "error": "",
+      "update": true,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": true,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "1.0.200",
+      "error": "",
+      "update": true,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "check_versions auto_update on",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy": true,
+      "auto_update": true,
+      "agy_version": "1.6.0"
+     }
+    },
+    "people_versions": {
+     "pat@example.com": {
+      "claude": "2.0.1",
+      "grok": "1.0.100",
+      "agy": "1.5.25"
+     },
+     "al@example.com": {
+      "claude": "2.0.3",
+      "grok": "",
+      "agy": "1.5.26"
+     }
+    },
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": "0.0.1",
+     "grok": "1.0.200"
+    },
+    "prefix_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": true,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "2.0.3",
+       "pat@example.com": "2.0.1"
+      },
+      "installed": "2.0.1"
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": true,
+      "pinned": "1.5.25",
+      "chosen": "1.6.0",
+      "wanted": "1.6.0",
+      "latest": "99.0.0",
+      "error": "",
+      "update": true,
+      "people": {
+       "al@example.com": "1.5.26",
+       "pat@example.com": "1.5.25"
+      },
+      "installed": "1.5.25"
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": true,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "2.0.3",
+       "pat@example.com": "2.0.1"
+      },
+      "installed": "2.0.1"
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": true,
+      "pinned": "1.5.25",
+      "chosen": "1.6.0",
+      "wanted": "1.6.0",
+      "latest": "99.0.0",
+      "error": "",
+      "update": true,
+      "people": {
+       "al@example.com": "1.5.26",
+       "pat@example.com": "1.5.25"
+      },
+      "installed": "1.5.25"
+     }
+    }
+   }
+  },
+  {
+   "name": "check_versions fetch OSError",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "grok": true
+     }
+    },
+    "people_versions": {
+     "pat@example.com": {
+      "claude": "2.0.1",
+      "grok": "1.0.100",
+      "agy": "1.5.25"
+     },
+     "al@example.com": {
+      "claude": "2.0.3",
+      "grok": "",
+      "agy": "1.5.26"
+     }
+    },
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": "0.0.1",
+     "grok": {
+      "raise": "OSError",
+      "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    },
+    "prefix_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "2.0.3",
+       "pat@example.com": "2.0.1"
+      },
+      "installed": "2.0.1"
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": true,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "update": false,
+      "people": {
+       "al@example.com": "",
+       "pat@example.com": "1.0.100"
+      },
+      "installed": "1.0.100"
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "2.0.3",
+       "pat@example.com": "2.0.1"
+      },
+      "installed": "2.0.1"
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": true,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "update": false,
+      "people": {
+       "al@example.com": "",
+       "pat@example.com": "1.0.100"
+      },
+      "installed": "1.0.100"
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "check_versions claude off",
+   "fn": "tinyguy.agents.check_versions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false,
+      "agy": true
+     }
+    },
+    "people_versions": {
+     "pat@example.com": {
+      "claude": "2.0.1",
+      "grok": "1.0.100",
+      "agy": "1.5.25"
+     },
+     "al@example.com": {
+      "claude": "2.0.3",
+      "grok": "",
+      "agy": "1.5.26"
+     }
+    },
+    "latest": {
+     "claude": "2.1.0",
+     "agy": "99.0.0",
+     "codex": "0.0.1",
+     "grok": "1.0.200"
+    },
+    "prefix_files": {},
+    "time": 1700000000
+   },
+   "result": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": false,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": true,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "99.0.0",
+      "error": "",
+      "update": true,
+      "people": {
+       "al@example.com": "1.5.26",
+       "pat@example.com": "1.5.25"
+      },
+      "installed": "1.5.25"
+     }
+    }
+   },
+   "state": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": false,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": true,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "99.0.0",
+      "error": "",
+      "update": true,
+      "people": {
+       "al@example.com": "1.5.26",
+       "pat@example.com": "1.5.25"
+      },
+      "installed": "1.5.25"
+     }
+    }
+   }
+  },
+  {
+   "name": "grok_install_script '1.0.104'",
+   "fn": "tinyguy.agents.grok_install_script",
+   "args": [
+    "1.0.104"
+   ],
+   "kwargs": {},
+   "result": "curl -fsSL https://x.ai/cli/install.sh | bash -s 1.0.104"
+  },
+  {
+   "name": "grok_install_script '1.0.104-beta.1'",
+   "fn": "tinyguy.agents.grok_install_script",
+   "args": [
+    "1.0.104-beta.1"
+   ],
+   "kwargs": {},
+   "result": "curl -fsSL https://x.ai/cli/install.sh | bash -s 1.0.104-beta.1"
+  },
+  {
+   "name": "grok_install_script 'latest'",
+   "fn": "tinyguy.agents.grok_install_script",
+   "args": [
+    "latest"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "'latest' isn't a version"
+   }
+  },
+  {
+   "name": "grok_install_script '1.0; rm -rf ~'",
+   "fn": "tinyguy.agents.grok_install_script",
+   "args": [
+    "1.0; rm -rf ~"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "'1.0; rm -rf ~' isn't a version"
+   }
+  },
+  {
+   "name": "grok_install_script ''",
+   "fn": "tinyguy.agents.grok_install_script",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "'' isn't a version"
+   }
+  },
+  {
+   "name": "grok_install_script '1.0.0.0'",
+   "fn": "tinyguy.agents.grok_install_script",
+   "args": [
+    "1.0.0.0"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "'1.0.0.0' isn't a version"
+   }
+  },
+  {
+   "name": "agy_install_script",
+   "fn": "tinyguy.agents.agy_install_script",
+   "args": [],
+   "kwargs": {},
+   "result": "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+  },
+  {
+   "name": "u_signed_in nothing",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "claude",
+     "codex",
+     "grok",
+     "agy"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "result": {
+    "claude": false,
+    "codex": false,
+    "grok": false,
+    "agy": false
+   }
+  },
+  {
+   "name": "u_signed_in claude creds",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "claude",
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/.credentials.json": "{}"
+    }
+   },
+   "result": {
+    "claude": true,
+    "codex": false
+   }
+  },
+  {
+   "name": "u_signed_in codex auth",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".codex/auth.json": "{}"
+    }
+   },
+   "result": {
+    "codex": true
+   }
+  },
+  {
+   "name": "u_signed_in grok auth",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".grok/auth.json": "{}"
+    }
+   },
+   "result": {
+    "grok": true
+   }
+  },
+  {
+   "name": "u_signed_in grok api key",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".grok/config.toml": "api_key = \"xai-123\"\n"
+    }
+   },
+   "result": {
+    "grok": true
+   }
+  },
+  {
+   "name": "u_signed_in grok export api key",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".grok/config.toml": "  export api_key=abc\n"
+    }
+   },
+   "result": {
+    "grok": true
+   }
+  },
+  {
+   "name": "u_signed_in grok empty key",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".grok/config.toml": "api_key = \n"
+    }
+   },
+   "result": {
+    "grok": false
+   }
+  },
+  {
+   "name": "u_signed_in grok commented key",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".grok/config.toml": "# api_key = x\n"
+    }
+   },
+   "result": {
+    "grok": false
+   }
+  },
+  {
+   "name": "u_signed_in grok other key",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".grok/config.toml": "my_api_key = x\n"
+    }
+   },
+   "result": {
+    "grok": false
+   }
+  },
+  {
+   "name": "u_signed_in grok key in table",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".grok/config.toml": "[cli]\napi_key = \"x\"\n"
+    }
+   },
+   "result": {
+    "grok": true
+   }
+  },
+  {
+   "name": "u_signed_in agy token",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "agy"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".gemini/antigravity-cli/antigravity-oauth-token": "t"
+    }
+   },
+   "result": {
+    "agy": true
+   }
+  },
+  {
+   "name": "u_signed_in unknown ids skipped",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "nope",
+     "claude",
+     "",
+     "gemini"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "result": {
+    "claude": false
+   }
+  },
+  {
+   "name": "u_signed_in dir not file",
+   "fn": "tinyguy.agents.u_signed_in",
+   "args": [
+    "<home>",
+    [
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {},
+    "home_dirs": [
+     ".claude/.credentials.json"
+    ]
+   },
+   "result": {
+    "claude": false
+   }
+  },
+  {
+   "name": "toml_update_off root ''",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n"
+  },
+  {
+   "name": "toml_update_off root 'model = \"o3\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "model = \"o3\"\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "model = \"o3\"\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n"
+  },
+  {
+   "name": "toml_update_off root 'model = \"o3\"'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "model = \"o3\"",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "model = \"o3\"\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n"
+  },
+  {
+   "name": "toml_update_off root 'model = \"o3\"\\n\\n[projects.\"/x\"]\\ntrust_level = \"trusted\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "model = \"o3\"\n\n[projects.\"/x\"]\ntrust_level = \"trusted\"\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_update_off root 'model = \"o3\"\\n\\n# my projects\\n[projects.\"/x\"]\\ntrust_level = \"trusted\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "model = \"o3\"\n\n# my projects\n[projects.\"/x\"]\ntrust_level = \"trusted\"\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_update_off root '[[profiles]]\\nname = \"a\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "[[profiles]]\nname = \"a\"\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n\n[[profiles]]\nname = \"a\"\n"
+  },
+  {
+   "name": "toml_update_off root '# just a comment\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "# just a comment\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n\n# just a comment\n"
+  },
+  {
+   "name": "toml_update_off root 'check_for_update_on_startup = true\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "check_for_update_on_startup = true\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "check_for_update_on_startup = true\n"
+  },
+  {
+   "name": "toml_update_off root 'check_for_update_on_startup = false\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "check_for_update_on_startup = false\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "check_for_update_on_startup = false\n"
+  },
+  {
+   "name": "toml_update_off root 'not = valid = toml\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "not = valid = toml\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_update_off cli ''",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n"
+  },
+  {
+   "name": "toml_update_off cli 'api_key = \"x\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "api_key = \"x\"\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "api_key = \"x\"\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n"
+  },
+  {
+   "name": "toml_update_off cli 'api_key = \"x\"\\n\\n[cli]\\ntheme = \"dark\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "api_key = \"x\"\n\n[cli]\ntheme = \"dark\"\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "api_key = \"x\"\n\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\ntheme = \"dark\"\n"
+  },
+  {
+   "name": "toml_update_off cli '[cli]\\nauto_update = true\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "[cli]\nauto_update = true\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "[cli]\nauto_update = true\n"
+  },
+  {
+   "name": "toml_update_off cli 'cli = \"string\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "cli = \"string\"\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_update_off cli 'cli.theme = \"dark\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "cli.theme = \"dark\"\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_update_off cli 'cli = { theme = \"dark\" }\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "cli = { theme = \"dark\" }\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "toml_update_off cli '[cli]\\n[other]\\nx = 1\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "[cli]\n[other]\nx = 1\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n[other]\nx = 1\n"
+  },
+  {
+   "name": "toml_update_off cli '[ cli ] # comment\\ntheme = 1\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "[ cli ] # comment\ntheme = 1\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "[ cli ] # comment\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\ntheme = 1\n"
+  },
+  {
+   "name": "toml_update_off cli 'x = \"\"\"\\n[cli]\\n\"\"\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "x = \"\"\"\n[cli]\n\"\"\"\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "x = \"\"\"\n[cli]\n\"\"\"\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n"
+  },
+  {
+   "name": "toml_update_off root 'x = \"\"\"\\n[cli]\\n\"\"\"\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "x = \"\"\"\n[cli]\n\"\"\"\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "x = \"\"\"\n[cli]\n\"\"\"\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n"
+  },
+  {
+   "name": "toml_update_off root 'a = [\\n 1,\\n 2,\\n]\\n[t]\\nb = 1\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "a = [\n 1,\n 2,\n]\n[t]\nb = 1\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "a = [\n 1,\n 2,\n]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n\n[t]\nb = 1\n"
+  },
+  {
+   "name": "toml_update_off root '# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\ncheck_for_update_on_startup = false\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n"
+  },
+  {
+   "name": "toml_update_off cli 'a = 1\\n\\n\\n'",
+   "fn": "tinyguy.agents.toml_update_off",
+   "args": [
+    "a = 1\n\n\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "a = 1\n\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n"
+  },
+  {
+   "name": "toml_update_remove root 'model = \"o3\"\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\ncheck_for_update_on_startup = false\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "model = \"o3\"\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "model = \"o3\"\n"
+  },
+  {
+   "name": "toml_update_remove root '# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\ncheck_for_update_on_startup = false\\n\\n[projects.\"/x\"]\\ntrust_level = \"trusted\"\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n\n[projects.\"/x\"]\ntrust_level = \"trusted\"\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "[projects.\"/x\"]\ntrust_level = \"trusted\"\n"
+  },
+  {
+   "name": "toml_update_remove root 'a = 1\\n\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\ncheck_for_update_on_startup = false\\n\\n[t]\\nb = 2\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "a = 1\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n\n[t]\nb = 2\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "a = 1\n\n[t]\nb = 2\n"
+  },
+  {
+   "name": "toml_update_remove root '# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\ncheck_for_update_on_startup = true\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = true\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = true\n"
+  },
+  {
+   "name": "toml_update_remove root '# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\ncheck_for_update_on_startup=false\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup=false\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "toml_update_remove root 'check_for_update_on_startup = false\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "check_for_update_on_startup = false\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "check_for_update_on_startup = false\n"
+  },
+  {
+   "name": "toml_update_remove cli 'api_key = \"x\"\\n\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\n[cli]\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\nauto_update = false\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "api_key = \"x\"\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "api_key = \"x\"\n\n"
+  },
+  {
+   "name": "toml_update_remove cli 'api_key = \"x\"\\n\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\n[cli]\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\nauto_update = false\\ntheme = \"dark\"\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "api_key = \"x\"\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\ntheme = \"dark\"\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "api_key = \"x\"\n\n[cli]\ntheme = \"dark\"\n"
+  },
+  {
+   "name": "toml_update_remove cli '[cli]\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\nauto_update = false\\ntheme = \"dark\"\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\ntheme = \"dark\"\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "[cli]\ntheme = \"dark\"\n"
+  },
+  {
+   "name": "toml_update_remove cli '# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\n[cli]\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\nauto_update = false\\n# note\\n\\n[other]\\nx = 1\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n# note\n\n[other]\nx = 1\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "# note\n\n[other]\nx = 1\n"
+  },
+  {
+   "name": "toml_update_remove cli '# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\n[cli]\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\nauto_update = false\\n\\n\\n\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n\n\n\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "\n"
+  },
+  {
+   "name": "toml_update_remove root ''",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "toml_update_remove root '# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n"
+  },
+  {
+   "name": "toml_update_remove cli '# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\n[cli]\\nauto_update = false\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\nauto_update = false\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "auto_update = false\n"
+  },
+  {
+   "name": "toml_update_remove root 'x = 1\\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\\ncheck_for_update_on_startup = false\\ncheck_for_update_on_startup = true\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "x = 1\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\ncheck_for_update_on_startup = true\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "x = 1\ncheck_for_update_on_startup = true\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip root ''",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "toml_update_remove roundtrip root 'model = \"o3\"\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "model = \"o3\"\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "model = \"o3\"\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip root 'model = \"o3\"'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "model = \"o3\"\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "model = \"o3\"\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip root '[[profiles]]\\nname = \"a\"\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n\n[[profiles]]\nname = \"a\"\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "[[profiles]]\nname = \"a\"\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip root '# just a comment\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n\n# just a comment\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "# just a comment\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip cli ''",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "toml_update_remove roundtrip cli 'api_key = \"x\"\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "api_key = \"x\"\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "api_key = \"x\"\n\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip cli 'api_key = \"x\"\\n\\n[cli]\\ntheme = \"dark\"\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "api_key = \"x\"\n\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\ntheme = \"dark\"\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "api_key = \"x\"\n\n[cli]\ntheme = \"dark\"\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip cli '[cli]\\n[other]\\nx = 1\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n[other]\nx = 1\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "[cli]\n[other]\nx = 1\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip cli '[ cli ] # comment\\ntheme = 1\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "[ cli ] # comment\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\ntheme = 1\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "[ cli ] # comment\ntheme = 1\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip cli 'x = \"\"\"\\n[cli]\\n\"\"\"\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "x = \"\"\"\n[cli]\n\"\"\"\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "x = \"\"\"\n[cli]\n\"\"\"\n\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip root 'x = \"\"\"\\n[cli]\\n\"\"\"\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "x = \"\"\"\n[cli]\n\"\"\"\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "x = \"\"\"\n[cli]\n\"\"\"\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip root 'a = [\\n 1,\\n 2,\\n]\\n[t]\\nb = 1\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "a = [\n 1,\n 2,\n]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n\n[t]\nb = 1\n",
+    "",
+    "check_for_update_on_startup"
+   ],
+   "kwargs": {},
+   "result": "a = [\n 1,\n 2,\n]\n\n[t]\nb = 1\n"
+  },
+  {
+   "name": "toml_update_remove roundtrip cli 'a = 1\\n\\n\\n'",
+   "fn": "tinyguy.agents.toml_update_remove",
+   "args": [
+    "a = 1\n\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n",
+    "cli",
+    "auto_update"
+   ],
+   "kwargs": {},
+   "result": "a = 1\n\n"
+  },
+  {
+   "name": "u_update_settings nothing, both on",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    [
+     "codex",
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "result": {
+    "written": [
+     ".codex/config.toml",
+     ".grok/config.toml"
+    ],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n",
+     ".grok/config.toml": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n"
+    },
+    "modes": {
+     ".codex/config.toml": "0600",
+     ".grok/config.toml": "0600"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings nothing, none on",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings codex file, codex on",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    [
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".codex/config.toml": "model = \"o3\"\n"
+    }
+   },
+   "result": {
+    "written": [
+     ".codex/config.toml"
+    ],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "model = \"o3\"\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n"
+    },
+    "modes": {
+     ".codex/config.toml": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings their own setting",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    [
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".codex/config.toml": "check_for_update_on_startup = true\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": [
+     ".codex/config.toml"
+    ]
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "check_for_update_on_startup = true\n"
+    },
+    "modes": {
+     ".codex/config.toml": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings ours already",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    [
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".codex/config.toml": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n"
+    },
+    "modes": {
+     ".codex/config.toml": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings ours, turned off",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".codex/config.toml": "model = \"o3\"\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\ncheck_for_update_on_startup = false\n",
+     ".grok/config.toml": "# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [
+     ".codex/config.toml",
+     ".grok/config.toml"
+    ],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "model = \"o3\"\n",
+     ".grok/config.toml": ""
+    },
+    "modes": {
+     ".codex/config.toml": "0644",
+     ".grok/config.toml": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings invalid toml",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    [
+     "codex",
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".codex/config.toml": "=\n",
+     ".grok/config.toml": "[cli\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": [
+     ".codex/config.toml",
+     ".grok/config.toml"
+    ]
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "=\n",
+     ".grok/config.toml": "[cli\n"
+    },
+    "modes": {
+     ".codex/config.toml": "0644",
+     ".grok/config.toml": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings not ours, turned off",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".codex/config.toml": "check_for_update_on_startup = false\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".codex/config.toml": "check_for_update_on_startup = false\n"
+    },
+    "modes": {
+     ".codex/config.toml": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings grok with cli table",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".grok/config.toml": "[cli]\ntheme = \"dark\"\n"
+    }
+   },
+   "result": {
+    "written": [
+     ".grok/config.toml"
+    ],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".grok/config.toml": "[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\ntheme = \"dark\"\n"
+    },
+    "modes": {
+     ".grok/config.toml": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings codex is a link",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    [
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     "real.toml": "x = 1\n"
+    },
+    "home_links": {
+     ".codex/config.toml": "<home>/real.toml"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": [
+     ".codex/config.toml"
+    ]
+   },
+   "after": {
+    "files": {
+     "real.toml": "x = 1\n"
+    },
+    "modes": {
+     "real.toml": "0644"
+    },
+    "links": {
+     ".codex/config.toml": "<home>/real.toml"
+    },
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings keeps mode",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    [
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".grok/config.toml": "x = 1\n"
+    },
+    "modes": {
+     ".grok/config.toml": "0640"
+    }
+   },
+   "result": {
+    "written": [
+     ".grok/config.toml"
+    ],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".grok/config.toml": "x = 1\n\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\n[cli]\n# tinyguy:agent-updates: the next line was written by Tiny Guy; it is removed when this agent is turned off.\nauto_update = false\n"
+    },
+    "modes": {
+     ".grok/config.toml": "0640"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_update_settings unreadable (a folder)",
+   "fn": "tinyguy.agents.u_update_settings",
+   "args": [
+    "<home>",
+    [
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_dirs": [
+     ".codex/config.toml"
+    ]
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": [
+     ".codex/config.toml"
+    ]
+   }
+  },
+  {
+   "name": "plugin_file_path claude skill",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "claude",
+    "skill",
+    "review"
+   ],
+   "kwargs": {},
+   "result": ".claude/skills/review/SKILL.md"
+  },
+  {
+   "name": "plugin_file_path claude command",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "claude",
+    "command",
+    "review"
+   ],
+   "kwargs": {},
+   "result": ".claude/commands/review.md"
+  },
+  {
+   "name": "plugin_file_path codex skill",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "codex",
+    "skill",
+    "review"
+   ],
+   "kwargs": {},
+   "result": ".agents/skills/review/SKILL.md"
+  },
+  {
+   "name": "plugin_file_path codex command",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "codex",
+    "command",
+    "review"
+   ],
+   "kwargs": {},
+   "result": ".codex/prompts/review.md"
+  },
+  {
+   "name": "plugin_file_path grok skill",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "grok",
+    "skill",
+    "review"
+   ],
+   "kwargs": {},
+   "result": ".agents/skills/review/SKILL.md"
+  },
+  {
+   "name": "plugin_file_path grok command",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "grok",
+    "command",
+    "review"
+   ],
+   "kwargs": {},
+   "result": ".grok/skills/review/SKILL.md"
+  },
+  {
+   "name": "plugin_file_path agy skill",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "agy",
+    "skill",
+    "review"
+   ],
+   "kwargs": {},
+   "result": ".gemini/config/skills/review/SKILL.md"
+  },
+  {
+   "name": "plugin_file_path agy command",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "agy",
+    "command",
+    "review"
+   ],
+   "kwargs": {},
+   "result": ".gemini/antigravity-cli/skills/review/SKILL.md"
+  },
+  {
+   "name": "plugin_file_path unknown agent",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "nope",
+    "skill",
+    "x"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'nope'"
+   }
+  },
+  {
+   "name": "plugin_file_path unknown kind",
+   "fn": "tinyguy.agents.plugin_file_path",
+   "args": [
+    "claude",
+    "hook",
+    "x"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'hook'"
+   }
+  },
+  {
+   "name": "u_sync_marked write new",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nhi\n"
+    },
+    [],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "result": {
+    "written": [
+     ".claude/skills/n/SKILL.md"
+    ],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nhi\n"
+    },
+    "modes": {
+     ".claude/skills/n/SKILL.md": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked unchanged",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nhi\n"
+    },
+    [],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nhi\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nhi\n"
+    },
+    "modes": {
+     ".claude/skills/n/SKILL.md": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked rewrite ours",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nnew\n"
+    },
+    [],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nold\n"
+    }
+   },
+   "result": {
+    "written": [
+     ".claude/skills/n/SKILL.md"
+    ],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nnew\n"
+    },
+    "modes": {
+     ".claude/skills/n/SKILL.md": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked theirs kept",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nnew\n"
+    },
+    [],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/skills/n/SKILL.md": "mine\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": [
+     ".claude/skills/n/SKILL.md"
+    ]
+   },
+   "after": {
+    "files": {
+     ".claude/skills/n/SKILL.md": "mine\n"
+    },
+    "modes": {
+     ".claude/skills/n/SKILL.md": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked quote only is theirs",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\n"
+    },
+    [],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/skills/n/SKILL.md": "see <!-- tinyguy:notes --> here\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": [
+     ".claude/skills/n/SKILL.md"
+    ]
+   },
+   "after": {
+    "files": {
+     ".claude/skills/n/SKILL.md": "see <!-- tinyguy:notes --> here\n"
+    },
+    "modes": {
+     ".claude/skills/n/SKILL.md": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked trailing space marker still ours",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     ".claude/commands/x.md": "<!-- tinyguy:notes -->\n"
+    },
+    [],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/commands/x.md": "<!-- tinyguy:notes -->   \nold\n"
+    }
+   },
+   "result": {
+    "written": [
+     ".claude/commands/x.md"
+    ],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude/commands/x.md": "<!-- tinyguy:notes -->\n"
+    },
+    "modes": {
+     ".claude/commands/x.md": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked remove ours with own dir",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {},
+    [
+     ".claude/skills/n/SKILL.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    [
+     "n"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nhi\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [
+     ".claude/skills/n/SKILL.md"
+    ],
+    "kept": []
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": [
+     ".claude/skills"
+    ]
+   }
+  },
+  {
+   "name": "u_sync_marked remove ours, dir not own",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {},
+    [
+     ".claude/skills/n/SKILL.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nhi\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [
+     ".claude/skills/n/SKILL.md"
+    ],
+    "kept": []
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": [
+     ".claude/skills/n"
+    ]
+   }
+  },
+  {
+   "name": "u_sync_marked remove ours, dir not empty",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {},
+    [
+     ".claude/skills/n/SKILL.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    [
+     "n"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/skills/n/SKILL.md": "<!-- tinyguy:notes -->\nhi\n",
+     ".claude/skills/n/other": "x"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [
+     ".claude/skills/n/SKILL.md"
+    ],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude/skills/n/other": "x"
+    },
+    "modes": {
+     ".claude/skills/n/other": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked candidate theirs not removed",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {},
+    [
+     ".claude/commands/x.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/commands/x.md": "mine\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude/commands/x.md": "mine\n"
+    },
+    "modes": {
+     ".claude/commands/x.md": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked candidate missing",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {},
+    [
+     ".claude/commands/x.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked candidate wanted not removed",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     ".claude/commands/x.md": "<!-- tinyguy:notes -->\n"
+    },
+    [
+     ".claude/commands/x.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".claude/commands/x.md": "<!-- tinyguy:notes -->\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     ".claude/commands/x.md": "<!-- tinyguy:notes -->\n"
+    },
+    "modes": {
+     ".claude/commands/x.md": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked other marker ours too",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {},
+    [
+     ".codex/prompts/x.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->",
+     "<!-- tinyguy:other -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     ".codex/prompts/x.md": "<!-- tinyguy:other -->\n"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [
+     ".codex/prompts/x.md"
+    ],
+    "kept": []
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": [
+     ".codex/prompts"
+    ]
+   }
+  },
+  {
+   "name": "u_sync_marked outside paths ignored",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     "../evil.md": "<!-- tinyguy:notes -->\n",
+     "/abs.md": "<!-- tinyguy:notes -->\n",
+     "a/../../b.md": "<!-- tinyguy:notes -->\n"
+    },
+    [
+     "../x",
+     "/etc/passwd"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked sorted writes and removes",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     "d.md": "<!-- tinyguy:notes -->\n",
+     "c.md": "<!-- tinyguy:notes -->\n"
+    },
+    [
+     "b.md",
+     "a.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     "b.md": "<!-- tinyguy:notes -->\n",
+     "a.md": "<!-- tinyguy:notes -->\n"
+    }
+   },
+   "result": {
+    "written": [
+     "c.md",
+     "d.md"
+    ],
+    "removed": [
+     "a.md",
+     "b.md"
+    ],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     "c.md": "<!-- tinyguy:notes -->\n",
+     "d.md": "<!-- tinyguy:notes -->\n"
+    },
+    "modes": {
+     "c.md": "0644",
+     "d.md": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked no marks",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     "a.md": "x"
+    },
+    [],
+    [],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "marker lines are needed"
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked short mark",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     "a.md": "x"
+    },
+    [],
+    [
+     "short"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "marker lines are needed"
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked mark with newline",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     "a.md": "x"
+    },
+    [],
+    [
+     "0123456789\nx"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "marker lines are needed"
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked mark not a string",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     "a.md": "x"
+    },
+    [],
+    [
+     12345678901
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {}
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "marker lines are needed"
+   },
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked link kept and not removed",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {
+     "link.md": "<!-- tinyguy:notes -->\nnew\n"
+    },
+    [
+     "link.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     "real.md": "<!-- tinyguy:notes -->\n"
+    },
+    "home_links": {
+     "link.md": "<home>/real.md"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": [
+     "link.md"
+    ]
+   },
+   "after": {
+    "files": {
+     "real.md": "<!-- tinyguy:notes -->\n"
+    },
+    "modes": {
+     "real.md": "0644"
+    },
+    "links": {
+     "link.md": "<home>/real.md"
+    },
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked link candidate not removed",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {},
+    [
+     "gone.md"
+    ],
+    [
+     "<!-- tinyguy:notes -->"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "home_files": {
+     "real.md": "<!-- tinyguy:notes -->\n"
+    },
+    "home_links": {
+     "gone.md": "<home>/real.md"
+    }
+   },
+   "result": {
+    "written": [],
+    "removed": [],
+    "kept": []
+   },
+   "after": {
+    "files": {
+     "real.md": "<!-- tinyguy:notes -->\n"
+    },
+    "modes": {
+     "real.md": "0644"
+    },
+    "links": {
+     "gone.md": "<home>/real.md"
+    },
+    "dirs": []
+   }
+  },
+  {
+   "name": "u_sync_marked marks a tuple",
+   "fn": "tinyguy.agents.u_sync_marked",
+   "args": [
+    "<home>",
+    {},
+    [],
+    "tuple",
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "note": "marks passed as a tuple (not a list): treated as no marks"
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "marker lines are needed"
+   }
+  },
+  {
+   "name": "window_command claude",
+   "fn": "tinyguy.agents.window_command",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "result": [
+    "claude"
+   ]
+  },
+  {
+   "name": "signin_shell claude",
+   "fn": "tinyguy.agents.signin_shell",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "result": "export PATH=\"$HOME/.grok/bin:$HOME/.local/bin:$PATH\"; printf '\\n  Signing in to Claude Code. In Claude, type /login and follow the link.\\n\\n'; if ! command -v claude >/dev/null; then printf '  Claude Code is being installed for you. Sign-in starts when it is ready.\\n'; for i in $(seq 180); do sleep 5; command -v claude >/dev/null && break; done; fi; claude; printf '\\n  When you are signed in, close this tab (or type exit).\\n\\n'; exec bash -l"
+  },
+  {
+   "name": "window_command codex",
+   "fn": "tinyguy.agents.window_command",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "result": [
+    "codex"
+   ]
+  },
+  {
+   "name": "signin_shell codex",
+   "fn": "tinyguy.agents.signin_shell",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "result": "export PATH=\"$HOME/.grok/bin:$HOME/.local/bin:$PATH\"; printf '\\n  Signing in to Codex CLI. Open the link it prints and enter the code it shows.\\n\\n'; if ! command -v codex >/dev/null; then printf '  Codex CLI is being installed for you. Sign-in starts when it is ready.\\n'; for i in $(seq 180); do sleep 5; command -v codex >/dev/null && break; done; fi; codex login --device-auth; printf '\\n  When you are signed in, close this tab (or type exit).\\n\\n'; exec bash -l"
+  },
+  {
+   "name": "window_command grok",
+   "fn": "tinyguy.agents.window_command",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "result": [
+    "grok"
+   ]
+  },
+  {
+   "name": "signin_shell grok",
+   "fn": "tinyguy.agents.signin_shell",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "result": "export PATH=\"$HOME/.grok/bin:$HOME/.local/bin:$PATH\"; printf '\\n  Signing in to Grok Build. Open the link it prints and enter the code it shows.\\n\\n'; if ! command -v grok >/dev/null; then printf '  Grok Build is being installed for you. Sign-in starts when it is ready.\\n'; for i in $(seq 180); do sleep 5; command -v grok >/dev/null && break; done; fi; grok login --device-auth; printf '\\n  When you are signed in, close this tab (or type exit).\\n\\n'; exec bash -l"
+  },
+  {
+   "name": "window_command agy",
+   "fn": "tinyguy.agents.window_command",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "result": [
+    "agy"
+   ]
+  },
+  {
+   "name": "signin_shell agy",
+   "fn": "tinyguy.agents.signin_shell",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "result": "export PATH=\"$HOME/.grok/bin:$HOME/.local/bin:$PATH\"; export AGY_CLI_DISABLE_AUTO_UPDATE=true; export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true; printf '\\n  Signing in to agy. Choose Google OAuth; open the link it prints, sign in, and paste the code it shows back here.\\n\\n'; if ! command -v agy >/dev/null; then printf '  agy is being installed for you. Sign-in starts when it is ready.\\n'; for i in $(seq 180); do sleep 5; command -v agy >/dev/null && break; done; fi; agy; printf '\\n  When you are signed in, close this tab (or type exit).\\n\\n'; exec bash -l"
+  },
+  {
+   "name": "main check claude {}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "check",
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 0,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "name": "main check codex {}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "check",
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 4,
+   "stdout": "Codex CLI isn't turned on on this machine (an admin turns it on in Settings → Agents).\n",
+   "stderr": ""
+  },
+  {
+   "name": "main check codex {'codex': True}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "check",
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 0,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "name": "main check nope {}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "check",
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 3,
+   "stdout": "'nope' isn't a coding agent Tiny Guy knows.\n",
+   "stderr": ""
+  },
+  {
+   "name": "main check {}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "check"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 3,
+   "stdout": "'' isn't a coding agent Tiny Guy knows.\n",
+   "stderr": ""
+  },
+  {
+   "name": "main command agy {'agy': True}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "command",
+     "agy"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy": true
+     }
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 0,
+   "stdout": "agy\n",
+   "stderr": ""
+  },
+  {
+   "name": "main command claude {'claude': False}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "command",
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "claude": false
+     }
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 4,
+   "stdout": "Claude Code isn't turned on on this machine (an admin turns it on in Settings → Agents).\n",
+   "stderr": ""
+  },
+  {
+   "name": "main env agy {'agy': True}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "env",
+     "agy"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy": true
+     }
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 0,
+   "stdout": "AGY_CLI_DISABLE_AUTO_UPDATE=true\nAGY_CLI_FORCE_FILE_TOKEN_STORAGE=true\n",
+   "stderr": ""
+  },
+  {
+   "name": "main env claude {}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "env",
+     "claude"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 0,
+   "stdout": "\n",
+   "stderr": ""
+  },
+  {
+   "name": "main signin grok {'grok': True}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "signin",
+     "grok"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "grok": true
+     }
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 0,
+   "stdout": "export PATH=\"$HOME/.grok/bin:$HOME/.local/bin:$PATH\"; printf '\\n  Signing in to Grok Build. Open the link it prints and enter the code it shows.\\n\\n'; if ! command -v grok >/dev/null; then printf '  Grok Build is being installed for you. Sign-in starts when it is ready.\\n'; for i in $(seq 180); do sleep 5; command -v grok >/dev/null && break; done; fi; grok login --device-auth; printf '\\n  When you are signed in, close this tab (or type exit).\\n\\n'; exec bash -l\n",
+   "stderr": ""
+  },
+  {
+   "name": "main signin codex {}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "signin",
+     "codex"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 4,
+   "stdout": "Codex CLI isn't turned on on this machine (an admin turns it on in Settings → Agents).\n",
+   "stderr": ""
+  },
+  {
+   "name": "main machine {}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "machine"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 2,
+   "stdout": "",
+   "stderr": "agents machine is for root (setup/base.sh runs it)\n"
+  },
+  {
+   "name": "main machine --check {'codex': True}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "machine",
+     "--check"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "result": 0,
+   "stdout": "would install Codex CLI 0.174.0\n",
+   "stderr": ""
+  },
+  {
+   "name": "main bogus {}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    [
+     "bogus"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "stdout": "",
+   "stderr": "usage: tinyguy-agents [-h] [--check]\n                      {check,command,env,signin,machine} [agent]\ntinyguy-agents: error: argument what: invalid choice: 'bogus' (choose from check, command, env, signin, machine)\n"
+  },
+  {
+   "name": "main (none) {}",
+   "fn": "tinyguy.agents.main",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "euid": 1000,
+    "NPM_PREFIX": "empty folder"
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "stdout": "",
+   "stderr": "usage: tinyguy-agents [-h] [--check]\n                      {check,command,env,signin,machine} [agent]\ntinyguy-agents: error: the following arguments are required: what\n"
+  },
+  {
+   "name": "signin_links none",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "no links here\n"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "signin_links one",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "Open https://accounts.google.com/o/oauth2/auth?client_id=abc&redirect_uri=https%3A%2F%2Fexample.com&scope=x to sign in\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://accounts.google.com/o/oauth2/auth?client_id=abc&redirect_uri=https%3A%2F%2Fexample.com&scope=x"
+   ]
+  },
+  {
+   "name": "signin_links two lines two links",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/a\nthen https://example.com/b\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/a",
+    "https://example.com/b"
+   ]
+  },
+  {
+   "name": "signin_links two on one line takes first",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/a https://example.com/b\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/a"
+   ]
+  },
+  {
+   "name": "signin_links wrapped",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "Go to https://example.com/device?code=ABCD\n-EFGH&x=1\nmore text\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/device?code=ABCD-EFGH&x=1"
+   ]
+  },
+  {
+   "name": "signin_links wrapped indented",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "  https://example.com/aaaa\n    bbbb\n    cccc\ndone\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/aaaabbbbccccdone"
+   ]
+  },
+  {
+   "name": "signin_links wrapped indent too deep",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/aaaa\n     bbbb\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/aaaa"
+   ]
+  },
+  {
+   "name": "signin_links not at end of line",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/a .\nbbbb\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/a"
+   ]
+  },
+  {
+   "name": "signin_links next line has a space",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/a\nbb bb\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/a"
+   ]
+  },
+  {
+   "name": "signin_links trailing spaces stripped",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/a   \nbbb\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/abbb"
+   ]
+  },
+  {
+   "name": "signin_links http not https",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "http://example.com/a\n"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "signin_links empty",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "signin_links url at last line",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "x\nhttps://example.com/z"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/z"
+   ]
+  },
+  {
+   "name": "signin_links wrap then another link",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/aa\nbb\nhttps://example.com/cc\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/aabbhttps://example.com/cc"
+   ]
+  },
+  {
+   "name": "signin_links wrap continues over blank?",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/aa\n\nbb\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/aa"
+   ]
+  },
+  {
+   "name": "signin_links unicode stops",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/é\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/"
+   ]
+  },
+  {
+   "name": "signin_links quotes and brackets",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "see (https://example.com/a?b=[1]&c='2') ok\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/a?b=[1]&c='2')"
+   ]
+  },
+  {
+   "name": "signin_links crlf",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/aa\r\nbb\r\n"
+   ],
+   "kwargs": {},
+   "result": [
+    "https://example.com/aabb"
+   ]
+  },
+  {
+   "name": "signin_links width ignored",
+   "fn": "tinyguy.agents.signin_links",
+   "args": [
+    "https://example.com/a\nb\n"
+   ],
+   "kwargs": {
+    "width": 22
+   },
+   "result": [
+    "https://example.com/ab"
+   ]
+  }
+ ]
+}

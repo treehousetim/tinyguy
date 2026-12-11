@@ -1,0 +1,2218 @@
+{
+ "module": "tinyguy.provision",
+ "group": "agents",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "agent_list/anon/base",
+   "fn": "Helper.handle",
+   "op": "agent_list",
+   "args": [
+    {
+     "op": "agent_list",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_list/member/base",
+   "fn": "Helper.handle",
+   "op": "agent_list",
+   "args": [
+    {
+     "op": "agent_list",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agents": [
+     {
+      "agent": "claude",
+      "installed": true,
+      "running": false,
+      "quiet_for_seconds": null
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_list/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "agent_list",
+   "args": [
+    {
+     "op": "agent_list",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_list/admin/base",
+   "fn": "Helper.handle",
+   "op": "agent_list",
+   "args": [
+    {
+     "op": "agent_list",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_list/invited/base",
+   "fn": "Helper.handle",
+   "op": "agent_list",
+   "args": [
+    {
+     "op": "agent_list",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_list/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agent_list",
+   "args": [
+    {
+     "op": "agent_list",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/anon/base",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/base",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "sent": true,
+    "quiet": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/agent=\"codex\"",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "codex",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Codex CLI isn't turned on on this machine (an admin turns it on in Settings → Agents)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/agent=\"grok\"",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "grok",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Grok Build isn't turned on on this machine (an admin turns it on in Settings → Agents)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/agent=\"agy\"",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "agy",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "agy isn't turned on on this machine (an admin turns it on in Settings → Agents)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/agent=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "nope",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'nope' isn't an agent. The agents: claude, codex, grok, agy"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/agent=\"\"",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'' isn't an agent. The agents: claude, codex, grok, agy"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/lines=0",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "lines": 0,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "lines must be a number from 1 to 2000"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/text=\"\"",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web",
+     "text": "",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "text must be 1 to 16000 characters"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/wait=5",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 5
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "sent": true,
+    "quiet": false,
+    "screen": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/member/wait=-1",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": -1
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "wait must be a number of seconds from 0 to 600"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/admin/base",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/invited/base",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_prompt/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agent_prompt",
+   "args": [
+    {
+     "op": "agent_prompt",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web",
+     "text": "hello",
+     "wait": 0
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/anon/base",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/member/base",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "claude",
+    "screen": "",
+    "quiet_for_seconds": 0
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/member/agent=\"codex\"",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "codex",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Codex CLI isn't turned on on this machine (an admin turns it on in Settings → Agents)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/member/agent=\"grok\"",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "grok",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Grok Build isn't turned on on this machine (an admin turns it on in Settings → Agents)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/member/agent=\"agy\"",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "agy",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "agy isn't turned on on this machine (an admin turns it on in Settings → Agents)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/member/agent=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "nope",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'nope' isn't an agent. The agents: claude, codex, grok, agy"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/member/agent=\"\"",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'' isn't an agent. The agents: claude, codex, grok, agy"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/member/lines=0",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "lines": 0,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "lines must be a number from 1 to 2000"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/admin/base",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/invited/base",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_screen/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agent_screen",
+   "args": [
+    {
+     "op": "agent_screen",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "agent": "claude",
+     "lines": 80,
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/anon/base",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/member/base",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "claude",
+    "started": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/member/agent=\"codex\"",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "codex",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Codex CLI isn't turned on on this machine (an admin turns it on in Settings → Agents)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/member/agent=\"grok\"",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "grok",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Grok Build isn't turned on on this machine (an admin turns it on in Settings → Agents)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/member/agent=\"agy\"",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "agy",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "agy isn't turned on on this machine (an admin turns it on in Settings → Agents)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/member/agent=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "nope",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'nope' isn't an agent. The agents: claude, codex, grok, agy"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/member/agent=\"\"",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'' isn't an agent. The agents: claude, codex, grok, agy"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/admin/base",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/invited/base",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agent_start/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agent_start",
+   "args": [
+    {
+     "op": "agent_start",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_check/anon/base",
+   "fn": "Helper.handle",
+   "op": "agents_check",
+   "args": [
+    {
+     "op": "agents_check"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_check/member/base",
+   "fn": "Helper.handle",
+   "op": "agents_check",
+   "args": [
+    {
+     "op": "agents_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_check/admin/base",
+   "fn": "Helper.handle",
+   "op": "agents_check",
+   "args": [
+    {
+     "op": "agents_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_check/invited/base",
+   "fn": "Helper.handle",
+   "op": "agents_check",
+   "args": [
+    {
+     "op": "agents_check",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_check/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agents_check",
+   "args": [
+    {
+     "op": "agents_check",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_close/anon/base",
+   "fn": "Helper.handle",
+   "op": "agents_close",
+   "args": [
+    {
+     "op": "agents_close",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_close/member/base",
+   "fn": "Helper.handle",
+   "op": "agents_close",
+   "args": [
+    {
+     "op": "agents_close",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_close/member/agent=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "agents_close",
+   "args": [
+    {
+     "op": "agents_close",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "nope",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such agent"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_close/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "agents_close",
+   "args": [
+    {
+     "op": "agents_close",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_close/admin/base",
+   "fn": "Helper.handle",
+   "op": "agents_close",
+   "args": [
+    {
+     "op": "agents_close",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_close/invited/base",
+   "fn": "Helper.handle",
+   "op": "agents_close",
+   "args": [
+    {
+     "op": "agents_close",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_close/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agents_close",
+   "args": [
+    {
+     "op": "agents_close",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "agent": "claude",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_get/anon/base",
+   "fn": "Helper.handle",
+   "op": "agents_get",
+   "args": [
+    {
+     "op": "agents_get"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_get/member/base",
+   "fn": "Helper.handle",
+   "op": "agents_get",
+   "args": [
+    {
+     "op": "agents_get",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_get/admin/base",
+   "fn": "Helper.handle",
+   "op": "agents_get",
+   "args": [
+    {
+     "op": "agents_get",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agents": [
+     {
+      "id": "claude",
+      "label": "Claude Code",
+      "on": true,
+      "install": "person",
+      "version": "",
+      "needs": "A Claude subscription (Pro or Max) or an Anthropic Console account.",
+      "remote_control": true,
+      "untested": false,
+      "updates_itself": true,
+      "exact": true,
+      "full_label": "Claude Code",
+      "wanted": "",
+      "chosen": "",
+      "own_update_setting": ""
+     },
+     {
+      "id": "codex",
+      "label": "Codex CLI",
+      "on": false,
+      "install": "machine",
+      "version": "0.174.0",
+      "needs": "A ChatGPT plan that includes Codex, or an OpenAI API key.",
+      "remote_control": false,
+      "untested": true,
+      "updates_itself": false,
+      "exact": true,
+      "full_label": "Codex CLI",
+      "wanted": "0.174.0",
+      "chosen": "",
+      "own_update_setting": "~/.codex/config.toml: check_for_update_on_startup",
+      "installed": ""
+     },
+     {
+      "id": "grok",
+      "label": "Grok Build",
+      "on": false,
+      "install": "person",
+      "version": "1.0.104",
+      "needs": "An xAI account with Grok Build access, or an xAI API key.",
+      "remote_control": false,
+      "untested": false,
+      "updates_itself": false,
+      "exact": true,
+      "full_label": "Grok Build",
+      "wanted": "1.0.104",
+      "chosen": "",
+      "own_update_setting": "~/.grok/config.toml: [cli] auto_update"
+     },
+     {
+      "id": "agy",
+      "label": "agy",
+      "on": false,
+      "install": "person",
+      "version": "1.5.25",
+      "needs": "A Google account (Google AI Pro and Ultra included), or a Google Cloud project.",
+      "remote_control": false,
+      "untested": false,
+      "updates_itself": false,
+      "exact": false,
+      "full_label": "agy (Antigravity CLI)",
+      "wanted": "1.5.25",
+      "chosen": "",
+      "own_update_setting": "AGY_CLI_DISABLE_AUTO_UPDATE=true in its windows' environment"
+     }
+    ],
+    "auto_update": false,
+    "legacy_keys": [],
+    "versions": {},
+    "job": {},
+    "busy": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_get/invited/base",
+   "fn": "Helper.handle",
+   "op": "agents_get",
+   "args": [
+    {
+     "op": "agents_get",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_get/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agents_get",
+   "args": [
+    {
+     "op": "agents_get",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_session/anon/base",
+   "fn": "Helper.handle",
+   "op": "agents_session",
+   "args": [
+    {
+     "op": "agents_session",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_session/member/base",
+   "fn": "Helper.handle",
+   "op": "agents_session",
+   "args": [
+    {
+     "op": "agents_session",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "session": "claude-team",
+    "running": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_session/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "agents_session",
+   "args": [
+    {
+     "op": "agents_session",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_session/admin/base",
+   "fn": "Helper.handle",
+   "op": "agents_session",
+   "args": [
+    {
+     "op": "agents_session",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such project or group"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_session/invited/base",
+   "fn": "Helper.handle",
+   "op": "agents_session",
+   "args": [
+    {
+     "op": "agents_session",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_session/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agents_session",
+   "args": [
+    {
+     "op": "agents_session",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_set/anon/base",
+   "fn": "Helper.handle",
+   "op": "agents_set",
+   "args": [
+    {
+     "op": "agents_set"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_set/member/base",
+   "fn": "Helper.handle",
+   "op": "agents_set",
+   "args": [
+    {
+     "op": "agents_set",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_set/admin/base",
+   "fn": "Helper.handle",
+   "op": "agents_set",
+   "args": [
+    {
+     "op": "agents_set",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "[agents] codex must be true or false"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_set/invited/base",
+   "fn": "Helper.handle",
+   "op": "agents_set",
+   "args": [
+    {
+     "op": "agents_set",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_set/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agents_set",
+   "args": [
+    {
+     "op": "agents_set",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/anon/base",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "agent": "claude"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/member/base",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "claude",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/member/agent=\"codex\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "codex"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "codex",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/member/agent=\"grok\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "grok"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "grok",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/member/agent=\"agy\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "agy"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "agy",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/member/agent=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "nope"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "nope",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/member/agent=\"\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/admin/base",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "claude"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "claude",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/admin/agent=\"codex\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "codex"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "codex",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/admin/agent=\"grok\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "grok"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "grok",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/admin/agent=\"agy\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "agy"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "agy",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/admin/agent=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "nope"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "nope",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/admin/agent=\"\"",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "agent": "",
+    "link": ""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/invited/base",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "agent": "claude"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_signin_link/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agents_signin_link",
+   "args": [
+    {
+     "op": "agents_signin_link",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "agent": "claude"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_status/anon/base",
+   "fn": "Helper.handle",
+   "op": "agents_status",
+   "args": [
+    {
+     "op": "agents_status"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_status/member/base",
+   "fn": "Helper.handle",
+   "op": "agents_status",
+   "args": [
+    {
+     "op": "agents_status",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "installing": false,
+    "agents": [
+     {
+      "id": "claude",
+      "label": "Claude Code",
+      "signed_in": false,
+      "installed": true,
+      "untested": false,
+      "needs": "A Claude subscription (Pro or Max) or an Anthropic Console account."
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_status/admin/base",
+   "fn": "Helper.handle",
+   "op": "agents_status",
+   "args": [
+    {
+     "op": "agents_status",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "installing": false,
+    "agents": [
+     {
+      "id": "claude",
+      "label": "Claude Code",
+      "signed_in": false,
+      "installed": true,
+      "untested": false,
+      "needs": "A Claude subscription (Pro or Max) or an Anthropic Console account."
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_status/invited/base",
+   "fn": "Helper.handle",
+   "op": "agents_status",
+   "args": [
+    {
+     "op": "agents_status",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_status/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agents_status",
+   "args": [
+    {
+     "op": "agents_status",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/anon/base",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "agent": "claude",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/member/base",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "agent": "claude",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/admin/base",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "claude",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Claude Code updates itself, for each person"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/admin/agent=\"codex\"",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "codex",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Codex CLI isn't turned on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/admin/agent=\"grok\"",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "grok",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "Grok Build isn't turned on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/admin/agent=\"agy\"",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "agy",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "agy isn't turned on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/admin/agent=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "nope",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a coding agent Tiny Guy knows"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/admin/agent=\"\"",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "agent": "",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no agent besides Claude Code is turned on"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/invited/base",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "agent": "claude",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "agents_update/stranger/base",
+   "fn": "Helper.handle",
+   "op": "agents_update",
+   "args": [
+    {
+     "op": "agents_update",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "agent": "claude",
+     "version": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  }
+ ]
+}

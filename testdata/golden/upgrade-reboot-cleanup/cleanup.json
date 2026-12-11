@@ -1,0 +1,5700 @@
+{
+ "module": "tinyguy.cleanup",
+ "recorded_with": "python 3.12.8, TZ=UTC",
+ "notes": "teardown's real Docker, systemctl --user, tmux and nsenter calls are faked (fakes.teardown); _projects for a copy whose folder is a repository (serve.detect/project_name with real compose files) and _shared_elsewhere are not reached with Docker answering. Diff text is git 2.50's.",
+ "fakes": {
+  "git": "real git repositories in a temporary folder; author/committer t <t@example.com>, dates 2026-01-02T03:04:05Z (GIT_AUTHOR_DATE/GIT_COMMITTER_DATE), so hashes are stable; default branch main",
+  "teardown": "cleanup._run replaced: records every command in after.commands and answers setup.run_answers (by the first two words) or (0, '', ''); shutil.which('docker') answers setup.docker_on_path; serve.started_here answers set()"
+ },
+ "cases": [
+  {
+   "name": "read_settings/missing",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": null
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/on",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"on\": true}"
+   },
+   "result": {
+    "on": true,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/off",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"on\": false, \"grace_days\": 30}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 30,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/on-string",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"on\": \"true\"}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/grace-0",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"on\": true, \"grace_days\": 0}"
+   },
+   "result": {
+    "on": true,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/grace-365",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"grace_days\": 365}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 365,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/grace-366",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"grace_days\": 366}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/grace-bool",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"grace_days\": true}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/grace-float",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"grace_days\": 7.5}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/grace-string",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"grace_days\": \"10\"}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/list",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "[1]"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/invalid",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/changed",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"on\": true, \"changed_by\": \"alice@example.com\", \"changed_at\": 1765000000}"
+   },
+   "result": {
+    "on": true,
+    "grace_days": 7,
+    "changed_by": "alice@example.com",
+    "changed_at": 1765000000
+   }
+  },
+  {
+   "name": "read_settings/changed-bad",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"changed_by\": 5, \"changed_at\": -1}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "5",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/changed-at-bool",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"changed_at\": true}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/changed-at-float",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"changed_at\": 1.5}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/changed-by-long",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "{\"changed_by\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings/null",
+   "fn": "read_settings",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "null"
+   },
+   "result": {
+    "on": false,
+    "grace_days": 7,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "write_settings/False-7",
+   "fn": "write_settings",
+   "args": [
+    {
+     "on": false,
+     "grace_days": 7,
+     "changed_by": "",
+     "changed_at": 0
+    },
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "file": "{\n \"changed_at\": 0,\n \"changed_by\": \"\",\n \"grace_days\": 7,\n \"on\": false,\n \"version\": 1\n}\n",
+    "mode": "0o644"
+   }
+  },
+  {
+   "name": "write_settings/True-30",
+   "fn": "write_settings",
+   "args": [
+    {
+     "on": true,
+     "grace_days": 30,
+     "changed_by": "alice@example.com",
+     "changed_at": 5
+    },
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "file": "{\n \"changed_at\": 5,\n \"changed_by\": \"alice@example.com\",\n \"grace_days\": 30,\n \"on\": true,\n \"version\": 1\n}\n",
+    "mode": "0o644"
+   }
+  },
+  {
+   "name": "fresh_install/no-file",
+   "fn": "fresh_install",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "time": 1765000000.9
+   },
+   "result": true,
+   "after": {
+    "file": "{\n \"changed_at\": 1765000000,\n \"changed_by\": \"install\",\n \"grace_days\": 7,\n \"on\": true,\n \"version\": 1\n}\n"
+   }
+  },
+  {
+   "name": "fresh_install/file-exists",
+   "fn": "fresh_install",
+   "args": [
+    "<root>/cleanup.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "the one written by the case before"
+   },
+   "result": false,
+   "after": {
+    "file": "{\n \"changed_at\": 1765000000,\n \"changed_by\": \"install\",\n \"grace_days\": 7,\n \"on\": true,\n \"version\": 1\n}\n"
+   }
+  },
+  {
+   "name": "delete_on/1765000000-7",
+   "fn": "delete_on",
+   "args": [
+    1765000000,
+    {
+     "on": true,
+     "grace_days": 7,
+     "changed_by": "",
+     "changed_at": 0
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": 1765670400
+  },
+  {
+   "name": "delete_on/1765000000-1",
+   "fn": "delete_on",
+   "args": [
+    1765000000,
+    {
+     "on": true,
+     "grace_days": 1,
+     "changed_by": "",
+     "changed_at": 0
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": 1765152000
+  },
+  {
+   "name": "delete_on/1765000000-365",
+   "fn": "delete_on",
+   "args": [
+    1765000000,
+    {
+     "on": true,
+     "grace_days": 365,
+     "changed_by": "",
+     "changed_at": 0
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": 1796601600
+  },
+  {
+   "name": "delete_on/0-7",
+   "fn": "delete_on",
+   "args": [
+    0,
+    {
+     "on": true,
+     "grace_days": 7,
+     "changed_by": "",
+     "changed_at": 0
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": 691200
+  },
+  {
+   "name": "delete_on/1798761540.0-1",
+   "fn": "delete_on",
+   "args": [
+    1798761540.0,
+    {
+     "on": true,
+     "grace_days": 1,
+     "changed_by": "",
+     "changed_at": 0
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": 1798848000
+  },
+  {
+   "name": "delete_on/1835308800.0-1",
+   "fn": "delete_on",
+   "args": [
+    1835308800.0,
+    {
+     "on": true,
+     "grace_days": 1,
+     "changed_by": "",
+     "changed_at": 0
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": 1835481600
+  },
+  {
+   "name": "delete_on/1772323200.0-7",
+   "fn": "delete_on",
+   "args": [
+    1772323200.0,
+    {
+     "on": true,
+     "grace_days": 7,
+     "changed_by": "",
+     "changed_at": 0
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": 1773014400
+  },
+  {
+   "name": "delete_on/'1765000000'-7",
+   "fn": "delete_on",
+   "args": [
+    "1765000000",
+    {
+     "on": true,
+     "grace_days": 7,
+     "changed_by": "",
+     "changed_at": 0
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": 1765670400
+  },
+  {
+   "name": "day/0",
+   "fn": "day",
+   "args": [
+    0
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": "1970-01-01"
+  },
+  {
+   "name": "day/1765000000",
+   "fn": "day",
+   "args": [
+    1765000000
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": "2025-12-06"
+  },
+  {
+   "name": "day/1767225599",
+   "fn": "day",
+   "args": [
+    1767225599
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": "2025-12-31"
+  },
+  {
+   "name": "day/1767225600",
+   "fn": "day",
+   "args": [
+    1767225600
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": "2026-01-01"
+  },
+  {
+   "name": "day/'86400'",
+   "fn": "day",
+   "args": [
+    "86400"
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": "1970-01-02"
+  },
+  {
+   "name": "day/1.9",
+   "fn": "day",
+   "args": [
+    1.9
+   ],
+   "kwargs": {},
+   "setup": {
+    "TZ": "UTC"
+   },
+   "result": "1970-01-01"
+  },
+  {
+   "name": "read_last/missing",
+   "fn": "read_last",
+   "args": [
+    "<root>/last.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup-last.json": null
+   },
+   "result": {}
+  },
+  {
+   "name": "read_last/ok",
+   "fn": "read_last",
+   "args": [
+    "<root>/last.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup-last.json": "{\"removed\": [\"a\"]}"
+   },
+   "result": {
+    "removed": [
+     "a"
+    ]
+   }
+  },
+  {
+   "name": "read_last/list",
+   "fn": "read_last",
+   "args": [
+    "<root>/last.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup-last.json": "[]"
+   },
+   "result": {}
+  },
+  {
+   "name": "read_last/invalid",
+   "fn": "read_last",
+   "args": [
+    "<root>/last.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup-last.json": "x"
+   },
+   "result": {}
+  },
+  {
+   "name": "write_last/new-folder",
+   "fn": "write_last",
+   "args": [
+    {
+     "b": 1,
+     "a": [
+      2
+     ]
+    },
+    "<root>/sub/last.json"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "file": "{\n \"a\": [\n  2\n ],\n \"b\": 1\n}\n",
+    "mode": "0o600"
+   }
+  },
+  {
+   "name": "summary/off",
+   "fn": "summary",
+   "args": [
+    {
+     "off": true
+    }
+   ],
+   "kwargs": {},
+   "result": "cleanup is off"
+  },
+  {
+   "name": "summary/empty",
+   "fn": "summary",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": "cleanup: 0 copies deleted, 0 kept (work appeared), 0 waiting, 0 leftovers cleaned, 0 catalog entries cleaned, 0 problems"
+  },
+  {
+   "name": "summary/full",
+   "fn": "summary",
+   "args": [
+    {
+     "removed": [
+      "a",
+      "b"
+     ],
+     "kept": [
+      "c"
+     ],
+     "waiting": [
+      1,
+      2,
+      3
+     ],
+     "leftovers": [],
+     "catalog": [
+      "x"
+     ],
+     "errors": [
+      "e"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": "cleanup: 2 copies deleted, 1 kept (work appeared), 3 waiting, 0 leftovers cleaned, 1 catalog entries cleaned, 1 problems"
+  },
+  {
+   "name": "summary/nulls",
+   "fn": "summary",
+   "args": [
+    {
+     "removed": null,
+     "off": false
+    }
+   ],
+   "kwargs": {},
+   "result": "cleanup: 0 copies deleted, 0 kept (work appeared), 0 waiting, 0 leftovers cleaned, 0 catalog entries cleaned, 0 problems"
+  },
+  {
+   "name": "session_name/web",
+   "fn": "session_name",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "result": "claude-web"
+  },
+  {
+   "name": "session_name/web.main",
+   "fn": "session_name",
+   "args": [
+    "web.main"
+   ],
+   "kwargs": {},
+   "result": "claude-web_main"
+  },
+  {
+   "name": "session_name/a:b.c",
+   "fn": "session_name",
+   "args": [
+    "a:b.c"
+   ],
+   "kwargs": {},
+   "result": "claude-a_b_c"
+  },
+  {
+   "name": "session_name/plain-name_1",
+   "fn": "session_name",
+   "args": [
+    "plain-name_1"
+   ],
+   "kwargs": {},
+   "result": "claude-plain-name_1"
+  },
+  {
+   "name": "session_name/empty",
+   "fn": "session_name",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": "claude-"
+  },
+  {
+   "name": "u_blockers/name-empty-0",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_details/name-empty-0",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    ""
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": true,
+    "git": true,
+    "blocked": true,
+    "error": "'' isn't a copy's name",
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": []
+   }
+  },
+  {
+   "name": "u_item_files/name-empty-0",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    "",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "'' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_blockers/name-../x-4",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    "../x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'../x' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_details/name-../x-4",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    "../x"
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": true,
+    "git": true,
+    "blocked": true,
+    "error": "'../x' isn't a copy's name",
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": []
+   }
+  },
+  {
+   "name": "u_item_files/name-../x-4",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    "../x",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "'../x' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_blockers/name-.hidden-7",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    ".hidden"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'.hidden' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_details/name-.hidden-7",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    ".hidden"
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": true,
+    "git": true,
+    "blocked": true,
+    "error": "'.hidden' isn't a copy's name",
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": []
+   }
+  },
+  {
+   "name": "u_item_files/name-.hidden-7",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    ".hidden",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "'.hidden' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_blockers/name--dash-5",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    "-dash"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'-dash' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_details/name--dash-5",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    "-dash"
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": true,
+    "git": true,
+    "blocked": true,
+    "error": "'-dash' isn't a copy's name",
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": []
+   }
+  },
+  {
+   "name": "u_item_files/name--dash-5",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    "-dash",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "'-dash' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_blockers/name-aaaaaaaaaa-64",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_details/name-aaaaaaaaaa-64",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": true,
+    "git": true,
+    "blocked": true,
+    "error": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' isn't a copy's name",
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": []
+   }
+  },
+  {
+   "name": "u_item_files/name-aaaaaaaaaa-64",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_blockers/name-aaaaaaaaaa-63",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "result": {
+    "exists": false,
+    "git": false,
+    "working": 0,
+    "branches": {},
+    "stash": 0,
+    "blocked": false
+   }
+  },
+  {
+   "name": "u_details/name-aaaaaaaaaa-63",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": false,
+    "git": false,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": false
+   }
+  },
+  {
+   "name": "u_item_files/name-aaaaaaaaaa-63",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "no commit abcdef0 in this copy"
+   }
+  },
+  {
+   "name": "u_blockers/name-a/b-3",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    "a/b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'a/b' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_details/name-a/b-3",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    "a/b"
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": true,
+    "git": true,
+    "blocked": true,
+    "error": "'a/b' isn't a copy's name",
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": []
+   }
+  },
+  {
+   "name": "u_item_files/name-a/b-3",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    "a/b",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "'a/b' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_blockers/name-a b-3",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    "a b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'a b' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_details/name-a b-3",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    "a b"
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": true,
+    "git": true,
+    "blocked": true,
+    "error": "'a b' isn't a copy's name",
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": []
+   }
+  },
+  {
+   "name": "u_item_files/name-a b-3",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    "a b",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "'a b' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_blockers/name-ok.name_1--11",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    "ok.name_1-2"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "result": {
+    "exists": false,
+    "git": false,
+    "working": 0,
+    "branches": {},
+    "stash": 0,
+    "blocked": false
+   }
+  },
+  {
+   "name": "u_details/name-ok.name_1--11",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    "ok.name_1-2"
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": false,
+    "git": false,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": false
+   }
+  },
+  {
+   "name": "u_item_files/name-ok.name_1--11",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    "ok.name_1-2",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "no commit abcdef0 in this copy"
+   }
+  },
+  {
+   "name": "u_blockers/name-é-1",
+   "fn": "u_blockers",
+   "args": [
+    "<home>",
+    "é"
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "an empty folder"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "'é' isn't a copy's name"
+   }
+  },
+  {
+   "name": "u_details/name-é-1",
+   "fn": "u_details",
+   "args": [
+    "<home>",
+    "é"
+   ],
+   "kwargs": {},
+   "result": {
+    "exists": true,
+    "git": true,
+    "blocked": true,
+    "error": "'é' isn't a copy's name",
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": []
+   }
+  },
+  {
+   "name": "u_item_files/name-é-1",
+   "fn": "u_item_files",
+   "args": [
+    "<home>",
+    "é",
+    "commit",
+    "abcdef0"
+   ],
+   "kwargs": {},
+   "result": {
+    "error": "'é' isn't a copy's name"
+   }
+  },
+  {
+   "name": "blockers/clean",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "a clone with one commit pushed to its origin (main)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {},
+    "stash": 0,
+    "blocked": false
+   }
+  },
+  {
+   "name": "details/clean",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "a clone with one commit pushed to its origin (main)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": false
+   }
+  },
+  {
+   "name": "u_blockers/clean",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "a clone with one commit pushed to its origin (main)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {},
+    "stash": 0,
+    "blocked": false
+   }
+  },
+  {
+   "name": "u_details/clean",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "a clone with one commit pushed to its origin (main)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": false
+   }
+  },
+  {
+   "name": "blockers/working",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 10,
+    "branches": {},
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "details/working",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 10,
+     "files": [
+      {
+       "path": "README.md",
+       "status": "modified",
+       "added": 1,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "added.txt",
+       "status": "added",
+       "added": 1,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "gone.txt",
+       "status": "deleted",
+       "added": 0,
+       "removed": 1,
+       "binary": false
+      },
+      {
+       "path": "logo.bin",
+       "status": "modified",
+       "added": null,
+       "removed": null,
+       "binary": true
+      },
+      {
+       "path": ".gitignore",
+       "status": "untracked",
+       "added": 1,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "blob.bin",
+       "status": "untracked",
+       "added": null,
+       "removed": null,
+       "binary": true
+      },
+      {
+       "path": "dir/nested.md",
+       "status": "untracked",
+       "added": 1,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "empty.txt",
+       "status": "untracked",
+       "added": 0,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "link",
+       "status": "untracked",
+       "added": null,
+       "removed": null,
+       "binary": false
+      },
+      {
+       "path": "new.txt",
+       "status": "untracked",
+       "added": 3,
+       "removed": 0,
+       "binary": false
+      }
+     ],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_blockers/working",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 10,
+    "branches": {},
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_details/working",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 10,
+     "files": [
+      {
+       "path": "README.md",
+       "status": "modified",
+       "added": 1,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "added.txt",
+       "status": "added",
+       "added": 1,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "gone.txt",
+       "status": "deleted",
+       "added": 0,
+       "removed": 1,
+       "binary": false
+      },
+      {
+       "path": "logo.bin",
+       "status": "modified",
+       "added": null,
+       "removed": null,
+       "binary": true
+      },
+      {
+       "path": ".gitignore",
+       "status": "untracked",
+       "added": 1,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "blob.bin",
+       "status": "untracked",
+       "added": null,
+       "removed": null,
+       "binary": true
+      },
+      {
+       "path": "dir/nested.md",
+       "status": "untracked",
+       "added": 1,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "empty.txt",
+       "status": "untracked",
+       "added": 0,
+       "removed": 0,
+       "binary": false
+      },
+      {
+       "path": "link",
+       "status": "untracked",
+       "added": null,
+       "removed": null,
+       "binary": false
+      },
+      {
+       "path": "new.txt",
+       "status": "untracked",
+       "added": 3,
+       "removed": 0,
+       "binary": false
+      }
+     ],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "blockers/unpushed",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {
+     "feature": 3,
+     "main": 2
+    },
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "details/unpushed",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [
+     {
+      "name": "feature",
+      "count": 3,
+      "note": "never pushed",
+      "upstream": "",
+      "commits": [
+       {
+        "hash": "5169353b128db3ac106a993379804c7463ac41f1",
+        "short": "5169353",
+        "date": 1767323045,
+        "subject": "feature work"
+       },
+       {
+        "hash": "0ddd87a79c72ddfbe6ff6dfe99d06d61c2f5cc53",
+        "short": "0ddd87a",
+        "date": 1767323045,
+        "subject": "second"
+       }
+      ],
+      "truncated": true
+     },
+     {
+      "name": "main",
+      "count": 2,
+      "note": "2 ahead of origin/main",
+      "upstream": "origin/main",
+      "commits": [
+       {
+        "hash": "0ddd87a79c72ddfbe6ff6dfe99d06d61c2f5cc53",
+        "short": "0ddd87a",
+        "date": 1767323045,
+        "subject": "second"
+       }
+      ],
+      "truncated": true
+     }
+    ],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_blockers/unpushed",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {
+     "feature": 3,
+     "main": 2
+    },
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_details/unpushed",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [
+     {
+      "name": "feature",
+      "count": 3,
+      "note": "never pushed",
+      "upstream": "",
+      "commits": [
+       {
+        "hash": "5169353b128db3ac106a993379804c7463ac41f1",
+        "short": "5169353",
+        "date": 1767323045,
+        "subject": "feature work"
+       },
+       {
+        "hash": "0ddd87a79c72ddfbe6ff6dfe99d06d61c2f5cc53",
+        "short": "0ddd87a",
+        "date": 1767323045,
+        "subject": "second"
+       }
+      ],
+      "truncated": true
+     },
+     {
+      "name": "main",
+      "count": 2,
+      "note": "2 ahead of origin/main",
+      "upstream": "origin/main",
+      "commits": [
+       {
+        "hash": "0ddd87a79c72ddfbe6ff6dfe99d06d61c2f5cc53",
+        "short": "0ddd87a",
+        "date": 1767323045,
+        "subject": "second"
+       }
+      ],
+      "truncated": true
+     }
+    ],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "blockers/no-upstream",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; main's upstream unset; one commit on main (x.txt)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {
+     "main": 1
+    },
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "details/no-upstream",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; main's upstream unset; one commit on main (x.txt)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [
+     {
+      "name": "main",
+      "count": 1,
+      "note": "1 ahead of origin/main",
+      "upstream": "origin/main",
+      "commits": [
+       {
+        "hash": "c7b1ad568fee21b1eb164f6834d96fc8bcbf38e0",
+        "short": "c7b1ad5",
+        "date": 1767323045,
+        "subject": "x"
+       }
+      ],
+      "truncated": false
+     }
+    ],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_blockers/no-upstream",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; main's upstream unset; one commit on main (x.txt)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {
+     "main": 1
+    },
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_details/no-upstream",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; main's upstream unset; one commit on main (x.txt)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [
+     {
+      "name": "main",
+      "count": 1,
+      "note": "1 ahead of origin/main",
+      "upstream": "origin/main",
+      "commits": [
+       {
+        "hash": "c7b1ad568fee21b1eb164f6834d96fc8bcbf38e0",
+        "short": "c7b1ad5",
+        "date": 1767323045,
+        "subject": "x"
+       }
+      ],
+      "truncated": false
+     }
+    ],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "blockers/detached",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; HEAD detached; one commit on it (d.txt)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {
+     "HEAD (detached)": 1
+    },
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "details/detached",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; HEAD detached; one commit on it (d.txt)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [
+     {
+      "name": "HEAD (detached)",
+      "count": 1,
+      "note": "detached HEAD: commits on no branch",
+      "upstream": "",
+      "commits": [
+       {
+        "hash": "e2cf08c235817e5e8373492ba66a8a060a963393",
+        "short": "e2cf08c",
+        "date": 1767323045,
+        "subject": "on a detached head"
+       }
+      ],
+      "truncated": false
+     }
+    ],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_blockers/detached",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; HEAD detached; one commit on it (d.txt)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {
+     "HEAD (detached)": 1
+    },
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_details/detached",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; HEAD detached; one commit on it (d.txt)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [
+     {
+      "name": "HEAD (detached)",
+      "count": 1,
+      "note": "detached HEAD: commits on no branch",
+      "upstream": "",
+      "commits": [
+       {
+        "hash": "e2cf08c235817e5e8373492ba66a8a060a963393",
+        "short": "e2cf08c",
+        "date": 1767323045,
+        "subject": "on a detached head"
+       }
+      ],
+      "truncated": false
+     }
+    ],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "blockers/stash",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {},
+    "stash": 2,
+    "blocked": true
+   }
+  },
+  {
+   "name": "details/stash",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [
+     {
+      "ref": "stash@{0}",
+      "hash": "d1207ce8636946a694ada50b64eee686a042ac9b",
+      "date": 1767323045,
+      "subject": "On main: wip two"
+     },
+     {
+      "ref": "stash@{1}",
+      "hash": "b215dc254fc81c09bd2930e7143653b95158b2b6",
+      "date": 1767323045,
+      "subject": "On main: wip one"
+     }
+    ],
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_blockers/stash",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 0,
+    "branches": {},
+    "stash": 2,
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_details/stash",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [
+     {
+      "ref": "stash@{0}",
+      "hash": "d1207ce8636946a694ada50b64eee686a042ac9b",
+      "date": 1767323045,
+      "subject": "On main: wip two"
+     },
+     {
+      "ref": "stash@{1}",
+      "hash": "b215dc254fc81c09bd2930e7143653b95158b2b6",
+      "date": 1767323045,
+      "subject": "On main: wip one"
+     }
+    ],
+    "blocked": true
+   }
+  },
+  {
+   "name": "blockers/no-commits",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; untracked first.txt"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 1,
+    "branches": {},
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "details/no-commits",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; untracked first.txt"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 1,
+     "files": [
+      {
+       "path": "first.txt",
+       "status": "untracked",
+       "added": 2,
+       "removed": 0,
+       "binary": false
+      }
+     ],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_blockers/no-commits",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; untracked first.txt"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 1,
+    "branches": {},
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_details/no-commits",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; untracked first.txt"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 1,
+     "files": [
+      {
+       "path": "first.txt",
+       "status": "untracked",
+       "added": 2,
+       "removed": 0,
+       "binary": false
+      }
+     ],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "blockers/no-commits-staged",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; first.txt staged"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 1,
+    "branches": {},
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "details/no-commits-staged",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; first.txt staged"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 1,
+     "files": [
+      {
+       "path": "first.txt",
+       "status": "added",
+       "added": 2,
+       "removed": 0,
+       "binary": false
+      }
+     ],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_blockers/no-commits-staged",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; first.txt staged"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": 1,
+    "branches": {},
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_details/no-commits-staged",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; first.txt staged"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 1,
+     "files": [
+      {
+       "path": "first.txt",
+       "status": "added",
+       "added": 2,
+       "removed": 0,
+       "binary": false
+      }
+     ],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "blockers/not-git",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "a folder with a file, no .git"
+   },
+   "result": {
+    "exists": true,
+    "git": false,
+    "working": 0,
+    "branches": {},
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "details/not-git",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "a folder with a file, no .git"
+   },
+   "result": {
+    "exists": true,
+    "git": false,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_blockers/not-git",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "a folder with a file, no .git"
+   },
+   "result": {
+    "exists": true,
+    "git": false,
+    "working": 0,
+    "branches": {},
+    "stash": 0,
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_details/not-git",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "a folder with a file, no .git"
+   },
+   "result": {
+    "exists": true,
+    "git": false,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "blockers/missing",
+   "fn": "blockers",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "no folder"
+   },
+   "result": {
+    "exists": false,
+    "git": false,
+    "working": 0,
+    "branches": {},
+    "stash": 0,
+    "blocked": false
+   }
+  },
+  {
+   "name": "details/missing",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "no folder"
+   },
+   "result": {
+    "exists": false,
+    "git": false,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": false
+   }
+  },
+  {
+   "name": "u_blockers/missing",
+   "fn": "u_blockers",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "no folder"
+   },
+   "result": {
+    "exists": false,
+    "git": false,
+    "working": 0,
+    "branches": {},
+    "stash": 0,
+    "blocked": false
+   }
+  },
+  {
+   "name": "u_details/missing",
+   "fn": "u_details",
+   "args": [
+    "<root>/home",
+    "web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "no folder"
+   },
+   "result": {
+    "exists": false,
+    "git": false,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [],
+    "stash": [],
+    "blocked": false
+   }
+  },
+  {
+   "name": "item_files/unpushed/5169353b128d",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "5169353b128db3ac106a993379804c7463ac41f1"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "f.txt",
+      "status": "added",
+      "added": 1,
+      "removed": 0,
+      "binary": false
+     }
+    ],
+    "count": 1,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/unpushed/5169353-short",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "5169353"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "f.txt",
+      "status": "added",
+      "added": 1,
+      "removed": 0,
+      "binary": false
+     }
+    ],
+    "count": 1,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/unpushed/028c4a4d853f",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "028c4a4d853f6b8a665795700f9bf9d3ac4a445c"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "modified",
+      "added": 1,
+      "removed": 1,
+      "binary": false
+     }
+    ],
+    "count": 1,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/unpushed/028c4a4-short",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "028c4a4"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "modified",
+      "added": 1,
+      "removed": 1,
+      "binary": false
+     }
+    ],
+    "count": 1,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/unpushed/0ddd87a79c72",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "0ddd87a79c72ddfbe6ff6dfe99d06d61c2f5cc53"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "modified",
+      "added": 1,
+      "removed": 1,
+      "binary": false
+     }
+    ],
+    "count": 1,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/unpushed/0ddd87a-short",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "0ddd87a"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "modified",
+      "added": 1,
+      "removed": 1,
+      "binary": false
+     }
+    ],
+    "count": 1,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/unpushed/875382255125",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "875382255125d476857d4887e90a0a80be69d2f0"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "added",
+      "added": 1,
+      "removed": 0,
+      "binary": false
+     },
+     {
+      "path": "app.py",
+      "status": "added",
+      "added": 1,
+      "removed": 0,
+      "binary": false
+     }
+    ],
+    "count": 2,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/unpushed/8753822-short",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "8753822"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "added",
+      "added": 1,
+      "removed": 0,
+      "binary": false
+     },
+     {
+      "path": "app.py",
+      "status": "added",
+      "added": 1,
+      "removed": 0,
+      "binary": false
+     }
+    ],
+    "count": 2,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/unpushed/bad-0000000-7",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "0000000"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no commit 0000000 in this copy"
+   }
+  },
+  {
+   "name": "item_files/unpushed/bad-abc-3",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "abc"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no commit abc in this copy"
+   }
+  },
+  {
+   "name": "item_files/unpushed/bad-ZZZZZZZ-7",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "ZZZZZZZ"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no commit ZZZZZZZ in this copy"
+   }
+  },
+  {
+   "name": "item_files/unpushed/bad-HEAD-4",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "HEAD"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no commit HEAD in this copy"
+   }
+  },
+  {
+   "name": "item_files/unpushed/bad-main-4",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "main"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no commit main in this copy"
+   }
+  },
+  {
+   "name": "item_files/unpushed/bad-aaaaaaaa-65",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa in this copy"
+   }
+  },
+  {
+   "name": "item_files/bad-kind",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "branch",
+    "main"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "kind must be commit or stash"
+   }
+  },
+  {
+   "name": "file_diff/commit-first/README.md",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "875382255125d476857d4887e90a0a80be69d2f0",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "path": "README.md",
+    "status": "added",
+    "diff": "diff --git a/README.md b/README.md\nnew file mode 100644\nindex 0000000..ce01362\n--- /dev/null\n+++ b/README.md\n@@ -0,0 +1 @@\n+hello\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/commit-first/app.py",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "875382255125d476857d4887e90a0a80be69d2f0",
+    "app.py"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "path": "app.py",
+    "status": "added",
+    "diff": "diff --git a/app.py b/app.py\nnew file mode 100644\nindex 0000000..9f1b437\n--- /dev/null\n+++ b/app.py\n@@ -0,0 +1 @@\n+print('hi')\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/commit-first/nope.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "875382255125d476857d4887e90a0a80be69d2f0",
+    "nope.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "nope.txt isn't in 875382255125d476857d4887e90a0a80be69d2f0"
+   }
+  },
+  {
+   "name": "file_diff/commit-head/README.md",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "028c4a4d853f6b8a665795700f9bf9d3ac4a445c",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "path": "README.md",
+    "status": "modified",
+    "diff": "diff --git a/README.md b/README.md\nindex 8c1384d..29ef827 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-v2\n+v3\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/commit-bad",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "0000000",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no commit 0000000 in this copy"
+   }
+  },
+  {
+   "name": "file_diff/bad-kind",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "tree",
+    "x",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "kind must be commit or stash"
+   }
+  },
+  {
+   "name": "u_item_files/unpushed-head",
+   "fn": "u_item_files",
+   "args": [
+    "<root>/home",
+    "web",
+    "commit",
+    "028c4a4d853f6b8a665795700f9bf9d3ac4a445c"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "modified",
+      "added": 1,
+      "removed": 1,
+      "binary": false
+     }
+    ],
+    "count": 1,
+    "truncated": false
+   }
+  },
+  {
+   "name": "u_item_files/unpushed-bad",
+   "fn": "u_item_files",
+   "args": [
+    "<root>/home",
+    "web",
+    "commit",
+    "nothex!"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "error": "no commit nothex! in this copy"
+   }
+  },
+  {
+   "name": "u_file_diff/unpushed-head",
+   "fn": "u_file_diff",
+   "args": [
+    "<root>/home",
+    "web",
+    "commit",
+    "028c4a4d853f6b8a665795700f9bf9d3ac4a445c",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "path": "README.md",
+    "status": "modified",
+    "diff": "diff --git a/README.md b/README.md\nindex 8c1384d..29ef827 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-v2\n+v3\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "u_file_diff/path-empty",
+   "fn": "u_file_diff",
+   "args": [
+    "<root>/home",
+    "web",
+    "commit",
+    "028c4a4d853f6b8a665795700f9bf9d3ac4a445c",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "error": "no such file"
+   }
+  },
+  {
+   "name": "u_file_diff/path-nul",
+   "fn": "u_file_diff",
+   "args": [
+    "<root>/home",
+    "web",
+    "commit",
+    "028c4a4d853f6b8a665795700f9bf9d3ac4a445c",
+    "a\u0000b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "error": "no such file"
+   }
+  },
+  {
+   "name": "u_file_diff/path-long",
+   "fn": "u_file_diff",
+   "args": [
+    "<root>/home",
+    "web",
+    "commit",
+    "028c4a4d853f6b8a665795700f9bf9d3ac4a445c",
+    "'a' * 4097"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "error": "no such file"
+   }
+  },
+  {
+   "name": "u_file_diff/path-not-str",
+   "fn": "u_file_diff",
+   "args": [
+    "<root>/home",
+    "web",
+    "commit",
+    "028c4a4d853f6b8a665795700f9bf9d3ac4a445c",
+    5
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "error": "no such file"
+   }
+  },
+  {
+   "name": "u_file_diff/path-max-len",
+   "fn": "u_file_diff",
+   "args": [
+    "<root>/home",
+    "web",
+    "commit",
+    "028c4a4d853f6b8a665795700f9bf9d3ac4a445c",
+    "'a' * 4096"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; then 2 commits on main ('second', 'third\\x1fwith unit separator'), a never-pushed branch feature (1 more commit, f.txt), a branch same-as-main-origin at origin/main"
+   },
+   "result": {
+    "error": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa isn't in 028c4a4d853f6b8a665795700f9bf9d3ac4a445c"
+   }
+  },
+  {
+   "name": "file_diff/working/README.md",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "README.md",
+    "status": "modified",
+    "diff": "diff --git a/README.md b/README.md\nindex ce01362..94954ab 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n hello\n+world\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/working/gone.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "gone.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "gone.txt",
+    "status": "deleted",
+    "diff": "diff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\nindex b023018..0000000\n--- a/gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/working/new.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "new.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "new.txt",
+    "status": "untracked",
+    "diff": "diff --git a/new.txt b/new.txt\nnew file mode 100644\nindex 0000000..54d55bf\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,3 @@\n+one\n+two\n+three\n\\ No newline at end of file\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/working/dir/nested.md",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "dir/nested.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "dir/nested.md",
+    "status": "untracked",
+    "diff": "diff --git a/dir/nested.md b/dir/nested.md\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ b/dir/nested.md\n@@ -0,0 +1 @@\n+n\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/working/blob.bin",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "blob.bin"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "blob.bin",
+    "status": "untracked",
+    "binary": true,
+    "size": 20
+   }
+  },
+  {
+   "name": "file_diff/working/added.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "added.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "added.txt",
+    "status": "added",
+    "diff": "diff --git a/added.txt b/added.txt\nnew file mode 100644\nindex 0000000..7898192\n--- /dev/null\n+++ b/added.txt\n@@ -0,0 +1 @@\n+a\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/working/logo.bin",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "logo.bin"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "logo.bin",
+    "status": "modified",
+    "binary": true,
+    "size": 20
+   }
+  },
+  {
+   "name": "file_diff/working/empty.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "empty.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "empty.txt",
+    "status": "untracked",
+    "diff": "diff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/working/link",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "link"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "link",
+    "status": "untracked",
+    "diff": "diff --git a/link b/link\nnew file mode 120000\nindex 0000000..42061c0\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+README.md\n\\ No newline at end of file\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/working/.gitignore",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    ".gitignore"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": ".gitignore",
+    "status": "untracked",
+    "diff": "diff --git a/.gitignore b/.gitignore\nnew file mode 100644\nindex 0000000..2378f14\n--- /dev/null\n+++ b/.gitignore\n@@ -0,0 +1 @@\n+ignored.log\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/working/app.py",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "app.py"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "app.py isn't changed in the working folder"
+   }
+  },
+  {
+   "name": "file_diff/working/ignored.log",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "ignored.log"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "ignored.log isn't changed in the working folder"
+   }
+  },
+  {
+   "name": "file_diff/working/missing",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "missing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "missing isn't changed in the working folder"
+   }
+  },
+  {
+   "name": "u_file_diff/working-README.md",
+   "fn": "u_file_diff",
+   "args": [
+    "<root>/home",
+    "web",
+    "working",
+    "",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, app.py, gone.txt, logo.bin binary); then README.md modified, gone.txt deleted, logo.bin changed (binary), added.txt staged, untracked: new.txt (no final newline), dir/nested.md, blob.bin (binary), .gitignore, empty.txt, link (symlink); ignored.log ignored"
+   },
+   "result": {
+    "path": "README.md",
+    "status": "modified",
+    "diff": "diff --git a/README.md b/README.md\nindex ce01362..94954ab 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n hello\n+world\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/no-commits/first.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "first.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; untracked first.txt"
+   },
+   "result": {
+    "path": "first.txt",
+    "status": "untracked",
+    "diff": "diff --git a/first.txt b/first.txt\nnew file mode 100644\nindex 0000000..1191247\n--- /dev/null\n+++ b/first.txt\n@@ -0,0 +1,2 @@\n+1\n+2\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/no-commits-staged/first.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "working",
+    "",
+    "first.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "git init, no commits; first.txt staged"
+   },
+   "result": {
+    "path": "first.txt",
+    "status": "added",
+    "diff": "diff --git a/first.txt b/first.txt\nnew file mode 100644\nindex 0000000..1191247\n--- /dev/null\n+++ b/first.txt\n@@ -0,0 +1,2 @@\n+1\n+2\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/stash/stash@{0}",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{0}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "modified",
+      "added": 1,
+      "removed": 1,
+      "binary": false
+     }
+    ],
+    "count": 1,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/stash/stash@{1}",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{1}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "modified",
+      "added": 1,
+      "removed": 1,
+      "binary": false
+     },
+     {
+      "path": "pic.bin",
+      "status": "modified",
+      "added": null,
+      "removed": null,
+      "binary": true
+     },
+     {
+      "path": "untracked.txt",
+      "status": "untracked",
+      "added": 1,
+      "removed": 0,
+      "binary": false
+     }
+    ],
+    "count": 3,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/stash/stash@{2}",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{2}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no stash entry stash@{2} in this copy"
+   }
+  },
+  {
+   "name": "item_files/stash/stash@{x}",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{x}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no stash entry stash@{x} in this copy"
+   }
+  },
+  {
+   "name": "item_files/stash/stash@{12345}",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{12345}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no stash entry stash@{12345} in this copy"
+   }
+  },
+  {
+   "name": "item_files/stash/refs/stash",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "refs/stash"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no stash entry refs/stash in this copy"
+   }
+  },
+  {
+   "name": "file_diff/stash/stash@{1}/README.md",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{1}",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "path": "README.md",
+    "status": "modified",
+    "diff": "diff --git a/README.md b/README.md\nindex ce01362..7aad919 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-hello\n+stashed change\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/stash/stash@{1}/untracked.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{1}",
+    "untracked.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "path": "untracked.txt",
+    "status": "untracked",
+    "diff": "diff --git a/untracked.txt b/untracked.txt\nnew file mode 100644\nindex 0000000..4ae8ef0\n--- /dev/null\n+++ b/untracked.txt\n@@ -0,0 +1 @@\n+u\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/stash/stash@{1}/pic.bin",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{1}",
+    "pic.bin"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "path": "pic.bin",
+    "status": "modified",
+    "binary": true,
+    "size": 10
+   }
+  },
+  {
+   "name": "file_diff/stash/stash@{0}/README.md",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{0}",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "result": {
+    "path": "README.md",
+    "status": "modified",
+    "diff": "diff --git a/README.md b/README.md\nindex ce01362..74df174 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-hello\n+second stash\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/stash/stash@{0}/untracked.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{0}",
+    "untracked.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "untracked.txt isn't in stash@{0}"
+   }
+  },
+  {
+   "name": "file_diff/stash/stash@{5}/README.md",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "stash",
+    "stash@{5}",
+    "README.md"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (README.md, pic.bin binary); stash@{1}: README.md and pic.bin changed, untracked.txt (with -u, message 'wip one'); stash@{0}: README.md changed ('wip two')"
+   },
+   "error": {
+    "type": "GitError",
+    "message": "no stash entry stash@{5} in this copy"
+   }
+  },
+  {
+   "name": "item_files/detached/head",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "e2cf08c235817e5e8373492ba66a8a060a963393"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone; HEAD detached; one commit on it (d.txt)"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "d.txt",
+      "status": "added",
+      "added": 1,
+      "removed": 0,
+      "binary": false
+     }
+    ],
+    "count": 1,
+    "truncated": false
+   }
+  },
+  {
+   "name": "item_files/kinds",
+   "fn": "item_files",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "da90e2d45d6ecd5ad687716ac7f6eb586241bc5b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (a.txt, b.bin binary, c.txt); then one commit 'kinds': a.txt deleted, b.bin changed, c.txt changed and made executable, d.bin added (binary)"
+   },
+   "result": {
+    "files": [
+     {
+      "path": "a.txt",
+      "status": "deleted",
+      "added": 0,
+      "removed": 1,
+      "binary": false
+     },
+     {
+      "path": "b.bin",
+      "status": "modified",
+      "added": null,
+      "removed": null,
+      "binary": true
+     },
+     {
+      "path": "c.txt",
+      "status": "modified",
+      "added": 1,
+      "removed": 0,
+      "binary": false
+     },
+     {
+      "path": "d.bin",
+      "status": "added",
+      "added": null,
+      "removed": null,
+      "binary": true
+     }
+    ],
+    "count": 4,
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/kinds/a.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "da90e2d45d6ecd5ad687716ac7f6eb586241bc5b",
+    "a.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (a.txt, b.bin binary, c.txt); then one commit 'kinds': a.txt deleted, b.bin changed, c.txt changed and made executable, d.bin added (binary)"
+   },
+   "result": {
+    "path": "a.txt",
+    "status": "deleted",
+    "diff": "diff --git a/a.txt b/a.txt\ndeleted file mode 100644\nindex 7898192..0000000\n--- a/a.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/kinds/b.bin",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "da90e2d45d6ecd5ad687716ac7f6eb586241bc5b",
+    "b.bin"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (a.txt, b.bin binary, c.txt); then one commit 'kinds': a.txt deleted, b.bin changed, c.txt changed and made executable, d.bin added (binary)"
+   },
+   "result": {
+    "path": "b.bin",
+    "status": "modified",
+    "binary": true,
+    "size": 16
+   }
+  },
+  {
+   "name": "file_diff/kinds/c.txt",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "da90e2d45d6ecd5ad687716ac7f6eb586241bc5b",
+    "c.txt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (a.txt, b.bin binary, c.txt); then one commit 'kinds': a.txt deleted, b.bin changed, c.txt changed and made executable, d.bin added (binary)"
+   },
+   "result": {
+    "path": "c.txt",
+    "status": "modified",
+    "diff": "diff --git a/c.txt b/c.txt\nold mode 100644\nnew mode 100755\nindex f2ad6c7..675bcae\n--- a/c.txt\n+++ b/c.txt\n@@ -1 +1,2 @@\n c\n+c2\n",
+    "truncated": false
+   }
+  },
+  {
+   "name": "file_diff/kinds/d.bin",
+   "fn": "file_diff",
+   "args": [
+    "<root>/home/projects/web",
+    "commit",
+    "da90e2d45d6ecd5ad687716ac7f6eb586241bc5b",
+    "d.bin"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (a.txt, b.bin binary, c.txt); then one commit 'kinds': a.txt deleted, b.bin changed, c.txt changed and made executable, d.bin added (binary)"
+   },
+   "result": {
+    "path": "d.bin",
+    "status": "added",
+    "binary": true,
+    "size": 2
+   }
+  },
+  {
+   "name": "details/kinds",
+   "fn": "details",
+   "args": [
+    "<root>/home/projects/web"
+   ],
+   "kwargs": {},
+   "setup": {
+    "copy": "pushed clone (a.txt, b.bin binary, c.txt); then one commit 'kinds': a.txt deleted, b.bin changed, c.txt changed and made executable, d.bin added (binary)"
+   },
+   "result": {
+    "exists": true,
+    "git": true,
+    "working": {
+     "count": 0,
+     "files": [],
+     "truncated": false
+    },
+    "branches": [
+     {
+      "name": "main",
+      "count": 1,
+      "note": "1 ahead of origin/main",
+      "upstream": "origin/main",
+      "commits": [
+       {
+        "hash": "da90e2d45d6ecd5ad687716ac7f6eb586241bc5b",
+        "short": "da90e2d",
+        "date": 1767323045,
+        "subject": "kinds"
+       }
+      ],
+      "truncated": false
+     }
+    ],
+    "stash": [],
+    "blocked": true
+   }
+  },
+  {
+   "name": "u_leftover_names/mixed",
+   "fn": "u_leftover_names",
+   "args": [
+    "<root>/home"
+   ],
+   "kwargs": {},
+   "setup": {
+    "state_folders": [
+     "web",
+     "api.v2",
+     "-bad",
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "afile (a file)",
+     "linked (symlink to web)"
+    ],
+    "wants": [
+     "tinyguy-serve@web.service",
+     "tinyguy-rc@web.service",
+     "tinyguy-rc@gone.service",
+     "tinyguy-serve@.service",
+     "other.service",
+     "tinyguy-serve@a b.service"
+    ],
+    "note": "names and each list sorted here: Python's order follows the directory listing"
+   },
+   "result": {
+    "names": {
+     "api.v2": [
+      "state folder"
+     ],
+     "gone": [
+      "Remote Control unit"
+     ],
+     "web": [
+      "Remote Control unit",
+      "site unit",
+      "state folder"
+     ]
+    }
+   }
+  },
+  {
+   "name": "u_leftover_names/nothing",
+   "fn": "u_leftover_names",
+   "args": [
+    "<root>/empty"
+   ],
+   "kwargs": {},
+   "result": {
+    "names": {}
+   }
+  },
+  {
+   "name": "u_present/mixed",
+   "fn": "u_present",
+   "args": [
+    "<root>/home",
+    [
+     "here",
+     "coming",
+     "link",
+     "dangling",
+     "absent"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "projects": [
+     "here/",
+     ".cloning-coming/",
+     "link -> here",
+     "dangling -> nowhere"
+    ]
+   },
+   "result": [
+    "here",
+    "coming",
+    "link"
+   ]
+  },
+  {
+   "name": "teardown/clean-no-docker",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "a clean pushed copy ~/projects/web; state folder, rc mark, site unit link and .cloning-web.log",
+    "docker_on_path": false,
+    "run_answers": {},
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": true,
+    "done": [
+     "site, Remote Control and agent terminal stopped",
+     "~/projects/web and its state folder deleted"
+    ],
+    "problems": []
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/serve",
+     "projects"
+    ]
+   }
+  },
+  {
+   "name": "teardown/dirty-blocked",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "a pushed copy with untracked new.txt",
+    "docker_on_path": false,
+    "run_answers": {},
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": false,
+    "blocked": {
+     "exists": true,
+     "git": true,
+     "working": 1,
+     "branches": {},
+     "stash": 0,
+     "blocked": true
+    },
+    "done": [],
+    "problems": []
+   },
+   "after": {
+    "commands": [],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/systemd/user/default.target.wants/tinyguy-serve@web.service",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/rc/web",
+     ".config/tinyguy/serve",
+     ".config/tinyguy/serve/web",
+     ".config/tinyguy/serve/web/ports",
+     "projects",
+     "projects/.cloning-web.log",
+     "projects/web",
+     "projects/web/.git",
+     "projects/web/.git/COMMIT_EDITMSG",
+     "projects/web/.git/HEAD",
+     "projects/web/.git/config",
+     "projects/web/.git/description",
+     "projects/web/.git/hooks",
+     "projects/web/.git/hooks/applypatch-msg.sample",
+     "projects/web/.git/hooks/commit-msg.sample",
+     "projects/web/.git/hooks/fsmonitor-watchman.sample",
+     "projects/web/.git/hooks/post-update.sample",
+     "projects/web/.git/hooks/pre-applypatch.sample",
+     "projects/web/.git/hooks/pre-commit.sample",
+     "projects/web/.git/hooks/pre-merge-commit.sample",
+     "projects/web/.git/hooks/pre-push.sample",
+     "projects/web/.git/hooks/pre-rebase.sample",
+     "projects/web/.git/hooks/pre-receive.sample",
+     "projects/web/.git/hooks/prepare-commit-msg.sample",
+     "projects/web/.git/hooks/push-to-checkout.sample",
+     "projects/web/.git/hooks/sendemail-validate.sample",
+     "projects/web/.git/hooks/update.sample",
+     "projects/web/.git/index",
+     "projects/web/.git/info",
+     "projects/web/.git/info/exclude",
+     "projects/web/.git/logs",
+     "projects/web/.git/logs/HEAD",
+     "projects/web/.git/logs/refs",
+     "projects/web/.git/logs/refs/heads",
+     "projects/web/.git/logs/refs/heads/main",
+     "projects/web/.git/logs/refs/remotes",
+     "projects/web/.git/logs/refs/remotes/origin",
+     "projects/web/.git/logs/refs/remotes/origin/main",
+     "projects/web/.git/objects",
+     "projects/web/.git/objects/39",
+     "projects/web/.git/objects/39/42cedfea53e999bd13d0a27a905957c5e62b1a",
+     "projects/web/.git/objects/58",
+     "projects/web/.git/objects/58/7be6b4c3f93f93c489c0111bba5596147a26cb",
+     "projects/web/.git/objects/bb",
+     "projects/web/.git/objects/bb/5cf5de4390f2e20cc858fcc574390cc222955c",
+     "projects/web/.git/objects/info",
+     "projects/web/.git/objects/pack",
+     "projects/web/.git/refs",
+     "projects/web/.git/refs/heads",
+     "projects/web/.git/refs/heads/main",
+     "projects/web/.git/refs/remotes",
+     "projects/web/.git/refs/remotes/origin",
+     "projects/web/.git/refs/remotes/origin/main",
+     "projects/web/.git/refs/tags",
+     "projects/web/README.md",
+     "projects/web/new.txt"
+    ]
+   }
+  },
+  {
+   "name": "teardown/dirty-no-recheck",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    false
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "a pushed copy with untracked new.txt",
+    "docker_on_path": false,
+    "run_answers": {},
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": true,
+    "done": [
+     "site, Remote Control and agent terminal stopped",
+     "~/projects/web and its state folder deleted"
+    ],
+    "problems": []
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/serve",
+     "projects"
+    ]
+   }
+  },
+  {
+   "name": "teardown/folder-gone-no-docker",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "no ~/projects/web; its state folder etc.",
+    "docker_on_path": false,
+    "run_answers": {},
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": true,
+    "done": [
+     "site, Remote Control and agent terminal stopped",
+     "its state folder deleted"
+    ],
+    "problems": []
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/serve",
+     "projects"
+    ]
+   }
+  },
+  {
+   "name": "teardown/nothing-at-all",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "nothing of the copy's",
+    "docker_on_path": false,
+    "run_answers": {},
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": true,
+    "done": [
+     "site, Remote Control and agent terminal stopped"
+    ],
+    "problems": []
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     }
+    ],
+    "home_after": [
+     "projects"
+    ]
+   }
+  },
+  {
+   "name": "teardown/docker-not-answering",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "no folder; state files; ~/.local/share/docker exists",
+    "docker_on_path": true,
+    "run_answers": {
+     "docker info": [
+      1,
+      "",
+      "Cannot connect"
+     ]
+    },
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": false,
+    "done": [
+     "site, Remote Control and agent terminal stopped"
+    ],
+    "problems": [
+     "your Docker isn't answering"
+    ]
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "docker",
+       "info",
+       "--format",
+       "{{.ServerVersion}}"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "start",
+       "docker.service"
+      ],
+      "cwd": null,
+      "timeout": 120
+     },
+     {
+      "args": [
+       "docker",
+       "info",
+       "--format",
+       "{{.ServerVersion}}"
+      ],
+      "cwd": null,
+      "timeout": 60
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/serve",
+     ".config/tinyguy/serve/web",
+     ".config/tinyguy/serve/web/ports",
+     ".local",
+     ".local/share",
+     ".local/share/docker",
+     ".local/share/docker/x",
+     "projects",
+     "projects/.cloning-web.log"
+    ]
+   }
+  },
+  {
+   "name": "teardown/docker-never-set-up",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "no folder; state files; no rootless Docker set up",
+    "docker_on_path": true,
+    "run_answers": {
+     "docker info": [
+      1,
+      "",
+      "Cannot connect"
+     ]
+    },
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": true,
+    "done": [
+     "site, Remote Control and agent terminal stopped",
+     "its state folder deleted"
+    ],
+    "problems": []
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "docker",
+       "info",
+       "--format",
+       "{{.ServerVersion}}"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "start",
+       "docker.service"
+      ],
+      "cwd": null,
+      "timeout": 120
+     },
+     {
+      "args": [
+       "docker",
+       "info",
+       "--format",
+       "{{.ServerVersion}}"
+      ],
+      "cwd": null,
+      "timeout": 60
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/serve",
+     "projects"
+    ]
+   }
+  },
+  {
+   "name": "teardown/docker-yes-folder-gone",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "no folder; state files; Docker answers; nothing labeled",
+    "docker_on_path": true,
+    "run_answers": {},
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": true,
+    "done": [
+     "site, Remote Control and agent terminal stopped",
+     "compose project web down, with its volumes",
+     "its state folder deleted"
+    ],
+    "problems": []
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "docker",
+       "info",
+       "--format",
+       "{{.ServerVersion}}"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "compose",
+       "--project-name",
+       "web",
+       "down",
+       "-v",
+       "--remove-orphans"
+      ],
+      "cwd": "<root>/home",
+      "timeout": 600,
+      "COMPOSE_PROFILES": "*"
+     },
+     {
+      "args": [
+       "docker",
+       "ps",
+       "-aq",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "volume",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "network",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "ps",
+       "-aq",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "volume",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/serve",
+     "projects"
+    ]
+   }
+  },
+  {
+   "name": "teardown/docker-yes-kept-project",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "no folder; state folder with compose.project 'shared-proj'; Docker answers; nothing labeled",
+    "docker_on_path": true,
+    "run_answers": {},
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": true,
+    "done": [
+     "site, Remote Control and agent terminal stopped",
+     "compose project shared-proj down, with its volumes",
+     "its state folder deleted"
+    ],
+    "problems": []
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "docker",
+       "info",
+       "--format",
+       "{{.ServerVersion}}"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "compose",
+       "--project-name",
+       "shared-proj",
+       "down",
+       "-v",
+       "--remove-orphans"
+      ],
+      "cwd": "<root>/home",
+      "timeout": 600,
+      "COMPOSE_PROFILES": "*"
+     },
+     {
+      "args": [
+       "docker",
+       "ps",
+       "-aq",
+       "--filter",
+       "label=com.docker.compose.project=shared-proj"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "volume",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=shared-proj"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "network",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=shared-proj"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "ps",
+       "-aq",
+       "--filter",
+       "label=com.docker.compose.project=shared-proj"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "volume",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=shared-proj"
+      ],
+      "cwd": null,
+      "timeout": 60
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/serve",
+     "projects"
+    ]
+   }
+  },
+  {
+   "name": "teardown/docker-yes-bad-kept-project",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "no folder; compose.project 'Bad Name!' (invalid: the copy's own name is used)",
+    "docker_on_path": true,
+    "run_answers": {},
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": true,
+    "done": [
+     "site, Remote Control and agent terminal stopped",
+     "compose project web down, with its volumes",
+     "its state folder deleted"
+    ],
+    "problems": []
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "docker",
+       "info",
+       "--format",
+       "{{.ServerVersion}}"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "compose",
+       "--project-name",
+       "web",
+       "down",
+       "-v",
+       "--remove-orphans"
+      ],
+      "cwd": "<root>/home",
+      "timeout": 600,
+      "COMPOSE_PROFILES": "*"
+     },
+     {
+      "args": [
+       "docker",
+       "ps",
+       "-aq",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "volume",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "network",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "ps",
+       "-aq",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "volume",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/tinyguy",
+     ".config/tinyguy/serve",
+     "projects"
+    ]
+   }
+  },
+  {
+   "name": "teardown/docker-leftovers",
+   "fn": "teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "no folder; Docker answers; 'docker ps' and 'docker volume' list ids that stay",
+    "docker_on_path": true,
+    "run_answers": {
+     "docker ps": [
+      0,
+      "c1\nc2\n",
+      ""
+     ],
+     "docker volume": [
+      0,
+      "v1\n",
+      ""
+     ]
+    },
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": false,
+    "done": [
+     "site, Remote Control and agent terminal stopped"
+    ],
+    "problems": [
+     "2 containers of compose project web are still there",
+     "1 volumes of compose project web are still there"
+    ]
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "docker",
+       "info",
+       "--format",
+       "{{.ServerVersion}}"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "compose",
+       "--project-name",
+       "web",
+       "down",
+       "-v",
+       "--remove-orphans"
+      ],
+      "cwd": "<root>/home",
+      "timeout": 600,
+      "COMPOSE_PROFILES": "*"
+     },
+     {
+      "args": [
+       "docker",
+       "ps",
+       "-aq",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "rm",
+       "-f",
+       "c1",
+       "c2"
+      ],
+      "cwd": null,
+      "timeout": 300
+     },
+     {
+      "args": [
+       "docker",
+       "volume",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "volume",
+       "rm",
+       "-f",
+       "v1"
+      ],
+      "cwd": null,
+      "timeout": 300
+     },
+     {
+      "args": [
+       "docker",
+       "network",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "ps",
+       "-aq",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     },
+     {
+      "args": [
+       "docker",
+       "volume",
+       "ls",
+       "-q",
+       "--filter",
+       "label=com.docker.compose.project=web"
+      ],
+      "cwd": null,
+      "timeout": 60
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/serve",
+     ".config/tinyguy/serve/web",
+     ".config/tinyguy/serve/web/ports",
+     "projects",
+     "projects/.cloning-web.log"
+    ]
+   }
+  },
+  {
+   "name": "u_teardown/u-clean",
+   "fn": "u_teardown",
+   "args": [
+    "<root>/home",
+    "web",
+    [],
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "home": "as clean-no-docker",
+    "docker_on_path": false,
+    "run_answers": {},
+    "XDG_RUNTIME_DIR": "<root>/run"
+   },
+   "result": {
+    "ok": true,
+    "done": [
+     "site, Remote Control and agent terminal stopped",
+     "~/projects/web and its state folder deleted"
+    ],
+    "problems": []
+   },
+   "after": {
+    "commands": [
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-serve@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "disable",
+       "--now",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 240
+     },
+     {
+      "args": [
+       "systemctl",
+       "--user",
+       "reset-failed",
+       "tinyguy-rc@web.service"
+      ],
+      "cwd": null,
+      "timeout": 30
+     },
+     {
+      "args": [
+       "tmux",
+       "kill-session",
+       "-t",
+       "=claude-web"
+      ],
+      "cwd": null,
+      "timeout": 30
+     }
+    ],
+    "home_after": [
+     ".config",
+     ".config/systemd",
+     ".config/systemd/user",
+     ".config/systemd/user/default.target.wants",
+     ".config/tinyguy",
+     ".config/tinyguy/rc",
+     ".config/tinyguy/serve",
+     "projects"
+    ]
+   }
+  },
+  {
+   "name": "u_teardown/bad-name",
+   "fn": "u_teardown",
+   "args": [
+    "<root>",
+    "../x",
+    []
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": false,
+    "done": [],
+    "problems": [
+     "'../x' isn't a copy's name"
+    ]
+   }
+  },
+  {
+   "name": "main/status-none",
+   "fn": "main",
+   "args": [
+    [
+     "status"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": null,
+    "cleanup-last.json": null
+   },
+   "result": {
+    "return": 0,
+    "stdout": "{\n \"settings\": {\n  \"on\": false,\n  \"grace_days\": 7,\n  \"changed_by\": \"\",\n  \"changed_at\": 0\n },\n \"last\": {}\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main/daily-off",
+   "fn": "main",
+   "args": [
+    [
+     "daily"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": null
+   },
+   "result": {
+    "return": 0,
+    "stdout": "cleanup is off (Settings → Machine → Cleanup)\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main/fresh",
+   "fn": "main",
+   "args": [
+    [
+     "fresh"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": null,
+    "time": 1765000000
+   },
+   "result": {
+    "return": 0,
+    "stdout": "cleanup: on (a fresh install)\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main/fresh-again",
+   "fn": "main",
+   "args": [
+    [
+     "fresh"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "written by main/fresh"
+   },
+   "result": {
+    "return": 0,
+    "stdout": "cleanup: settings kept\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main/status-on",
+   "fn": "main",
+   "args": [
+    [
+     "status"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "written by main/fresh",
+    "cleanup-last.json": "{\"removed\": [\"web\"]}"
+   },
+   "result": {
+    "return": 0,
+    "stdout": "{\n \"settings\": {\n  \"on\": true,\n  \"grace_days\": 7,\n  \"changed_by\": \"install\",\n  \"changed_at\": 1765000000\n },\n \"last\": {\n  \"removed\": [\n   \"web\"\n  ]\n }\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main/daily-on-ok",
+   "fn": "main",
+   "args": [
+    [
+     "daily"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "on (main/fresh)",
+    "provision.request": {
+     "ok": true,
+     "report": {
+      "removed": [
+       "a"
+      ],
+      "kept": []
+     }
+    }
+   },
+   "result": {
+    "return": 0,
+    "stdout": "cleanup: 1 copies deleted, 0 kept (work appeared), 0 waiting, 0 leftovers cleaned, 0 catalog entries cleaned, 0 problems\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main/daily-on-refused",
+   "fn": "main",
+   "args": [
+    [
+     "daily"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "on (main/fresh)",
+    "provision.request": {
+     "ok": false,
+     "error": "busy"
+    }
+   },
+   "result": {
+    "return": 1,
+    "stdout": "",
+    "stderr": "NOT OK: busy\n"
+   }
+  },
+  {
+   "name": "main/daily-on-oserror",
+   "fn": "main",
+   "args": [
+    [
+     "daily"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "cleanup.json": "on (main/fresh)",
+    "provision.request": {
+     "raises": {
+      "type": "OSError",
+      "message": "No such file or directory"
+     }
+    }
+   },
+   "result": {
+    "return": 1,
+    "stdout": "",
+    "stderr": "NOT OK: the account helper didn't answer: No such file or directory\n"
+   }
+  },
+  {
+   "name": "main/bad-choice",
+   "fn": "main",
+   "args": [
+    [
+     "bogus"
+    ]
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "SystemExit": 2
+    },
+    "stdout": "",
+    "stderr": "usage: tinyguy-cleanup [-h] {daily,fresh,status}\ntinyguy-cleanup: error: argument what: invalid choice: 'bogus' (choose from daily, fresh, status)\n"
+   }
+  }
+ ]
+}

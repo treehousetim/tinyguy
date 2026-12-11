@@ -1,0 +1,3742 @@
+{
+ "module": "tinyguy.pluginapi",
+ "notes": "Terminal cases use a fake tmux (run=): setup.tmux maps a tmux subcommand to [returncode, stdout, stderr] (anything else: [0, '', '']); results are {value, calls} with every tmux call made ({args, stdin}). PASTE_DELAY is 0 while recording. The config's agents: claude and grok on. The person's list (sessions): one copy, web. Not covered: tmux() itself (runs tmux).",
+ "cases": [
+  {
+   "name": "constants",
+   "fn": "constants",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "API": 1,
+    "PASTE_DELAY": 0.3,
+    "OPTION_RE": "@[a-z][a-z0-9_]{0,40}",
+    "__all__": [
+     "API",
+     "Refused",
+     "agents",
+     "sessions",
+     "is_on",
+     "settings",
+     "tmux",
+     "Terminal",
+     "private_dir",
+     "runtime_dir",
+     "state_dir",
+     "handler"
+    ]
+   }
+  },
+  {
+   "name": "agents",
+   "fn": "pluginapi.agents",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    }
+   },
+   "result": [
+    {
+     "id": "claude",
+     "label": "Claude Code"
+    },
+    {
+     "id": "grok",
+     "label": "Grok Build"
+    }
+   ]
+  },
+  {
+   "name": "sessions",
+   "fn": "pluginapi.sessions",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    }
+   },
+   "result": [
+    {
+     "name": "web",
+     "label": "web",
+     "tmux": "<TMUX:web>"
+    }
+   ]
+  },
+  {
+   "name": "is_on hello",
+   "fn": "pluginapi.is_on",
+   "args": [
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    }
+   },
+   "result": true
+  },
+  {
+   "name": "is_on other",
+   "fn": "pluginapi.is_on",
+   "args": [
+    "other"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "is_on off-one",
+   "fn": "pluginapi.is_on",
+   "args": [
+    "off-one"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "is_on nope",
+   "fn": "pluginapi.is_on",
+   "args": [
+    "nope"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "settings hello",
+   "fn": "pluginapi.settings",
+   "args": [
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    }
+   },
+   "result": {
+    "greeting": "yo",
+    "loud": false
+   }
+  },
+  {
+   "name": "settings nope",
+   "fn": "pluginapi.settings",
+   "args": [
+    "nope"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "settings Bad",
+   "fn": "pluginapi.settings",
+   "args": [
+    "Bad"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "Terminal.current: inside claude's window",
+   "fn": "pluginapi.Terminal.current",
+   "args": [
+    {
+     "TMUX": "/tmp/tmux-1/default,1,0",
+     "TMUX_PANE": "%1"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ]
+    },
+    "env": {
+     "TMUX": "/tmp/tmux-1/default,1,0",
+     "TMUX_PANE": "%1"
+    }
+   },
+   "result": {
+    "value": {
+     "session": "<TMUX:web>",
+     "window": "claude"
+    },
+    "calls": [
+     {
+      "args": [
+       "display-message",
+       "-p",
+       "-t",
+       "%1",
+       "#{session_name}\t#{window_name}"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "Terminal.current: outside tmux",
+   "fn": "pluginapi.Terminal.current",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "this works only inside an agent terminal (the dashboard's agent buttons on a copy or group)."
+   }
+  },
+  {
+   "name": "Terminal.current: no pane",
+   "fn": "pluginapi.Terminal.current",
+   "args": [
+    {
+     "TMUX": "x"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "this works only inside an agent terminal (the dashboard's agent buttons on a copy or group)."
+   }
+  },
+  {
+   "name": "Terminal.current: tmux fails",
+   "fn": "pluginapi.Terminal.current",
+   "args": [
+    {
+     "TMUX": "/tmp/tmux-1/default,1,0",
+     "TMUX_PANE": "%1"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      1,
+      "",
+      "no server"
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "tmux didn't say which session this is."
+   }
+  },
+  {
+   "name": "Terminal.current: one field",
+   "fn": "pluginapi.Terminal.current",
+   "args": [
+    {
+     "TMUX": "/tmp/tmux-1/default,1,0",
+     "TMUX_PANE": "%1"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "only\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "tmux didn't say which session this is."
+   }
+  },
+  {
+   "name": "Terminal.current: not an agent terminal",
+   "fn": "pluginapi.Terminal.current",
+   "args": [
+    {
+     "TMUX": "/tmp/tmux-1/default,1,0",
+     "TMUX_PANE": "%1"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "other\tclaude\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "This tmux session (other) isn't a copy's or a group's agent terminal."
+   }
+  },
+  {
+   "name": "Terminal.current: not an agent's window",
+   "fn": "pluginapi.Terminal.current",
+   "args": [
+    {
+     "TMUX": "/tmp/tmux-1/default,1,0",
+     "TMUX_PANE": "%1"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tbash\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "This window (bash) isn't an agent's window."
+   }
+  },
+  {
+   "name": "Terminal.current: an agent that is off",
+   "fn": "pluginapi.Terminal.current",
+   "args": [
+    {
+     "TMUX": "/tmp/tmux-1/default,1,0",
+     "TMUX_PANE": "%1"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tcodex\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "This window (codex) isn't an agent's window."
+   }
+  },
+  {
+   "name": "Terminal.of: an agent terminal",
+   "fn": "pluginapi.Terminal.of",
+   "args": [
+    "<TMUX:web>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {}
+   },
+   "result": {
+    "value": {
+     "session": "<TMUX:web>",
+     "window": ""
+    },
+    "calls": []
+   }
+  },
+  {
+   "name": "Terminal.of: not one",
+   "fn": "pluginapi.Terminal.of",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {}
+   },
+   "error": {
+    "type": "Refused",
+    "message": "This tmux session (x) isn't a copy's or a group's agent terminal."
+   }
+  },
+  {
+   "name": "agents_running",
+   "fn": "pluginapi.Terminal.agents_running",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": [
+     "claude",
+     "grok"
+    ],
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "agents_running: tmux fails",
+   "fn": "pluginapi.Terminal.agents_running",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "list-windows": [
+      1,
+      "claude\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": [],
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "target claude",
+   "fn": "pluginapi.Terminal.target",
+   "args": [
+    "claude"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "list-windows": [
+      0,
+      "claude\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": "=<TMUX:web>:=claude",
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "target grok",
+   "fn": "pluginapi.Terminal.target",
+   "args": [
+    "grok"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "list-windows": [
+      0,
+      "claude\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "Grok Build isn't running in this terminal: open its tab on the dashboard first."
+   }
+  },
+  {
+   "name": "target codex",
+   "fn": "pluginapi.Terminal.target",
+   "args": [
+    "codex"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "list-windows": [
+      0,
+      "claude\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "Codex CLI isn't turned on on this machine."
+   }
+  },
+  {
+   "name": "target nope",
+   "fn": "pluginapi.Terminal.target",
+   "args": [
+    "nope"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "list-windows": [
+      0,
+      "claude\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "'nope' isn't an agent. The agents: claude, codex, grok, agy."
+   }
+  },
+  {
+   "name": "target agy",
+   "fn": "pluginapi.Terminal.target",
+   "args": [
+    "agy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "list-windows": [
+      0,
+      "claude\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "agy isn't turned on on this machine."
+   }
+  },
+  {
+   "name": "type_into 'hello there'",
+   "fn": "pluginapi.Terminal.type_into",
+   "args": [
+    "claude",
+    "hello there"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": null,
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "load-buffer",
+       "-b",
+       "tinyguy-plugin-<PID>",
+       "-"
+      ],
+      "stdin": "hello there"
+     },
+     {
+      "args": [
+       "paste-buffer",
+       "-d",
+       "-p",
+       "-b",
+       "tinyguy-plugin-<PID>",
+       "-t",
+       "=<TMUX:web>:=claude"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "send-keys",
+       "-t",
+       "=<TMUX:web>:=claude",
+       "Enter"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "type_into 'two\\nlines\\tand tab'",
+   "fn": "pluginapi.Terminal.type_into",
+   "args": [
+    "claude",
+    "two\nlines\tand tab"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": null,
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "load-buffer",
+       "-b",
+       "tinyguy-plugin-<PID>",
+       "-"
+      ],
+      "stdin": "two lines and tab"
+     },
+     {
+      "args": [
+       "paste-buffer",
+       "-d",
+       "-p",
+       "-b",
+       "tinyguy-plugin-<PID>",
+       "-t",
+       "=<TMUX:web>:=claude"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "send-keys",
+       "-t",
+       "=<TMUX:web>:=claude",
+       "Enter"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "type_into 'é ü 😀'",
+   "fn": "pluginapi.Terminal.type_into",
+   "args": [
+    "claude",
+    "é ü 😀"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": null,
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "load-buffer",
+       "-b",
+       "tinyguy-plugin-<PID>",
+       "-"
+      ],
+      "stdin": "é ü 😀"
+     },
+     {
+      "args": [
+       "paste-buffer",
+       "-d",
+       "-p",
+       "-b",
+       "tinyguy-plugin-<PID>",
+       "-t",
+       "=<TMUX:web>:=claude"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "send-keys",
+       "-t",
+       "=<TMUX:web>:=claude",
+       "Enter"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "type_into ''",
+   "fn": "pluginapi.Terminal.type_into",
+   "args": [
+    "claude",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": null,
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "load-buffer",
+       "-b",
+       "tinyguy-plugin-<PID>",
+       "-"
+      ],
+      "stdin": ""
+     },
+     {
+      "args": [
+       "paste-buffer",
+       "-d",
+       "-p",
+       "-b",
+       "tinyguy-plugin-<PID>",
+       "-t",
+       "=<TMUX:web>:=claude"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "send-keys",
+       "-t",
+       "=<TMUX:web>:=claude",
+       "Enter"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "type_into: load-buffer fails",
+   "fn": "pluginapi.Terminal.type_into",
+   "args": [
+    "claude",
+    "hi"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "load-buffer": [
+      1,
+      "",
+      "line one\nno such window\n"
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "tmux didn't deliver it: no such window"
+   }
+  },
+  {
+   "name": "type_into: paste-buffer fails",
+   "fn": "pluginapi.Terminal.type_into",
+   "args": [
+    "claude",
+    "hi"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "paste-buffer": [
+      1,
+      "",
+      "line one\nno such window\n"
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "tmux didn't deliver it: no such window"
+   }
+  },
+  {
+   "name": "type_into: send-keys fails",
+   "fn": "pluginapi.Terminal.type_into",
+   "args": [
+    "claude",
+    "hi"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "send-keys": [
+      1,
+      "",
+      "line one\nno such window\n"
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "tmux didn't deliver it: no such window"
+   }
+  },
+  {
+   "name": "type_into: fails with no message",
+   "fn": "pluginapi.Terminal.type_into",
+   "args": [
+    "claude",
+    "hi"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "send-keys": [
+      1,
+      "",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "tmux didn't deliver it: ?"
+   }
+  },
+  {
+   "name": "type_into: not running",
+   "fn": "pluginapi.Terminal.type_into",
+   "args": [
+    "claude",
+    "hi"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "list-windows": [
+      0,
+      "bash\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "Claude Code isn't running in this terminal: open its tab on the dashboard first."
+   }
+  },
+  {
+   "name": "capture 2",
+   "fn": "pluginapi.Terminal.capture",
+   "args": [
+    "claude",
+    2
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "capture-pane": [
+      0,
+      "a\nb\nc\nd\n\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": "c\nd",
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "capture-pane",
+       "-p",
+       "-J",
+       "-t",
+       "=<TMUX:web>:=claude",
+       "-S",
+       "-2"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "capture 10",
+   "fn": "pluginapi.Terminal.capture",
+   "args": [
+    "claude",
+    10
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "capture-pane": [
+      0,
+      "a\nb\nc\nd\n\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": "a\nb\nc\nd",
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "capture-pane",
+       "-p",
+       "-J",
+       "-t",
+       "=<TMUX:web>:=claude",
+       "-S",
+       "-10"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "capture 1",
+   "fn": "pluginapi.Terminal.capture",
+   "args": [
+    "claude",
+    1
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "capture-pane": [
+      0,
+      "a\nb\nc\nd\n\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": "d",
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "capture-pane",
+       "-p",
+       "-J",
+       "-t",
+       "=<TMUX:web>:=claude",
+       "-S",
+       "-1"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "capture 0",
+   "fn": "pluginapi.Terminal.capture",
+   "args": [
+    "claude",
+    0
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "capture-pane": [
+      0,
+      "a\nb\nc\nd\n\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "lines must be a number from 1 to 2000"
+   }
+  },
+  {
+   "name": "capture 2001",
+   "fn": "pluginapi.Terminal.capture",
+   "args": [
+    "claude",
+    2001
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "capture-pane": [
+      0,
+      "a\nb\nc\nd\n\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "lines must be a number from 1 to 2000"
+   }
+  },
+  {
+   "name": "capture 2000",
+   "fn": "pluginapi.Terminal.capture",
+   "args": [
+    "claude",
+    2000
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "capture-pane": [
+      0,
+      "a\nb\nc\nd\n\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": "a\nb\nc\nd",
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "capture-pane",
+       "-p",
+       "-J",
+       "-t",
+       "=<TMUX:web>:=claude",
+       "-S",
+       "-2000"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "capture '5'",
+   "fn": "pluginapi.Terminal.capture",
+   "args": [
+    "claude",
+    "5"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "capture-pane": [
+      0,
+      "a\nb\nc\nd\n\n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "lines must be a number from 1 to 2000"
+   }
+  },
+  {
+   "name": "capture True",
+   "fn": "pluginapi.Terminal.capture",
+   "args": [
+    "claude",
+    true
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "capture-pane": [
+      0,
+      "a\nb\nc\nd\n\n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": "d",
+    "calls": [
+     {
+      "args": [
+       "list-windows",
+       "-t",
+       "=<TMUX:web>",
+       "-F",
+       "#{window_name}"
+      ],
+      "stdin": null
+     },
+     {
+      "args": [
+       "capture-pane",
+       "-p",
+       "-J",
+       "-t",
+       "=<TMUX:web>:=claude",
+       "-S",
+       "-True"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "capture: tmux fails",
+   "fn": "pluginapi.Terminal.capture",
+   "args": [
+    "claude",
+    5
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "display-message": [
+      0,
+      "<TMUX:web>\tclaude\n",
+      ""
+     ],
+     "list-windows": [
+      0,
+      "claude\ngrok\nbash\n",
+      ""
+     ],
+     "capture-pane": [
+      1,
+      "",
+      "gone\n"
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "tmux didn't answer: gone"
+   }
+  },
+  {
+   "name": "option @x",
+   "fn": "pluginapi.Terminal.option",
+   "args": [
+    "@x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "show-options": [
+      0,
+      " value \n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": "value",
+    "calls": [
+     {
+      "args": [
+       "show-options",
+       "-q",
+       "-v",
+       "-t",
+       "=<TMUX:web>",
+       "@x"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "option @tinyguy_state",
+   "fn": "pluginapi.Terminal.option",
+   "args": [
+    "@tinyguy_state"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "show-options": [
+      0,
+      " value \n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": "value",
+    "calls": [
+     {
+      "args": [
+       "show-options",
+       "-q",
+       "-v",
+       "-t",
+       "=<TMUX:web>",
+       "@tinyguy_state"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "option x",
+   "fn": "pluginapi.Terminal.option",
+   "args": [
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "show-options": [
+      0,
+      " value \n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "a tmux user option is @ followed by lower-case letters, digits and _"
+   }
+  },
+  {
+   "name": "option @X",
+   "fn": "pluginapi.Terminal.option",
+   "args": [
+    "@X"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "show-options": [
+      0,
+      " value \n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "a tmux user option is @ followed by lower-case letters, digits and _"
+   }
+  },
+  {
+   "name": "option @aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fn": "pluginapi.Terminal.option",
+   "args": [
+    "@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "show-options": [
+      0,
+      " value \n",
+      ""
+     ]
+    }
+   },
+   "result": {
+    "value": "value",
+    "calls": [
+     {
+      "args": [
+       "show-options",
+       "-q",
+       "-v",
+       "-t",
+       "=<TMUX:web>",
+       "@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "option @aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fn": "pluginapi.Terminal.option",
+   "args": [
+    "@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "show-options": [
+      0,
+      " value \n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "a tmux user option is @ followed by lower-case letters, digits and _"
+   }
+  },
+  {
+   "name": "option @a-b",
+   "fn": "pluginapi.Terminal.option",
+   "args": [
+    "@a-b"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "show-options": [
+      0,
+      " value \n",
+      ""
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "a tmux user option is @ followed by lower-case letters, digits and _"
+   }
+  },
+  {
+   "name": "set_option @x 'v' rc=0",
+   "fn": "pluginapi.Terminal.set_option",
+   "args": [
+    "@x",
+    "v"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "set-option": [
+      0,
+      "",
+      "no session"
+     ]
+    }
+   },
+   "result": {
+    "value": null,
+    "calls": [
+     {
+      "args": [
+       "set-option",
+       "-t",
+       "=<TMUX:web>",
+       "@x",
+       "v"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "set_option @x '' rc=0",
+   "fn": "pluginapi.Terminal.set_option",
+   "args": [
+    "@x",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "set-option": [
+      0,
+      "",
+      "no session"
+     ]
+    }
+   },
+   "result": {
+    "value": null,
+    "calls": [
+     {
+      "args": [
+       "set-option",
+       "-t",
+       "=<TMUX:web>",
+       "@x",
+       ""
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "set_option @x 'a\\nb' rc=0",
+   "fn": "pluginapi.Terminal.set_option",
+   "args": [
+    "@x",
+    "a\nb"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "set-option": [
+      0,
+      "",
+      "no session"
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "a tmux user option is @name, with a value on one line"
+   }
+  },
+  {
+   "name": "set_option @x 'vvvvvvvvvv' rc=0",
+   "fn": "pluginapi.Terminal.set_option",
+   "args": [
+    "@x",
+    "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "set-option": [
+      0,
+      "",
+      "no session"
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "a tmux user option is @name, with a value on one line"
+   }
+  },
+  {
+   "name": "set_option x 'v' rc=0",
+   "fn": "pluginapi.Terminal.set_option",
+   "args": [
+    "x",
+    "v"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "set-option": [
+      0,
+      "",
+      "no session"
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "a tmux user option is @name, with a value on one line"
+   }
+  },
+  {
+   "name": "set_option @x 'v' rc=1",
+   "fn": "pluginapi.Terminal.set_option",
+   "args": [
+    "@x",
+    "v"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "set-option": [
+      1,
+      "",
+      "no session"
+     ]
+    }
+   },
+   "error": {
+    "type": "Refused",
+    "message": "that agent terminal isn't running"
+   }
+  },
+  {
+   "name": "set_option @x 'vvvvvvvvvv' rc=0 (2)",
+   "fn": "pluginapi.Terminal.set_option",
+   "args": [
+    "@x",
+    "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+   ],
+   "kwargs": {},
+   "setup": {
+    "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"hello\", \"off-one\"]\n\n[agents]\ngrok = true\n",
+    "list": {
+     "unix": "<USER>",
+     "copies": [
+      {
+       "name": "web",
+       "repo": "acme/web"
+      }
+     ]
+    },
+    "plugins.json": {
+     "installed": [
+      "hello",
+      "other"
+     ],
+     "settings": {
+      "hello": {
+       "greeting": "yo",
+       "loud": "nope"
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M",
+     "hello/current": "-> 1.0.0"
+    },
+    "tmux": {
+     "set-option": [
+      0,
+      "",
+      "no session"
+     ]
+    }
+   },
+   "result": {
+    "value": null,
+    "calls": [
+     {
+      "args": [
+       "set-option",
+       "-t",
+       "=<TMUX:web>",
+       "@x",
+       "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      ],
+      "stdin": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "private_dir: new (parents too)",
+   "fn": "pluginapi.private_dir",
+   "args": [
+    "<TMP>/dirs-59/a/b/c"
+   ],
+   "kwargs": {},
+   "result": {
+    "path": "<TMP>/dirs-59/a/b/c",
+    "listing": [
+     [
+      "b",
+      "dir",
+      "0o700"
+     ],
+     [
+      "b/c",
+      "dir",
+      "0o700"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "private_dir: existing private",
+   "fn": "pluginapi.private_dir",
+   "args": [
+    "<TMP>/dirs-59/a/b/c"
+   ],
+   "kwargs": {},
+   "result": "<TMP>/dirs-59/a/b/c"
+  },
+  {
+   "name": "private_dir: others may open it",
+   "fn": "pluginapi.private_dir",
+   "args": [
+    "<TMP>/dirs-59/open"
+   ],
+   "kwargs": {},
+   "setup": {
+    "mode": "0o755"
+   },
+   "error": {
+    "type": "Refused",
+    "message": "<TMP>/dirs-59/open isn't a private folder of yours; remove it and try again."
+   }
+  },
+  {
+   "name": "private_dir: a file",
+   "fn": "pluginapi.private_dir",
+   "args": [
+    "<TMP>/dirs-59/file"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "<TMP>/dirs-59/file isn't a private folder of yours; remove it and try again."
+   }
+  },
+  {
+   "name": "private_dir: a link",
+   "fn": "pluginapi.private_dir",
+   "args": [
+    "<TMP>/dirs-59/link"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "<TMP>/dirs-59/link isn't a private folder of yours; remove it and try again."
+   }
+  },
+  {
+   "name": "runtime_dir: XDG_RUNTIME_DIR of mine",
+   "fn": "pluginapi.runtime_dir",
+   "args": [
+    "hello",
+    {
+     "XDG_RUNTIME_DIR": "<TMP>/dirs-59/xdg",
+     "TINYGUY_PLUGIN_TMP": "<TMP>/dirs-59/tmp"
+    }
+   ],
+   "kwargs": {},
+   "result": "<TMP>/dirs-59/xdg/tinyguy-hello"
+  },
+  {
+   "name": "runtime_dir: XDG_RUNTIME_DIR missing",
+   "fn": "pluginapi.runtime_dir",
+   "args": [
+    "hello",
+    {
+     "XDG_RUNTIME_DIR": "<TMP>/dirs-59/none",
+     "TINYGUY_PLUGIN_TMP": "<TMP>/dirs-59/tmp"
+    }
+   ],
+   "kwargs": {},
+   "result": "<TMP>/dirs-59/tmp/tinyguy-hello-<UID>"
+  },
+  {
+   "name": "runtime_dir: XDG_RUNTIME_DIR a file",
+   "fn": "pluginapi.runtime_dir",
+   "args": [
+    "hello",
+    {
+     "XDG_RUNTIME_DIR": "<TMP>/dirs-59/file",
+     "TINYGUY_PLUGIN_TMP": "<TMP>/dirs-59/tmp"
+    }
+   ],
+   "kwargs": {},
+   "result": "<TMP>/dirs-59/tmp/tinyguy-hello-<UID>"
+  },
+  {
+   "name": "runtime_dir: no XDG_RUNTIME_DIR",
+   "fn": "pluginapi.runtime_dir",
+   "args": [
+    "hello",
+    {
+     "TINYGUY_PLUGIN_TMP": "<TMP>/dirs-59/tmp"
+    }
+   ],
+   "kwargs": {},
+   "result": "<TMP>/dirs-59/tmp/tinyguy-hello-<UID>"
+  },
+  {
+   "name": "runtime_dir: bad id",
+   "fn": "pluginapi.runtime_dir",
+   "args": [
+    "../x",
+    {
+     "TINYGUY_PLUGIN_TMP": "<TMP>/dirs-59/tmp"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'../x' isn't a plugin id"
+   }
+  },
+  {
+   "name": "runtime_dir: empty id",
+   "fn": "pluginapi.runtime_dir",
+   "args": [
+    "",
+    {
+     "TINYGUY_PLUGIN_TMP": "<TMP>/dirs-59/tmp"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'' isn't a plugin id"
+   }
+  },
+  {
+   "name": "state_dir: XDG_STATE_HOME",
+   "fn": "pluginapi.state_dir",
+   "args": [
+    "hello",
+    {
+     "XDG_STATE_HOME": "<TMP>/dirs-59/state",
+     "HOME": "<TMP>/dirs-59/home"
+    }
+   ],
+   "kwargs": {},
+   "result": "<TMP>/dirs-59/state/tinyguy/plugins/hello"
+  },
+  {
+   "name": "state_dir: HOME",
+   "fn": "pluginapi.state_dir",
+   "args": [
+    "hello",
+    {
+     "HOME": "<TMP>/dirs-59/home"
+    }
+   ],
+   "kwargs": {},
+   "result": "<TMP>/dirs-59/home/.local/state/tinyguy/plugins/hello"
+  },
+  {
+   "name": "state_dir: empty XDG_STATE_HOME",
+   "fn": "pluginapi.state_dir",
+   "args": [
+    "hello",
+    {
+     "XDG_STATE_HOME": "",
+     "HOME": "<TMP>/dirs-59/home2"
+    }
+   ],
+   "kwargs": {},
+   "result": "<TMP>/dirs-59/home2/.local/state/tinyguy/plugins/hello"
+  },
+  {
+   "name": "state_dir: bad id",
+   "fn": "pluginapi.state_dir",
+   "args": [
+    "Hello",
+    {
+     "HOME": "<TMP>/dirs-59/home"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'Hello' isn't a plugin id"
+   }
+  },
+  {
+   "name": "handler: ok",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{\"api\": 1, \"plugin\": {\"id\": \"hello\", \"version\": \"1.0.0\"}, \"context\": {\"login\": \"pat@example.com\"}, \"request\": {\"action\": \"hello\", \"name\": \"Pat\"}}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "{\"hi\": \"Pat\", \"login\": \"pat@example.com\"}"
+   }
+  },
+  {
+   "name": "handler: Refused",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{\"api\": 1, \"plugin\": {\"id\": \"hello\", \"version\": \"1.0.0\"}, \"context\": {\"login\": \"pat@example.com\"}, \"request\": {\"action\": \"refuse\"}}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "{\"error\": \"not now\"}"
+   }
+  },
+  {
+   "name": "handler: not an object",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{\"api\": 1, \"plugin\": {\"id\": \"hello\", \"version\": \"1.0.0\"}, \"context\": {\"login\": \"pat@example.com\"}, \"request\": {\"action\": \"list\"}}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "{\"error\": \"the plugin's answer wasn't an object\"}"
+   }
+  },
+  {
+   "name": "handler: unknown action",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{\"api\": 1, \"plugin\": {\"id\": \"hello\", \"version\": \"1.0.0\"}, \"context\": {\"login\": \"pat@example.com\"}, \"request\": {\"action\": \"nope\"}}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "{\"error\": \"not a call this plugin knows\"}"
+   }
+  },
+  {
+   "name": "handler: no action",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{\"api\": 1, \"plugin\": {\"id\": \"hello\", \"version\": \"1.0.0\"}, \"context\": {\"login\": \"pat@example.com\"}, \"request\": {}}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "{\"error\": \"not a call this plugin knows\"}"
+   }
+  },
+  {
+   "name": "handler: no context",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{\"request\": {\"action\": \"hello\"}}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "{\"error\": \"not a call this plugin knows\"}"
+   }
+  },
+  {
+   "name": "handler: not JSON",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "{\"error\": \"not a call this plugin knows\"}"
+   }
+  },
+  {
+   "name": "handler: empty",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "{\"error\": \"not a call this plugin knows\"}"
+   }
+  },
+  {
+   "name": "handler: a list",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "[]"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "{\"error\": \"not a call this plugin knows\"}"
+   }
+  },
+  {
+   "name": "handler: request not an object",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{\"api\": 1, \"plugin\": {\"id\": \"hello\", \"version\": \"1.0.0\"}, \"context\": {\"login\": \"pat@example.com\"}, \"request\": \"x\"}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "{\"error\": \"not a call this plugin knows\"}"
+   }
+  },
+  {
+   "name": "handler: action a list",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{\"api\": 1, \"plugin\": {\"id\": \"hello\", \"version\": \"1.0.0\"}, \"context\": {\"login\": \"pat@example.com\"}, \"request\": {\"action\": [\"hello\"]}}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "{\"error\": \"not a call this plugin knows\"}"
+   }
+  },
+  {
+   "name": "handler: another exception",
+   "fn": "pluginapi.handler",
+   "args": [
+    "<actions>",
+    "{\"api\": 1, \"plugin\": {\"id\": \"hello\", \"version\": \"1.0.0\"}, \"context\": {\"login\": \"pat@example.com\"}, \"request\": {\"action\": \"boom\"}}"
+   ],
+   "kwargs": {},
+   "setup": {
+    "actions": {
+     "hello": "returns {hi: request.name or '', login: context.login}",
+     "refuse": "raises Refused('not now')",
+     "list": "returns [1]",
+     "boom": "raises ValueError('boom')"
+    }
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "boom"
+   }
+  }
+ ]
+}

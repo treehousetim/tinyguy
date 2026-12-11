@@ -10,6 +10,7 @@ package main
 import (
 	"github.com/treehousetim/tinyguy/internal/cli"
 
+	_ "github.com/treehousetim/tinyguy/cmd/tinyguy/scripts"
 	_ "github.com/treehousetim/tinyguy/internal/agentjob"
 	_ "github.com/treehousetim/tinyguy/internal/agents"
 	_ "github.com/treehousetim/tinyguy/internal/apitokens"

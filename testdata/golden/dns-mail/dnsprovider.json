@@ -1,0 +1,4777 @@
+{
+ "module": "tinyguy.dnsprovider",
+ "python": "3.12.8",
+ "conventions": "- \"$TMP\" stands for the case's temporary folder, \"$REPO\" for the checkout's root.\n  - A case's \"setup.http_answers\" are the answers urlopen gives, in order:\n      {\"json\": X}                    200 with JSON body X\n      {\"http_error\": N, \"body\": S}   urllib.error.HTTPError with status N and body S\n      {\"url_error\": S}               urllib.error.URLError(S)\n    and \"requests\" lists what was sent: method, url, JSON body (or null), headers.\n  - \"output\": the lines handed to an out= callback (or printed), in order.\n  - Errors: {\"type\", \"message\"}; DnsApiError adds \"status\" and \"detail\"; SystemExit's\n    message is str(its code).\n  - Bytes are {\"base64\": \"...\"}.\n  - Dicts keyed by tuples (dns.plan's wanted) are given as [[key...], value] pairs.",
+ "note": "Pure functions, the provider registry, credentials files, and check() against fake provider answers. dnsprovider_clients.json has each records client's calls.",
+ "cases": [
+  {
+   "name": "dnsprovider.DEFAULT_PROVIDER",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "digitalocean"
+  },
+  {
+   "name": "dnsprovider.TLS_DNS_IMPORT",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/etc/edge-gen/tls-dns.caddy"
+  },
+  {
+   "name": "dnsprovider.MANUAL",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "manual"
+  },
+  {
+   "name": "dnsprovider.NAMES",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "digitalocean",
+    "cloudflare",
+    "route53",
+    "hetzner",
+    "porkbun",
+    "namecheap",
+    "gandi",
+    "manual"
+   ]
+  },
+  {
+   "name": "dnsprovider.UNCHECKED",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "can't be checked before the certificate is requested"
+  },
+  {
+   "name": "dnsprovider.MODULE_RE",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "regex": "^[a-z0-9.-]+\\.[a-z]{2,}(/[A-Za-z0-9._~-]+)+(@[A-Za-z0-9._+-]+)?$"
+   }
+  },
+  {
+   "name": "dnsprovider.PLACEHOLDER_RE",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "regex": "\\{(?:env\\.|\\$)([A-Za-z_][A-Za-z0-9_]*)(?::[^}]*)?\\}"
+   }
+  },
+  {
+   "name": "dnsprovider._CREDENTIAL_ERRORS",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": [
+    "INVALID_API_KEYS",
+    "\"code\":6003",
+    "\"code\": 6003",
+    "Invalid format for Authorization header"
+   ]
+  },
+  {
+   "name": "dnsprovider.DNS_ENV",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/etc/edge/dns.env"
+  },
+  {
+   "name": "dnsprovider.LEGACY_DO_ENV",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/etc/edge/do.env"
+  },
+  {
+   "name": "dnsprovider.PROVIDERS[digitalocean]",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "name": "digitalocean",
+    "label": "DigitalOcean",
+    "module": "github.com/caddy-dns/digitalocean@v0.0.0-20250606074528-04bde2867106",
+    "caddy_dns": "digitalocean {env.DO_AUTH_TOKEN}",
+    "env": [
+     "DO_AUTH_TOKEN"
+    ],
+    "records": {
+     "class": "DigitalOcean"
+    },
+    "credentials": "API token with the domain scope"
+   }
+  },
+  {
+   "name": "dnsprovider.PROVIDERS[cloudflare]",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "name": "cloudflare",
+    "label": "Cloudflare",
+    "module": "github.com/caddy-dns/cloudflare@v0.2.4",
+    "caddy_dns": "cloudflare {env.CF_API_TOKEN}",
+    "env": [
+     "CF_API_TOKEN"
+    ],
+    "records": {
+     "class": "Cloudflare"
+    },
+    "credentials": "API token with Zone:Read and DNS:Edit on the zone"
+   }
+  },
+  {
+   "name": "dnsprovider.PROVIDERS[route53]",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "name": "route53",
+    "label": "Amazon Route 53",
+    "module": "github.com/caddy-dns/route53@v1.6.3",
+    "caddy_dns": "route53 {\n\taccess_key_id {env.AWS_ACCESS_KEY_ID}\n\tsecret_access_key {env.AWS_SECRET_ACCESS_KEY}\n}",
+    "env": [
+     "AWS_ACCESS_KEY_ID",
+     "AWS_SECRET_ACCESS_KEY"
+    ],
+    "records": null,
+    "credentials": "IAM access key allowed to change the hosted zone's records"
+   }
+  },
+  {
+   "name": "dnsprovider.PROVIDERS[hetzner]",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "name": "hetzner",
+    "label": "Hetzner",
+    "module": "github.com/caddy-dns/hetzner/v2@v2.0.1",
+    "caddy_dns": "hetzner {env.HETZNER_API_TOKEN}",
+    "env": [
+     "HETZNER_API_TOKEN"
+    ],
+    "records": {
+     "class": "Hetzner"
+    },
+    "credentials": "Hetzner Console API token (read and write), from the project that holds the zone"
+   }
+  },
+  {
+   "name": "dnsprovider.PROVIDERS[porkbun]",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "name": "porkbun",
+    "label": "Porkbun",
+    "module": "github.com/caddy-dns/porkbun@v0.3.1",
+    "caddy_dns": "porkbun {\n\tapi_key {env.PORKBUN_API_KEY}\n\tapi_secret_key {env.PORKBUN_API_SECRET_KEY}\n}",
+    "env": [
+     "PORKBUN_API_KEY",
+     "PORKBUN_API_SECRET_KEY"
+    ],
+    "records": {
+     "class": "Porkbun"
+    },
+    "credentials": "API key and secret key, with API access turned on for the domain"
+   }
+  },
+  {
+   "name": "dnsprovider.PROVIDERS[namecheap]",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "name": "namecheap",
+    "label": "Namecheap",
+    "module": "github.com/caddy-dns/namecheap@v1.0.0",
+    "caddy_dns": "namecheap {\n\tapi_key {env.NAMECHEAP_API_KEY}\n\tuser {env.NAMECHEAP_API_USER}\n\tapi_endpoint https://api.namecheap.com/xml.response\n\tclient_ip {env.NAMECHEAP_CLIENT_IP}\n}",
+    "env": [
+     "NAMECHEAP_API_KEY",
+     "NAMECHEAP_API_USER",
+     "NAMECHEAP_CLIENT_IP"
+    ],
+    "records": null,
+    "credentials": "API key, account name, and the machine's public IPv4 address (allow-listed in Namecheap)"
+   }
+  },
+  {
+   "name": "dnsprovider.PROVIDERS[gandi]",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "name": "gandi",
+    "label": "Gandi",
+    "module": "github.com/caddy-dns/gandi@v1.2.1",
+    "caddy_dns": "gandi {env.GANDI_BEARER_TOKEN}",
+    "env": [
+     "GANDI_BEARER_TOKEN"
+    ],
+    "records": {
+     "class": "Gandi"
+    },
+    "credentials": "personal access token with the domain's technical configuration"
+   }
+  },
+  {
+   "name": "dnsprovider.DigitalOcean attributes",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "label": "DigitalOcean",
+    "works": "Token works",
+    "zone_hint": "add the domain in DigitalOcean (Networking → Domains), in the team the token belongs to",
+    "API": "https://api.digitalocean.com/v2"
+   }
+  },
+  {
+   "name": "dnsprovider.Cloudflare attributes",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "label": "Cloudflare",
+    "works": "Token works",
+    "zone_hint": "give it Zone:Read and DNS:Edit on that zone",
+    "API": "https://api.cloudflare.com/client/v4"
+   }
+  },
+  {
+   "name": "dnsprovider.Hetzner attributes",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "label": "Hetzner",
+    "works": "Token works",
+    "zone_hint": "the zone must be in the Hetzner Console project the token was made in",
+    "API": "https://api.hetzner.cloud/v1"
+   }
+  },
+  {
+   "name": "dnsprovider.Porkbun attributes",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "label": "Porkbun",
+    "works": "API keys work",
+    "zone_hint": "the domain must be in this Porkbun account",
+    "API": "https://api.porkbun.com/api/json/v3",
+    "MIN_TTL": 600
+   }
+  },
+  {
+   "name": "dnsprovider.Gandi attributes",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "label": "Gandi",
+    "works": "Token works",
+    "zone_hint": "give the token the domain's technical configuration (or all domains) in the organization",
+    "API": "https://api.gandi.net/v5/livedns"
+   }
+  },
+  {
+   "name": "_reason: not json",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "Bad gateway <html>"
+   ],
+   "kwargs": {},
+   "result": "Bad gateway <html>"
+  },
+  {
+   "name": "_reason: long not json",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "_reason: cloudflare errors with chain",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"errors\": [{\"code\": 6003, \"message\": \"Invalid request headers\", \"error_chain\": [{\"code\": 6111, \"message\": \"Invalid format for Authorization header\"}]}]}"
+   ],
+   "kwargs": {},
+   "result": "Invalid request headers; Invalid format for Authorization header"
+  },
+  {
+   "name": "_reason: cloudflare errors no chain",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"errors\": [{\"code\": 9109, \"message\": \"Invalid access token\"}]}"
+   ],
+   "kwargs": {},
+   "result": "Invalid access token"
+  },
+  {
+   "name": "_reason: cloudflare errors empty message",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"errors\": [{\"code\": 1}]}"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_reason: cloudflare errors not dicts",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"errors\": [\"a\"], \"message\": \"fallback\"}"
+   ],
+   "kwargs": {},
+   "result": "fallback"
+  },
+  {
+   "name": "_reason: hetzner error",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"error\": {\"code\": \"unauthorized\", \"message\": \"unable to authenticate\"}}"
+   ],
+   "kwargs": {},
+   "result": "unable to authenticate"
+  },
+  {
+   "name": "_reason: hetzner error without message",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"error\": {\"code\": \"x\"}}"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_reason: message field",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"status\": \"ERROR\", \"message\": \"Invalid API key. (002)\"}"
+   ],
+   "kwargs": {},
+   "result": "Invalid API key. (002)"
+  },
+  {
+   "name": "_reason: message number",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"message\": 42}"
+   ],
+   "kwargs": {},
+   "result": "42"
+  },
+  {
+   "name": "_reason: empty message",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"message\": \"\"}"
+   ],
+   "kwargs": {},
+   "result": "{\"message\": \"\"}"
+  },
+  {
+   "name": "_reason: json list",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "[1, 2]"
+   ],
+   "kwargs": {},
+   "result": "[1, 2]"
+  },
+  {
+   "name": "_reason: json string",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "\"hello\""
+   ],
+   "kwargs": {},
+   "result": "\"hello\""
+  },
+  {
+   "name": "_reason: empty dict",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{}"
+   ],
+   "kwargs": {},
+   "result": "{}"
+  },
+  {
+   "name": "_reason: empty body",
+   "fn": "dnsprovider._reason",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_reason: long message",
+   "fn": "dnsprovider._reason",
+   "args": [
+    "{\"message\": \"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\"}"
+   ],
+   "kwargs": {},
+   "result": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+  },
+  {
+   "name": "_relative ('example.com.', 'example.com')",
+   "fn": "dnsprovider._relative",
+   "args": [
+    "example.com.",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "@"
+  },
+  {
+   "name": "_relative ('example.com', 'example.com')",
+   "fn": "dnsprovider._relative",
+   "args": [
+    "example.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "@"
+  },
+  {
+   "name": "_relative ('www.example.com', 'example.com')",
+   "fn": "dnsprovider._relative",
+   "args": [
+    "www.example.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "www"
+  },
+  {
+   "name": "_relative ('*.dev.example.com.', 'example.com')",
+   "fn": "dnsprovider._relative",
+   "args": [
+    "*.dev.example.com.",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "*.dev"
+  },
+  {
+   "name": "_relative ('other.org', 'example.com')",
+   "fn": "dnsprovider._relative",
+   "args": [
+    "other.org",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "other.org"
+  },
+  {
+   "name": "_relative ('xexample.com', 'example.com')",
+   "fn": "dnsprovider._relative",
+   "args": [
+    "xexample.com",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "xexample.com"
+  },
+  {
+   "name": "_relative ('a.b.example.com', 'b.example.com')",
+   "fn": "dnsprovider._relative",
+   "args": [
+    "a.b.example.com",
+    "b.example.com"
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "_relative ('', 'example.com')",
+   "fn": "dnsprovider._relative",
+   "args": [
+    "",
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_txt_text '\"abc\"'",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    "\"abc\""
+   ],
+   "kwargs": {},
+   "result": "abc"
+  },
+  {
+   "name": "_txt_text '\"a\" \"b\"'",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    "\"a\" \"b\""
+   ],
+   "kwargs": {},
+   "result": "ab"
+  },
+  {
+   "name": "_txt_text '\"with \\\\\"quote\\\\\"\"'",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    "\"with \\\"quote\\\"\""
+   ],
+   "kwargs": {},
+   "result": "with \"quote\""
+  },
+  {
+   "name": "_txt_text '\"back\\\\\\\\slash\"'",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    "\"back\\\\slash\""
+   ],
+   "kwargs": {},
+   "result": "back\\slash"
+  },
+  {
+   "name": "_txt_text 'plain'",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    "plain"
+   ],
+   "kwargs": {},
+   "result": "plain"
+  },
+  {
+   "name": "_txt_text ''",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_txt_text '\"unterminated'",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    "\"unterminated"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_txt_text '\"v=spf1 include:amazonses.com ~all\"'",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    "\"v=spf1 include:amazonses.com ~all\""
+   ],
+   "kwargs": {},
+   "result": "v=spf1 include:amazonses.com ~all"
+  },
+  {
+   "name": "_txt_text '\"a\"b\"c\"'",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    "\"a\"b\"c\""
+   ],
+   "kwargs": {},
+   "result": "ac"
+  },
+  {
+   "name": "_txt_text '\"\"'",
+   "fn": "dnsprovider._txt_text",
+   "args": [
+    "\"\""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_txt_value len=3 'abc'",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    "abc"
+   ],
+   "kwargs": {},
+   "result": "\"abc\""
+  },
+  {
+   "name": "_txt_value len=0 ''",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": "\"\""
+  },
+  {
+   "name": "_txt_value len=8 'say \"hi\"'",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    "say \"hi\""
+   ],
+   "kwargs": {},
+   "result": "\"say \\\"hi\\\"\""
+  },
+  {
+   "name": "_txt_value len=10 'back\\\\slash'",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    "back\\slash"
+   ],
+   "kwargs": {},
+   "result": "\"back\\\\slash\""
+  },
+  {
+   "name": "_txt_value len=16 '\"already quoted\"'",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    "\"already quoted\""
+   ],
+   "kwargs": {},
+   "result": "\"already quoted\""
+  },
+  {
+   "name": "_txt_value len=1 '\"'",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    "\""
+   ],
+   "kwargs": {},
+   "result": "\"\\\"\""
+  },
+  {
+   "name": "_txt_value len=255 'xxxxxxxxxxxxxxxxxxxx'",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+  },
+  {
+   "name": "_txt_value len=256 'yyyyyyyyyyyyyyyyyyyy'",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+   ],
+   "kwargs": {},
+   "result": "\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\" \"y\""
+  },
+  {
+   "name": "_txt_value len=600 'zzzzzzzzzzzzzzzzzzzz'",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+   ],
+   "kwargs": {},
+   "result": "\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\" \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\" \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\""
+  },
+  {
+   "name": "_txt_value len=402 'p=KKKKKKKKKKKKKKKKKK'",
+   "fn": "dnsprovider._txt_value",
+   "args": [
+    "p=KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK"
+   ],
+   "kwargs": {},
+   "result": "\"p=KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK\" \"KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK\""
+  },
+  {
+   "name": "rr_data TXT '\"v=spf1 -all\"'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "TXT",
+    "\"v=spf1 -all\""
+   ],
+   "kwargs": {},
+   "result": "v=spf1 -all"
+  },
+  {
+   "name": "rr_data TXT 'bare'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "TXT",
+    "bare"
+   ],
+   "kwargs": {},
+   "result": "bare"
+  },
+  {
+   "name": "rr_data MX '10 feedback-smtp.example.com.'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "MX",
+    "10 feedback-smtp.example.com."
+   ],
+   "kwargs": {},
+   "result": "feedback-smtp.example.com"
+  },
+  {
+   "name": "rr_data MX 'mail.example.com.'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "MX",
+    "mail.example.com."
+   ],
+   "kwargs": {},
+   "result": "mail.example.com"
+  },
+  {
+   "name": "rr_data MX 'x10 host.'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "MX",
+    "x10 host."
+   ],
+   "kwargs": {},
+   "result": "x10 host"
+  },
+  {
+   "name": "rr_data MX '10'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "MX",
+    "10"
+   ],
+   "kwargs": {},
+   "result": "10"
+  },
+  {
+   "name": "rr_data CNAME 'target.example.com.'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "CNAME",
+    "target.example.com."
+   ],
+   "kwargs": {},
+   "result": "target.example.com"
+  },
+  {
+   "name": "rr_data NS 'ns1.example.com.'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "NS",
+    "ns1.example.com."
+   ],
+   "kwargs": {},
+   "result": "ns1.example.com"
+  },
+  {
+   "name": "rr_data A '100.64.0.1'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "A",
+    "100.64.0.1"
+   ],
+   "kwargs": {},
+   "result": "100.64.0.1"
+  },
+  {
+   "name": "rr_data AAAA 'fd7a:115c:a1e0::1'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "AAAA",
+    "fd7a:115c:a1e0::1"
+   ],
+   "kwargs": {},
+   "result": "fd7a:115c:a1e0::1"
+  },
+  {
+   "name": "rr_data CNAME 'nodot.example.com'",
+   "fn": "dnsprovider.rr_data",
+   "args": [
+    "CNAME",
+    "nodot.example.com"
+   ],
+   "kwargs": {},
+   "result": "nodot.example.com"
+  },
+  {
+   "name": "rr_value TXT 'v=spf1 -all' None",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "TXT",
+    "v=spf1 -all",
+    null
+   ],
+   "kwargs": {},
+   "result": "\"v=spf1 -all\""
+  },
+  {
+   "name": "rr_value TXT 'qqqqqqqqqqqqqqqqqqqq' None",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "TXT",
+    "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+    null
+   ],
+   "kwargs": {},
+   "result": "\"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\" \"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\""
+  },
+  {
+   "name": "rr_value MX 'mail.example.com' None",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "MX",
+    "mail.example.com",
+    null
+   ],
+   "kwargs": {},
+   "result": "10 mail.example.com."
+  },
+  {
+   "name": "rr_value MX 'mail.example.com.' 20",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "MX",
+    "mail.example.com.",
+    20
+   ],
+   "kwargs": {},
+   "result": "20 mail.example.com."
+  },
+  {
+   "name": "rr_value MX 'mail.example.com' 0",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "MX",
+    "mail.example.com",
+    0
+   ],
+   "kwargs": {},
+   "result": "0 mail.example.com."
+  },
+  {
+   "name": "rr_value CNAME 't.example.com' None",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "CNAME",
+    "t.example.com",
+    null
+   ],
+   "kwargs": {},
+   "result": "t.example.com."
+  },
+  {
+   "name": "rr_value CNAME 't.example.com.' None",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "CNAME",
+    "t.example.com.",
+    null
+   ],
+   "kwargs": {},
+   "result": "t.example.com."
+  },
+  {
+   "name": "rr_value NS 'ns.example.com' None",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "NS",
+    "ns.example.com",
+    null
+   ],
+   "kwargs": {},
+   "result": "ns.example.com."
+  },
+  {
+   "name": "rr_value A '100.64.0.1' None",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "A",
+    "100.64.0.1",
+    null
+   ],
+   "kwargs": {},
+   "result": "100.64.0.1"
+  },
+  {
+   "name": "rr_value AAAA 'fd7a::1' 5",
+   "fn": "dnsprovider.rr_value",
+   "args": [
+    "AAAA",
+    "fd7a::1",
+    5
+   ],
+   "kwargs": {},
+   "result": "fd7a::1"
+  },
+  {
+   "name": "check_caddy_dns 'porkbun {env.PORKBUN_API_KEY}'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "porkbun {env.PORKBUN_API_KEY}"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check_caddy_dns 'cloudflare {env.CF_API_TOKEN}'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "cloudflare {env.CF_API_TOKEN}"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check_caddy_dns 'route53 {\\n\\taccess_key_id x\\n}'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "route53 {\n\taccess_key_id x\n}"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check_caddy_dns 'plain'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "plain"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check_caddy_dns 'Porkbun x'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "Porkbun x"
+   ],
+   "kwargs": {},
+   "result": "caddy_dns must start with the module's provider name, e.g. \"porkbun {env.PORKBUN_API_KEY} …\""
+  },
+  {
+   "name": "check_caddy_dns '{env.X}'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "{env.X}"
+   ],
+   "kwargs": {},
+   "result": "caddy_dns must start with the module's provider name, e.g. \"porkbun {env.PORKBUN_API_KEY} …\""
+  },
+  {
+   "name": "check_caddy_dns ''",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": "caddy_dns must start with the module's provider name, e.g. \"porkbun {env.PORKBUN_API_KEY} …\""
+  },
+  {
+   "name": "check_caddy_dns ' porkbun x'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    " porkbun x"
+   ],
+   "kwargs": {},
+   "result": "caddy_dns must start with the module's provider name, e.g. \"porkbun {env.PORKBUN_API_KEY} …\""
+  },
+  {
+   "name": "check_caddy_dns 'duck_dns tok'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "duck_dns tok"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check_caddy_dns 'x {'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "x {"
+   ],
+   "kwargs": {},
+   "result": "caddy_dns has unbalanced braces"
+  },
+  {
+   "name": "check_caddy_dns 'x }{'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "x }{"
+   ],
+   "kwargs": {},
+   "result": "caddy_dns has unbalanced braces"
+  },
+  {
+   "name": "check_caddy_dns 'x }'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "x }"
+   ],
+   "kwargs": {},
+   "result": "caddy_dns has unbalanced braces"
+  },
+  {
+   "name": "check_caddy_dns 'x {a} # comment'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "x {a} # comment"
+   ],
+   "kwargs": {},
+   "result": "caddy_dns may not contain '#' or '`'"
+  },
+  {
+   "name": "check_caddy_dns 'x `cmd`'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "x `cmd`"
+   ],
+   "kwargs": {},
+   "result": "caddy_dns may not contain '#' or '`'"
+  },
+  {
+   "name": "check_caddy_dns 'x {{}}'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "x {{}}"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check_caddy_dns 'a-b x'",
+   "fn": "dnsprovider.check_caddy_dns",
+   "args": [
+    "a-b x"
+   ],
+   "kwargs": {},
+   "result": "caddy_dns must start with the module's provider name, e.g. \"porkbun {env.PORKBUN_API_KEY} …\""
+  },
+  {
+   "name": "MODULE_RE.match 'github.com/caddy-dns/porkbun@v0.3.1'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "github.com/caddy-dns/porkbun@v0.3.1"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "MODULE_RE.match 'github.com/caddy-dns/porkbun'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "github.com/caddy-dns/porkbun"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "MODULE_RE.match 'github.com/caddy-dns/hetzner/v2@v2.0.1'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "github.com/caddy-dns/hetzner/v2@v2.0.1"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "MODULE_RE.match 'GitHub.com/x/y'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "GitHub.com/x/y"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "MODULE_RE.match 'github.com'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "github.com"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "MODULE_RE.match 'github.com/a b'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "github.com/a b"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "MODULE_RE.match 'example.com/x@v1.0.0+incompatible'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "example.com/x@v1.0.0+incompatible"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "MODULE_RE.match 'x.io/a@'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "x.io/a@"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "MODULE_RE.match 'github.com/caddy-dns/x@v0.0.0-20250606074528-04bde2867106'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "github.com/caddy-dns/x@v0.0.0-20250606074528-04bde2867106"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "MODULE_RE.match 'a.b/c;rm'",
+   "fn": "dnsprovider.MODULE_RE.match",
+   "args": [
+    "a.b/c;rm"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "PLACEHOLDER_RE.findall 'porkbun {env.A} {env.B}'",
+   "fn": "dnsprovider.PLACEHOLDER_RE.findall",
+   "args": [
+    "porkbun {env.A} {env.B}"
+   ],
+   "kwargs": {},
+   "result": [
+    "A",
+    "B"
+   ]
+  },
+  {
+   "name": "PLACEHOLDER_RE.findall 'x {$TOKEN}'",
+   "fn": "dnsprovider.PLACEHOLDER_RE.findall",
+   "args": [
+    "x {$TOKEN}"
+   ],
+   "kwargs": {},
+   "result": [
+    "TOKEN"
+   ]
+  },
+  {
+   "name": "PLACEHOLDER_RE.findall 'x {env.A:default}'",
+   "fn": "dnsprovider.PLACEHOLDER_RE.findall",
+   "args": [
+    "x {env.A:default}"
+   ],
+   "kwargs": {},
+   "result": [
+    "A"
+   ]
+  },
+  {
+   "name": "PLACEHOLDER_RE.findall 'x {env.A} {env.A}'",
+   "fn": "dnsprovider.PLACEHOLDER_RE.findall",
+   "args": [
+    "x {env.A} {env.A}"
+   ],
+   "kwargs": {},
+   "result": [
+    "A",
+    "A"
+   ]
+  },
+  {
+   "name": "PLACEHOLDER_RE.findall 'x {env.1A}'",
+   "fn": "dnsprovider.PLACEHOLDER_RE.findall",
+   "args": [
+    "x {env.1A}"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "PLACEHOLDER_RE.findall 'x {other.A}'",
+   "fn": "dnsprovider.PLACEHOLDER_RE.findall",
+   "args": [
+    "x {other.A}"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "PLACEHOLDER_RE.findall 'x {$A:b} {env._B9}'",
+   "fn": "dnsprovider.PLACEHOLDER_RE.findall",
+   "args": [
+    "x {$A:b} {env._B9}"
+   ],
+   "kwargs": {},
+   "result": [
+    "A",
+    "_B9"
+   ]
+  },
+  {
+   "name": "provider {'provider': 'digitalocean'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "digitalocean",
+    "label": "DigitalOcean",
+    "module": "github.com/caddy-dns/digitalocean@v0.0.0-20250606074528-04bde2867106",
+    "caddy_dns": "digitalocean {env.DO_AUTH_TOKEN}",
+    "env": [
+     "DO_AUTH_TOKEN"
+    ],
+    "records": {
+     "class": "DigitalOcean"
+    },
+    "credentials": "API token with the domain scope"
+   }
+  },
+  {
+   "name": "label {'provider': 'digitalocean'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "DigitalOcean"
+  },
+  {
+   "name": "module {'provider': 'digitalocean'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/caddy-dns/digitalocean@v0.0.0-20250606074528-04bde2867106"
+  },
+  {
+   "name": "caddy_dns {'provider': 'digitalocean'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "digitalocean {env.DO_AUTH_TOKEN}"
+  },
+  {
+   "name": "env_vars {'provider': 'digitalocean'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "DO_AUTH_TOKEN"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'digitalocean'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (digitalocean). Imported inside tls { }.\ndns digitalocean {env.DO_AUTH_TOKEN}\n"
+  },
+  {
+   "name": "provider {'provider': 'cloudflare'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "cloudflare",
+    "label": "Cloudflare",
+    "module": "github.com/caddy-dns/cloudflare@v0.2.4",
+    "caddy_dns": "cloudflare {env.CF_API_TOKEN}",
+    "env": [
+     "CF_API_TOKEN"
+    ],
+    "records": {
+     "class": "Cloudflare"
+    },
+    "credentials": "API token with Zone:Read and DNS:Edit on the zone"
+   }
+  },
+  {
+   "name": "label {'provider': 'cloudflare'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "Cloudflare"
+  },
+  {
+   "name": "module {'provider': 'cloudflare'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/caddy-dns/cloudflare@v0.2.4"
+  },
+  {
+   "name": "caddy_dns {'provider': 'cloudflare'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "cloudflare {env.CF_API_TOKEN}"
+  },
+  {
+   "name": "env_vars {'provider': 'cloudflare'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "CF_API_TOKEN"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'cloudflare'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (cloudflare). Imported inside tls { }.\ndns cloudflare {env.CF_API_TOKEN}\n"
+  },
+  {
+   "name": "provider {'provider': 'route53'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "route53"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "route53",
+    "label": "Amazon Route 53",
+    "module": "github.com/caddy-dns/route53@v1.6.3",
+    "caddy_dns": "route53 {\n\taccess_key_id {env.AWS_ACCESS_KEY_ID}\n\tsecret_access_key {env.AWS_SECRET_ACCESS_KEY}\n}",
+    "env": [
+     "AWS_ACCESS_KEY_ID",
+     "AWS_SECRET_ACCESS_KEY"
+    ],
+    "records": null,
+    "credentials": "IAM access key allowed to change the hosted zone's records"
+   }
+  },
+  {
+   "name": "label {'provider': 'route53'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "route53"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "Amazon Route 53"
+  },
+  {
+   "name": "module {'provider': 'route53'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "route53"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/caddy-dns/route53@v1.6.3"
+  },
+  {
+   "name": "caddy_dns {'provider': 'route53'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "route53"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "route53 {\n\taccess_key_id {env.AWS_ACCESS_KEY_ID}\n\tsecret_access_key {env.AWS_SECRET_ACCESS_KEY}\n}"
+  },
+  {
+   "name": "env_vars {'provider': 'route53'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "route53"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'route53'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "route53"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (route53). Imported inside tls { }.\ndns route53 {\n\taccess_key_id {env.AWS_ACCESS_KEY_ID}\n\tsecret_access_key {env.AWS_SECRET_ACCESS_KEY}\n}\n"
+  },
+  {
+   "name": "provider {'provider': 'hetzner'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "hetzner"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "hetzner",
+    "label": "Hetzner",
+    "module": "github.com/caddy-dns/hetzner/v2@v2.0.1",
+    "caddy_dns": "hetzner {env.HETZNER_API_TOKEN}",
+    "env": [
+     "HETZNER_API_TOKEN"
+    ],
+    "records": {
+     "class": "Hetzner"
+    },
+    "credentials": "Hetzner Console API token (read and write), from the project that holds the zone"
+   }
+  },
+  {
+   "name": "label {'provider': 'hetzner'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "hetzner"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "Hetzner"
+  },
+  {
+   "name": "module {'provider': 'hetzner'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "hetzner"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/caddy-dns/hetzner/v2@v2.0.1"
+  },
+  {
+   "name": "caddy_dns {'provider': 'hetzner'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "hetzner"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "hetzner {env.HETZNER_API_TOKEN}"
+  },
+  {
+   "name": "env_vars {'provider': 'hetzner'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "hetzner"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "HETZNER_API_TOKEN"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'hetzner'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "hetzner"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (hetzner). Imported inside tls { }.\ndns hetzner {env.HETZNER_API_TOKEN}\n"
+  },
+  {
+   "name": "provider {'provider': 'porkbun'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "porkbun"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "porkbun",
+    "label": "Porkbun",
+    "module": "github.com/caddy-dns/porkbun@v0.3.1",
+    "caddy_dns": "porkbun {\n\tapi_key {env.PORKBUN_API_KEY}\n\tapi_secret_key {env.PORKBUN_API_SECRET_KEY}\n}",
+    "env": [
+     "PORKBUN_API_KEY",
+     "PORKBUN_API_SECRET_KEY"
+    ],
+    "records": {
+     "class": "Porkbun"
+    },
+    "credentials": "API key and secret key, with API access turned on for the domain"
+   }
+  },
+  {
+   "name": "label {'provider': 'porkbun'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "porkbun"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "Porkbun"
+  },
+  {
+   "name": "module {'provider': 'porkbun'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "porkbun"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/caddy-dns/porkbun@v0.3.1"
+  },
+  {
+   "name": "caddy_dns {'provider': 'porkbun'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "porkbun"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "porkbun {\n\tapi_key {env.PORKBUN_API_KEY}\n\tapi_secret_key {env.PORKBUN_API_SECRET_KEY}\n}"
+  },
+  {
+   "name": "env_vars {'provider': 'porkbun'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "porkbun"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "PORKBUN_API_KEY",
+    "PORKBUN_API_SECRET_KEY"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'porkbun'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "porkbun"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (porkbun). Imported inside tls { }.\ndns porkbun {\n\tapi_key {env.PORKBUN_API_KEY}\n\tapi_secret_key {env.PORKBUN_API_SECRET_KEY}\n}\n"
+  },
+  {
+   "name": "provider {'provider': 'namecheap'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "namecheap"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "namecheap",
+    "label": "Namecheap",
+    "module": "github.com/caddy-dns/namecheap@v1.0.0",
+    "caddy_dns": "namecheap {\n\tapi_key {env.NAMECHEAP_API_KEY}\n\tuser {env.NAMECHEAP_API_USER}\n\tapi_endpoint https://api.namecheap.com/xml.response\n\tclient_ip {env.NAMECHEAP_CLIENT_IP}\n}",
+    "env": [
+     "NAMECHEAP_API_KEY",
+     "NAMECHEAP_API_USER",
+     "NAMECHEAP_CLIENT_IP"
+    ],
+    "records": null,
+    "credentials": "API key, account name, and the machine's public IPv4 address (allow-listed in Namecheap)"
+   }
+  },
+  {
+   "name": "label {'provider': 'namecheap'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "namecheap"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "Namecheap"
+  },
+  {
+   "name": "module {'provider': 'namecheap'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "namecheap"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/caddy-dns/namecheap@v1.0.0"
+  },
+  {
+   "name": "caddy_dns {'provider': 'namecheap'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "namecheap"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "namecheap {\n\tapi_key {env.NAMECHEAP_API_KEY}\n\tuser {env.NAMECHEAP_API_USER}\n\tapi_endpoint https://api.namecheap.com/xml.response\n\tclient_ip {env.NAMECHEAP_CLIENT_IP}\n}"
+  },
+  {
+   "name": "env_vars {'provider': 'namecheap'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "namecheap"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "NAMECHEAP_API_KEY",
+    "NAMECHEAP_API_USER",
+    "NAMECHEAP_CLIENT_IP"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'namecheap'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "namecheap"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (namecheap). Imported inside tls { }.\ndns namecheap {\n\tapi_key {env.NAMECHEAP_API_KEY}\n\tuser {env.NAMECHEAP_API_USER}\n\tapi_endpoint https://api.namecheap.com/xml.response\n\tclient_ip {env.NAMECHEAP_CLIENT_IP}\n}\n"
+  },
+  {
+   "name": "provider {'provider': 'gandi'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "gandi"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "gandi",
+    "label": "Gandi",
+    "module": "github.com/caddy-dns/gandi@v1.2.1",
+    "caddy_dns": "gandi {env.GANDI_BEARER_TOKEN}",
+    "env": [
+     "GANDI_BEARER_TOKEN"
+    ],
+    "records": {
+     "class": "Gandi"
+    },
+    "credentials": "personal access token with the domain's technical configuration"
+   }
+  },
+  {
+   "name": "label {'provider': 'gandi'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "gandi"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "Gandi"
+  },
+  {
+   "name": "module {'provider': 'gandi'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "gandi"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/caddy-dns/gandi@v1.2.1"
+  },
+  {
+   "name": "caddy_dns {'provider': 'gandi'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "gandi"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "gandi {env.GANDI_BEARER_TOKEN}"
+  },
+  {
+   "name": "env_vars {'provider': 'gandi'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "gandi"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "GANDI_BEARER_TOKEN"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'gandi'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "gandi"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (gandi). Imported inside tls { }.\ndns gandi {env.GANDI_BEARER_TOKEN}\n"
+  },
+  {
+   "name": "provider {'provider': 'manual'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "label {'provider': 'manual'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "your DNS provider"
+  },
+  {
+   "name": "module {'provider': 'manual'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'module'"
+   }
+  },
+  {
+   "name": "caddy_dns {'provider': 'manual'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'caddy_dns'"
+   }
+  },
+  {
+   "name": "env_vars {'provider': 'manual'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'env'"
+   }
+  },
+  {
+   "name": "tls_snippet {'provider': 'manual'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'caddy_dns'"
+   }
+  },
+  {
+   "name": "provider {'provider': 'manual', 'caddy_module': 'github.com/caddy-dns/duckdns@v0.4.0', 'caddy_dns': 'duckdns {env.DUCKDNS_API_TOKEN}'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/caddy-dns/duckdns@v0.4.0",
+      "caddy_dns": "duckdns {env.DUCKDNS_API_TOKEN}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "label {'provider': 'manual', 'caddy_module': 'github.com/caddy-dns/duckdns@v0.4.0', 'caddy_dns': 'duckdns {env.DUCKDNS_API_TOKEN}'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/caddy-dns/duckdns@v0.4.0",
+      "caddy_dns": "duckdns {env.DUCKDNS_API_TOKEN}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "your DNS provider"
+  },
+  {
+   "name": "module {'provider': 'manual', 'caddy_module': 'github.com/caddy-dns/duckdns@v0.4.0', 'caddy_dns': 'duckdns {env.DUCKDNS_API_TOKEN}'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/caddy-dns/duckdns@v0.4.0",
+      "caddy_dns": "duckdns {env.DUCKDNS_API_TOKEN}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/caddy-dns/duckdns@v0.4.0"
+  },
+  {
+   "name": "caddy_dns {'provider': 'manual', 'caddy_module': 'github.com/caddy-dns/duckdns@v0.4.0', 'caddy_dns': 'duckdns {env.DUCKDNS_API_TOKEN}'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/caddy-dns/duckdns@v0.4.0",
+      "caddy_dns": "duckdns {env.DUCKDNS_API_TOKEN}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "duckdns {env.DUCKDNS_API_TOKEN}"
+  },
+  {
+   "name": "env_vars {'provider': 'manual', 'caddy_module': 'github.com/caddy-dns/duckdns@v0.4.0', 'caddy_dns': 'duckdns {env.DUCKDNS_API_TOKEN}'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/caddy-dns/duckdns@v0.4.0",
+      "caddy_dns": "duckdns {env.DUCKDNS_API_TOKEN}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "DUCKDNS_API_TOKEN"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'manual', 'caddy_module': 'github.com/caddy-dns/duckdns@v0.4.0', 'caddy_dns': 'duckdns {env.DUCKDNS_API_TOKEN}'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/caddy-dns/duckdns@v0.4.0",
+      "caddy_dns": "duckdns {env.DUCKDNS_API_TOKEN}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (manual). Imported inside tls { }.\ndns duckdns {env.DUCKDNS_API_TOKEN}\n"
+  },
+  {
+   "name": "provider {'provider': 'manual', 'caddy_module': 'github.com/x/y', 'caddy_dns': 'y {$A} {env.B} {env.A}'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/x/y",
+      "caddy_dns": "y {$A} {env.B} {env.A}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "label {'provider': 'manual', 'caddy_module': 'github.com/x/y', 'caddy_dns': 'y {$A} {env.B} {env.A}'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/x/y",
+      "caddy_dns": "y {$A} {env.B} {env.A}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "your DNS provider"
+  },
+  {
+   "name": "module {'provider': 'manual', 'caddy_module': 'github.com/x/y', 'caddy_dns': 'y {$A} {env.B} {env.A}'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/x/y",
+      "caddy_dns": "y {$A} {env.B} {env.A}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/x/y"
+  },
+  {
+   "name": "caddy_dns {'provider': 'manual', 'caddy_module': 'github.com/x/y', 'caddy_dns': 'y {$A} {env.B} {env.A}'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/x/y",
+      "caddy_dns": "y {$A} {env.B} {env.A}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "y {$A} {env.B} {env.A}"
+  },
+  {
+   "name": "env_vars {'provider': 'manual', 'caddy_module': 'github.com/x/y', 'caddy_dns': 'y {$A} {env.B} {env.A}'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/x/y",
+      "caddy_dns": "y {$A} {env.B} {env.A}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "A",
+    "B"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'manual', 'caddy_module': 'github.com/x/y', 'caddy_dns': 'y {$A} {env.B} {env.A}'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual",
+      "caddy_module": "github.com/x/y",
+      "caddy_dns": "y {$A} {env.B} {env.A}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (manual). Imported inside tls { }.\ndns y {$A} {env.B} {env.A}\n"
+  },
+  {
+   "name": "provider {'provider': 'cloudflare', 'caddy_module': 'github.com/caddy-dns/cloudflare@v0.2.1', 'caddy_dns': 'cloudflare {env.CF_TOKEN_2}'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare",
+      "caddy_module": "github.com/caddy-dns/cloudflare@v0.2.1",
+      "caddy_dns": "cloudflare {env.CF_TOKEN_2}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "name": "cloudflare",
+    "label": "Cloudflare",
+    "module": "github.com/caddy-dns/cloudflare@v0.2.4",
+    "caddy_dns": "cloudflare {env.CF_API_TOKEN}",
+    "env": [
+     "CF_API_TOKEN"
+    ],
+    "records": {
+     "class": "Cloudflare"
+    },
+    "credentials": "API token with Zone:Read and DNS:Edit on the zone"
+   }
+  },
+  {
+   "name": "label {'provider': 'cloudflare', 'caddy_module': 'github.com/caddy-dns/cloudflare@v0.2.1', 'caddy_dns': 'cloudflare {env.CF_TOKEN_2}'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare",
+      "caddy_module": "github.com/caddy-dns/cloudflare@v0.2.1",
+      "caddy_dns": "cloudflare {env.CF_TOKEN_2}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "Cloudflare"
+  },
+  {
+   "name": "module {'provider': 'cloudflare', 'caddy_module': 'github.com/caddy-dns/cloudflare@v0.2.1', 'caddy_dns': 'cloudflare {env.CF_TOKEN_2}'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare",
+      "caddy_module": "github.com/caddy-dns/cloudflare@v0.2.1",
+      "caddy_dns": "cloudflare {env.CF_TOKEN_2}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "github.com/caddy-dns/cloudflare@v0.2.1"
+  },
+  {
+   "name": "caddy_dns {'provider': 'cloudflare', 'caddy_module': 'github.com/caddy-dns/cloudflare@v0.2.1', 'caddy_dns': 'cloudflare {env.CF_TOKEN_2}'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare",
+      "caddy_module": "github.com/caddy-dns/cloudflare@v0.2.1",
+      "caddy_dns": "cloudflare {env.CF_TOKEN_2}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "cloudflare {env.CF_TOKEN_2}"
+  },
+  {
+   "name": "env_vars {'provider': 'cloudflare', 'caddy_module': 'github.com/caddy-dns/cloudflare@v0.2.1', 'caddy_dns': 'cloudflare {env.CF_TOKEN_2}'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare",
+      "caddy_module": "github.com/caddy-dns/cloudflare@v0.2.1",
+      "caddy_dns": "cloudflare {env.CF_TOKEN_2}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    "CF_TOKEN_2"
+   ]
+  },
+  {
+   "name": "tls_snippet {'provider': 'cloudflare', 'caddy_module': 'github.com/caddy-dns/cloudflare@v0.2.1', 'caddy_dns': 'cloudflare {env.CF_TOKEN_2}'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare",
+      "caddy_module": "github.com/caddy-dns/cloudflare@v0.2.1",
+      "caddy_dns": "cloudflare {env.CF_TOKEN_2}"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "# The DNS challenge for the certificates (cloudflare). Imported inside tls { }.\ndns cloudflare {env.CF_TOKEN_2}\n"
+  },
+  {
+   "name": "provider {'provider': 'unknown-thing'}",
+   "fn": "dnsprovider.provider",
+   "args": [
+    {
+     "dns": {
+      "provider": "unknown-thing"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "label {'provider': 'unknown-thing'}",
+   "fn": "dnsprovider.label",
+   "args": [
+    {
+     "dns": {
+      "provider": "unknown-thing"
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "your DNS provider"
+  },
+  {
+   "name": "module {'provider': 'unknown-thing'}",
+   "fn": "dnsprovider.module",
+   "args": [
+    {
+     "dns": {
+      "provider": "unknown-thing"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'module'"
+   }
+  },
+  {
+   "name": "caddy_dns {'provider': 'unknown-thing'}",
+   "fn": "dnsprovider.caddy_dns",
+   "args": [
+    {
+     "dns": {
+      "provider": "unknown-thing"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'caddy_dns'"
+   }
+  },
+  {
+   "name": "env_vars {'provider': 'unknown-thing'}",
+   "fn": "dnsprovider.env_vars",
+   "args": [
+    {
+     "dns": {
+      "provider": "unknown-thing"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'env'"
+   }
+  },
+  {
+   "name": "tls_snippet {'provider': 'unknown-thing'}",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "unknown-thing"
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "AttributeError",
+    "message": "'NoneType' object has no attribute 'caddy_dns'"
+   }
+  },
+  {
+   "name": "tls_snippet with header",
+   "fn": "dnsprovider.tls_snippet",
+   "args": [
+    {
+     "dns": {
+      "provider": "gandi"
+     }
+    },
+    "# header\n"
+   ],
+   "kwargs": {},
+   "result": "# header\n# The DNS challenge for the certificates (gandi). Imported inside tls { }.\ndns gandi {env.GANDI_BEARER_TOKEN}\n"
+  },
+  {
+   "name": "env_file {'provider': 'digitalocean'} dns.env=False do.env=True",
+   "fn": "dnsprovider.env_file",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    },
+    "$TMP/dns.env",
+    "$TMP/do.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "$TMP/dns.env": false,
+     "$TMP/do.env": true
+    }
+   },
+   "result": "$TMP/do.env"
+  },
+  {
+   "name": "env_file {'provider': 'digitalocean'} dns.env=True do.env=True",
+   "fn": "dnsprovider.env_file",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    },
+    "$TMP/dns.env",
+    "$TMP/do.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "$TMP/dns.env": true,
+     "$TMP/do.env": true
+    }
+   },
+   "result": "$TMP/dns.env"
+  },
+  {
+   "name": "env_file {'provider': 'digitalocean'} dns.env=False do.env=False",
+   "fn": "dnsprovider.env_file",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    },
+    "$TMP/dns.env",
+    "$TMP/do.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "$TMP/dns.env": false,
+     "$TMP/do.env": false
+    }
+   },
+   "result": "$TMP/dns.env"
+  },
+  {
+   "name": "env_file {'provider': 'cloudflare'} dns.env=False do.env=True",
+   "fn": "dnsprovider.env_file",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    },
+    "$TMP/dns.env",
+    "$TMP/do.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "$TMP/dns.env": false,
+     "$TMP/do.env": true
+    }
+   },
+   "result": "$TMP/dns.env"
+  },
+  {
+   "name": "env_file {'provider': 'digitalocean', 'caddy_dns': 'digitalocean {env.X}'} dns.env=False do.env=True",
+   "fn": "dnsprovider.env_file",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean",
+      "caddy_dns": "digitalocean {env.X}"
+     }
+    },
+    "$TMP/dns.env",
+    "$TMP/do.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "$TMP/dns.env": false,
+     "$TMP/do.env": true
+    }
+   },
+   "result": "$TMP/dns.env"
+  },
+  {
+   "name": "read_env: simple",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/f.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "A=1\nB=two\n"
+   },
+   "result": {
+    "A": "1",
+    "B": "two"
+   }
+  },
+  {
+   "name": "read_env: quotes and spaces",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/f.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "A = \"quoted\"\nB='single'\n  C  =  spaced  \n"
+   },
+   "result": {
+    "A": "quoted",
+    "B": "single",
+    "C": "spaced"
+   }
+  },
+  {
+   "name": "read_env: comments and blanks",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/f.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "# comment\n\n  # indented=comment\nA=1\nnot a line\n"
+   },
+   "result": {
+    "A": "1"
+   }
+  },
+  {
+   "name": "read_env: equals in value",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/f.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "TOKEN=abc=def==\n"
+   },
+   "result": {
+    "TOKEN": "abc=def=="
+   }
+  },
+  {
+   "name": "read_env: empty value",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/f.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "A=\nB=\"\"\n"
+   },
+   "result": {
+    "A": "",
+    "B": ""
+   }
+  },
+  {
+   "name": "read_env: duplicate key",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/f.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "A=1\nA=2\n"
+   },
+   "result": {
+    "A": "2"
+   }
+  },
+  {
+   "name": "read_env: mixed quotes",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/f.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "A=\"'x'\"\n"
+   },
+   "result": {
+    "A": "x"
+   }
+  },
+  {
+   "name": "read_env: export prefix",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/f.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "export A=1\n"
+   },
+   "result": {
+    "export A": "1"
+   }
+  },
+  {
+   "name": "read_env: crlf",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/f.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "A=1\r\nB=2\r\n"
+   },
+   "result": {
+    "A": "1",
+    "B": "2"
+   }
+  },
+  {
+   "name": "read_env: missing file",
+   "fn": "dnsprovider.read_env",
+   "args": [
+    "$TMP/missing.env"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "FileNotFoundError",
+    "message": "[Errno 2] No such file or directory: '$TMP/missing.env'"
+   }
+  },
+  {
+   "name": "records_client: manual has none",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "manual"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": null
+   },
+   "result": null
+  },
+  {
+   "name": "records_client: route53 has none",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "route53"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "AWS_ACCESS_KEY_ID=a\n"
+   },
+   "result": null
+  },
+  {
+   "name": "records_client: namecheap has none",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "namecheap"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": null
+   },
+   "result": null
+  },
+  {
+   "name": "records_client: missing file",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": null
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "Can't read $TMP/dns.env (No such file or directory): the DigitalOcean credentials."
+   }
+  },
+  {
+   "name": "records_client: missing variable",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "OTHER=1\n"
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "$TMP/dns.env doesn't set CF_API_TOKEN (Cloudflare)."
+   }
+  },
+  {
+   "name": "records_client: empty variable",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "CF_API_TOKEN=\n"
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "$TMP/dns.env doesn't set CF_API_TOKEN (Cloudflare)."
+   }
+  },
+  {
+   "name": "records_client: porkbun missing both",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "porkbun"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "\n"
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "$TMP/dns.env doesn't set PORKBUN_API_KEY, PORKBUN_API_SECRET_KEY (Porkbun)."
+   }
+  },
+  {
+   "name": "records_client: porkbun missing secret",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "porkbun"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "PORKBUN_API_KEY=pk1_abcd\n"
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "$TMP/dns.env doesn't set PORKBUN_API_SECRET_KEY (Porkbun)."
+   }
+  },
+  {
+   "name": "records_client: digitalocean",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "digitalocean"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "DO_AUTH_TOKEN=dop_v1_abcd\n"
+   },
+   "result": {
+    "class": "DigitalOcean"
+   }
+  },
+  {
+   "name": "records_client: cloudflare",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "cloudflare"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "CF_API_TOKEN=cf-abcd\n"
+   },
+   "result": {
+    "class": "Cloudflare"
+   }
+  },
+  {
+   "name": "records_client: hetzner",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "hetzner"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "HETZNER_API_TOKEN=hz-abcd\n"
+   },
+   "result": {
+    "class": "Hetzner"
+   }
+  },
+  {
+   "name": "records_client: porkbun",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "porkbun"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "PORKBUN_API_KEY=pk1_a\nPORKBUN_API_SECRET_KEY=sk1_b\n"
+   },
+   "result": {
+    "class": "Porkbun"
+   }
+  },
+  {
+   "name": "records_client: gandi",
+   "fn": "dnsprovider.records_client",
+   "args": [
+    {
+     "dns": {
+      "provider": "gandi"
+     }
+    },
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "GANDI_BEARER_TOKEN=gd-abcd\n"
+   },
+   "result": {
+    "class": "Gandi"
+   }
+  },
+  {
+   "name": "check: manual",
+   "fn": "dnsprovider.check",
+   "args": [
+    "manual",
+    {},
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": []
+   },
+   "result": {
+    "ok": null,
+    "message": "can't be checked before the certificate is requested"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: route53 unchecked",
+   "fn": "dnsprovider.check",
+   "args": [
+    "route53",
+    {
+     "AWS_ACCESS_KEY_ID": "a"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": []
+   },
+   "result": {
+    "ok": null,
+    "message": "can't be checked before the certificate is requested"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: namecheap unchecked",
+   "fn": "dnsprovider.check",
+   "args": [
+    "namecheap",
+    {},
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": []
+   },
+   "result": {
+    "ok": null,
+    "message": "can't be checked before the certificate is requested"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: unknown provider",
+   "fn": "dnsprovider.check",
+   "args": [
+    "nope",
+    {},
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": []
+   },
+   "result": {
+    "ok": null,
+    "message": "can't be checked before the certificate is requested"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: missing one",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {},
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": []
+   },
+   "result": {
+    "ok": false,
+    "message": "CF_API_TOKEN not set"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: missing empty",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {
+     "CF_API_TOKEN": ""
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": []
+   },
+   "result": {
+    "ok": false,
+    "message": "CF_API_TOKEN not set"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: porkbun missing both",
+   "fn": "dnsprovider.check",
+   "args": [
+    "porkbun",
+    {},
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": []
+   },
+   "result": {
+    "ok": false,
+    "message": "PORKBUN_API_KEY, PORKBUN_API_SECRET_KEY not set"
+   },
+   "requests": []
+  },
+  {
+   "name": "check: digitalocean ok",
+   "fn": "dnsprovider.check",
+   "args": [
+    "digitalocean",
+    {
+     "DO_AUTH_TOKEN": "dop-secret-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        },
+        {
+         "name": "example.org"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "domain_records": []
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "message": "Token works; zone example.com found"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: digitalocean zone missing",
+   "fn": "dnsprovider.check",
+   "args": [
+    "digitalocean",
+    {
+     "DO_AUTH_TOKEN": "dop-secret-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.org"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Token works, but it can't see dev.example.com: add the domain in DigitalOcean (Networking → Domains), in the team the token belongs to"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: digitalocean refused 401",
+   "fn": "dnsprovider.check",
+   "args": [
+    "digitalocean",
+    {
+     "DO_AUTH_TOKEN": "dop-secret-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"id\": \"unauthorized\", \"message\": \"Unable to authenticate you\"}"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the credentials (HTTP 401: Unable to authenticate you)"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: digitalocean 403",
+   "fn": "dnsprovider.check",
+   "args": [
+    "digitalocean",
+    {
+     "DO_AUTH_TOKEN": "dop-secret-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 403,
+      "body": "{\"message\": \"You do not have access\"}"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the credentials (HTTP 403: You do not have access)"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: digitalocean 500",
+   "fn": "dnsprovider.check",
+   "args": [
+    "digitalocean",
+    {
+     "DO_AUTH_TOKEN": "dop-secret-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 500,
+      "body": "oops"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the call: HTTP 500: oops"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: digitalocean unreachable",
+   "fn": "dnsprovider.check",
+   "args": [
+    "digitalocean",
+    {
+     "DO_AUTH_TOKEN": "dop-secret-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "url_error": "[Errno 8] nodename nor servname provided"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "couldn't reach DigitalOcean: [Errno 8] nodename nor servname provided"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: digitalocean records refused",
+   "fn": "dnsprovider.check",
+   "args": [
+    "digitalocean",
+    {
+     "DO_AUTH_TOKEN": "dop-secret-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "http_error": 403,
+      "body": "{\"message\": \"forbidden\"}"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Token works and zone example.com is there, but its records can't be read: DigitalOcean refused the credentials (HTTP 403: forbidden)"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: message hides secret",
+   "fn": "dnsprovider.check",
+   "args": [
+    "digitalocean",
+    {
+     "DO_AUTH_TOKEN": "dop-secret-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"message\": \"token dop-secret-1 is bad\"}"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the credentials (HTTP 401: token [hidden] is bad)"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-secret-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: short values are not hidden",
+   "fn": "dnsprovider.check",
+   "args": [
+    "digitalocean",
+    {
+     "DO_AUTH_TOKEN": "abc"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"message\": \"token abc is bad\"}"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the credentials (HTTP 401: token abc is bad)"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer abc",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: cloudflare verify active then zone",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {
+     "CF_API_TOKEN": "cf-token-xyz"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": {
+        "status": "active"
+       }
+      }
+     },
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "name": "example.com",
+         "id": "z1"
+        }
+       ],
+       "result_info": {
+        "total_pages": 1
+       }
+      }
+     },
+     {
+      "json": {
+       "success": true,
+       "result": [],
+       "result_info": {
+        "total_pages": 1
+       }
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "message": "Token works; zone example.com found"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones/z1/dns_records?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: cloudflare token disabled",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {
+     "CF_API_TOKEN": "cf-token-xyz"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": {
+        "status": "disabled"
+       }
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Cloudflare says the token is disabled"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: cloudflare verify without status",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {
+     "CF_API_TOKEN": "cf-token-xyz"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": {}
+      }
+     },
+     {
+      "json": {
+       "success": true,
+       "result": [],
+       "result_info": {
+        "total_pages": 1
+       }
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Token works, but it can't see dev.example.com: give it Zone:Read and DNS:Edit on that zone"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: cloudflare verify refused then zones work (account token)",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {
+     "CF_API_TOKEN": "cf-token-xyz"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"success\": false, \"errors\": [{\"code\": 1000, \"message\": \"Invalid API Token\"}]}"
+     },
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "name": "example.com",
+         "id": "z1"
+        }
+       ],
+       "result_info": {
+        "total_pages": 1
+       }
+      }
+     },
+     {
+      "json": {
+       "success": true,
+       "result": [],
+       "result_info": {
+        "total_pages": 1
+       }
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "message": "Token works; zone example.com found"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones/z1/dns_records?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: cloudflare verify refused and zones refused",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {
+     "CF_API_TOKEN": "cf-token-xyz"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 400,
+      "body": "{\"success\": false, \"errors\": [{\"code\": 6003, \"message\": \"Invalid request headers\", \"error_chain\": [{\"code\": 6111, \"message\": \"Invalid format for Authorization header\"}]}]}"
+     },
+     {
+      "http_error": 400,
+      "body": "{\"success\": false, \"errors\": [{\"code\": 6003, \"message\": \"Invalid request headers\"}]}"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Cloudflare refused the credentials (HTTP 400: Invalid request headers; Invalid format for Authorization header)"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: cloudflare verify refused and zone missing",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {
+     "CF_API_TOKEN": "cf-token-xyz"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"errors\": [{\"message\": \"Invalid API Token\"}]}"
+     },
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "name": "example.org",
+         "id": "z2"
+        }
+       ],
+       "result_info": {
+        "total_pages": 1
+       }
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Token works, but it can't see dev.example.com: give it Zone:Read and DNS:Edit on that zone"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: cloudflare no success",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {
+     "CF_API_TOKEN": "cf-token-xyz"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "success": false,
+       "errors": [
+        {
+         "code": 9,
+         "message": "nope"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "success": false,
+       "errors": []
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Cloudflare refused the call: nope"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: cloudflare unreachable",
+   "fn": "dnsprovider.check",
+   "args": [
+    "cloudflare",
+    {
+     "CF_API_TOKEN": "cf-token-xyz"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "url_error": "timed out"
+     },
+     {
+      "url_error": "timed out"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "couldn't reach Cloudflare: timed out"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/user/tokens/verify",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token-xyz",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: hetzner ok",
+   "fn": "dnsprovider.check",
+   "args": [
+    "hetzner",
+    {
+     "HETZNER_API_TOKEN": "hz-token-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "zones": [
+        {
+         "name": "example.com"
+        }
+       ],
+       "meta": {
+        "pagination": {
+         "next_page": null
+        }
+       }
+      }
+     },
+     {
+      "json": {
+       "rrsets": [],
+       "meta": {
+        "pagination": {
+         "next_page": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "message": "Token works; zone example.com found"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones?per_page=50&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets?per_page=50&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: hetzner zone missing",
+   "fn": "dnsprovider.check",
+   "args": [
+    "hetzner",
+    {
+     "HETZNER_API_TOKEN": "hz-token-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "zones": [],
+       "meta": {}
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Token works, but it can't see dev.example.com: the zone must be in the Hetzner Console project the token was made in"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones?per_page=50&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: hetzner refused",
+   "fn": "dnsprovider.check",
+   "args": [
+    "hetzner",
+    {
+     "HETZNER_API_TOKEN": "hz-token-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"error\": {\"code\": \"unauthorized\", \"message\": \"unable to authenticate\"}}"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Hetzner refused the credentials (HTTP 401: unable to authenticate)"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones?per_page=50&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: porkbun ok",
+   "fn": "dnsprovider.check",
+   "args": [
+    "porkbun",
+    {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "status": "SUCCESS",
+       "domains": [
+        {
+         "domain": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "status": "SUCCESS",
+       "records": []
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "message": "API keys work; zone example.com found"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/domain/listAll",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "start": "0"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/dns/retrieve/example.com",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: porkbun bad keys (400 INVALID_API_KEYS)",
+   "fn": "dnsprovider.check",
+   "args": [
+    "porkbun",
+    {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 400,
+      "body": "{\"status\": \"ERROR\", \"code\": \"INVALID_API_KEYS_001\", \"message\": \"Invalid API key. (001)\"}"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Porkbun refused the credentials (HTTP 400: Invalid API key. (001))"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/domain/listAll",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "start": "0"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: porkbun records not enabled",
+   "fn": "dnsprovider.check",
+   "args": [
+    "porkbun",
+    {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "status": "SUCCESS",
+       "domains": [
+        {
+         "domain": "example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "status": "ERROR",
+       "message": "Domain is not opted in to API access."
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "API keys work and example.com is in the account, but its records can't be read (Domain is not opted in to API access.): turn on API access for the domain (Domain Management → the domain → Details)"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/domain/listAll",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "start": "0"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/dns/retrieve/example.com",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: porkbun status error on list",
+   "fn": "dnsprovider.check",
+   "args": [
+    "porkbun",
+    {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "status": "ERROR"
+      }
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Porkbun refused the call: ERROR"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/domain/listAll",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "start": "0"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: gandi ok",
+   "fn": "dnsprovider.check",
+   "args": [
+    "gandi",
+    {
+     "GANDI_BEARER_TOKEN": "gd-token-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": [
+       {
+        "fqdn": "example.com"
+       }
+      ]
+     },
+     {
+      "json": []
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "message": "Token works; zone example.com found"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: gandi zone missing",
+   "fn": "dnsprovider.check",
+   "args": [
+    "gandi",
+    {
+     "GANDI_BEARER_TOKEN": "gd-token-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": []
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Token works, but it can't see dev.example.com: give the token the domain's technical configuration (or all domains) in the organization"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "check: gandi 403",
+   "fn": "dnsprovider.check",
+   "args": [
+    "gandi",
+    {
+     "GANDI_BEARER_TOKEN": "gd-token-1"
+    },
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 403,
+      "body": "{\"code\": 403, \"message\": \"Access was denied to this resource.\", \"object\": \"HTTPForbidden\"}"
+     }
+    ]
+   },
+   "result": {
+    "ok": false,
+    "message": "Gandi refused the credentials (HTTP 403: Access was denied to this resource.)"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token-1",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "manual_lines 0 records",
+   "fn": "dnsprovider.manual_lines",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "manual_lines 1 records",
+   "fn": "dnsprovider.manual_lines",
+   "args": [
+    [
+     [
+      "*.example.com",
+      "A",
+      "100.64.0.1",
+      300,
+      null
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "  *.example.com  A  100.64.0.1  TTL 300"
+   ]
+  },
+  {
+   "name": "manual_lines 2 records",
+   "fn": "dnsprovider.manual_lines",
+   "args": [
+    [
+     [
+      "example.com",
+      "MX",
+      "feedback-smtp.example.com",
+      300,
+      10
+     ],
+     [
+      "x.example.com",
+      "TXT",
+      "v=spf1 -all",
+      60,
+      0
+     ]
+    ]
+   ],
+   "kwargs": {},
+   "result": [
+    "  example.com  MX  feedback-smtp.example.com  TTL 300  priority 10",
+    "  x.example.com  TXT  v=spf1 -all  TTL 60  priority 0"
+   ]
+  },
+  {
+   "name": "_request: ok with token",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "GET",
+    "tok",
+    null,
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "a": 1
+      }
+     }
+    ]
+   },
+   "result": {
+    "a": 1
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.example.com/v1/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "_request: ok without token, body",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "POST",
+    null,
+    {
+     "k": "v"
+    },
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "json": {
+       "a": 1
+      }
+     }
+    ]
+   },
+   "result": {
+    "a": 1
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.example.com/v1/x",
+     "body": {
+      "k": "v"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "_request: empty answer is {}",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "GET",
+    "tok",
+    null,
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "raw": ""
+     }
+    ]
+   },
+   "result": {},
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.example.com/v1/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "_request: 400 credentials (code 6003)",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "GET",
+    "tok",
+    null,
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 400,
+      "body": "{\"errors\":[{\"code\":6003,\"message\":\"Invalid request headers\"}]}"
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Thing GET https://api.example.com/v1/x: HTTP 400 {\"errors\":[{\"code\":6003,\"message\":\"Invalid request headers\"}]}",
+    "status": 401,
+    "detail": "HTTP 400: Invalid request headers"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.example.com/v1/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "_request: 400 credentials (code: 6003 spaced)",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "GET",
+    "tok",
+    null,
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 400,
+      "body": "{\"errors\": [{\"code\": 6003, \"message\": \"x\"}]}"
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Thing GET https://api.example.com/v1/x: HTTP 400 {\"errors\": [{\"code\": 6003, \"message\": \"x\"}]}",
+    "status": 401,
+    "detail": "HTTP 400: x"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.example.com/v1/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "_request: 400 auth header format",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "GET",
+    "tok",
+    null,
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 400,
+      "body": "Invalid format for Authorization header"
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Thing GET https://api.example.com/v1/x: HTTP 400 Invalid format for Authorization header",
+    "status": 401,
+    "detail": "HTTP 400: Invalid format for Authorization header"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.example.com/v1/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "_request: 400 other",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "GET",
+    "tok",
+    null,
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 400,
+      "body": "{\"message\":\"bad request\"}"
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Thing GET https://api.example.com/v1/x: HTTP 400 {\"message\":\"bad request\"}",
+    "status": 400,
+    "detail": "HTTP 400: bad request"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.example.com/v1/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "_request: 404",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "GET",
+    "tok",
+    null,
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 404,
+      "body": "{\"message\":\"not found\"}"
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Thing GET https://api.example.com/v1/x: HTTP 404 {\"message\":\"not found\"}",
+    "status": 404,
+    "detail": "HTTP 404: not found"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.example.com/v1/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "_request: 500 long body",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "GET",
+    "tok",
+    null,
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "http_error": 500,
+      "body": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Thing GET https://api.example.com/v1/x: HTTP 500 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "status": 500,
+    "detail": "HTTP 500: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.example.com/v1/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "_request: url error",
+   "fn": "dnsprovider._request",
+   "args": [
+    "https://api.example.com/v1/x",
+    "GET",
+    "tok",
+    null,
+    "Thing"
+   ],
+   "kwargs": {},
+   "setup": {
+    "http_answers": [
+     {
+      "url_error": "Name or service not known"
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Thing GET https://api.example.com/v1/x: Name or service not known",
+    "status": 0,
+    "detail": "Name or service not known"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.example.com/v1/x",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer tok",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  }
+ ]
+}

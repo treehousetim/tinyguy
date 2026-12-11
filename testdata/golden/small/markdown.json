@@ -1,0 +1,1379 @@
+{
+ "module": "tinyguy.markdown",
+ "notes": [
+  "markdown._inline and markdown._cells are private but carry most of the rules; recorded too.",
+  "docs/*.md and README.md are recorded by sha256 only (input_sha256, result_sha256) so no real hostnames land in the fixtures: a Go test renders the repo's file, skips the case when the input hash differs (the doc changed), and compares the output hash."
+ ],
+ "cases": [
+  {
+   "name": "slug_0",
+   "fn": "markdown.slug",
+   "args": [
+    "Hello World"
+   ],
+   "kwargs": {},
+   "result": "hello-world"
+  },
+  {
+   "name": "slug_1",
+   "fn": "markdown.slug",
+   "args": [
+    "Doesn't stop"
+   ],
+   "kwargs": {},
+   "result": "doesnt-stop"
+  },
+  {
+   "name": "slug_2",
+   "fn": "markdown.slug",
+   "args": [
+    "Doesn’t stop"
+   ],
+   "kwargs": {},
+   "result": "doesnt-stop"
+  },
+  {
+   "name": "slug_3",
+   "fn": "markdown.slug",
+   "args": [
+    "<code>x.toml</code>: the file"
+   ],
+   "kwargs": {},
+   "result": "x-toml-the-file"
+  },
+  {
+   "name": "slug_4",
+   "fn": "markdown.slug",
+   "args": [
+    "  leading and trailing  "
+   ],
+   "kwargs": {},
+   "result": "leading-and-trailing"
+  },
+  {
+   "name": "slug_5",
+   "fn": "markdown.slug",
+   "args": [
+    "Ünïcödé café"
+   ],
+   "kwargs": {},
+   "result": "n-c-d-caf"
+  },
+  {
+   "name": "slug_6",
+   "fn": "markdown.slug",
+   "args": [
+    "a--b__c"
+   ],
+   "kwargs": {},
+   "result": "a-b-c"
+  },
+  {
+   "name": "slug_7",
+   "fn": "markdown.slug",
+   "args": [
+    "123 Go"
+   ],
+   "kwargs": {},
+   "result": "123-go"
+  },
+  {
+   "name": "slug_8",
+   "fn": "markdown.slug",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "slug_9",
+   "fn": "markdown.slug",
+   "args": [
+    "!!!"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "slug_10",
+   "fn": "markdown.slug",
+   "args": [
+    "C++ & Go"
+   ],
+   "kwargs": {},
+   "result": "c-go"
+  },
+  {
+   "name": "slug_11",
+   "fn": "markdown.slug",
+   "args": [
+    "`[secrets]`: values"
+   ],
+   "kwargs": {},
+   "result": "secrets-values"
+  },
+  {
+   "name": "slug_12",
+   "fn": "markdown.slug",
+   "args": [
+    "Tabs\tand\nnewlines"
+   ],
+   "kwargs": {},
+   "result": "tabs-and-newlines"
+  },
+  {
+   "name": "slug_13",
+   "fn": "markdown.slug",
+   "args": [
+    "MiXeD CaSe 42"
+   ],
+   "kwargs": {},
+   "result": "mixed-case-42"
+  },
+  {
+   "name": "slug_14",
+   "fn": "markdown.slug",
+   "args": [
+    "under_score"
+   ],
+   "kwargs": {},
+   "result": "under-score"
+  },
+  {
+   "name": "slug_15",
+   "fn": "markdown.slug",
+   "args": [
+    "dots.in.name"
+   ],
+   "kwargs": {},
+   "result": "dots-in-name"
+  },
+  {
+   "name": "slug_16",
+   "fn": "markdown.slug",
+   "args": [
+    "<a href=\"/x\">link</a> text"
+   ],
+   "kwargs": {},
+   "result": "link-text"
+  },
+  {
+   "name": "slug_17",
+   "fn": "markdown.slug",
+   "args": [
+    "emoji 😀 here"
+   ],
+   "kwargs": {},
+   "result": "emoji-here"
+  },
+  {
+   "name": "slug_18",
+   "fn": "markdown.slug",
+   "args": [
+    "it's 'quoted'"
+   ],
+   "kwargs": {},
+   "result": "its-quoted"
+  },
+  {
+   "name": "slug_19",
+   "fn": "markdown.slug",
+   "args": [
+    "x<y>z"
+   ],
+   "kwargs": {},
+   "result": "xz"
+  },
+  {
+   "name": "slug_of_inline",
+   "fn": "markdown.slug",
+   "args": [
+    "<code>[secrets]</code>: values the repository needs and doesn't hold"
+   ],
+   "kwargs": {},
+   "result": "secrets-values-the-repository-needs-and-doesnt-hold"
+  },
+  {
+   "name": "inline_0",
+   "fn": "markdown._inline",
+   "args": [
+    "plain text"
+   ],
+   "kwargs": {},
+   "result": "plain text"
+  },
+  {
+   "name": "inline_1",
+   "fn": "markdown._inline",
+   "args": [
+    "**bold**"
+   ],
+   "kwargs": {},
+   "result": "<strong>bold</strong>"
+  },
+  {
+   "name": "inline_2",
+   "fn": "markdown._inline",
+   "args": [
+    "*italic*"
+   ],
+   "kwargs": {},
+   "result": "<em>italic</em>"
+  },
+  {
+   "name": "inline_3",
+   "fn": "markdown._inline",
+   "args": [
+    "**bold** and *italic*"
+   ],
+   "kwargs": {},
+   "result": "<strong>bold</strong> and <em>italic</em>"
+  },
+  {
+   "name": "inline_4",
+   "fn": "markdown._inline",
+   "args": [
+    "`code`"
+   ],
+   "kwargs": {},
+   "result": "<code>code</code>"
+  },
+  {
+   "name": "inline_5",
+   "fn": "markdown._inline",
+   "args": [
+    "`a` and `b`"
+   ],
+   "kwargs": {},
+   "result": "<code>a</code> and <code>b</code>"
+  },
+  {
+   "name": "inline_6",
+   "fn": "markdown._inline",
+   "args": [
+    "**`.tinyguy.toml`**: x"
+   ],
+   "kwargs": {},
+   "result": "<strong><code>.tinyguy.toml</code></strong>: x"
+  },
+  {
+   "name": "inline_7",
+   "fn": "markdown._inline",
+   "args": [
+    "*a `b` c*"
+   ],
+   "kwargs": {},
+   "result": "<em>a <code>b</code> c</em>"
+  },
+  {
+   "name": "inline_8",
+   "fn": "markdown._inline",
+   "args": [
+    "[`x`](/docs)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"/docs\"><code>x</code></a>"
+  },
+  {
+   "name": "inline_9",
+   "fn": "markdown._inline",
+   "args": [
+    "`**not bold** <b>`"
+   ],
+   "kwargs": {},
+   "result": "<code>**not bold** &lt;b&gt;</code>"
+  },
+  {
+   "name": "inline_10",
+   "fn": "markdown._inline",
+   "args": [
+    "[bad](javascript:x)"
+   ],
+   "kwargs": {},
+   "result": "[bad](javascript:x)"
+  },
+  {
+   "name": "inline_11",
+   "fn": "markdown._inline",
+   "args": [
+    "a\u0000 0\u0000 b"
+   ],
+   "kwargs": {},
+   "result": "a 0 b"
+  },
+  {
+   "name": "inline_12",
+   "fn": "markdown._inline",
+   "args": [
+    "<script>alert(1)</script>"
+   ],
+   "kwargs": {},
+   "result": "&lt;script&gt;alert(1)&lt;/script&gt;"
+  },
+  {
+   "name": "inline_13",
+   "fn": "markdown._inline",
+   "args": [
+    "a & b < c > d \"q\" 'a'"
+   ],
+   "kwargs": {},
+   "result": "a &amp; b &lt; c &gt; d \"q\" 'a'"
+  },
+  {
+   "name": "inline_14",
+   "fn": "markdown._inline",
+   "args": [
+    "[link](https://example.com/a?b=1&c=2)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"https://example.com/a?b=1&amp;amp;c=2\">link</a>"
+  },
+  {
+   "name": "inline_15",
+   "fn": "markdown._inline",
+   "args": [
+    "[anchor](#section)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"#section\">anchor</a>"
+  },
+  {
+   "name": "inline_16",
+   "fn": "markdown._inline",
+   "args": [
+    "[rel](docs/API.md)"
+   ],
+   "kwargs": {},
+   "result": "[rel](docs/API.md)"
+  },
+  {
+   "name": "inline_17",
+   "fn": "markdown._inline",
+   "args": [
+    "[abs](/docs/API.md)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"/docs/API.md\">abs</a>"
+  },
+  {
+   "name": "inline_18",
+   "fn": "markdown._inline",
+   "args": [
+    "[sp](/a b)"
+   ],
+   "kwargs": {},
+   "result": "[sp](/a b)"
+  },
+  {
+   "name": "inline_19",
+   "fn": "markdown._inline",
+   "args": [
+    "[x](http://example.com)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"http://example.com\">x</a>"
+  },
+  {
+   "name": "inline_20",
+   "fn": "markdown._inline",
+   "args": [
+    "[x](ftp://example.com)"
+   ],
+   "kwargs": {},
+   "result": "[x](ftp://example.com)"
+  },
+  {
+   "name": "inline_21",
+   "fn": "markdown._inline",
+   "args": [
+    "[x](mailto:a@example.com)"
+   ],
+   "kwargs": {},
+   "result": "[x](mailto:a@example.com)"
+  },
+  {
+   "name": "inline_22",
+   "fn": "markdown._inline",
+   "args": [
+    "2 * 3 * 4"
+   ],
+   "kwargs": {},
+   "result": "2 * 3 * 4"
+  },
+  {
+   "name": "inline_23",
+   "fn": "markdown._inline",
+   "args": [
+    "a*b*c"
+   ],
+   "kwargs": {},
+   "result": "a*b*c"
+  },
+  {
+   "name": "inline_24",
+   "fn": "markdown._inline",
+   "args": [
+    "*not italic *"
+   ],
+   "kwargs": {},
+   "result": "*not italic *"
+  },
+  {
+   "name": "inline_25",
+   "fn": "markdown._inline",
+   "args": [
+    "* x*"
+   ],
+   "kwargs": {},
+   "result": "* x*"
+  },
+  {
+   "name": "inline_26",
+   "fn": "markdown._inline",
+   "args": [
+    "**unclosed"
+   ],
+   "kwargs": {},
+   "result": "**unclosed"
+  },
+  {
+   "name": "inline_27",
+   "fn": "markdown._inline",
+   "args": [
+    "*unclosed"
+   ],
+   "kwargs": {},
+   "result": "*unclosed"
+  },
+  {
+   "name": "inline_28",
+   "fn": "markdown._inline",
+   "args": [
+    "``"
+   ],
+   "kwargs": {},
+   "result": "``"
+  },
+  {
+   "name": "inline_29",
+   "fn": "markdown._inline",
+   "args": [
+    "` `"
+   ],
+   "kwargs": {},
+   "result": "<code> </code>"
+  },
+  {
+   "name": "inline_30",
+   "fn": "markdown._inline",
+   "args": [
+    "`unclosed"
+   ],
+   "kwargs": {},
+   "result": "`unclosed"
+  },
+  {
+   "name": "inline_31",
+   "fn": "markdown._inline",
+   "args": [
+    "***both***"
+   ],
+   "kwargs": {},
+   "result": "<strong><em>both</strong></em>"
+  },
+  {
+   "name": "inline_32",
+   "fn": "markdown._inline",
+   "args": [
+    "**a** **b**"
+   ],
+   "kwargs": {},
+   "result": "<strong>a</strong> <strong>b</strong>"
+  },
+  {
+   "name": "inline_33",
+   "fn": "markdown._inline",
+   "args": [
+    "*a* *b*"
+   ],
+   "kwargs": {},
+   "result": "<em>a</em> <em>b</em>"
+  },
+  {
+   "name": "inline_34",
+   "fn": "markdown._inline",
+   "args": [
+    "snake_case_name"
+   ],
+   "kwargs": {},
+   "result": "snake_case_name"
+  },
+  {
+   "name": "inline_35",
+   "fn": "markdown._inline",
+   "args": [
+    "__dunder__"
+   ],
+   "kwargs": {},
+   "result": "__dunder__"
+  },
+  {
+   "name": "inline_36",
+   "fn": "markdown._inline",
+   "args": [
+    "[**bold link**](/x)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"/x\"><strong>bold link</strong></a>"
+  },
+  {
+   "name": "inline_37",
+   "fn": "markdown._inline",
+   "args": [
+    "[a](/x) and [b](/y)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"/x\">a</a> and <a href=\"/y\">b</a>"
+  },
+  {
+   "name": "inline_38",
+   "fn": "markdown._inline",
+   "args": [
+    "x\u0000y"
+   ],
+   "kwargs": {},
+   "result": "xy"
+  },
+  {
+   "name": "inline_39",
+   "fn": "markdown._inline",
+   "args": [
+    "\u00001\u0000"
+   ],
+   "kwargs": {},
+   "result": "1"
+  },
+  {
+   "name": "inline_40",
+   "fn": "markdown._inline",
+   "args": [
+    "`a`\u00000\u0000"
+   ],
+   "kwargs": {},
+   "result": "<code>a</code>0"
+  },
+  {
+   "name": "inline_41",
+   "fn": "markdown._inline",
+   "args": [
+    "[text](/url \"title\")"
+   ],
+   "kwargs": {},
+   "result": "[text](/url \"title\")"
+  },
+  {
+   "name": "inline_42",
+   "fn": "markdown._inline",
+   "args": [
+    "nested **bold *italic* inside**"
+   ],
+   "kwargs": {},
+   "result": "nested <strong>bold <em>italic</em> inside</strong>"
+  },
+  {
+   "name": "inline_43",
+   "fn": "markdown._inline",
+   "args": [
+    "*italic **bold** inside*"
+   ],
+   "kwargs": {},
+   "result": "<em>italic <strong>bold</strong> inside</em>"
+  },
+  {
+   "name": "inline_44",
+   "fn": "markdown._inline",
+   "args": [
+    "trailing *star"
+   ],
+   "kwargs": {},
+   "result": "trailing *star"
+  },
+  {
+   "name": "inline_45",
+   "fn": "markdown._inline",
+   "args": [
+    "(*paren*)"
+   ],
+   "kwargs": {},
+   "result": "(<em>paren</em>)"
+  },
+  {
+   "name": "inline_46",
+   "fn": "markdown._inline",
+   "args": [
+    "word*star*word"
+   ],
+   "kwargs": {},
+   "result": "word*star*word"
+  },
+  {
+   "name": "inline_47",
+   "fn": "markdown._inline",
+   "args": [
+    "&amp; already"
+   ],
+   "kwargs": {},
+   "result": "&amp;amp; already"
+  },
+  {
+   "name": "inline_48",
+   "fn": "markdown._inline",
+   "args": [
+    "[[double]](/x)"
+   ],
+   "kwargs": {},
+   "result": "[[double]](/x)"
+  },
+  {
+   "name": "inline_49",
+   "fn": "markdown._inline",
+   "args": [
+    "[x](/a)b)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"/a\">x</a>b)"
+  },
+  {
+   "name": "inline_50",
+   "fn": "markdown._inline",
+   "args": [
+    "**`a`** *`b`* [`c`](/d)"
+   ],
+   "kwargs": {},
+   "result": "<strong><code>a</code></strong> <em><code>b</code></em> <a href=\"/d\"><code>c</code></a>"
+  },
+  {
+   "name": "inline_51",
+   "fn": "markdown._inline",
+   "args": [
+    "é — ’"
+   ],
+   "kwargs": {},
+   "result": "é — ’"
+  },
+  {
+   "name": "inline_52",
+   "fn": "markdown._inline",
+   "args": [
+    "[x](javascript:alert(1))"
+   ],
+   "kwargs": {},
+   "result": "[x](javascript:alert(1))"
+  },
+  {
+   "name": "inline_53",
+   "fn": "markdown._inline",
+   "args": [
+    "[x](//example.com)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"//example.com\">x</a>"
+  },
+  {
+   "name": "inline_54",
+   "fn": "markdown._inline",
+   "args": [
+    "[x](https://example.com/\"quote)"
+   ],
+   "kwargs": {},
+   "result": "<a href=\"https://example.com/&quot;quote\">x</a>"
+  },
+  {
+   "name": "cells_0",
+   "fn": "markdown._cells",
+   "args": [
+    "| a | b |"
+   ],
+   "kwargs": {},
+   "result": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "name": "cells_1",
+   "fn": "markdown._cells",
+   "args": [
+    "a | b"
+   ],
+   "kwargs": {},
+   "result": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "name": "cells_2",
+   "fn": "markdown._cells",
+   "args": [
+    "|a|b|c|"
+   ],
+   "kwargs": {},
+   "result": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "name": "cells_3",
+   "fn": "markdown._cells",
+   "args": [
+    "| `a|b` | c |"
+   ],
+   "kwargs": {},
+   "result": [
+    "`a|b`",
+    "c"
+   ]
+  },
+  {
+   "name": "cells_4",
+   "fn": "markdown._cells",
+   "args": [
+    "|  |  |"
+   ],
+   "kwargs": {},
+   "result": [
+    "",
+    ""
+   ]
+  },
+  {
+   "name": "cells_5",
+   "fn": "markdown._cells",
+   "args": [
+    "| single |"
+   ],
+   "kwargs": {},
+   "result": [
+    "single"
+   ]
+  },
+  {
+   "name": "cells_6",
+   "fn": "markdown._cells",
+   "args": [
+    "no pipes"
+   ],
+   "kwargs": {},
+   "result": [
+    "no pipes"
+   ]
+  },
+  {
+   "name": "cells_7",
+   "fn": "markdown._cells",
+   "args": [
+    "  | x | y |  "
+   ],
+   "kwargs": {},
+   "result": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "name": "cells_8",
+   "fn": "markdown._cells",
+   "args": [
+    "| a | b"
+   ],
+   "kwargs": {},
+   "result": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "name": "cells_9",
+   "fn": "markdown._cells",
+   "args": [
+    "a | b |"
+   ],
+   "kwargs": {},
+   "result": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "name": "cells_10",
+   "fn": "markdown._cells",
+   "args": [
+    "| `x` | `y|z` | `w |"
+   ],
+   "kwargs": {},
+   "result": [
+    "`x`",
+    "`y|z`",
+    "`w"
+   ]
+  },
+  {
+   "name": "cells_11",
+   "fn": "markdown._cells",
+   "args": [
+    "||"
+   ],
+   "kwargs": {},
+   "result": [
+    ""
+   ]
+  },
+  {
+   "name": "cells_12",
+   "fn": "markdown._cells",
+   "args": [
+    "|"
+   ],
+   "kwargs": {},
+   "result": [
+    ""
+   ]
+  },
+  {
+   "name": "render_empty",
+   "fn": "markdown.render",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "render_blank_lines",
+   "fn": "markdown.render",
+   "args": [
+    "\n\n\n"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "render_paragraph",
+   "fn": "markdown.render",
+   "args": [
+    "One line."
+   ],
+   "kwargs": {},
+   "result": "<p>One line.</p>"
+  },
+  {
+   "name": "render_paragraph_two_lines",
+   "fn": "markdown.render",
+   "args": [
+    "First line\n  second line indented\nthird"
+   ],
+   "kwargs": {},
+   "result": "<p>First line second line indented third</p>"
+  },
+  {
+   "name": "render_two_paragraphs",
+   "fn": "markdown.render",
+   "args": [
+    "One.\n\nTwo."
+   ],
+   "kwargs": {},
+   "result": "<p>One.</p>\n<p>Two.</p>"
+  },
+  {
+   "name": "render_headings",
+   "fn": "markdown.render",
+   "args": [
+    "# H1\n## H2 with `code`\n### H3 **bold**\n#### H4\n##### H5\n###### H6\n####### H7 is a paragraph"
+   ],
+   "kwargs": {},
+   "result": "<h1 id=\"h1\">H1</h1>\n<h2 id=\"h2-with-code\">H2 with <code>code</code></h2>\n<h3 id=\"h3-bold\">H3 <strong>bold</strong></h3>\n<h4 id=\"h4\">H4</h4>\n<h5 id=\"h5\">H5</h5>\n<h6 id=\"h6\">H6</h6>\n<p>####### H7 is a paragraph</p>"
+  },
+  {
+   "name": "render_heading_no_space",
+   "fn": "markdown.render",
+   "args": [
+    "#NoSpace\n# \n#  spaced  out  "
+   ],
+   "kwargs": {},
+   "result": "<p>#NoSpace</p>\n<h1 id=\"\"></h1>\n<h1 id=\"spaced-out\">spaced  out</h1>"
+  },
+  {
+   "name": "render_heading_breaks_paragraph",
+   "fn": "markdown.render",
+   "args": [
+    "para line\n# Heading\nmore"
+   ],
+   "kwargs": {},
+   "result": "<p>para line</p>\n<h1 id=\"heading\">Heading</h1>\n<p>more</p>"
+  },
+  {
+   "name": "render_fence",
+   "fn": "markdown.render",
+   "args": [
+    "```\ncode <here> & \"there\"\n  indented\n```"
+   ],
+   "kwargs": {},
+   "result": "<pre><code>code &lt;here&gt; &amp; \"there\"\n  indented</code></pre>"
+  },
+  {
+   "name": "render_fence_lang",
+   "fn": "markdown.render",
+   "args": [
+    "```bash\necho \"hi\" > /tmp/x\n```"
+   ],
+   "kwargs": {},
+   "result": "<pre><code class=\"lang-bash\">echo \"hi\" &gt; /tmp/x</code></pre>"
+  },
+  {
+   "name": "render_fence_lang_odd",
+   "fn": "markdown.render",
+   "args": [
+    "```c++ <x>\nint x;\n```"
+   ],
+   "kwargs": {},
+   "result": "<pre><code class=\"lang-c++ &lt;x&gt;\">int x;</code></pre>"
+  },
+  {
+   "name": "render_fence_unclosed",
+   "fn": "markdown.render",
+   "args": [
+    "```python\nprint(1)\nno end"
+   ],
+   "kwargs": {},
+   "result": "<pre><code class=\"lang-python\">print(1)\nno end</code></pre>"
+  },
+  {
+   "name": "render_fence_empty",
+   "fn": "markdown.render",
+   "args": [
+    "```\n```"
+   ],
+   "kwargs": {},
+   "result": "<pre><code></code></pre>"
+  },
+  {
+   "name": "render_fence_inside_para",
+   "fn": "markdown.render",
+   "args": [
+    "text before\n```\ncode\n```\ntext after"
+   ],
+   "kwargs": {},
+   "result": "<p>text before</p>\n<pre><code>code</code></pre>\n<p>text after</p>"
+  },
+  {
+   "name": "render_fence_four_backticks",
+   "fn": "markdown.render",
+   "args": [
+    "````\nx\n````"
+   ],
+   "kwargs": {},
+   "result": "<pre><code class=\"lang-`\">x</code></pre>"
+  },
+  {
+   "name": "render_table",
+   "fn": "markdown.render",
+   "args": [
+    "| Name | Value |\n|---|---|\n| a | 1 |\n| `b|c` | **2** |"
+   ],
+   "kwargs": {},
+   "result": "<div class=\"table\"><table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td data-label=\"Name\">a</td><td data-label=\"Value\">1</td></tr><tr><td data-label=\"Name\"><code>b|c</code></td><td data-label=\"Value\"><strong>2</strong></td></tr></tbody></table></div>"
+  },
+  {
+   "name": "render_table_align",
+   "fn": "markdown.render",
+   "args": [
+    "| L | C | R |\n|:--|:-:|--:|\n| 1 | 2 | 3 |"
+   ],
+   "kwargs": {},
+   "result": "<p>| L | C | R | |:--|:-:|--:| | 1 | 2 | 3 |</p>"
+  },
+  {
+   "name": "render_table_no_rows",
+   "fn": "markdown.render",
+   "args": [
+    "| A | B |\n| --- | --- |"
+   ],
+   "kwargs": {},
+   "result": "<div class=\"table\"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody></tbody></table></div>"
+  },
+  {
+   "name": "render_table_more_cells",
+   "fn": "markdown.render",
+   "args": [
+    "| A |\n|---|\n| 1 | 2 | 3 |"
+   ],
+   "kwargs": {},
+   "result": "<div class=\"table\"><table><thead><tr><th>A</th></tr></thead><tbody><tr><td data-label=\"A\">1</td><td>2</td><td>3</td></tr></tbody></table></div>"
+  },
+  {
+   "name": "render_table_fewer_cells",
+   "fn": "markdown.render",
+   "args": [
+    "| A | B | C |\n|---|---|---|\n| 1 |"
+   ],
+   "kwargs": {},
+   "result": "<div class=\"table\"><table><thead><tr><th>A</th><th>B</th><th>C</th></tr></thead><tbody><tr><td data-label=\"A\">1</td></tr></tbody></table></div>"
+  },
+  {
+   "name": "render_table_html_header",
+   "fn": "markdown.render",
+   "args": [
+    "| <b>x</b> | `code` | **bold** | [l](/x) | a&b |\n|---|---|---|---|---|\n| 1 | 2 | 3 | 4 | 5 |"
+   ],
+   "kwargs": {},
+   "result": "<div class=\"table\"><table><thead><tr><th>&lt;b&gt;x&lt;/b&gt;</th><th><code>code</code></th><th><strong>bold</strong></th><th><a href=\"/x\">l</a></th><th>a&amp;b</th></tr></thead><tbody><tr><td data-label=\"&lt;b&gt;x&lt;/b&gt;\">1</td><td data-label=\"code\">2</td><td data-label=\"bold\">3</td><td data-label=\"l\">4</td><td data-label=\"a&amp;b\">5</td></tr></tbody></table></div>"
+  },
+  {
+   "name": "render_table_empty_header",
+   "fn": "markdown.render",
+   "args": [
+    "|  | B |\n|---|---|\n| 1 | 2 |"
+   ],
+   "kwargs": {},
+   "result": "<div class=\"table\"><table><thead><tr><th></th><th>B</th></tr></thead><tbody><tr><td>1</td><td data-label=\"B\">2</td></tr></tbody></table></div>"
+  },
+  {
+   "name": "render_table_then_para",
+   "fn": "markdown.render",
+   "args": [
+    "| A |\n|---|\n| 1 |\nafter"
+   ],
+   "kwargs": {},
+   "result": "<div class=\"table\"><table><thead><tr><th>A</th></tr></thead><tbody><tr><td data-label=\"A\">1</td></tr></tbody></table></div>\n<p>after</p>"
+  },
+  {
+   "name": "render_table_short_sep",
+   "fn": "markdown.render",
+   "args": [
+    "| A |\n|--|\n| 1 |"
+   ],
+   "kwargs": {},
+   "result": "<p>| A | |--| | 1 |</p>"
+  },
+  {
+   "name": "render_table_sep_no_leading_pipe",
+   "fn": "markdown.render",
+   "args": [
+    "| A | B |\n---|---\n| 1 | 2 |"
+   ],
+   "kwargs": {},
+   "result": "<div class=\"table\"><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td data-label=\"A\">1</td><td data-label=\"B\">2</td></tr></tbody></table></div>"
+  },
+  {
+   "name": "render_table_indented",
+   "fn": "markdown.render",
+   "args": [
+    "  | A |\n  |---|\n  | 1 |"
+   ],
+   "kwargs": {},
+   "result": "<div class=\"table\"><table><thead><tr><th>A</th></tr></thead><tbody><tr><td data-label=\"A\">1</td></tr></tbody></table></div>"
+  },
+  {
+   "name": "render_pipe_line_without_sep",
+   "fn": "markdown.render",
+   "args": [
+    "| not | a table |\nnext line"
+   ],
+   "kwargs": {},
+   "result": "<p>| not | a table | next line</p>"
+  },
+  {
+   "name": "render_bullets",
+   "fn": "markdown.render",
+   "args": [
+    "- one\n- two\n- three"
+   ],
+   "kwargs": {},
+   "result": "<ul><li>one</li><li>two</li><li>three</li></ul>"
+  },
+  {
+   "name": "render_bullets_star",
+   "fn": "markdown.render",
+   "args": [
+    "* one\n* two"
+   ],
+   "kwargs": {},
+   "result": "<ul><li>one</li><li>two</li></ul>"
+  },
+  {
+   "name": "render_bullets_mixed_markers",
+   "fn": "markdown.render",
+   "args": [
+    "- one\n* two\n- three"
+   ],
+   "kwargs": {},
+   "result": "<ul><li>one</li><li>two</li><li>three</li></ul>"
+  },
+  {
+   "name": "render_bullets_continuation",
+   "fn": "markdown.render",
+   "args": [
+    "- one\n  continues here\n- two\n\tcontinues with tab\n- three"
+   ],
+   "kwargs": {},
+   "result": "<ul><li>one continues here</li><li>two continues with tab</li><li>three</li></ul>"
+  },
+  {
+   "name": "render_bullets_blank_between",
+   "fn": "markdown.render",
+   "args": [
+    "- one\n\n- two"
+   ],
+   "kwargs": {},
+   "result": "<ul><li>one</li></ul>\n<ul><li>two</li></ul>"
+  },
+  {
+   "name": "render_numbered",
+   "fn": "markdown.render",
+   "args": [
+    "1. one\n2. two\n10. ten"
+   ],
+   "kwargs": {},
+   "result": "<ol><li>one</li><li>two</li><li>ten</li></ol>"
+  },
+  {
+   "name": "render_numbered_then_bullets",
+   "fn": "markdown.render",
+   "args": [
+    "1. one\n- two\n2. three"
+   ],
+   "kwargs": {},
+   "result": "<ol><li>one</li></ol>\n<ul><li>two</li></ul>\n<ol><li>three</li></ol>"
+  },
+  {
+   "name": "render_bullets_then_numbered",
+   "fn": "markdown.render",
+   "args": [
+    "- a\n1. b"
+   ],
+   "kwargs": {},
+   "result": "<ul><li>a</li></ul>\n<ol><li>b</li></ol>"
+  },
+  {
+   "name": "render_list_after_para",
+   "fn": "markdown.render",
+   "args": [
+    "para\n- item"
+   ],
+   "kwargs": {},
+   "result": "<p>para</p>\n<ul><li>item</li></ul>"
+  },
+  {
+   "name": "render_nested_list_flattened",
+   "fn": "markdown.render",
+   "args": [
+    "- outer\n  - inner\n- outer2"
+   ],
+   "kwargs": {},
+   "result": "<ul><li>outer</li><li>inner</li><li>outer2</li></ul>"
+  },
+  {
+   "name": "render_indented_list",
+   "fn": "markdown.render",
+   "args": [
+    "   - indented item\n   - another"
+   ],
+   "kwargs": {},
+   "result": "<ul><li>indented item</li><li>another</li></ul>"
+  },
+  {
+   "name": "render_list_no_space",
+   "fn": "markdown.render",
+   "args": [
+    "-not a list\n1.not either"
+   ],
+   "kwargs": {},
+   "result": "<p>-not a list 1.not either</p>"
+  },
+  {
+   "name": "render_list_inline",
+   "fn": "markdown.render",
+   "args": [
+    "- **bold** and `code` and [l](/x)\n- <b>&</b>"
+   ],
+   "kwargs": {},
+   "result": "<ul><li><strong>bold</strong> and <code>code</code> and <a href=\"/x\">l</a></li><li>&lt;b&gt;&amp;&lt;/b&gt;</li></ul>"
+  },
+  {
+   "name": "render_blockquote",
+   "fn": "markdown.render",
+   "args": [
+    "> quoted\n> more"
+   ],
+   "kwargs": {},
+   "result": "<blockquote><p>quoted more</p></blockquote>"
+  },
+  {
+   "name": "render_blockquote_nospace",
+   "fn": "markdown.render",
+   "args": [
+    ">tight\n>  spaced"
+   ],
+   "kwargs": {},
+   "result": "<blockquote><p>tight spaced</p></blockquote>"
+  },
+  {
+   "name": "render_blockquote_inline",
+   "fn": "markdown.render",
+   "args": [
+    "> **bold** `code`"
+   ],
+   "kwargs": {},
+   "result": "<blockquote><p><strong>bold</strong> <code>code</code></p></blockquote>"
+  },
+  {
+   "name": "render_blockquote_then_para",
+   "fn": "markdown.render",
+   "args": [
+    "> q\nnot quote"
+   ],
+   "kwargs": {},
+   "result": "<blockquote><p>q</p></blockquote>\n<p>not quote</p>"
+  },
+  {
+   "name": "render_html_escape",
+   "fn": "markdown.render",
+   "args": [
+    "<div>raw & \"html\"</div>"
+   ],
+   "kwargs": {},
+   "result": "<p>&lt;div&gt;raw &amp; \"html\"&lt;/div&gt;</p>"
+  },
+  {
+   "name": "render_everything",
+   "fn": "markdown.render",
+   "args": [
+    "# Title\n\nIntro with **bold**, *em*, `code` and [a link](https://example.com).\n\n## Steps\n\n1. First\n2. Second\n   more\n\n- bullet\n\n> note\n\n| Col | Other |\n|-----|-------|\n| x | y |\n\n```sh\nls -la\n```\n\nEnd."
+   ],
+   "kwargs": {},
+   "result": "<h1 id=\"title\">Title</h1>\n<p>Intro with <strong>bold</strong>, <em>em</em>, <code>code</code> and <a href=\"https://example.com\">a link</a>.</p>\n<h2 id=\"steps\">Steps</h2>\n<ol><li>First</li><li>Second more</li></ol>\n<ul><li>bullet</li></ul>\n<blockquote><p>note</p></blockquote>\n<div class=\"table\"><table><thead><tr><th>Col</th><th>Other</th></tr></thead><tbody><tr><td data-label=\"Col\">x</td><td data-label=\"Other\">y</td></tr></tbody></table></div>\n<pre><code class=\"lang-sh\">ls -la</code></pre>\n<p>End.</p>"
+  },
+  {
+   "name": "render_crlf",
+   "fn": "markdown.render",
+   "args": [
+    "# Title\r\n\r\npara\r\n- a\r\n- b\r\n"
+   ],
+   "kwargs": {},
+   "result": "<h1 id=\"title\">Title</h1>\n<p>para</p>\n<ul><li>a</li><li>b</li></ul>"
+  },
+  {
+   "name": "render_trailing_spaces_blank",
+   "fn": "markdown.render",
+   "args": [
+    "a\n   \nb"
+   ],
+   "kwargs": {},
+   "result": "<p>a</p>\n<p>b</p>"
+  },
+  {
+   "name": "render_nul_bytes",
+   "fn": "markdown.render",
+   "args": [
+    "a\u0000b `c\u0000d`"
+   ],
+   "kwargs": {},
+   "result": "<p>ab <code>cd</code></p>"
+  },
+  {
+   "name": "render_file_docs/API.md",
+   "fn": "markdown.render",
+   "args": [
+    {
+     "file": "docs/API.md"
+    }
+   ],
+   "kwargs": {},
+   "input_sha256": "2cda321ac990241fbb0ca7e58bca338a64a42103ce0af31c41a53545f1155517",
+   "result_sha256": "c2d7835cafabb8cfcfc7a694a3e322ad7821e9b58735fe7a7565bd21dc63c3b1",
+   "note": "args[0] is the repo file's text; result is sha256 of the UTF-8 output"
+  },
+  {
+   "name": "render_file_docs/NEW-SERVER.md",
+   "fn": "markdown.render",
+   "args": [
+    {
+     "file": "docs/NEW-SERVER.md"
+    }
+   ],
+   "kwargs": {},
+   "input_sha256": "c215badb58697065e7d7a8c6b6e06a44d03e03258e12aafb8d3289a8afa81039",
+   "result_sha256": "27d2648629f9dc346f3f43fbd633ddb1325cc1d6e0e4bcdcae4b8adf54832dd4",
+   "note": "args[0] is the repo file's text; result is sha256 of the UTF-8 output"
+  },
+  {
+   "name": "render_file_docs/PLUGINS.md",
+   "fn": "markdown.render",
+   "args": [
+    {
+     "file": "docs/PLUGINS.md"
+    }
+   ],
+   "kwargs": {},
+   "input_sha256": "6c3af5492c11e061e91cb3ca5c3bf235a0427bae7701c0fd78ee60866888f2b2",
+   "result_sha256": "7254b88a5c78161c54a93a5a4d469940ab7a3fc4ba9659f93c84c682fd8c18d4",
+   "note": "args[0] is the repo file's text; result is sha256 of the UTF-8 output"
+  },
+  {
+   "name": "render_file_docs/PRINTERS.md",
+   "fn": "markdown.render",
+   "args": [
+    {
+     "file": "docs/PRINTERS.md"
+    }
+   ],
+   "kwargs": {},
+   "input_sha256": "8a031cf6e4c461cfe587eb51972433e2d5478063416d5c5d1026f69638037b7b",
+   "result_sha256": "2cff52680dfe1a6e7d82946d6a9bc6f59e7e7ac005f9da56034ce39044977b4a",
+   "note": "args[0] is the repo file's text; result is sha256 of the UTF-8 output"
+  },
+  {
+   "name": "render_file_docs/REPO-CONFIG.md",
+   "fn": "markdown.render",
+   "args": [
+    {
+     "file": "docs/REPO-CONFIG.md"
+    }
+   ],
+   "kwargs": {},
+   "input_sha256": "2cb0c11de085b18e0870e37f07dbe753600b947f43f8034c8fcb206939d222ba",
+   "result_sha256": "4725148b6a7dce4f2b545e2f65c08c7d55d5364c560a542a6df663d8edd2db45",
+   "note": "args[0] is the repo file's text; result is sha256 of the UTF-8 output"
+  },
+  {
+   "name": "render_file_docs/USERS.md",
+   "fn": "markdown.render",
+   "args": [
+    {
+     "file": "docs/USERS.md"
+    }
+   ],
+   "kwargs": {},
+   "input_sha256": "9ec8994b140561738e93fcb1355794fa66259c701f8928a58fe758a5fd83f754",
+   "result_sha256": "f9ad4b7c54787b111eea723a05355cc6eb86e40f012203efcaafde8516fcb9c5",
+   "note": "args[0] is the repo file's text; result is sha256 of the UTF-8 output"
+  },
+  {
+   "name": "render_file_README.md",
+   "fn": "markdown.render",
+   "args": [
+    {
+     "file": "README.md"
+    }
+   ],
+   "kwargs": {},
+   "input_sha256": "0ad007203e56b9548f9c7bd09d134f473c75e6cfa995abea33695779c09c9f24",
+   "result_sha256": "8b612b610340a7bec0de70b9078918f2f2b4ff073b7e25b7aae983f59385c3c5",
+   "note": "args[0] is the repo file's text; result is sha256 of the UTF-8 output"
+  }
+ ]
+}

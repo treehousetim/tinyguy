@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs in one window of a session's tmux session (a project copy, or a workspace): load
 # the copy's settings, start the coding agent (Claude unless another agent's id is given:
-# lib/tinyguy/agents.py), and when it exits start it again, or leave a shell in the same
+# internal/agents), and when it exits start it again, or leave a shell in the same
 # folder, so the window (and its scrollback) survives.
 #
 #   claude-shell <name> [agent]
@@ -21,7 +21,7 @@ fi
 while IFS= read -r line; do
   k=${line%%=*}
   [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] && export "$k=${line#*=}"
-done < <(PYTHONPATH="$here/lib" python3 -m tinyguy.serve env "$name" 2>/dev/null)
+done < <("$here/bin/tinyguy" serve env "$name" 2>/dev/null)
 cd "$HOME/projects/$name" || exit 1
 # This repository's Doppler token, if you've added one (its card's gear -> Doppler).
 repo_key=$(git remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/:]+)/([^/]+)$#\1__\2#; s#\.git$##') || repo_key=''   # not a repository (a group's folder)
@@ -31,18 +31,18 @@ if [ -n "$repo_key" ] && [ -r "$tf" ]; then DOPPLER_TOKEN=$(cat "$tf"); export D
 # The GitHub token for this repository: yours that covers it, else a shared one (Settings → GitHub tokens).
 gt="$HOME/.config/tinyguy/github/repo/$repo_key.token"
 if [ -n "$repo_key" ] && [ -r "$gt" ]; then GH_TOKEN=$(cat "$gt"); export GH_TOKEN; fi
-# The agent's command and its settings (agents.py), when it isn't Claude; each agent
+# The agent's command and its settings (internal/agents), when it isn't Claude; each agent
 # gets the same copy environment as Claude.
 label=Claude
 if [ "$agent" != claude ]; then
-  if ! out=$(PYTHONPATH="$here/lib" python3 -m tinyguy.agents command "$agent" 2>&1); then
+  if ! out=$("$here/bin/tinyguy" agents command "$agent" 2>&1); then
     echo "$out"
     exec bash -l
   fi
   mapfile -t cmd <<<"$out"
   while IFS='=' read -r k v; do
     [[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] && export "$k=$v"
-  done < <(PYTHONPATH="$here/lib" python3 -m tinyguy.agents env "$agent" 2>/dev/null)
+  done < <("$here/bin/tinyguy" agents env "$agent" 2>/dev/null)
   label=$agent
 fi
 printf '\033]0;%s · %s\007' "$agent" "$name"
@@ -54,7 +54,7 @@ want_shell=0
 trap 'want_shell=1' INT
 # Remote Control: on while ~/.config/tinyguy/rc/<name> exists
 # (the dashboard's switch). Named tg-<account>-<copy or group>, at most 64 characters
-# (lib/tinyguy/remotecontrol.py session_name makes the same one), so each person's
+# (internal/remotecontrol SessionName makes the same one), so each person's
 # copies have names of their own in the Claude app: tg-tim-shop, tg-ana-shop-2. The
 # name is given when Claude starts; a running Claude keeps the name it started with.
 rc_args() {
@@ -71,7 +71,7 @@ while true; do
   # restart after a pull sees a changed file. (Every agent gets TINYGUY_CHECKS, above.)
   sp=()
   if [ "$agent" = claude ]; then
-    prompt=$(PYTHONPATH="$here/lib" python3 -m tinyguy.serve prompt "$name" 2>/dev/null) || prompt=''
+    prompt=$("$here/bin/tinyguy" serve prompt "$name" 2>/dev/null) || prompt=''
     [ -n "$prompt" ] && sp=(--append-system-prompt "$prompt")
   fi
   started=$(date +%s)

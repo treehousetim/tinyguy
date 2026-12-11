@@ -1,0 +1,3419 @@
+{
+ "module": "tinyguy.remotecontrol",
+ "note": "u_facts / _rc_process / _pointer / _read_typed with fakes. setup.fakes: windows_facts = tmux list-windows output (session, window, activity, pane pid), procs = {pid: [ppid, start ticks]}, argv = {pid: argv}, boot = boot time, SC_CLK_TCK = 100. Paths with $KEY(projects/web) are folder_key(realpath(<home>/projects/web)). result.return is the function's answer; tmux_calls the commands run.",
+ "cases": [
+  {
+   "name": "u_facts full",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web",
+     "api",
+     "g",
+     "off"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "dirs": [
+     "projects/web"
+    ],
+    "keyed_files": {
+     ".claude/projects/$KEY(projects/web)/bridge-pointer.json": "{\"sessionId\": \"cse_01W\", \"environmentId\": \"e\", \"source\": \"repl\", \"pid\": 300}"
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": 900050
+      },
+      "pointer": {
+       "session_id": "cse_01W",
+       "pid": 300
+      }
+     },
+     "api": {
+      "on": true,
+      "activity": 500
+     },
+     "g": {
+      "on": true
+     },
+     "off": {
+      "on": false
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts nothing on reads nothing",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "off",
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {},
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "off": {
+      "on": false
+     },
+     "web": {
+      "on": false
+     }
+    },
+    "tmux_calls": [],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts no names",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {},
+    "tmux_calls": [],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts tmux fails",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000,
+     "windows_rc": 1
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts tmux missing",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000,
+     "tmux_error": true
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts mark is a folder not a file",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "dirs": [
+     ".config/tinyguy/rc/web"
+    ],
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": false
+     }
+    },
+    "tmux_calls": [],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts typed title wins for same pid",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": "",
+     ".config/tinyguy/rc-titles.json": "{\"web\": {\"pid\": 300, \"title\": \"typed \\u00b7 web\"}}"
+    },
+    "dirs": [
+     "projects/web"
+    ],
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "typed · web",
+       "started": 900050
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": "{\"web\": {\"pid\": 300, \"title\": \"typed \\u00b7 web\"}}"
+   }
+  },
+  {
+   "name": "u_facts typed title for another pid ignored",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": "",
+     ".config/tinyguy/rc-titles.json": "{\"web\": {\"pid\": 9, \"title\": \"old\"}}"
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": 900050
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": "{\"web\": {\"pid\": 9, \"title\": \"old\"}}"
+   }
+  },
+  {
+   "name": "u_facts typed title not a string ignored",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": "",
+     ".config/tinyguy/rc-titles.json": "{\"web\": {\"pid\": 300, \"title\": 5}}"
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": 900050
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": "{\"web\": {\"pid\": 300, \"title\": 5}}"
+   }
+  },
+  {
+   "name": "u_facts no boot time: started null",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 0
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": null
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts bad window lines skipped",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web",
+     "api"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\tx\t100\nclaude-web\tclaude\t1\nclaude-api\tclaude\t5\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true
+     },
+     "api": {
+      "on": true,
+      "activity": 5
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts later window line wins",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t1\t200\nclaude-web\tclaude\t2\t100\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 2,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": 900050
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts dotted name session",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web.v2"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web.v2": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web_v2\tclaude\t7\t100\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web.v2": {
+      "on": true,
+      "activity": 7,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": 900050
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts deeper rc process (grandchild), --rc=",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "110": [
+       100,
+       1
+      ],
+      "300": [
+       110,
+       250
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash"
+      ],
+      "110": [
+       "node",
+       "x"
+      ],
+      "300": [
+       "claude",
+       "--rc=deep"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "deep",
+       "started": 900002
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts pane process itself has --rc: not counted",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ]
+     },
+     "argv": {
+      "100": [
+       "claude",
+       "--remote-control",
+       "x"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts lowest child pid searched first",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "302": [
+       100,
+       1
+      ],
+      "301": [
+       100,
+       2
+      ]
+     },
+     "argv": {
+      "302": [
+       "claude",
+       "--rc",
+       "b"
+      ],
+      "301": [
+       "claude",
+       "--rc",
+       "a"
+      ]
+     },
+     "boot": 900000
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 301,
+       "session_name": "a",
+       "started": 900000
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts pointer pid not int",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "dirs": [
+     "projects/web"
+    ],
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    },
+    "keyed_files": {
+     ".claude/projects/$KEY(projects/web)/bridge-pointer.json": "{\"sessionId\": \"cse_1\", \"pid\": true}"
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": 900050
+      },
+      "pointer": {
+       "session_id": "cse_1",
+       "pid": null
+      }
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts pointer without sessionId",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "dirs": [
+     "projects/web"
+    ],
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    },
+    "keyed_files": {
+     ".claude/projects/$KEY(projects/web)/bridge-pointer.json": "{\"pid\": 300}"
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": 900050
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts pointer bad json",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "dirs": [
+     "projects/web"
+    ],
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    },
+    "keyed_files": {
+     ".claude/projects/$KEY(projects/web)/bridge-pointer.json": "{nope"
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": 900050
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "u_facts pointer list json",
+   "fn": "remotecontrol.u_facts",
+   "args": [
+    "$HOME",
+    [
+     "web"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc/web": "",
+     ".config/tinyguy/rc/api": "",
+     ".config/tinyguy/rc/g": ""
+    },
+    "dirs": [
+     "projects/web"
+    ],
+    "fakes": {
+     "windows_facts": "claude-web\tclaude\t990\t100\nclaude-web\tcodex\t991\t101\nclaude-api\tclaude\t500\t200\n",
+     "procs": {
+      "100": [
+       1,
+       0
+      ],
+      "300": [
+       100,
+       5000
+      ],
+      "200": [
+       1,
+       0
+      ],
+      "301": [
+       200,
+       10
+      ]
+     },
+     "argv": {
+      "100": [
+       "bash",
+       "claude-shell",
+       "web"
+      ],
+      "300": [
+       "claude",
+       "--continue",
+       "--remote-control",
+       "tg-x-web"
+      ],
+      "200": [
+       "bash",
+       "claude-shell",
+       "api"
+      ],
+      "301": [
+       "sleep",
+       "3"
+      ]
+     },
+     "boot": 900000
+    },
+    "keyed_files": {
+     ".claude/projects/$KEY(projects/web)/bridge-pointer.json": "[1]"
+    }
+   },
+   "result": {
+    "return": {
+     "web": {
+      "on": true,
+      "activity": 990,
+      "process": {
+       "pid": 300,
+       "session_name": "tg-x-web",
+       "started": 900050
+      },
+      "pointer": {}
+     }
+    },
+    "tmux_calls": [
+     [
+      "tmux",
+      "list-windows",
+      "-a",
+      "-F",
+      "#{session_name}\t#{window_name}\t#{window_activity}\t#{pane_pid}"
+     ]
+    ],
+    "typed_after": null
+   }
+  },
+  {
+   "name": "_rc_process child",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    100,
+    "$PROCS",
+    900000,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "100": [
+      1,
+      0
+     ],
+     "300": [
+      100,
+      5000
+     ]
+    },
+    "argv": {
+     "300": [
+      "claude",
+      "--remote-control",
+      "s"
+     ]
+    }
+   },
+   "result": {
+    "pid": 300,
+    "session_name": "s",
+    "started": 900050
+   }
+  },
+  {
+   "name": "_rc_process none",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    100,
+    "$PROCS",
+    900000,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "100": [
+      1,
+      0
+     ],
+     "300": [
+      100,
+      5
+     ]
+    },
+    "argv": {
+     "300": [
+      "sleep"
+     ]
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "_rc_process pane missing from procs",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    100,
+    "$PROCS",
+    1,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "300": [
+      100,
+      5
+     ]
+    },
+    "argv": {
+     "300": [
+      "claude",
+      "--rc",
+      "s"
+     ]
+    }
+   },
+   "result": {
+    "pid": 300,
+    "session_name": "s",
+    "started": 1
+   }
+  },
+  {
+   "name": "_rc_process no boot",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    100,
+    "$PROCS",
+    0,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "100": [
+      1,
+      0
+     ],
+     "300": [
+      100,
+      5000
+     ]
+    },
+    "argv": {
+     "300": [
+      "claude",
+      "--rc",
+      "s"
+     ]
+    }
+   },
+   "result": {
+    "pid": 300,
+    "session_name": "s",
+    "started": null
+   }
+  },
+  {
+   "name": "_rc_process arg is argv[0] not counted",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    100,
+    "$PROCS",
+    1,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "100": [
+      1,
+      0
+     ],
+     "300": [
+      100,
+      5
+     ]
+    },
+    "argv": {
+     "300": [
+      "--rc",
+      "s"
+     ]
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "_rc_process bfs order",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    1,
+    "$PROCS",
+    1,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "1": [
+      0,
+      0
+     ],
+     "2": [
+      1,
+      0
+     ],
+     "3": [
+      1,
+      0
+     ],
+     "4": [
+      2,
+      0
+     ],
+     "5": [
+      3,
+      0
+     ]
+    },
+    "argv": {
+     "4": [
+      "c",
+      "--rc",
+      "deep-2"
+     ],
+     "3": [
+      "c",
+      "--rc",
+      "shallow"
+     ]
+    }
+   },
+   "result": {
+    "pid": 3,
+    "session_name": "shallow",
+    "started": 1
+   }
+  },
+  {
+   "name": "_rc_process cycle",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    1,
+    "$PROCS",
+    1,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "1": [
+      2,
+      0
+     ],
+     "2": [
+      1,
+      0
+     ]
+    },
+    "argv": {}
+   },
+   "result": {}
+  },
+  {
+   "name": "_rc_process empty name",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    1,
+    "$PROCS",
+    10,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "1": [
+      0,
+      0
+     ],
+     "2": [
+      1,
+      0
+     ]
+    },
+    "argv": {
+     "2": [
+      "c",
+      "--remote-control"
+     ]
+    }
+   },
+   "result": {
+    "pid": 2,
+    "session_name": "",
+    "started": 10
+   }
+  },
+  {
+   "name": "_rc_process floor ticks",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    1,
+    "$PROCS",
+    10,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "1": [
+      0,
+      0
+     ],
+     "2": [
+      1,
+      199
+     ]
+    },
+    "argv": {
+     "2": [
+      "c",
+      "--rc",
+      "x"
+     ]
+    }
+   },
+   "result": {
+    "pid": 2,
+    "session_name": "x",
+    "started": 11
+   }
+  },
+  {
+   "name": "_rc_process stops after 64",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    1,
+    "$PROCS",
+    1,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "1": [
+      0,
+      0
+     ],
+     "2": [
+      1,
+      0
+     ],
+     "3": [
+      2,
+      0
+     ],
+     "4": [
+      3,
+      0
+     ],
+     "5": [
+      4,
+      0
+     ],
+     "6": [
+      5,
+      0
+     ],
+     "7": [
+      6,
+      0
+     ],
+     "8": [
+      7,
+      0
+     ],
+     "9": [
+      8,
+      0
+     ],
+     "10": [
+      9,
+      0
+     ],
+     "11": [
+      10,
+      0
+     ],
+     "12": [
+      11,
+      0
+     ],
+     "13": [
+      12,
+      0
+     ],
+     "14": [
+      13,
+      0
+     ],
+     "15": [
+      14,
+      0
+     ],
+     "16": [
+      15,
+      0
+     ],
+     "17": [
+      16,
+      0
+     ],
+     "18": [
+      17,
+      0
+     ],
+     "19": [
+      18,
+      0
+     ],
+     "20": [
+      19,
+      0
+     ],
+     "21": [
+      20,
+      0
+     ],
+     "22": [
+      21,
+      0
+     ],
+     "23": [
+      22,
+      0
+     ],
+     "24": [
+      23,
+      0
+     ],
+     "25": [
+      24,
+      0
+     ],
+     "26": [
+      25,
+      0
+     ],
+     "27": [
+      26,
+      0
+     ],
+     "28": [
+      27,
+      0
+     ],
+     "29": [
+      28,
+      0
+     ],
+     "30": [
+      29,
+      0
+     ],
+     "31": [
+      30,
+      0
+     ],
+     "32": [
+      31,
+      0
+     ],
+     "33": [
+      32,
+      0
+     ],
+     "34": [
+      33,
+      0
+     ],
+     "35": [
+      34,
+      0
+     ],
+     "36": [
+      35,
+      0
+     ],
+     "37": [
+      36,
+      0
+     ],
+     "38": [
+      37,
+      0
+     ],
+     "39": [
+      38,
+      0
+     ],
+     "40": [
+      39,
+      0
+     ],
+     "41": [
+      40,
+      0
+     ],
+     "42": [
+      41,
+      0
+     ],
+     "43": [
+      42,
+      0
+     ],
+     "44": [
+      43,
+      0
+     ],
+     "45": [
+      44,
+      0
+     ],
+     "46": [
+      45,
+      0
+     ],
+     "47": [
+      46,
+      0
+     ],
+     "48": [
+      47,
+      0
+     ],
+     "49": [
+      48,
+      0
+     ],
+     "50": [
+      49,
+      0
+     ],
+     "51": [
+      50,
+      0
+     ],
+     "52": [
+      51,
+      0
+     ],
+     "53": [
+      52,
+      0
+     ],
+     "54": [
+      53,
+      0
+     ],
+     "55": [
+      54,
+      0
+     ],
+     "56": [
+      55,
+      0
+     ],
+     "57": [
+      56,
+      0
+     ],
+     "58": [
+      57,
+      0
+     ],
+     "59": [
+      58,
+      0
+     ],
+     "60": [
+      59,
+      0
+     ],
+     "61": [
+      60,
+      0
+     ],
+     "62": [
+      61,
+      0
+     ],
+     "63": [
+      62,
+      0
+     ],
+     "64": [
+      63,
+      0
+     ],
+     "65": [
+      64,
+      0
+     ],
+     "66": [
+      65,
+      0
+     ],
+     "67": [
+      66,
+      0
+     ],
+     "68": [
+      67,
+      0
+     ],
+     "69": [
+      68,
+      0
+     ],
+     "70": [
+      69,
+      0
+     ],
+     "71": [
+      70,
+      0
+     ],
+     "72": [
+      71,
+      0
+     ],
+     "73": [
+      72,
+      0
+     ],
+     "74": [
+      73,
+      0
+     ],
+     "75": [
+      74,
+      0
+     ],
+     "76": [
+      75,
+      0
+     ],
+     "77": [
+      76,
+      0
+     ],
+     "78": [
+      77,
+      0
+     ],
+     "79": [
+      78,
+      0
+     ]
+    },
+    "argv": {
+     "79": [
+      "c",
+      "--rc",
+      "far"
+     ]
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "_rc_process within 64",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    1,
+    "$PROCS",
+    1,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "1": [
+      0,
+      0
+     ],
+     "2": [
+      1,
+      0
+     ],
+     "3": [
+      2,
+      0
+     ],
+     "4": [
+      3,
+      0
+     ],
+     "5": [
+      4,
+      0
+     ],
+     "6": [
+      5,
+      0
+     ],
+     "7": [
+      6,
+      0
+     ],
+     "8": [
+      7,
+      0
+     ],
+     "9": [
+      8,
+      0
+     ],
+     "10": [
+      9,
+      0
+     ],
+     "11": [
+      10,
+      0
+     ],
+     "12": [
+      11,
+      0
+     ],
+     "13": [
+      12,
+      0
+     ],
+     "14": [
+      13,
+      0
+     ],
+     "15": [
+      14,
+      0
+     ],
+     "16": [
+      15,
+      0
+     ],
+     "17": [
+      16,
+      0
+     ],
+     "18": [
+      17,
+      0
+     ],
+     "19": [
+      18,
+      0
+     ],
+     "20": [
+      19,
+      0
+     ],
+     "21": [
+      20,
+      0
+     ],
+     "22": [
+      21,
+      0
+     ],
+     "23": [
+      22,
+      0
+     ],
+     "24": [
+      23,
+      0
+     ],
+     "25": [
+      24,
+      0
+     ],
+     "26": [
+      25,
+      0
+     ],
+     "27": [
+      26,
+      0
+     ],
+     "28": [
+      27,
+      0
+     ],
+     "29": [
+      28,
+      0
+     ],
+     "30": [
+      29,
+      0
+     ],
+     "31": [
+      30,
+      0
+     ],
+     "32": [
+      31,
+      0
+     ],
+     "33": [
+      32,
+      0
+     ],
+     "34": [
+      33,
+      0
+     ],
+     "35": [
+      34,
+      0
+     ],
+     "36": [
+      35,
+      0
+     ],
+     "37": [
+      36,
+      0
+     ],
+     "38": [
+      37,
+      0
+     ],
+     "39": [
+      38,
+      0
+     ],
+     "40": [
+      39,
+      0
+     ],
+     "41": [
+      40,
+      0
+     ],
+     "42": [
+      41,
+      0
+     ],
+     "43": [
+      42,
+      0
+     ],
+     "44": [
+      43,
+      0
+     ],
+     "45": [
+      44,
+      0
+     ],
+     "46": [
+      45,
+      0
+     ],
+     "47": [
+      46,
+      0
+     ],
+     "48": [
+      47,
+      0
+     ],
+     "49": [
+      48,
+      0
+     ],
+     "50": [
+      49,
+      0
+     ],
+     "51": [
+      50,
+      0
+     ],
+     "52": [
+      51,
+      0
+     ],
+     "53": [
+      52,
+      0
+     ],
+     "54": [
+      53,
+      0
+     ],
+     "55": [
+      54,
+      0
+     ],
+     "56": [
+      55,
+      0
+     ],
+     "57": [
+      56,
+      0
+     ],
+     "58": [
+      57,
+      0
+     ],
+     "59": [
+      58,
+      0
+     ],
+     "60": [
+      59,
+      0
+     ],
+     "61": [
+      60,
+      0
+     ],
+     "62": [
+      61,
+      0
+     ],
+     "63": [
+      62,
+      0
+     ],
+     "64": [
+      63,
+      0
+     ],
+     "65": [
+      64,
+      0
+     ],
+     "66": [
+      65,
+      0
+     ],
+     "67": [
+      66,
+      0
+     ],
+     "68": [
+      67,
+      0
+     ],
+     "69": [
+      68,
+      0
+     ],
+     "70": [
+      69,
+      0
+     ],
+     "71": [
+      70,
+      0
+     ],
+     "72": [
+      71,
+      0
+     ],
+     "73": [
+      72,
+      0
+     ],
+     "74": [
+      73,
+      0
+     ],
+     "75": [
+      74,
+      0
+     ],
+     "76": [
+      75,
+      0
+     ],
+     "77": [
+      76,
+      0
+     ],
+     "78": [
+      77,
+      0
+     ],
+     "79": [
+      78,
+      0
+     ]
+    },
+    "argv": {
+     "50": [
+      "c",
+      "--rc",
+      "near"
+     ]
+    }
+   },
+   "result": {
+    "pid": 50,
+    "session_name": "near",
+    "started": 1
+   }
+  },
+  {
+   "name": "_rc_process at 65th",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    1,
+    "$PROCS",
+    1,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "1": [
+      0,
+      0
+     ],
+     "2": [
+      1,
+      0
+     ],
+     "3": [
+      2,
+      0
+     ],
+     "4": [
+      3,
+      0
+     ],
+     "5": [
+      4,
+      0
+     ],
+     "6": [
+      5,
+      0
+     ],
+     "7": [
+      6,
+      0
+     ],
+     "8": [
+      7,
+      0
+     ],
+     "9": [
+      8,
+      0
+     ],
+     "10": [
+      9,
+      0
+     ],
+     "11": [
+      10,
+      0
+     ],
+     "12": [
+      11,
+      0
+     ],
+     "13": [
+      12,
+      0
+     ],
+     "14": [
+      13,
+      0
+     ],
+     "15": [
+      14,
+      0
+     ],
+     "16": [
+      15,
+      0
+     ],
+     "17": [
+      16,
+      0
+     ],
+     "18": [
+      17,
+      0
+     ],
+     "19": [
+      18,
+      0
+     ],
+     "20": [
+      19,
+      0
+     ],
+     "21": [
+      20,
+      0
+     ],
+     "22": [
+      21,
+      0
+     ],
+     "23": [
+      22,
+      0
+     ],
+     "24": [
+      23,
+      0
+     ],
+     "25": [
+      24,
+      0
+     ],
+     "26": [
+      25,
+      0
+     ],
+     "27": [
+      26,
+      0
+     ],
+     "28": [
+      27,
+      0
+     ],
+     "29": [
+      28,
+      0
+     ],
+     "30": [
+      29,
+      0
+     ],
+     "31": [
+      30,
+      0
+     ],
+     "32": [
+      31,
+      0
+     ],
+     "33": [
+      32,
+      0
+     ],
+     "34": [
+      33,
+      0
+     ],
+     "35": [
+      34,
+      0
+     ],
+     "36": [
+      35,
+      0
+     ],
+     "37": [
+      36,
+      0
+     ],
+     "38": [
+      37,
+      0
+     ],
+     "39": [
+      38,
+      0
+     ],
+     "40": [
+      39,
+      0
+     ],
+     "41": [
+      40,
+      0
+     ],
+     "42": [
+      41,
+      0
+     ],
+     "43": [
+      42,
+      0
+     ],
+     "44": [
+      43,
+      0
+     ],
+     "45": [
+      44,
+      0
+     ],
+     "46": [
+      45,
+      0
+     ],
+     "47": [
+      46,
+      0
+     ],
+     "48": [
+      47,
+      0
+     ],
+     "49": [
+      48,
+      0
+     ],
+     "50": [
+      49,
+      0
+     ],
+     "51": [
+      50,
+      0
+     ],
+     "52": [
+      51,
+      0
+     ],
+     "53": [
+      52,
+      0
+     ],
+     "54": [
+      53,
+      0
+     ],
+     "55": [
+      54,
+      0
+     ],
+     "56": [
+      55,
+      0
+     ],
+     "57": [
+      56,
+      0
+     ],
+     "58": [
+      57,
+      0
+     ],
+     "59": [
+      58,
+      0
+     ],
+     "60": [
+      59,
+      0
+     ],
+     "61": [
+      60,
+      0
+     ],
+     "62": [
+      61,
+      0
+     ],
+     "63": [
+      62,
+      0
+     ],
+     "64": [
+      63,
+      0
+     ],
+     "65": [
+      64,
+      0
+     ],
+     "66": [
+      65,
+      0
+     ],
+     "67": [
+      66,
+      0
+     ],
+     "68": [
+      67,
+      0
+     ],
+     "69": [
+      68,
+      0
+     ],
+     "70": [
+      69,
+      0
+     ],
+     "71": [
+      70,
+      0
+     ],
+     "72": [
+      71,
+      0
+     ],
+     "73": [
+      72,
+      0
+     ],
+     "74": [
+      73,
+      0
+     ],
+     "75": [
+      74,
+      0
+     ],
+     "76": [
+      75,
+      0
+     ],
+     "77": [
+      76,
+      0
+     ],
+     "78": [
+      77,
+      0
+     ],
+     "79": [
+      78,
+      0
+     ]
+    },
+    "argv": {
+     "65": [
+      "c",
+      "--rc",
+      "edge65"
+     ]
+    }
+   },
+   "result": {
+    "pid": 65,
+    "session_name": "edge65",
+    "started": 1
+   }
+  },
+  {
+   "name": "_rc_process at 66th",
+   "fn": "remotecontrol._rc_process",
+   "args": [
+    1,
+    "$PROCS",
+    1,
+    100
+   ],
+   "kwargs": {},
+   "setup": {
+    "procs": {
+     "1": [
+      0,
+      0
+     ],
+     "2": [
+      1,
+      0
+     ],
+     "3": [
+      2,
+      0
+     ],
+     "4": [
+      3,
+      0
+     ],
+     "5": [
+      4,
+      0
+     ],
+     "6": [
+      5,
+      0
+     ],
+     "7": [
+      6,
+      0
+     ],
+     "8": [
+      7,
+      0
+     ],
+     "9": [
+      8,
+      0
+     ],
+     "10": [
+      9,
+      0
+     ],
+     "11": [
+      10,
+      0
+     ],
+     "12": [
+      11,
+      0
+     ],
+     "13": [
+      12,
+      0
+     ],
+     "14": [
+      13,
+      0
+     ],
+     "15": [
+      14,
+      0
+     ],
+     "16": [
+      15,
+      0
+     ],
+     "17": [
+      16,
+      0
+     ],
+     "18": [
+      17,
+      0
+     ],
+     "19": [
+      18,
+      0
+     ],
+     "20": [
+      19,
+      0
+     ],
+     "21": [
+      20,
+      0
+     ],
+     "22": [
+      21,
+      0
+     ],
+     "23": [
+      22,
+      0
+     ],
+     "24": [
+      23,
+      0
+     ],
+     "25": [
+      24,
+      0
+     ],
+     "26": [
+      25,
+      0
+     ],
+     "27": [
+      26,
+      0
+     ],
+     "28": [
+      27,
+      0
+     ],
+     "29": [
+      28,
+      0
+     ],
+     "30": [
+      29,
+      0
+     ],
+     "31": [
+      30,
+      0
+     ],
+     "32": [
+      31,
+      0
+     ],
+     "33": [
+      32,
+      0
+     ],
+     "34": [
+      33,
+      0
+     ],
+     "35": [
+      34,
+      0
+     ],
+     "36": [
+      35,
+      0
+     ],
+     "37": [
+      36,
+      0
+     ],
+     "38": [
+      37,
+      0
+     ],
+     "39": [
+      38,
+      0
+     ],
+     "40": [
+      39,
+      0
+     ],
+     "41": [
+      40,
+      0
+     ],
+     "42": [
+      41,
+      0
+     ],
+     "43": [
+      42,
+      0
+     ],
+     "44": [
+      43,
+      0
+     ],
+     "45": [
+      44,
+      0
+     ],
+     "46": [
+      45,
+      0
+     ],
+     "47": [
+      46,
+      0
+     ],
+     "48": [
+      47,
+      0
+     ],
+     "49": [
+      48,
+      0
+     ],
+     "50": [
+      49,
+      0
+     ],
+     "51": [
+      50,
+      0
+     ],
+     "52": [
+      51,
+      0
+     ],
+     "53": [
+      52,
+      0
+     ],
+     "54": [
+      53,
+      0
+     ],
+     "55": [
+      54,
+      0
+     ],
+     "56": [
+      55,
+      0
+     ],
+     "57": [
+      56,
+      0
+     ],
+     "58": [
+      57,
+      0
+     ],
+     "59": [
+      58,
+      0
+     ],
+     "60": [
+      59,
+      0
+     ],
+     "61": [
+      60,
+      0
+     ],
+     "62": [
+      61,
+      0
+     ],
+     "63": [
+      62,
+      0
+     ],
+     "64": [
+      63,
+      0
+     ],
+     "65": [
+      64,
+      0
+     ],
+     "66": [
+      65,
+      0
+     ],
+     "67": [
+      66,
+      0
+     ],
+     "68": [
+      67,
+      0
+     ],
+     "69": [
+      68,
+      0
+     ],
+     "70": [
+      69,
+      0
+     ],
+     "71": [
+      70,
+      0
+     ],
+     "72": [
+      71,
+      0
+     ],
+     "73": [
+      72,
+      0
+     ],
+     "74": [
+      73,
+      0
+     ],
+     "75": [
+      74,
+      0
+     ],
+     "76": [
+      75,
+      0
+     ],
+     "77": [
+      76,
+      0
+     ],
+     "78": [
+      77,
+      0
+     ],
+     "79": [
+      78,
+      0
+     ]
+    },
+    "argv": {
+     "66": [
+      "c",
+      "--rc",
+      "edge66"
+     ]
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "_read_typed missing",
+   "fn": "remotecontrol._read_typed",
+   "args": [
+    "$HOME"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {}
+  },
+  {
+   "name": "_read_typed ok",
+   "fn": "remotecontrol._read_typed",
+   "args": [
+    "$HOME"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc-titles.json": "{\"web\": {\"pid\": 1, \"title\": \"t\"}}"
+    }
+   },
+   "result": {
+    "web": {
+     "pid": 1,
+     "title": "t"
+    }
+   }
+  },
+  {
+   "name": "_read_typed not dict",
+   "fn": "remotecontrol._read_typed",
+   "args": [
+    "$HOME"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc-titles.json": "[1]"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "_read_typed bad json",
+   "fn": "remotecontrol._read_typed",
+   "args": [
+    "$HOME"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc-titles.json": "{"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "_read_typed non-dict entries dropped",
+   "fn": "remotecontrol._read_typed",
+   "args": [
+    "$HOME"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".config/tinyguy/rc-titles.json": "{\"a\": 1, \"b\": {\"x\": 1}, \"c\": \"s\"}"
+    }
+   },
+   "result": {
+    "b": {
+     "x": 1
+    }
+   }
+  },
+  {
+   "name": "_write_typed format",
+   "fn": "remotecontrol._write_typed",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "pid": 3,
+      "title": "é · x"
+     },
+     "a": {
+      "title": "t",
+      "pid": 1
+     }
+    }
+   ],
+   "kwargs": {},
+   "result": "{\n \"a\": {\n  \"pid\": 1,\n  \"title\": \"t\"\n },\n \"web\": {\n  \"pid\": 3,\n  \"title\": \"é · x\"\n }\n}",
+   "note": "result is the file's text after the write"
+  }
+ ]
+}

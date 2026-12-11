@@ -1,0 +1,367 @@
+{
+ "module": "tinyguy.remotecontrol",
+ "note": "spec(lst, machine). setup.list_json is the person's list file text, parsed with lists.parse(text, 'pat') into the PersonalList passed as lst.",
+ "cases": [
+  {
+   "name": "spec empty",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "example"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [], \"groups\": []}"
+   },
+   "result": {}
+  },
+  {
+   "name": "spec one copy",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "example"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"groups\": []}"
+   },
+   "result": {
+    "web": {
+     "kind": "copy",
+     "parts": [
+      "example",
+      "web",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec copy rc_name",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "example"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\", \"rc_name\": \"fix-login\"}], \"groups\": []}"
+   },
+   "result": {
+    "web": {
+     "kind": "copy",
+     "parts": [
+      "example",
+      "web",
+      "fix-login"
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec repo_names",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "example"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"groups\": [], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "web": {
+     "kind": "copy",
+     "parts": [
+      "example",
+      "site",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec repo_names other case",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "m"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"Acme/Web\"}], \"groups\": [], \"repo_names\": {\"acme/web\": \"site\"}}"
+   },
+   "result": {
+    "web": {
+     "kind": "copy",
+     "parts": [
+      "m",
+      "site",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec repo_names empty value",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "m"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"groups\": [], \"repo_names\": {\"acme/web\": \"\"}}"
+   },
+   "result": {
+    "web": {
+     "kind": "copy",
+     "parts": [
+      "m",
+      "web",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec group label",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "example"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"api\", \"repo\": \"acme/api\"}], \"groups\": [{\"name\": \"g\", \"label\": \"Shop\", \"copies\": [\"web\", \"api\"]}]}"
+   },
+   "result": {
+    "g": {
+     "kind": "group",
+     "parts": [
+      "example",
+      "Shop",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec group rc_name",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "example"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"groups\": [{\"name\": \"g\", \"label\": \"Shop\", \"copies\": [\"web\"], \"rc_name\": \"shop rc\"}]}"
+   },
+   "result": {
+    "g": {
+     "kind": "group",
+     "parts": [
+      "example",
+      "shop rc",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec group no label",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "m"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"groups\": [{\"name\": \"g\", \"copies\": [\"web\"]}]}"
+   },
+   "result": {
+    "g": {
+     "kind": "group",
+     "parts": [
+      "m",
+      "g",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec group at first member's position",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "m"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"o/a\"}, {\"name\": \"b\", \"repo\": \"o/b\"}, {\"name\": \"c\", \"repo\": \"o/c\"}, {\"name\": \"d\", \"repo\": \"o/d\"}], \"groups\": [{\"name\": \"g\", \"label\": \"G\", \"copies\": [\"c\", \"b\"]}]}"
+   },
+   "result": {
+    "a": {
+     "kind": "copy",
+     "parts": [
+      "m",
+      "a",
+      ""
+     ]
+    },
+    "g": {
+     "kind": "group",
+     "parts": [
+      "m",
+      "G",
+      ""
+     ]
+    },
+    "d": {
+     "kind": "copy",
+     "parts": [
+      "m",
+      "d",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec two groups",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "m"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"a\", \"repo\": \"o/a\"}, {\"name\": \"b\", \"repo\": \"o/b\"}, {\"name\": \"c\", \"repo\": \"o/c\"}], \"groups\": [{\"name\": \"g2\", \"label\": \"Two\", \"copies\": [\"c\"]}, {\"name\": \"g1\", \"label\": \"One\", \"copies\": [\"a\"]}]}"
+   },
+   "result": {
+    "g1": {
+     "kind": "group",
+     "parts": [
+      "m",
+      "One",
+      ""
+     ]
+    },
+    "b": {
+     "kind": "copy",
+     "parts": [
+      "m",
+      "b",
+      ""
+     ]
+    },
+    "g2": {
+     "kind": "group",
+     "parts": [
+      "m",
+      "Two",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec empty machine",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}], \"groups\": []}"
+   },
+   "result": {
+    "web": {
+     "kind": "copy",
+     "parts": [
+      "",
+      "web",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec rc_name whitespace kept as in file",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "m"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\", \"rc_name\": \"  a   b \"}], \"groups\": []}"
+   },
+   "result": {
+    "web": {
+     "kind": "copy",
+     "parts": [
+      "m",
+      "web",
+      "  a   b "
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec removed copy still listed",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "m"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\", \"removed_at\": 5}], \"groups\": []}"
+   },
+   "result": {
+    "web": {
+     "kind": "copy",
+     "parts": [
+      "m",
+      "web",
+      ""
+     ]
+    }
+   }
+  },
+  {
+   "name": "spec two copies same repo",
+   "fn": "remotecontrol.spec",
+   "args": [
+    "$LIST",
+    "m"
+   ],
+   "kwargs": {},
+   "setup": {
+    "list_json": "{\"version\": 1, \"copies\": [{\"name\": \"web\", \"repo\": \"acme/web\"}, {\"name\": \"web2\", \"repo\": \"acme/web\", \"rc_name\": \"b2\"}], \"groups\": [], \"repo_names\": {\"acme/web\": \"W\"}}"
+   },
+   "result": {
+    "web": {
+     "kind": "copy",
+     "parts": [
+      "m",
+      "W",
+      ""
+     ]
+    },
+    "web2": {
+     "kind": "copy",
+     "parts": [
+      "m",
+      "W",
+      "b2"
+     ]
+    }
+   }
+  }
+ ]
+}

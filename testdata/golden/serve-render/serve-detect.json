@@ -1,0 +1,3959 @@
+{
+ "module": "lib/tinyguy/serve.py (detect, the rules, describe, options)",
+ "conventions": {
+  "args": "JSON values; {\"$environ\": true} is the process environment (a dict: CONVENTIONS.process, with PATH as setup makes it); {\"$str\": s} is s with $COPY, $HOME, $TMP expanded; {\"$path\": s} is a pathlib.Path (s with $COPY, $HOME, $TMP expanded); {\"$recipe\": fields} is serve.Recipe(**fields); {\"$entry\": fields} is errorlog.Entry(**fields); {\"$config\": raw} is config.parse(raw); {\"$workspace\": {name, label?, members: [copy names], formerly?, catalog?}} is a config.Workspace whose members are Project(name, 'owner/<name>', name)",
+  "paths": "$HOME is the case's home folder (emptied before each case), $COPY is $HOME/projects/<setup.copy or 'web'> (created unless setup.copy_exists is false), $TMP the hermetic temporary folder (tests/hermetic.py sets every TINYGUY_* path under it: seed folder $TMP/seed, lists $TMP/lists), $REPO the repository; config.PROJECTS_DIR is $HOME/projects. Paths in results, messages and output are written with these names.",
+  "setup": "files: {path under $COPY: text}; home_files / tmp_files: under $HOME / $TMP; dirs / home_dirs / tmp_dirs: folders; exec: files made executable; symlinks / home_symlinks: {path: target} ($COPY/$HOME/$TMP expanded in texts and targets); docker: a fake `docker` is the only program on PATH: `... config ...` prints setup.docker.config as JSON, `ps` prints .ps, `compose logs` prints .logs (or .logs_error on stderr, exit 1), `info` exits .info_rc (default 0); fake_bins: {name: exit code} programs on PATH; config_file: TINYGUY_CONFIG's text; list: the running account's list file ($TMP/lists/alice.json); env: extra environment. Without docker/fake_bins PATH holds no programs (no docker, systemctl, tmux, setfacl, bash, node, doppler).",
+  "process": "the process environment is only HOME, PATH, USER=alice and tests/hermetic.py's TINYGUY_* paths (plus setup.env / TINYGUY_CONFIG); the running account is alice.",
+  "results": "result: the return value JSON-encoded (dataclasses as dicts, tuples as lists, Paths as strings, sets sorted); error: the exception's type and str(); SystemExit: its code and message; stdout/stderr: what was printed; after: the folder trees named by observe (home=$HOME, state=the copy's state folder, tmp-out=$TMP/out), each {relative path: {dir} | {file: text} | {link: target}}, with YYYY-MM-DDTHH:MM:SS+zzzz times and the number after \"started\": (errors.start) written $TIME."
+ },
+ "cases": [
+  {
+   "name": "detect empty folder",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": {
+    "kind": "none",
+    "source": "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 3 top level",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "services: {}\n"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: compose.yaml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 3 compose name order",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "docker-compose.yml": "x",
+     "compose.yml": "x"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: compose.yml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 3 docker folder",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "docker/docker-compose.yml": "x",
+     "docker/migrate": "#!/bin/sh\n"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: docker/docker-compose.yml",
+    "dir": "docker",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "./migrate",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "docker/docker-compose.yml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 3 with install and migrate",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x",
+     "install.sh": "",
+     "migrate.sh": ""
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: compose.yaml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "./install.sh",
+    "prepare_when": "always",
+    "command": "",
+    "migrate": "./migrate.sh",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 3 install beats migrate names",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x",
+     "install": "",
+     "install.sh": "",
+     "migrate": "",
+     "migrate.sh": ""
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: compose.yaml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "./install",
+    "prepare_when": "always",
+    "command": "",
+    "migrate": "./migrate",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 3 composer",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x",
+     "composer.json": "{}"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: compose.yaml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "docker run --rm -v \"$PWD/.\":/app -w /app composer:2 install --no-interaction",
+    "prepare_when": "missing:vendor",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 3 composer in src with script",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "docker/compose.yaml": "x",
+     "src/composer.json": "{}",
+     "docker/composer": "#!/bin/sh\n"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: docker/compose.yaml",
+    "dir": "docker",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "./composer install --no-interaction",
+    "prepare_when": "missing:src/vendor",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "docker/compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 3 composer in src docker image",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "docker/compose.yaml": "x",
+     "src/composer.json": "{}"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: docker/compose.yaml",
+    "dir": "docker",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "docker run --rm -v \"$PWD/../src\":/app -w /app composer:2 install --no-interaction",
+    "prepare_when": "missing:src/vendor",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "docker/compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 2 top level",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x",
+     "up.sh": "#!/bin/sh\ndocker compose -p shop up -d\n",
+     "down.sh": "docker compose down\n",
+     "migrate.sh": ""
+    }
+   },
+   "result": {
+    "kind": "scripts",
+    "source": "rule 2: up.sh and compose.yaml",
+    "dir": ".",
+    "up": "./up.sh",
+    "down": "./down.sh",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "./migrate.sh",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "shop",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 2 up without down",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yml": "x",
+     "up": "docker compose up -d\n"
+    }
+   },
+   "result": {
+    "kind": "scripts",
+    "source": "rule 2: up and compose.yml",
+    "dir": ".",
+    "up": "./up",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 2 doppler",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x",
+     "up.sh": "doppler run --project shop --config dev -- \\\n  docker compose up -d\n",
+     "down.sh": "doppler run -p shop -c stg -- docker compose down\n"
+    }
+   },
+   "result": {
+    "kind": "scripts",
+    "source": "rule 2: up.sh and compose.yaml",
+    "dir": ".",
+    "up": "./up.sh",
+    "down": "./down.sh",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker",
+     "doppler"
+    ],
+    "doppler": [
+     "shop/dev",
+     "shop/stg"
+    ],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 2 docker folder scripts",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "docker/compose.yaml": "x",
+     "docker/up.sh": "./lib/start\n",
+     "docker/lib/start": "doppler secrets download --project api --config prd\n",
+     "docker/lib/notes.txt": "doppler run --project no --config no\n",
+     "docker/install.sh": ""
+    },
+    "exec": [
+     "docker/lib/start"
+    ]
+   },
+   "result": {
+    "kind": "scripts",
+    "source": "rule 2: docker/up.sh and docker/compose.yaml",
+    "dir": "docker",
+    "up": "./up.sh",
+    "down": "docker compose down",
+    "prepare": "./install.sh",
+    "prepare_when": "always",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "docker/compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker",
+     "doppler"
+    ],
+    "doppler": [
+     "api/prd"
+    ],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 2 project from COMPOSE_PROJECT_NAME",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x",
+     "up.sh": "export COMPOSE_PROJECT_NAME=fixed\ndocker compose up -d\n"
+    }
+   },
+   "result": {
+    "kind": "scripts",
+    "source": "rule 2: up.sh and compose.yaml",
+    "dir": ".",
+    "up": "./up.sh",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "fixed",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 4 npm",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{\"scripts\": {\"dev\": \"vite\"}}"
+    }
+   },
+   "result": {
+    "kind": "command",
+    "source": "rule 4: package.json",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "npm install",
+    "prepare_when": "missing:node_modules",
+    "command": "npm run dev -- --port $PORT --host 127.0.0.1",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": true,
+    "needs": [
+     "node"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 4 npm ci",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{\"scripts\": {\"dev\": \"vite\"}}",
+     "package-lock.json": "{}"
+    }
+   },
+   "result": {
+    "kind": "command",
+    "source": "rule 4: package.json",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "npm ci",
+    "prepare_when": "missing:node_modules",
+    "command": "npm run dev -- --port $PORT --host 127.0.0.1",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": true,
+    "needs": [
+     "node"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 4 yarn next",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{\"scripts\": {\"dev\": \"next dev\"}, \"dependencies\": {\"next\": \"1\"}}",
+     "yarn.lock": ""
+    }
+   },
+   "result": {
+    "kind": "command",
+    "source": "rule 4: package.json",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "yarn install --frozen-lockfile",
+    "prepare_when": "missing:node_modules",
+    "command": "yarn run dev -p $PORT -H 127.0.0.1",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": true,
+    "needs": [
+     "node"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 4 pnpm dev dependency next",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{\"scripts\": {\"dev\": \"x\"}, \"devDependencies\": {\"next\": \"1\"}}",
+     "pnpm-lock.yaml": "",
+     "yarn.lock": ""
+    }
+   },
+   "result": {
+    "kind": "command",
+    "source": "rule 4: package.json",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "pnpm install --frozen-lockfile",
+    "prepare_when": "missing:node_modules",
+    "command": "pnpm run dev -p $PORT -H 127.0.0.1",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": true,
+    "needs": [
+     "node"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 4 src",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "src/package.json": "{\"scripts\": {\"dev\": \"x\"}}"
+    }
+   },
+   "result": {
+    "kind": "command",
+    "source": "rule 4: src/package.json",
+    "dir": "src",
+    "up": "",
+    "down": "",
+    "prepare": "npm install",
+    "prepare_when": "missing:src/node_modules",
+    "command": "npm run dev -- --port $PORT --host 127.0.0.1",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": true,
+    "needs": [
+     "node"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 4 no dev script",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{\"scripts\": {\"start\": \"x\"}}"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 4 bad json",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 4 not object",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "[1]"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect rule 4 scripts null",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{\"scripts\": null}"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect compose beats package.json",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x",
+     "package.json": "{\"scripts\": {\"dev\": \"x\"}}"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: compose.yaml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect file command",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"bin/dev\"\nhealth = \"/up\"\n"
+    }
+   },
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "bin/dev",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "/up",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect file refused",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncomand = \"x\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: unknown key(s): comand",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "unknown key(s): comand"
+   }
+  },
+  {
+   "name": "detect file refused top level",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "nope = 1\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: unknown key(s) at the top level: nope",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "unknown key(s) at the top level: nope"
+   }
+  },
+  {
+   "name": "detect file refused spec",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "spec = 9\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: written for spec 9; this Tiny Guy reads up to spec 1 (upgrade Tiny Guy)",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "written for spec 9; this Tiny Guy reads up to spec 1 (upgrade Tiny Guy)"
+   }
+  },
+  {
+   "name": "detect file refused links",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[links]\nadmin = \"x\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: links: 'admin' must be a path on the site, starting with /",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "links: 'admin' must be a path on the site, starting with /"
+   }
+  },
+  {
+   "name": "detect file refused env",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[env]\nPATH = \"x\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: env: PATH isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "env: PATH isn't allowed (UPPER_CASE, and not one Tiny Guy sets itself)"
+   }
+  },
+  {
+   "name": "detect file refused checks",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[checks.T]\nrun = \"x\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: checks: \"T\" isn't a valid check name (lowercase letters, digits, - and _, starting with a letter)",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "checks: \"T\" isn't a valid check name (lowercase letters, digits, - and _, starting with a letter)"
+   }
+  },
+  {
+   "name": "detect file refused secrets",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[secrets]\nGIT_TOKEN = \"x\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: secrets: GIT_TOKEN isn't allowed (UPPER_CASE, and not one the host sets itself)",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "secrets: GIT_TOKEN isn't allowed (UPPER_CASE, and not one the host sets itself)"
+   }
+  },
+  {
+   "name": "detect file refused seed_files",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[seed_files]\n\"../x\" = \"d\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: seed_files: \"../x\" isn't a valid file name",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "seed_files: \"../x\" isn't a valid file name"
+   }
+  },
+  {
+   "name": "detect file refused errors",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[errors]\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: errors: needs files or services",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "errors: needs files or services"
+   }
+  },
+  {
+   "name": "detect file refused ignored kept",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "x-a = 1\nbad = 2\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: unknown key(s) at the top level: bad",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "unknown key(s) at the top level: bad"
+   }
+  },
+  {
+   "name": "detect file only extras with rule 3",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nhealth = \"/health\"\nnotes = [\"n\"]\nseed = \"./seed\"\nreset = \"./reset\"\n",
+     "compose.yaml": "x"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: compose.yaml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "./seed",
+    "reset": "./reset",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [
+     "n"
+    ],
+    "health": "/health",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect file only extras no rule",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nhealth = \"/health\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect file extras refused",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nhealth = \"nope\"\n",
+     "compose.yaml": "x"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: health must be a path on the site, starting with /",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "health must be a path on the site, starting with /"
+   }
+  },
+  {
+   "name": "detect file no serve with links",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[links]\n\"/\" = \"Home\"\n",
+     "compose.yaml": "x"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: compose.yaml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [
+     [
+      "/",
+      "Home"
+     ]
+    ],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect file compose implied",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nsite_service = \"web\"\nproject_name = \"legacy\"\n",
+     "compose.yml": "x"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yml"
+    ],
+    "project_name": "legacy",
+    "site_service": "web",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [
+     "kind",
+     "compose_files"
+    ],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "detect file compose none found",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nsite_service = \"web\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: no compose file found in its folder: set compose_files (paths inside the repository)",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "no compose file found in its folder: set compose_files (paths inside the repository)"
+   }
+  },
+  {
+   "name": "detect file full",
+   "fn": "serve.detect",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "spec = 1\nx-toby = { a = 1 }\n\n[serve]\ncommand = \"npm run dev -- --port $PORT\"\nprepare = \"npm ci\"\nproxy_host = true\nhealth = \"/\"\nx-timeout = 5\n\n[env]\nAPI_URL = \"${SITE_URL}/api\"\nDEBUG = true\n\n[links]\n\"/\" = \"Home\"\n\"/admin\" = \"Admin\"\n\n[checks.test]\nrun = \"npm test\"\nrequired = true\nreport = \"junit.xml\"\n\n[checks.e2e]\nrun = \"npx playwright test\"\nneeds = \"site\"\ntimeout = 5000\n\n[secrets]\nSTRIPE_KEY = \"Stripe test key\"\n\n[options.FEATURE_X]\nlabel = \"Feature X\"\ndefault = false\n\n[seed_files]\n\"dump.sql.gz\" = \"Database dump\"\n\n[errors]\nfiles = [\"storage/logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\", x-tag = 1 }]\nservices = [{ service = \"nginx\", format = \"nginx\" }]\n",
+     "package.json": "{}"
+    }
+   },
+   "result": {
+    "kind": "command",
+    "source": ".tinyguy.toml",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "npm ci",
+    "prepare_when": "missing:node_modules",
+    "command": "npm run dev -- --port $PORT",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": true,
+    "needs": [
+     "node"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "/",
+    "static": "",
+    "env": {
+     "API_URL": "${SITE_URL}/api",
+     "DEBUG": "true"
+    },
+    "secrets": {
+     "STRIPE_KEY": "Stripe test key"
+    },
+    "links": [
+     [
+      "/",
+      "Home"
+     ],
+     [
+      "/admin",
+      "Admin"
+     ]
+    ],
+    "checks": [
+     {
+      "name": "test",
+      "run": "npm test",
+      "needs": "none",
+      "report": "junit.xml",
+      "required": true,
+      "timeout": 0
+     },
+     {
+      "name": "e2e",
+      "run": "npx playwright test",
+      "needs": "site",
+      "report": "",
+      "required": false,
+      "timeout": 5000
+     }
+    ],
+    "seed_files": [
+     [
+      "dump.sql.gz",
+      "Database dump"
+     ]
+    ],
+    "errors": [
+     {
+      "file": "storage/logs/app.log",
+      "format": "plain"
+     },
+     {
+      "file": "logs/app.jsonl",
+      "format": "json-lines"
+     },
+     {
+      "service": "nginx",
+      "format": "nginx"
+     }
+    ],
+    "implied": [
+     "kind",
+     "prepare_when"
+    ],
+    "ignored": [
+     "x-toby",
+     "serve.x-timeout",
+     "errors.files[1].x-tag"
+    ],
+    "error": ""
+   }
+  },
+  {
+   "name": "from_file empty folder",
+   "fn": "serve.from_file",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": {
+    "kind": "none",
+    "source": "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "from_file rule 3 top level",
+   "fn": "serve.from_file",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "services: {}\n"
+    }
+   },
+   "result": {
+    "kind": "compose",
+    "source": "rule 3: compose.yaml",
+    "dir": ".",
+    "up": "docker compose up -d",
+    "down": "docker compose down",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [
+     "compose.yaml"
+    ],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [
+     "docker"
+    ],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "from_file file refused",
+   "fn": "serve.from_file",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncomand = \"x\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": ".tinyguy.toml: unknown key(s): comand",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": "unknown key(s): comand"
+   }
+  },
+  {
+   "name": "from_file file only extras no rule",
+   "fn": "serve.from_file",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nhealth = \"/health\"\n"
+    }
+   },
+   "result": {
+    "kind": "none",
+    "source": "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served",
+    "dir": ".",
+    "up": "",
+    "down": "",
+    "prepare": "",
+    "prepare_when": "",
+    "command": "",
+    "migrate": "",
+    "seed": "",
+    "reset": "",
+    "compose_files": [],
+    "project_name": "",
+    "site_service": "",
+    "proxy_host": false,
+    "needs": [],
+    "doppler": [],
+    "notes": [],
+    "health": "",
+    "static": "",
+    "env": {},
+    "secrets": {},
+    "links": [],
+    "checks": [],
+    "seed_files": [],
+    "errors": [],
+    "implied": [],
+    "ignored": [],
+    "error": ""
+   }
+  },
+  {
+   "name": "describe empty folder (no docker)",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "note": "no docker on PATH: compose_services gives {}",
+   "result": {
+    "recipe": {
+     "kind": "none",
+     "source": "rule 5: no .tinyguy.toml, compose file or dev script, so it isn't served",
+     "dir": ".",
+     "up": "",
+     "down": "",
+     "prepare": "",
+     "prepare_when": "",
+     "command": "",
+     "migrate": "",
+     "seed": "",
+     "reset": "",
+     "compose_files": [],
+     "project_name": "",
+     "site_service": "",
+     "proxy_host": false,
+     "needs": [],
+     "doppler": [],
+     "notes": [],
+     "health": "",
+     "static": "",
+     "env": {},
+     "secrets": {},
+     "links": [],
+     "checks": [],
+     "seed_files": [],
+     "errors": [],
+     "implied": [],
+     "ignored": [],
+     "error": ""
+    },
+    "toml": "",
+    "configured": false,
+    "from_file": false,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [],
+    "project_name_unused": false,
+    "checks": [],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    }
+   }
+  },
+  {
+   "name": "describe rule 3 top level (no docker)",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "services: {}\n"
+    }
+   },
+   "note": "no docker on PATH: compose_services gives {}",
+   "result": {
+    "recipe": {
+     "kind": "compose",
+     "source": "rule 3: compose.yaml",
+     "dir": ".",
+     "up": "docker compose up -d",
+     "down": "docker compose down",
+     "prepare": "",
+     "prepare_when": "",
+     "command": "",
+     "migrate": "",
+     "seed": "",
+     "reset": "",
+     "compose_files": [
+      "compose.yaml"
+     ],
+     "project_name": "",
+     "site_service": "",
+     "proxy_host": false,
+     "needs": [
+      "docker"
+     ],
+     "doppler": [],
+     "notes": [],
+     "health": "",
+     "static": "",
+     "env": {},
+     "secrets": {},
+     "links": [],
+     "checks": [],
+     "seed_files": [],
+     "errors": [],
+     "implied": [],
+     "ignored": [],
+     "error": ""
+    },
+    "toml": "[serve]\nup = \"docker compose up -d\"\ndown = \"docker compose down\"\ncompose_files = [\"compose.yaml\"]\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n",
+    "configured": true,
+    "from_file": false,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [],
+    "project_name_unused": false,
+    "checks": [],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    },
+    "services": {},
+    "site_service": "",
+    "external_networks": [],
+    "ports": [],
+    "compose_project": {
+     "name": "web",
+     "shared": "",
+     "warning": ""
+    },
+    "container_names": {}
+   }
+  },
+  {
+   "name": "describe rule 2 top level (no docker)",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x",
+     "up.sh": "#!/bin/sh\ndocker compose -p shop up -d\n",
+     "down.sh": "docker compose down\n",
+     "migrate.sh": ""
+    }
+   },
+   "note": "no docker on PATH: compose_services gives {}",
+   "result": {
+    "recipe": {
+     "kind": "scripts",
+     "source": "rule 2: up.sh and compose.yaml",
+     "dir": ".",
+     "up": "./up.sh",
+     "down": "./down.sh",
+     "prepare": "",
+     "prepare_when": "",
+     "command": "",
+     "migrate": "./migrate.sh",
+     "seed": "",
+     "reset": "",
+     "compose_files": [
+      "compose.yaml"
+     ],
+     "project_name": "shop",
+     "site_service": "",
+     "proxy_host": false,
+     "needs": [
+      "docker"
+     ],
+     "doppler": [],
+     "notes": [],
+     "health": "",
+     "static": "",
+     "env": {},
+     "secrets": {},
+     "links": [],
+     "checks": [],
+     "seed_files": [],
+     "errors": [],
+     "implied": [],
+     "ignored": [],
+     "error": ""
+    },
+    "toml": "[serve]\nup = \"./up.sh\"\ndown = \"./down.sh\"\nmigrate = \"./migrate.sh\"\ncompose_files = [\"compose.yaml\"]\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n",
+    "configured": true,
+    "from_file": false,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [],
+    "project_name_unused": false,
+    "checks": [],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    },
+    "services": {},
+    "site_service": "",
+    "external_networks": [],
+    "ports": [],
+    "compose_project": {
+     "name": "shop",
+     "shared": "up.sh",
+     "warning": "Every copy of this repository uses the compose project name shop (set in up.sh), so starting one copy replaces the containers of any other copy of it running on your Docker. Without a name set there, Tiny Guy gives each copy its own (COMPOSE_PROJECT_NAME)."
+    },
+    "container_names": {}
+   }
+  },
+  {
+   "name": "describe rule 4 yarn next (no docker)",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "package.json": "{\"scripts\": {\"dev\": \"next dev\"}, \"dependencies\": {\"next\": \"1\"}}",
+     "yarn.lock": ""
+    }
+   },
+   "note": "no docker on PATH: compose_services gives {}",
+   "result": {
+    "recipe": {
+     "kind": "command",
+     "source": "rule 4: package.json",
+     "dir": ".",
+     "up": "",
+     "down": "",
+     "prepare": "yarn install --frozen-lockfile",
+     "prepare_when": "missing:node_modules",
+     "command": "yarn run dev -p $PORT -H 127.0.0.1",
+     "migrate": "",
+     "seed": "",
+     "reset": "",
+     "compose_files": [],
+     "project_name": "",
+     "site_service": "",
+     "proxy_host": true,
+     "needs": [
+      "node"
+     ],
+     "doppler": [],
+     "notes": [],
+     "health": "",
+     "static": "",
+     "env": {},
+     "secrets": {},
+     "links": [],
+     "checks": [],
+     "seed_files": [],
+     "errors": [],
+     "implied": [],
+     "ignored": [],
+     "error": ""
+    },
+    "toml": "[serve]\ncommand = \"yarn run dev -p $PORT -H 127.0.0.1\"\nprepare = \"yarn install --frozen-lockfile\"\nprepare_when = \"missing:node_modules\"\nproxy_host = true\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n",
+    "configured": true,
+    "from_file": false,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [],
+    "project_name_unused": false,
+    "checks": [],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    }
+   }
+  },
+  {
+   "name": "describe file full (no docker)",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "spec = 1\nx-toby = { a = 1 }\n\n[serve]\ncommand = \"npm run dev -- --port $PORT\"\nprepare = \"npm ci\"\nproxy_host = true\nhealth = \"/\"\nx-timeout = 5\n\n[env]\nAPI_URL = \"${SITE_URL}/api\"\nDEBUG = true\n\n[links]\n\"/\" = \"Home\"\n\"/admin\" = \"Admin\"\n\n[checks.test]\nrun = \"npm test\"\nrequired = true\nreport = \"junit.xml\"\n\n[checks.e2e]\nrun = \"npx playwright test\"\nneeds = \"site\"\ntimeout = 5000\n\n[secrets]\nSTRIPE_KEY = \"Stripe test key\"\n\n[options.FEATURE_X]\nlabel = \"Feature X\"\ndefault = false\n\n[seed_files]\n\"dump.sql.gz\" = \"Database dump\"\n\n[errors]\nfiles = [\"storage/logs/app.log\", { path = \"logs/app.jsonl\", format = \"json-lines\", x-tag = 1 }]\nservices = [{ service = \"nginx\", format = \"nginx\" }]\n",
+     "package.json": "{}"
+    }
+   },
+   "note": "no docker on PATH: compose_services gives {}",
+   "result": {
+    "recipe": {
+     "kind": "command",
+     "source": ".tinyguy.toml",
+     "dir": ".",
+     "up": "",
+     "down": "",
+     "prepare": "npm ci",
+     "prepare_when": "missing:node_modules",
+     "command": "npm run dev -- --port $PORT",
+     "migrate": "",
+     "seed": "",
+     "reset": "",
+     "compose_files": [],
+     "project_name": "",
+     "site_service": "",
+     "proxy_host": true,
+     "needs": [
+      "node"
+     ],
+     "doppler": [],
+     "notes": [],
+     "health": "/",
+     "static": "",
+     "env": {
+      "API_URL": "${SITE_URL}/api",
+      "DEBUG": "true"
+     },
+     "secrets": {
+      "STRIPE_KEY": "Stripe test key"
+     },
+     "links": [
+      [
+       "/",
+       "Home"
+      ],
+      [
+       "/admin",
+       "Admin"
+      ]
+     ],
+     "checks": [
+      {
+       "name": "test",
+       "run": "npm test",
+       "needs": "none",
+       "report": "junit.xml",
+       "required": true,
+       "timeout": 0
+      },
+      {
+       "name": "e2e",
+       "run": "npx playwright test",
+       "needs": "site",
+       "report": "",
+       "required": false,
+       "timeout": 5000
+      }
+     ],
+     "seed_files": [
+      [
+       "dump.sql.gz",
+       "Database dump"
+      ]
+     ],
+     "errors": [
+      {
+       "file": "storage/logs/app.log",
+       "format": "plain"
+      },
+      {
+       "file": "logs/app.jsonl",
+       "format": "json-lines"
+      },
+      {
+       "service": "nginx",
+       "format": "nginx"
+      }
+     ],
+     "implied": [
+      "kind",
+      "prepare_when"
+     ],
+     "ignored": [
+      "x-toby",
+      "serve.x-timeout",
+      "errors.files[1].x-tag"
+     ],
+     "error": ""
+    },
+    "toml": "[serve]\ncommand = \"npm run dev -- --port $PORT\"\nprepare = \"npm ci\"\nproxy_host = true\nhealth = \"/\"\n\n[env]\nAPI_URL = \"${SITE_URL}/api\"\nDEBUG = \"true\"\n\n[secrets]\nSTRIPE_KEY = \"Stripe test key\"\n\n[links]\n\"/\" = \"Home\"\n\"/admin\" = \"Admin\"\n\n[checks.test]\nrun = \"npm test\"\nreport = \"junit.xml\"\nrequired = true\n\n[checks.e2e]\nrun = \"npx playwright test\"\nneeds = \"site\"\ntimeout = 5000\n\n[seed_files]\n\"dump.sql.gz\" = \"Database dump\"\n\n[errors]\nfiles = [{ path = \"storage/logs/app.log\", format = \"plain\" }, { path = \"logs/app.jsonl\", format = \"json-lines\" }]\nservices = [{ service = \"nginx\", format = \"nginx\" }]\n",
+    "configured": true,
+    "from_file": true,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [
+     "x-toby",
+     "serve.x-timeout",
+     "errors.files[1].x-tag"
+    ],
+    "project_name_unused": false,
+    "checks": [
+     {
+      "name": "test",
+      "run": "npm test",
+      "needs": "none",
+      "report": "junit.xml",
+      "required": true,
+      "timeout": 1800,
+      "timeout_written": 0
+     },
+     {
+      "name": "e2e",
+      "run": "npx playwright test",
+      "needs": "site",
+      "report": "",
+      "required": false,
+      "timeout": 3600,
+      "timeout_written": 5000
+     }
+    ],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    },
+    "seed": {
+     "dir": "",
+     "seeded": false
+    }
+   }
+  },
+  {
+   "name": "describe file refused (no docker)",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncomand = \"x\"\n"
+    }
+   },
+   "note": "no docker on PATH: compose_services gives {}",
+   "result": {
+    "recipe": {
+     "kind": "none",
+     "source": ".tinyguy.toml: unknown key(s): comand",
+     "dir": ".",
+     "up": "",
+     "down": "",
+     "prepare": "",
+     "prepare_when": "",
+     "command": "",
+     "migrate": "",
+     "seed": "",
+     "reset": "",
+     "compose_files": [],
+     "project_name": "",
+     "site_service": "",
+     "proxy_host": false,
+     "needs": [],
+     "doppler": [],
+     "notes": [],
+     "health": "",
+     "static": "",
+     "env": {},
+     "secrets": {},
+     "links": [],
+     "checks": [],
+     "seed_files": [],
+     "errors": [],
+     "implied": [],
+     "ignored": [],
+     "error": "unknown key(s): comand"
+    },
+    "toml": "",
+    "configured": false,
+    "from_file": false,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [],
+    "project_name_unused": false,
+    "checks": [],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    }
+   }
+  },
+  {
+   "name": "describe file compose implied (no docker)",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\nsite_service = \"web\"\nproject_name = \"legacy\"\n",
+     "compose.yml": "x"
+    }
+   },
+   "note": "no docker on PATH: compose_services gives {}",
+   "result": {
+    "recipe": {
+     "kind": "compose",
+     "source": ".tinyguy.toml",
+     "dir": ".",
+     "up": "docker compose up -d",
+     "down": "docker compose down",
+     "prepare": "",
+     "prepare_when": "",
+     "command": "",
+     "migrate": "",
+     "seed": "",
+     "reset": "",
+     "compose_files": [
+      "compose.yml"
+     ],
+     "project_name": "legacy",
+     "site_service": "web",
+     "proxy_host": false,
+     "needs": [
+      "docker"
+     ],
+     "doppler": [],
+     "notes": [],
+     "health": "",
+     "static": "",
+     "env": {},
+     "secrets": {},
+     "links": [],
+     "checks": [],
+     "seed_files": [],
+     "errors": [],
+     "implied": [
+      "kind",
+      "compose_files"
+     ],
+     "ignored": [],
+     "error": ""
+    },
+    "toml": "[serve]\nup = \"docker compose up -d\"\ndown = \"docker compose down\"\nsite_service = \"web\"\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n",
+    "configured": true,
+    "from_file": true,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [],
+    "project_name_unused": true,
+    "checks": [],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    },
+    "services": {},
+    "site_service": "",
+    "external_networks": [],
+    "ports": [],
+    "compose_project": {
+     "name": "web",
+     "shared": "",
+     "warning": ""
+    },
+    "container_names": {}
+   }
+  },
+  {
+   "name": "describe compose with fake docker",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    },
+    "docker": {
+     "config": {
+      "services": {
+       "web": {
+        "ports": [
+         {
+          "target": 80,
+          "published": "8080"
+         },
+         "443/tcp"
+        ],
+        "container_name": "shop-web"
+       },
+       "db": {
+        "ports": [
+         "5432"
+        ],
+        "container_name": "shop-db"
+       },
+       "worker": {},
+       "mail": {
+        "ports": [
+         "127.0.0.1:1025:1025",
+         "8025:8025/tcp"
+        ]
+       }
+      },
+      "networks": {
+       "default": {},
+       "shared": {
+        "external": true,
+        "name": "proxy-net"
+       },
+       "other": {
+        "external": true
+       },
+       "none": null
+      }
+     }
+    }
+   },
+   "result": {
+    "recipe": {
+     "kind": "compose",
+     "source": "rule 3: compose.yaml",
+     "dir": ".",
+     "up": "docker compose up -d",
+     "down": "docker compose down",
+     "prepare": "",
+     "prepare_when": "",
+     "command": "",
+     "migrate": "",
+     "seed": "",
+     "reset": "",
+     "compose_files": [
+      "compose.yaml"
+     ],
+     "project_name": "",
+     "site_service": "",
+     "proxy_host": false,
+     "needs": [
+      "docker"
+     ],
+     "doppler": [],
+     "notes": [],
+     "health": "",
+     "static": "",
+     "env": {},
+     "secrets": {},
+     "links": [],
+     "checks": [],
+     "seed_files": [],
+     "errors": [],
+     "implied": [],
+     "ignored": [],
+     "error": ""
+    },
+    "toml": "[serve]\nup = \"docker compose up -d\"\ndown = \"docker compose down\"\ncompose_files = [\"compose.yaml\"]\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n",
+    "configured": true,
+    "from_file": false,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [],
+    "project_name_unused": false,
+    "checks": [],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    },
+    "services": {
+     "web": {
+      "container": "shop-web",
+      "targets": [
+       80,
+       443
+      ]
+     },
+     "db": {
+      "container": "shop-db",
+      "targets": [
+       5432
+      ]
+     },
+     "worker": {
+      "container": "",
+      "targets": []
+     },
+     "mail": {
+      "container": "",
+      "targets": [
+       1025,
+       8025
+      ]
+     }
+    },
+    "site_service": "web",
+    "external_networks": [
+     "proxy-net",
+     "other"
+    ],
+    "ports": [
+     {
+      "service": "web",
+      "target": 80,
+      "offset": 0
+     },
+     {
+      "service": "web",
+      "target": 443,
+      "offset": 1
+     },
+     {
+      "service": "db",
+      "target": 5432,
+      "offset": 2
+     },
+     {
+      "service": "mail",
+      "target": 1025,
+      "offset": 3
+     },
+     {
+      "service": "mail",
+      "target": 8025,
+      "offset": 4
+     }
+    ],
+    "compose_project": {
+     "name": "web",
+     "shared": "",
+     "warning": ""
+    },
+    "container_names": {
+     "db": "shop-db",
+     "web": "shop-web"
+    }
+   }
+  },
+  {
+   "name": "describe compose shared project",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x",
+     "up.sh": "docker compose --project-name shop up -d\n"
+    },
+    "docker": {
+     "config": {
+      "services": {
+       "web": {
+        "ports": [
+         {
+          "target": 80,
+          "published": "8080"
+         },
+         "443/tcp"
+        ],
+        "container_name": "shop-web"
+       },
+       "db": {
+        "ports": [
+         "5432"
+        ],
+        "container_name": "shop-db"
+       },
+       "worker": {},
+       "mail": {
+        "ports": [
+         "127.0.0.1:1025:1025",
+         "8025:8025/tcp"
+        ]
+       }
+      },
+      "networks": {
+       "default": {},
+       "shared": {
+        "external": true,
+        "name": "proxy-net"
+       },
+       "other": {
+        "external": true
+       },
+       "none": null
+      }
+     }
+    }
+   },
+   "result": {
+    "recipe": {
+     "kind": "scripts",
+     "source": "rule 2: up.sh and compose.yaml",
+     "dir": ".",
+     "up": "./up.sh",
+     "down": "docker compose down",
+     "prepare": "",
+     "prepare_when": "",
+     "command": "",
+     "migrate": "",
+     "seed": "",
+     "reset": "",
+     "compose_files": [
+      "compose.yaml"
+     ],
+     "project_name": "shop",
+     "site_service": "",
+     "proxy_host": false,
+     "needs": [
+      "docker"
+     ],
+     "doppler": [],
+     "notes": [],
+     "health": "",
+     "static": "",
+     "env": {},
+     "secrets": {},
+     "links": [],
+     "checks": [],
+     "seed_files": [],
+     "errors": [],
+     "implied": [],
+     "ignored": [],
+     "error": ""
+    },
+    "toml": "[serve]\nup = \"./up.sh\"\ndown = \"docker compose down\"\ncompose_files = [\"compose.yaml\"]\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n",
+    "configured": true,
+    "from_file": false,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [],
+    "project_name_unused": false,
+    "checks": [],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    },
+    "services": {
+     "web": {
+      "container": "shop-web",
+      "targets": [
+       80,
+       443
+      ]
+     },
+     "db": {
+      "container": "shop-db",
+      "targets": [
+       5432
+      ]
+     },
+     "worker": {
+      "container": "",
+      "targets": []
+     },
+     "mail": {
+      "container": "",
+      "targets": [
+       1025,
+       8025
+      ]
+     }
+    },
+    "site_service": "web",
+    "external_networks": [
+     "proxy-net",
+     "other"
+    ],
+    "ports": [
+     {
+      "service": "web",
+      "target": 80,
+      "offset": 0
+     },
+     {
+      "service": "web",
+      "target": 443,
+      "offset": 1
+     },
+     {
+      "service": "db",
+      "target": 5432,
+      "offset": 2
+     },
+     {
+      "service": "mail",
+      "target": 1025,
+      "offset": 3
+     },
+     {
+      "service": "mail",
+      "target": 8025,
+      "offset": 4
+     }
+    ],
+    "compose_project": {
+     "name": "shop",
+     "shared": "up.sh",
+     "warning": "Every copy of this repository uses the compose project name shop (set in up.sh), so starting one copy replaces the containers of any other copy of it running on your Docker. Without a name set there, Tiny Guy gives each copy its own (COMPOSE_PROJECT_NAME)."
+    },
+    "container_names": {}
+   }
+  },
+  {
+   "name": "describe seeded",
+   "fn": "serve.describe",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\nseed = \"./seed\"\n[seed_files]\n\"a.sql\" = \"A\"\n",
+     ".git/config": "[remote \"origin\"]\n\turl = git@example.com:Owner/Shop.git\n"
+    },
+    "home_files": {
+     ".config/tinyguy/serve/web/seeded": "seed 2026-12-08T00:00:00+0000\n"
+    }
+   },
+   "result": {
+    "recipe": {
+     "kind": "command",
+     "source": ".tinyguy.toml",
+     "dir": ".",
+     "up": "",
+     "down": "",
+     "prepare": "",
+     "prepare_when": "",
+     "command": "x",
+     "migrate": "",
+     "seed": "./seed",
+     "reset": "",
+     "compose_files": [],
+     "project_name": "",
+     "site_service": "",
+     "proxy_host": false,
+     "needs": [],
+     "doppler": [],
+     "notes": [],
+     "health": "",
+     "static": "",
+     "env": {},
+     "secrets": {},
+     "links": [],
+     "checks": [],
+     "seed_files": [
+      [
+       "a.sql",
+       "A"
+      ]
+     ],
+     "errors": [],
+     "implied": [
+      "kind"
+     ],
+     "ignored": [],
+     "error": ""
+    },
+    "toml": "[serve]\ncommand = \"x\"\nseed = \"./seed\"\nhealth = \"/\"                 # change to a page that answers 200 when the site works\n\n[links]\n\"/\" = \"Home\"\n\n[seed_files]\n\"a.sql\" = \"A\"\n",
+    "configured": true,
+    "from_file": true,
+    "rules": [
+     "1. .tinyguy.toml: as written",
+     "2. a compose file and an up / up.sh script in the same folder (top level or docker/): those scripts (and install / install.sh there before up, migrate / migrate.sh after; a Composer project gets composer install when vendor/ is missing)",
+     "3. a compose file (top level or docker/): docker compose up -d / down (and install / migrate there)",
+     "4. a package.json with a \"dev\" script (top level or src/): install from its lockfile, then dev on $PORT",
+     "5. otherwise: code only (no site)"
+    ],
+    "ignored": [],
+    "project_name_unused": false,
+    "checks": [],
+    "check_timeout": {
+     "default": 1800,
+     "max": 3600
+    },
+    "seed": {
+     "dir": "$TMP/seed/owner__shop",
+     "seeded": true
+    }
+   }
+  },
+  {
+   "name": "compose_services fake docker",
+   "fn": "serve.compose_services",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "compose_files": [
+       "compose.yaml"
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "compose.yaml": "x"
+    },
+    "docker": {
+     "config": {
+      "services": {
+       "web": {
+        "ports": [
+         {
+          "target": 80,
+          "published": "8080"
+         },
+         "443/tcp"
+        ],
+        "container_name": "shop-web"
+       },
+       "db": {
+        "ports": [
+         "5432"
+        ],
+        "container_name": "shop-db"
+       },
+       "worker": {},
+       "mail": {
+        "ports": [
+         "127.0.0.1:1025:1025",
+         "8025:8025/tcp"
+        ]
+       }
+      },
+      "networks": {
+       "default": {},
+       "shared": {
+        "external": true,
+        "name": "proxy-net"
+       },
+       "other": {
+        "external": true
+       },
+       "none": null
+      }
+     }
+    }
+   },
+   "result": {
+    "services": {
+     "web": {
+      "container": "shop-web",
+      "targets": [
+       80,
+       443
+      ]
+     },
+     "db": {
+      "container": "shop-db",
+      "targets": [
+       5432
+      ]
+     },
+     "worker": {
+      "container": "",
+      "targets": []
+     },
+     "mail": {
+      "container": "",
+      "targets": [
+       1025,
+       8025
+      ]
+     }
+    },
+    "external_networks": [
+     "proxy-net",
+     "other"
+    ]
+   }
+  },
+  {
+   "name": "compose_services no files",
+   "fn": "serve.compose_services",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": {}
+  },
+  {
+   "name": "compose_services no docker",
+   "fn": "serve.compose_services",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "compose_files": [
+       "c.yml"
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": {}
+  },
+  {
+   "name": "compose_services empty output",
+   "fn": "serve.compose_services",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "compose_files": [
+       "c.yml"
+      ],
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "docker": {
+     "config": {}
+    }
+   },
+   "result": {
+    "services": {},
+    "external_networks": []
+   }
+  },
+  {
+   "name": "fixed_project literal in up",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "scripts",
+      "up": "docker compose -p shop up -d",
+      "down": "docker compose down",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": [
+    "shop",
+    "the up command, docker compose -p shop up -d"
+   ]
+  },
+  {
+   "name": "fixed_project literal in down",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "scripts",
+      "up": "./up",
+      "down": "docker-compose --project-name=shop2 down",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": [
+    "shop2",
+    "the down command, docker-compose --project-name=shop2 down"
+   ]
+  },
+  {
+   "name": "fixed_project in up script",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "scripts",
+      "up": "./bin/up.sh --fast",
+      "down": "docker compose down",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "bin/up.sh": "COMPOSE_PROJECT_NAME='named'\n"
+    }
+   },
+   "result": [
+    "named",
+    "bin/up.sh"
+   ]
+  },
+  {
+   "name": "fixed_project in up script with dir",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "scripts",
+      "dir": "docker",
+      "up": "bash up.sh",
+      "down": "docker compose down",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "docker/up.sh": "docker compose -pdirname up\n"
+    }
+   },
+   "result": [
+    "dirname",
+    "docker/up.sh"
+   ]
+  },
+  {
+   "name": "fixed_project script symlink ignored",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "scripts",
+      "up": "./up.sh",
+      "down": "x",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "real.sh": "docker compose -p no up\n"
+    },
+    "symlinks": {
+     "up.sh": "real.sh"
+    }
+   },
+   "result": [
+    "",
+    ""
+   ]
+  },
+  {
+   "name": "fixed_project rule 2 project_name",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "scripts",
+      "up": "./up",
+      "down": "./down",
+      "project_name": "ruled",
+      "source": "rule 2: up"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": [
+    "ruled",
+    "rule 2: up"
+   ]
+  },
+  {
+   "name": "fixed_project file project_name unused",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "up": "docker compose up -d",
+      "down": "d",
+      "project_name": "mine",
+      "source": ".tinyguy.toml"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": [
+    "",
+    ""
+   ]
+  },
+  {
+   "name": "fixed_project variable name",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "scripts",
+      "up": "docker compose -p ${NAME:-x} up",
+      "down": "d",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": [
+    "",
+    ""
+   ]
+  },
+  {
+   "name": "fixed_project bad quoting",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "scripts",
+      "up": "docker compose -p 'unterminated up",
+      "down": "d",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": [
+    "",
+    ""
+   ]
+  },
+  {
+   "name": "fixed_project none",
+   "fn": "serve.fixed_project",
+   "args": [
+    {
+     "$path": "$COPY"
+    },
+    {
+     "$recipe": {
+      "kind": "compose",
+      "up": "docker compose up -d",
+      "down": "docker compose down",
+      "source": "test"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": [
+    "",
+    ""
+   ]
+  },
+  {
+   "name": "declared_options no file",
+   "fn": "serve.declared_options",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": [
+    {},
+    ""
+   ]
+  },
+  {
+   "name": "declared_options refused file",
+   "fn": "serve.declared_options",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "bad = 1\n"
+    }
+   },
+   "result": [
+    {},
+    ".tinyguy.toml: unknown key(s) at the top level: bad"
+   ]
+  },
+  {
+   "name": "declared_options none declared",
+   "fn": "serve.declared_options",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[serve]\ncommand = \"x\"\n"
+    }
+   },
+   "result": [
+    {},
+    ""
+   ]
+  },
+  {
+   "name": "declared_options good",
+   "fn": "serve.declared_options",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[options.FEATURE]\nlabel = \"Feature\"\ndefault = true\nhelp = \"Turns it on\"\nrestart = \"web\"\n[options.MODE]\nchoices = [\"a\", \"b\"]\ndefault = \"b\"\n[options.NAME]\n[options.NUM]\ndefault = 3\n[options.NODE_ENV]\ntype = \"choice\"\nchoices = [\"development\", \"production\"]\n[options.COMPOSE_PROFILES]\ntype = \"text\"\n"
+    }
+   },
+   "result": [
+    {
+     "FEATURE": {
+      "label": "Feature",
+      "help": "Turns it on",
+      "type": "bool",
+      "choices": [
+       "true",
+       "false"
+      ],
+      "default": "true",
+      "restart": "web"
+     },
+     "MODE": {
+      "label": "MODE",
+      "help": "",
+      "type": "choice",
+      "choices": [
+       "a",
+       "b"
+      ],
+      "default": "b",
+      "restart": ""
+     },
+     "NAME": {
+      "label": "NAME",
+      "help": "",
+      "type": "text",
+      "choices": [],
+      "default": "",
+      "restart": ""
+     },
+     "NUM": {
+      "label": "NUM",
+      "help": "",
+      "type": "text",
+      "choices": [],
+      "default": "3",
+      "restart": ""
+     },
+     "NODE_ENV": {
+      "label": "NODE_ENV",
+      "help": "",
+      "type": "choice",
+      "choices": [
+       "development",
+       "production"
+      ],
+      "default": "",
+      "restart": ""
+     },
+     "COMPOSE_PROFILES": {
+      "label": "COMPOSE_PROFILES",
+      "help": "",
+      "type": "text",
+      "choices": [],
+      "default": "",
+      "restart": ""
+     }
+    },
+    ""
+   ]
+  },
+  {
+   "name": "declared_options errors",
+   "fn": "serve.declared_options",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[options.lower]\n[options.PATH]\n[options.NODE_OPTIONS]\n[options.A]\nzz = 1\n[options.B]\ntype = \"number\"\n[options.C]\nlabel = 3\nhelp = 4\n[options.D]\nchoices = \"a\"\n[options.E]\ntype = \"choice\"\n[options.F]\ndefault = []\n[options.G]\ntype = \"bool\"\ndefault = \"maybe\"\n[options.H]\nrestart = \"bad name!\"\n[options.I]\nchoices = [\"x\"]\ndefault = \"y\"\n[options.OK]\ndefault = \"fine\"\n"
+    }
+   },
+   "result": [
+    {
+     "OK": {
+      "label": "OK",
+      "help": "",
+      "type": "text",
+      "choices": [],
+      "default": "fine",
+      "restart": ""
+     }
+    },
+    "options.lower: names are UPPER_CASE and not reserved; options.PATH: names are UPPER_CASE and not reserved; options.NODE_OPTIONS: changes how programs start (a loader, hook or tool setting): not an option (set it in [env]); options.A: unknown key(s) zz; options.B: type must be bool, choice or text; options.C: label, help must be text; options.D: choices must be a list of text; options.E: a choice needs choices; options.F: default must be a value; options.G: default 'maybe' isn't one of its choices; options.H: restart must be a compose service name; options.I: default 'y' isn't one of its choices"
+   ]
+  },
+  {
+   "name": "declared_options not table entry",
+   "fn": "serve.declared_options",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[options]\nX = 1\n"
+    }
+   },
+   "result": [
+    {},
+    "options.X: names are UPPER_CASE and not reserved"
+   ]
+  },
+  {
+   "name": "declared_options long label",
+   "fn": "serve.declared_options",
+   "args": [
+    {
+     "$path": "$COPY"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     ".tinyguy.toml": "[options.L]\nlabel = \"llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll\"\nhelp = \"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\"\n"
+    }
+   },
+   "result": [
+    {
+     "L": {
+      "label": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll",
+      "help": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+      "type": "text",
+      "choices": [],
+      "default": "",
+      "restart": ""
+     }
+    },
+    ""
+   ]
+  }
+ ]
+}

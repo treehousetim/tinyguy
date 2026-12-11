@@ -1,0 +1,6683 @@
+{
+ "module": "tinyguy.pluginjob",
+ "notes": "Job cases call pluginjob.run(helper, where, kind, id, source, version, actor, commit) on a Machine (record.py) and give {job: the job state it returns, after: snapshot of plugins.json, the plugins' folder, the command links, [plugins] on and the person's home files}. The commit argument is the reviewed commit (what an admin saw). People's files are written through provision.run_as as the account running the recorder. Not covered: unit_active() (systemctl), main()'s root-only paths (daily, requests, request, run as root), Where()'s defaults (environment paths).",
+ "cases": [
+  {
+   "name": "constants",
+   "fn": "constants",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "UNIT": "tinyguy-plugins-job",
+    "OUTPUT_TAIL": 8000,
+    "KINDS": [
+     "check",
+     "install",
+     "update",
+     "on",
+     "off",
+     "settings",
+     "remove"
+    ]
+   }
+  },
+  {
+   "name": "read_job: no file",
+   "fn": "pluginjob.read_job",
+   "args": [
+    "<TMP>/job-60/job.json"
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "write_job then read_job",
+   "fn": "pluginjob.write_job",
+   "args": [
+    {
+     "running": true,
+     "kind": "check"
+    },
+    "<TMP>/job-60/job.json"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "kind": "check",
+     "running": true
+    },
+    "{\n \"kind\": \"check\",\n \"running\": true\n}"
+   ]
+  },
+  {
+   "name": "running: running=True unit active=True",
+   "fn": "pluginjob.running",
+   "args": [
+    "<TMP>/job-60/run-True-True.json",
+    "<active: returns True>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "job": {
+     "running": true
+    }
+   },
+   "result": true
+  },
+  {
+   "name": "running: running=True unit active=False",
+   "fn": "pluginjob.running",
+   "args": [
+    "<TMP>/job-60/run-True-False.json",
+    "<active: returns False>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "job": {
+     "running": true
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "running: running=False unit active=True",
+   "fn": "pluginjob.running",
+   "args": [
+    "<TMP>/job-60/run-False-True.json",
+    "<active: returns True>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "job": {
+     "running": false
+    }
+   },
+   "result": false
+  },
+  {
+   "name": "running: no file",
+   "fn": "pluginjob.running",
+   "args": [
+    "<TMP>/job-60/none.json",
+    "<active: returns True>"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "_with_on hello True",
+   "fn": "pluginjob._with_on",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"aa\", \"hello\", \"bb\"]\n"
+    },
+    "hello",
+    true
+   ],
+   "kwargs": {},
+   "result": [
+    "aa",
+    "bb",
+    "hello"
+   ]
+  },
+  {
+   "name": "_with_on hello False",
+   "fn": "pluginjob._with_on",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"aa\", \"hello\", \"bb\"]\n"
+    },
+    "hello",
+    false
+   ],
+   "kwargs": {},
+   "result": [
+    "aa",
+    "bb"
+   ]
+  },
+  {
+   "name": "_with_on new True",
+   "fn": "pluginjob._with_on",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"aa\", \"hello\", \"bb\"]\n"
+    },
+    "new",
+    true
+   ],
+   "kwargs": {},
+   "result": [
+    "aa",
+    "hello",
+    "bb",
+    "new"
+   ]
+  },
+  {
+   "name": "_with_on new False",
+   "fn": "pluginjob._with_on",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"aa\", \"hello\", \"bb\"]\n"
+    },
+    "new",
+    false
+   ],
+   "kwargs": {},
+   "result": [
+    "aa",
+    "hello",
+    "bb"
+   ]
+  },
+  {
+   "name": "_others hello commands",
+   "fn": "pluginjob._others",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"aa\", \"hello\", \"bb\"]\n"
+    },
+    {
+     "installed": {
+      "aa": {},
+      "hello": {},
+      "bb": {}
+     },
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {
+      "aa": [
+       ".claude/skills/aa/SKILL.md"
+      ]
+     },
+     "commands": {
+      "aa": [
+       "tg-a"
+      ],
+      "hello": [
+       "tg-hello"
+      ],
+      "bb": [
+       "tg-b1",
+       "tg-b2"
+      ],
+      "off": [
+       "tg-off"
+      ]
+     },
+     "blocked": {}
+    },
+    "hello",
+    "commands"
+   ],
+   "kwargs": {},
+   "result": {
+    "tg-a": "aa",
+    "tg-b1": "bb",
+    "tg-b2": "bb"
+   }
+  },
+  {
+   "name": "_others xx commands",
+   "fn": "pluginjob._others",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"aa\", \"hello\", \"bb\"]\n"
+    },
+    {
+     "installed": {
+      "aa": {},
+      "hello": {},
+      "bb": {}
+     },
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {
+      "aa": [
+       ".claude/skills/aa/SKILL.md"
+      ]
+     },
+     "commands": {
+      "aa": [
+       "tg-a"
+      ],
+      "hello": [
+       "tg-hello"
+      ],
+      "bb": [
+       "tg-b1",
+       "tg-b2"
+      ],
+      "off": [
+       "tg-off"
+      ]
+     },
+     "blocked": {}
+    },
+    "xx",
+    "commands"
+   ],
+   "kwargs": {},
+   "result": {
+    "tg-a": "aa",
+    "tg-hello": "hello",
+    "tg-b1": "bb",
+    "tg-b2": "bb"
+   }
+  },
+  {
+   "name": "_others aa agent_paths",
+   "fn": "pluginjob._others",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"aa\", \"hello\", \"bb\"]\n"
+    },
+    {
+     "installed": {
+      "aa": {},
+      "hello": {},
+      "bb": {}
+     },
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {
+      "aa": [
+       ".claude/skills/aa/SKILL.md"
+      ]
+     },
+     "commands": {
+      "aa": [
+       "tg-a"
+      ],
+      "hello": [
+       "tg-hello"
+      ],
+      "bb": [
+       "tg-b1",
+       "tg-b2"
+      ],
+      "off": [
+       "tg-off"
+      ]
+     },
+     "blocked": {}
+    },
+    "aa",
+    "agent_paths"
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "_others hello agent_paths",
+   "fn": "pluginjob._others",
+   "args": [
+    {
+     "config_text": "domain = \"example.com\"\n\n[plugins]\non = [\"aa\", \"hello\", \"bb\"]\n"
+    },
+    {
+     "installed": {
+      "aa": {},
+      "hello": {},
+      "bb": {}
+     },
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {
+      "aa": [
+       ".claude/skills/aa/SKILL.md"
+      ]
+     },
+     "commands": {
+      "aa": [
+       "tg-a"
+      ],
+      "hello": [
+       "tg-hello"
+      ],
+      "bb": [
+       "tg-b1",
+       "tg-b2"
+      ],
+      "off": [
+       "tg-off"
+      ]
+     },
+     "blocked": {}
+    },
+    "hello",
+    "agent_paths"
+   ],
+   "kwargs": {},
+   "result": {
+    ".claude/skills/aa/SKILL.md": "aa"
+   }
+  },
+  {
+   "name": "expired {'since': 1800000000}",
+   "fn": "pluginjob.expired",
+   "args": [
+    {
+     "since": 1800000000
+    },
+    1800000000
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "expired {'since': 1797408000}",
+   "fn": "pluginjob.expired",
+   "args": [
+    {
+     "since": 1797408000
+    },
+    1800000000
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "expired {'since': 1797407999}",
+   "fn": "pluginjob.expired",
+   "args": [
+    {
+     "since": 1797407999
+    },
+    1800000000
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "expired {}",
+   "fn": "pluginjob.expired",
+   "args": [
+    {},
+    1800000000
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "expired {'since': 'x'}",
+   "fn": "pluginjob.expired",
+   "args": [
+    {
+     "since": "x"
+    },
+    1800000000
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "expired {'since': 1797321600.0}",
+   "fn": "pluginjob.expired",
+   "args": [
+    {
+     "since": 1797321600.0
+    },
+    1800000000
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "expired {'since': True}",
+   "fn": "pluginjob.expired",
+   "args": [
+    {
+     "since": true
+    },
+    1800000000
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "newest_in a hello",
+   "fn": "pluginjob.newest_in",
+   "args": [
+    {
+     "sources": [
+      {
+       "url": "https://example.com/a",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "2.0.0",
+           "commit": "cccccccccccccccccccccccccccccccccccccccc",
+           "compatible": false,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.1.0",
+           "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.0.0",
+           "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        },
+        {
+         "id": "noname",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "dddddddddddddddddddddddddddddddddddddddd",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": null
+          }
+         ]
+        },
+        {
+         "id": "none",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+           "compatible": true,
+           "moved": true,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "url": "https://example.com/b",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "9.0.0",
+           "commit": "ffffffffffffffffffffffffffffffffffffffff",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "https://example.com/a",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": "1.1.0",
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "compatible": true,
+    "moved": false,
+    "error": "",
+    "manifest": {
+     "name": "Hello"
+    }
+   }
+  },
+  {
+   "name": "newest_in b hello",
+   "fn": "pluginjob.newest_in",
+   "args": [
+    {
+     "sources": [
+      {
+       "url": "https://example.com/a",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "2.0.0",
+           "commit": "cccccccccccccccccccccccccccccccccccccccc",
+           "compatible": false,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.1.0",
+           "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.0.0",
+           "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        },
+        {
+         "id": "noname",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "dddddddddddddddddddddddddddddddddddddddd",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": null
+          }
+         ]
+        },
+        {
+         "id": "none",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+           "compatible": true,
+           "moved": true,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "url": "https://example.com/b",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "9.0.0",
+           "commit": "ffffffffffffffffffffffffffffffffffffffff",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "https://example.com/b",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": {
+    "version": "9.0.0",
+    "commit": "ffffffffffffffffffffffffffffffffffffffff",
+    "compatible": true,
+    "moved": false,
+    "error": "",
+    "manifest": {
+     "name": "Hello"
+    }
+   }
+  },
+  {
+   "name": "newest_in a none",
+   "fn": "pluginjob.newest_in",
+   "args": [
+    {
+     "sources": [
+      {
+       "url": "https://example.com/a",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "2.0.0",
+           "commit": "cccccccccccccccccccccccccccccccccccccccc",
+           "compatible": false,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.1.0",
+           "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.0.0",
+           "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        },
+        {
+         "id": "noname",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "dddddddddddddddddddddddddddddddddddddddd",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": null
+          }
+         ]
+        },
+        {
+         "id": "none",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+           "compatible": true,
+           "moved": true,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "url": "https://example.com/b",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "9.0.0",
+           "commit": "ffffffffffffffffffffffffffffffffffffffff",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "https://example.com/a",
+    "none"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "newest_in a x",
+   "fn": "pluginjob.newest_in",
+   "args": [
+    {
+     "sources": [
+      {
+       "url": "https://example.com/a",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "2.0.0",
+           "commit": "cccccccccccccccccccccccccccccccccccccccc",
+           "compatible": false,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.1.0",
+           "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.0.0",
+           "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        },
+        {
+         "id": "noname",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "dddddddddddddddddddddddddddddddddddddddd",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": null
+          }
+         ]
+        },
+        {
+         "id": "none",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+           "compatible": true,
+           "moved": true,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "url": "https://example.com/b",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "9.0.0",
+           "commit": "ffffffffffffffffffffffffffffffffffffffff",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "https://example.com/a",
+    "x"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "newest_in c hello",
+   "fn": "pluginjob.newest_in",
+   "args": [
+    {
+     "sources": [
+      {
+       "url": "https://example.com/a",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "2.0.0",
+           "commit": "cccccccccccccccccccccccccccccccccccccccc",
+           "compatible": false,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.1.0",
+           "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.0.0",
+           "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        },
+        {
+         "id": "noname",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "dddddddddddddddddddddddddddddddddddddddd",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": null
+          }
+         ]
+        },
+        {
+         "id": "none",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+           "compatible": true,
+           "moved": true,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "url": "https://example.com/b",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "9.0.0",
+           "commit": "ffffffffffffffffffffffffffffffffffffffff",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "https://example.com/c",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "newest_in: empty index",
+   "fn": "pluginjob.newest_in",
+   "args": [
+    {},
+    "u",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "updates",
+   "fn": "pluginjob.updates",
+   "args": [
+    {
+     "sources": [
+      {
+       "url": "https://example.com/a",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "2.0.0",
+           "commit": "cccccccccccccccccccccccccccccccccccccccc",
+           "compatible": false,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.1.0",
+           "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.0.0",
+           "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        },
+        {
+         "id": "noname",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "dddddddddddddddddddddddddddddddddddddddd",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": null
+          }
+         ]
+        },
+        {
+         "id": "none",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+           "compatible": true,
+           "moved": true,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "url": "https://example.com/b",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "9.0.0",
+           "commit": "ffffffffffffffffffffffffffffffffffffffff",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "installed": {
+      "hello": {
+       "version": "1.0.0",
+       "source": "https://example.com/a"
+      },
+      "noname": {
+       "version": "0.9.0",
+       "source": "https://example.com/a"
+      },
+      "none": {
+       "version": "0.1.0",
+       "source": "https://example.com/a"
+      },
+      "same": {
+       "version": "1.1.0",
+       "source": "https://example.com/b"
+      },
+      "nosource": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "id": "hello",
+     "name": "Hello",
+     "installed": "1.0.0",
+     "newest": "1.1.0",
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "id": "noname",
+     "name": "noname",
+     "installed": "0.9.0",
+     "newest": "1.0.0",
+     "commit": "dddddddddddddddddddddddddddddddddddddddd"
+    }
+   ]
+  },
+  {
+   "name": "requests",
+   "fn": "pluginjob.requests",
+   "args": [
+    {
+     "sources": [
+      {
+       "url": "https://example.com/a",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "2.0.0",
+           "commit": "cccccccccccccccccccccccccccccccccccccccc",
+           "compatible": false,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.1.0",
+           "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.0.0",
+           "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        },
+        {
+         "id": "noname",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "dddddddddddddddddddddddddddddddddddddddd",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": null
+          }
+         ]
+        },
+        {
+         "id": "none",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+           "compatible": true,
+           "moved": true,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "url": "https://example.com/b",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "9.0.0",
+           "commit": "ffffffffffffffffffffffffffffffffffffffff",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "installed": {},
+     "settings": {},
+     "pending": {
+      "hello": {
+       "source": "https://example.com/a",
+       "on": true,
+       "since": 4102444800,
+       "by": "installer"
+      },
+      "noname": {
+       "source": "https://example.com/a",
+       "since": 0
+      },
+      "none": {
+       "source": "https://example.com/a",
+       "on": 1,
+       "since": 4102444800
+      },
+      "bare": {}
+     },
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "id": "bare",
+     "source": "",
+     "on": false,
+     "by": "",
+     "since": 0,
+     "expired": true,
+     "version": "",
+     "commit": "",
+     "name": "bare"
+    },
+    {
+     "id": "hello",
+     "source": "https://example.com/a",
+     "on": true,
+     "by": "installer",
+     "since": 4102444800,
+     "expired": false,
+     "version": "1.1.0",
+     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "name": "Hello"
+    },
+    {
+     "id": "noname",
+     "source": "https://example.com/a",
+     "on": false,
+     "by": "",
+     "since": 0,
+     "expired": true,
+     "version": "1.0.0",
+     "commit": "dddddddddddddddddddddddddddddddddddddddd",
+     "name": "noname"
+    },
+    {
+     "id": "none",
+     "source": "https://example.com/a",
+     "on": true,
+     "by": "",
+     "since": 4102444800,
+     "expired": false,
+     "version": "",
+     "commit": "",
+     "name": "none"
+    }
+   ],
+   "note": "expired is computed against the current time: since 0 is expired, 4102444800 (2100) isn't"
+  },
+  {
+   "name": "handle_requests",
+   "fn": "pluginjob.handle_requests",
+   "args": [
+    null,
+    "<where>",
+    {
+     "sources": [
+      {
+       "url": "https://example.com/a",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "2.0.0",
+           "commit": "cccccccccccccccccccccccccccccccccccccccc",
+           "compatible": false,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.1.0",
+           "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          },
+          {
+           "version": "1.0.0",
+           "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        },
+        {
+         "id": "noname",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "dddddddddddddddddddddddddddddddddddddddd",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": null
+          }
+         ]
+        },
+        {
+         "id": "none",
+         "versions": [
+          {
+           "version": "1.0.0",
+           "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+           "compatible": true,
+           "moved": true,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "url": "https://example.com/b",
+       "plugins": [
+        {
+         "id": "hello",
+         "versions": [
+          {
+           "version": "9.0.0",
+           "commit": "ffffffffffffffffffffffffffffffffffffffff",
+           "compatible": true,
+           "moved": false,
+           "error": "",
+           "manifest": {
+            "name": "Hello"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "<say>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugins.json": {
+     "installed": {},
+     "settings": {},
+     "pending": {
+      "hello": {
+       "source": "https://example.com/a",
+       "on": true,
+       "since": 4102444800,
+       "by": "installer"
+      },
+      "noname": {
+       "source": "https://example.com/a",
+       "since": 0
+      },
+      "none": {
+       "source": "https://example.com/a",
+       "on": 1,
+       "since": 4102444800
+      },
+      "bare": {}
+     },
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    }
+   },
+   "result": {
+    "lines": [
+     "bare: the request has expired (30 days); install it in Settings → Plugins",
+     "hello is a plugin: install it in Settings → Plugins (1.1.0, commit bbbbbbbbbbbb)",
+     "noname: the request has expired (30 days); install it in Settings → Plugins",
+     "none is a plugin: https://example.com/a has no release of it that this Tiny Guy can run yet; Settings → Plugins shows it when one exists"
+    ],
+    "said": [
+     "bare: the request has expired (30 days); install it in Settings → Plugins",
+     "hello is a plugin: install it in Settings → Plugins (1.1.0, commit bbbbbbbbbbbb)",
+     "noname: the request has expired (30 days); install it in Settings → Plugins",
+     "none is a plugin: https://example.com/a has no release of it that this Tiny Guy can run yet; Settings → Plugins shows it when one exists"
+    ]
+   }
+  },
+  {
+   "name": "request hello https://GitHub.com/treehousetim/tinyguy-plugins.git/",
+   "fn": "pluginjob.request",
+   "args": [
+    "<where>",
+    "hello",
+    "https://GitHub.com/treehousetim/tinyguy-plugins.git/",
+    true,
+    "installer"
+   ],
+   "kwargs": {},
+   "result": {
+    "installed": {},
+    "settings": {},
+    "pending": {
+     "hello": {
+      "by": "installer",
+      "on": true,
+      "since": "<TIME>",
+      "source": "https://github.com/treehousetim/tinyguy-plugins"
+     }
+    },
+    "pins": {},
+    "paths": {},
+    "agent_paths": {},
+    "commands": {},
+    "blocked": {}
+   }
+  },
+  {
+   "name": "request hello file:///srv/plugins/",
+   "fn": "pluginjob.request",
+   "args": [
+    "<where>",
+    "hello",
+    "file:///srv/plugins/",
+    false,
+    "alice@example.com"
+   ],
+   "kwargs": {},
+   "result": {
+    "installed": {},
+    "settings": {},
+    "pending": {
+     "hello": {
+      "by": "alice@example.com",
+      "on": false,
+      "since": "<TIME>",
+      "source": "file:///srv/plugins"
+     }
+    },
+    "pins": {},
+    "paths": {},
+    "agent_paths": {},
+    "commands": {},
+    "blocked": {}
+   }
+  },
+  {
+   "name": "request hello https://example.com/x",
+   "fn": "pluginjob.request",
+   "args": [
+    "<where>",
+    "hello",
+    "https://example.com/x",
+    true,
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugins.json": {
+     "installed": {
+      "hello": {}
+     },
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    }
+   },
+   "result": {
+    "installed": {
+     "hello": {}
+    },
+    "settings": {},
+    "pending": {},
+    "pins": {},
+    "paths": {},
+    "agent_paths": {},
+    "commands": {},
+    "blocked": {}
+   }
+  },
+  {
+   "name": "request Bad https://example.com/x",
+   "fn": "pluginjob.request",
+   "args": [
+    "<where>",
+    "Bad",
+    "https://example.com/x",
+    true,
+    "x"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "bad plugin id"
+   }
+  },
+  {
+   "name": "request hello ssh://example.com/x",
+   "fn": "pluginjob.request",
+   "args": [
+    "<where>",
+    "hello",
+    "ssh://example.com/x",
+    true,
+    "x"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ConfigError",
+    "message": "'ssh://example.com/x' isn't a plugin source (https://... or file:///...)"
+   }
+  },
+  {
+   "name": "recheck_commands: tg-hi became a program on root's PATH",
+   "fn": "pluginjob.recheck_commands",
+   "args": [
+    "<where>",
+    "<say>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "bin": "hello's links tg-hello, tg-hi",
+    "root's PATH": "a folder holding tg-hi",
+    "plugins.json": {
+     "commands": {
+      "hello": [
+       "tg-hello",
+       "tg-hi"
+      ]
+     }
+    }
+   },
+   "result": {
+    "unlinked": [
+     "tg-hi"
+    ],
+    "said": [
+     "NOT OK: hello's command tg-hi was unlinked: <TMP>/sbin-67/tg-hi is a program on root's PATH"
+    ],
+    "audit": [
+     [
+      "plugins",
+      "unlinked id=hello command=tg-hi (on root's PATH: <TMP>/sbin-67/tg-hi)",
+      "daily check"
+     ]
+    ],
+    "state": {
+     "installed": {},
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {
+      "hello": [
+       "tg-hello"
+      ]
+     },
+     "blocked": {
+      "hello": [
+       "tg-hi"
+      ]
+     }
+    },
+    "bin": [
+     [
+      "tg-hello",
+      "link",
+      "/opt/tinyguy/plugins/hello/current/bin/tg-hello"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "save_settings {'greeting': 'yo'}",
+   "fn": "pluginjob.save_settings",
+   "args": [
+    "<where>",
+    "hello",
+    {
+     "greeting": "yo"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugins.json": {
+     "installed": {
+      "hello": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {
+      "hello": {
+       "greeting": "old",
+       "stale": 1
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M"
+    }
+   },
+   "result": {
+    "returned": {
+     "greeting": "yo",
+     "loud": false
+    },
+    "state_settings": {
+     "hello": {
+      "greeting": "yo",
+      "loud": false
+     }
+    }
+   }
+  },
+  {
+   "name": "save_settings {'loud': True}",
+   "fn": "pluginjob.save_settings",
+   "args": [
+    "<where>",
+    "hello",
+    {
+     "loud": true
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugins.json": {
+     "installed": {
+      "hello": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {
+      "hello": {
+       "greeting": "old",
+       "stale": 1
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M"
+    }
+   },
+   "result": {
+    "returned": {
+     "greeting": "old",
+     "loud": true
+    },
+    "state_settings": {
+     "hello": {
+      "greeting": "old",
+      "loud": true
+     }
+    }
+   }
+  },
+  {
+   "name": "save_settings {'nope': 1}",
+   "fn": "pluginjob.save_settings",
+   "args": [
+    "<where>",
+    "hello",
+    {
+     "nope": 1
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugins.json": {
+     "installed": {
+      "hello": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {
+      "hello": {
+       "greeting": "old",
+       "stale": 1
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M"
+    }
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "Hello has no setting nope"
+   }
+  },
+  {
+   "name": "save_settings {'loud': 'x'}",
+   "fn": "pluginjob.save_settings",
+   "args": [
+    "<where>",
+    "hello",
+    {
+     "loud": "x"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugins.json": {
+     "installed": {
+      "hello": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {
+      "hello": {
+       "greeting": "old",
+       "stale": 1
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M"
+    }
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "setting loud: 'x' isn't a valid bool"
+   }
+  },
+  {
+   "name": "save_settings 'x'",
+   "fn": "pluginjob.save_settings",
+   "args": [
+    "<where>",
+    "hello",
+    "x"
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugins.json": {
+     "installed": {
+      "hello": {
+       "version": "1.0.0"
+      }
+     },
+     "settings": {
+      "hello": {
+       "greeting": "old",
+       "stale": 1
+      }
+     }
+    },
+    "root": {
+     "hello/1.0.0/plugin.toml": "BASE_M"
+    }
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "settings must be an object"
+   }
+  },
+  {
+   "name": "save_settings: not installed",
+   "fn": "pluginjob.save_settings",
+   "args": [
+    "<where>",
+    "hello",
+    {}
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "hello isn't installed"
+   }
+  },
+  {
+   "name": "main status",
+   "fn": "pluginjob.main",
+   "args": [
+    [
+     "status"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "job.json": {
+     "running": false,
+     "kind": "check",
+     "error": ""
+    },
+    "euid": "not root"
+   },
+   "result": {
+    "exit": 0,
+    "stdout": "{\n \"error\": \"\",\n \"kind\": \"check\",\n \"running\": false\n}\n",
+    "stderr": ""
+   },
+   "note": "argparse errors go to stderr with the program name tinyguy-pluginjob"
+  },
+  {
+   "name": "main daily",
+   "fn": "pluginjob.main",
+   "args": [
+    [
+     "daily"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "job.json": {
+     "running": false,
+     "kind": "check",
+     "error": ""
+    },
+    "euid": "not root"
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "pluginjob daily is for root (the root helper and the daily timer start it)\n"
+   },
+   "note": "argparse errors go to stderr with the program name tinyguy-pluginjob"
+  },
+  {
+   "name": "main run --kind check",
+   "fn": "pluginjob.main",
+   "args": [
+    [
+     "run",
+     "--kind",
+     "check"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "job.json": {
+     "running": false,
+     "kind": "check",
+     "error": ""
+    },
+    "euid": "not root"
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "pluginjob run is for root (the root helper and the daily timer start it)\n"
+   },
+   "note": "argparse errors go to stderr with the program name tinyguy-pluginjob"
+  },
+  {
+   "name": "main request hello",
+   "fn": "pluginjob.main",
+   "args": [
+    [
+     "request",
+     "hello"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "job.json": {
+     "running": false,
+     "kind": "check",
+     "error": ""
+    },
+    "euid": "not root"
+   },
+   "result": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "pluginjob request is for root (the root helper and the daily timer start it)\n"
+   },
+   "note": "argparse errors go to stderr with the program name tinyguy-pluginjob"
+  },
+  {
+   "name": "main run --kind nope",
+   "fn": "pluginjob.main",
+   "args": [
+    [
+     "run",
+     "--kind",
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "job.json": {
+     "running": false,
+     "kind": "check",
+     "error": ""
+    },
+    "euid": "not root"
+   },
+   "result": {
+    "exit": "SystemExit 2",
+    "stdout": "",
+    "stderr": "usage: tinyguy-pluginjob [-h]\n                         [--kind {check,install,update,on,off,settings,remove}]\n                         [--id ID] [--source SOURCE] [--version VERSION]\n                         [--actor ACTOR] [--commit COMMIT]\n                         {run,daily,requests,status,request} [plugin]\ntinyguy-pluginjob: error: argument --kind: invalid choice: 'nope' (choose from check, install, update, on, off, settings, remove)\n"
+   },
+   "note": "argparse errors go to stderr with the program name tinyguy-pluginjob"
+  },
+  {
+   "name": "main bogus",
+   "fn": "pluginjob.main",
+   "args": [
+    [
+     "bogus"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "job.json": {
+     "running": false,
+     "kind": "check",
+     "error": ""
+    },
+    "euid": "not root"
+   },
+   "result": {
+    "exit": "SystemExit 2",
+    "stdout": "",
+    "stderr": "usage: tinyguy-pluginjob [-h]\n                         [--kind {check,install,update,on,off,settings,remove}]\n                         [--id ID] [--source SOURCE] [--version VERSION]\n                         [--actor ACTOR] [--commit COMMIT]\n                         {run,daily,requests,status,request} [plugin]\ntinyguy-pluginjob: error: argument what: invalid choice: 'bogus' (choose from run, daily, requests, status, request)\n"
+   },
+   "note": "argparse errors go to stderr with the program name tinyguy-pluginjob"
+  },
+  {
+   "name": "check: one release",
+   "fn": "pluginjob.run",
+   "args": [
+    "check"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "check",
+     "id": "",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "file://<TMP>/<src>: 1 plugin(s)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "check: a source that isn't there",
+   "fn": "pluginjob.run",
+   "args": [
+    "check"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": []
+     }
+    ],
+    "steps": [
+     "config's source is the source's address + '-missing'"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "check",
+     "id": "",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "file://<TMP>/<src>-missing: file://<TMP>/<src>-missing: <TMP>/m-70/src-missing doesn't exist"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {},
+      "pending": {},
+      "pins": {},
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "check: no sources",
+   "fn": "pluginjob.run",
+   "args": [
+    "check"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": []
+     }
+    ],
+    "steps": [
+     "[plugins] sources = []"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "check",
+     "id": "",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": ""
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {},
+      "pending": {},
+      "pins": {},
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: 1.0.0, off",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    "<COMMIT:src:hello@1.0.0>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run check"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "installed Hello 1.0.0 (commit <COMMIT12:src:hello@1.0.0>) in <TMP>/m-72/opt/hello/1.0.0"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: without a reviewed commit",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "installed Hello 1.0.0 (commit <COMMIT12:src:hello@1.0.0>) in <TMP>/m-73/opt/hello/1.0.0"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: not one of the machine's sources",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "https://example.com/other",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "https://example.com/other isn't one of this machine's plugin sources",
+     "output": "NOT OK: https://example.com/other isn't one of this machine's plugin sources"
+    },
+    "after": {
+     "state": null,
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: no such tag",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "2.0.0",
+    "alice@example.com",
+    "0000000000000000000000000000000000000000"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "the source has no tag hello/v2.0.0",
+     "output": "NOT OK: the source has no tag hello/v2.0.0"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {},
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: the reviewed commit differs",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "hello 1.0.0 is commit <COMMIT12:src:hello@1.0.0> now, not bbbbbbbbbbbb, the one shown when it was chosen; check again and review it",
+     "output": "NOT OK: hello 1.0.0 is commit <COMMIT12:src:hello@1.0.0> now, not bbbbbbbbbbbb, the one shown when it was chosen; check again and review it"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: not in the catalog",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "nope",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "nope",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "the source's catalog has no plugin nope",
+     "output": "NOT OK: the source's catalog has no plugin nope"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {},
+      "pending": {},
+      "pins": {},
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: too new for this Tiny Guy",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    "<COMMIT:src:hello@1.0.0/needs 0.99>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0 ({'text': 'id = \"hello\"\\nname = \"Hello\"\\nversion = \"1.0.0\"\\ndescription = \"A plugin for the tests.\"\\nlicense = \"MIT\"\\nhomepage = \"https://example.com/hello\"\\n\\n[requires]\\ntinyguy = \">=0.99.0\"\\nplugin_api = 1\\n\\n[commands]\\nnames = [\"tg-hello\", \"tg-hi\"]\\n\\n[[agent_files]]\\nkind = \"skill\"\\nname = \"tinyguy-hello\"\\ndescription = \"Say hello to the other agents.\"\\nbody = \"agent/skill.md\"\\n\\n[[agent_files]]\\nkind = \"command\"\\nname = \"hello\"\\ndescription = \"Say \\\\\"hello\\\\\" to an agent\"\\nargument_hint = \"<agent>\"\\nallowed_commands = [\"tg-hello\"]\\nbody = \"agent/hello.md\"\\n\\n[[panels]]\\nlocation = \"agent-terminal\"\\nlabel = \"Hello\"\\npage = \"panel/index.html\"\\nbadge_action = \"badge\"\\n\\n[handle]\\nadmin_actions = [\"reset\"]\\n\\n[settings]\\n\\n[settings.greeting]\\ntype = \"text\"\\ndefault = \"hi\"\\nlabel = \"Greeting\"\\n\\n[settings.loud]\\ntype = \"bool\"\\ndefault = false\\nlabel = \"Shout\"\\n', 'label': 'needs 0.99'})"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "Hello 1.0.0 needs Tiny Guy 0.99.0 or newer (plugin API 1)",
+     "output": "NOT OK: Hello 1.0.0 needs Tiny Guy 0.99.0 or newer (plugin API 1)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0/needs 0.99>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: a moved tag",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run check (pins 1.0.0)",
+     "commit again and move the tag hello/v1.0.0 to it"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "the tag hello/v1.0.0 points to <COMMIT12:src:hello@1.0.0/moved>, but it pointed to <COMMIT12:src:hello@1.0.0> when Tiny Guy first saw it; a moved tag is refused (publish a new version instead)",
+     "output": "NOT OK: the tag hello/v1.0.0 points to <COMMIT12:src:hello@1.0.0/moved>, but it pointed to <COMMIT12:src:hello@1.0.0> when Tiny Guy first saw it; a moved tag is refused (publish a new version instead)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: the catalog moved the plugin",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0",
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run check (pins the folder hello)",
+     "catalog's path becomes hello2; release 1.0.0 in hello2/ (tag hello2/v1.0.0)"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "the catalog moved hello from hello/ to hello2/; a moved plugin is refused",
+     "output": "NOT OK: the catalog moved hello from hello/ to hello2/; a moved plugin is refused"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: a link in the plugin",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": []
+     }
+    ],
+    "steps": [
+     "release 1.0.0 with hello/panel/passwd.html a symbolic link to /etc/passwd"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "hello/panel/passwd.html: only plain files and folders may be in a plugin (no links or other special files)",
+     "output": "NOT OK: hello/panel/passwd.html: only plain files and folders may be in a plugin (no links or other special files)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0/with a link>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: a missing file the manifest names",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0 ({'text': 'id = \"hello\"\\nname = \"Hello\"\\nversion = \"1.0.0\"\\ndescription = \"A plugin for the tests.\"\\nlicense = \"MIT\"\\nhomepage = \"https://example.com/hello\"\\n\\n[requires]\\ntinyguy = \">=0.18.0\"\\nplugin_api = 1\\n\\n[commands]\\nnames = [\"tg-hello\", \"tg-hi\"]\\n\\n[[agent_files]]\\nkind = \"skill\"\\nname = \"tinyguy-hello\"\\ndescription = \"Say hello to the other agents.\"\\nbody = \"agent/skill.md\"\\n\\n[[agent_files]]\\nkind = \"command\"\\nname = \"hello\"\\ndescription = \"Say \\\\\"hello\\\\\" to an agent\"\\nargument_hint = \"<agent>\"\\nallowed_commands = [\"tg-hello\"]\\nbody = \"agent/hello.md\"\\n\\n[[panels]]\\nlocation = \"agent-terminal\"\\nlabel = \"Hello\"\\npage = \"panel/missing.html\"\\nbadge_action = \"badge\"\\n\\n[handle]\\nadmin_actions = [\"reset\"]\\n\\n[settings]\\n\\n[settings.greeting]\\ntype = \"text\"\\ndefault = \"hi\"\\nlabel = \"Greeting\"\\n\\n[settings.loud]\\ntype = \"bool\"\\ndefault = false\\nlabel = \"Shout\"\\n', 'label': 'names panel/missing.html'})"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "the manifest names panel/missing.html, which isn't in the plugin",
+     "output": "NOT OK: the manifest names panel/missing.html, which isn't in the plugin"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0/names panel/missing.html>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: a template with an unknown variable",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0 ({'extra': {'agent/skill.md': '{{secret}}'}, 'label': 'skill uses {{secret}}'})"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "unknown template variable {{secret}}",
+     "output": "NOT OK: unknown template variable {{secret}}"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0/skill uses {{secret}}>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: installed from another source",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src1>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     },
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "release 1.0.0 in src1 too",
+     "run install hello 1.0.0 (reviewed commit)"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "hello is installed from file://<TMP>/<src>; remove it first",
+     "output": "NOT OK: hello is installed from file://<TMP>/<src>; remove it first"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       },
+       "file://<TMP>/<src1>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       },
+       "file://<TMP>/<src1>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "install: turned on by a request (pending on)",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "request hello from the source, on"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "installed Hello 1.0.0 (commit <COMMIT12:src:hello@1.0.0>) in <TMP>/m-85/opt/hello/1.0.0\ncommands: tg-hello, tg-hi\n  hello files: written or checked for 1 person(s)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-85/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-85/opt/hello/current/bin/tg-hi"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "on",
+   "fn": "pluginjob.run",
+   "args": [
+    "on",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "on",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "commands: tg-hello, tg-hi\n  hello files: written or checked for 1 person(s)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-86/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-86/opt/hello/current/bin/tg-hi"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "on: with grok and agy on",
+   "fn": "pluginjob.run",
+   "args": [
+    "on",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "config: [agents] agy = true, grok = true",
+     "run install hello 1.0.0 (reviewed commit)"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "on",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "commands: tg-hello, tg-hi\n  hello files: written or checked for 1 person(s)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-87/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-87/opt/hello/current/bin/tg-hi"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".agents/skills/tinyguy-hello/SKILL.md",
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md",
+      ".gemini/antigravity-cli/skills/hello/SKILL.md",
+      ".gemini/config/skills/tinyguy-hello/SKILL.md",
+      ".grok/skills/hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "on: not installed",
+   "fn": "pluginjob.run",
+   "args": [
+    "on",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "on",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "hello isn't installed",
+     "output": "NOT OK: hello isn't installed"
+    },
+    "after": {
+     "state": null,
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "on: a command name taken in bin",
+   "fn": "pluginjob.run",
+   "args": [
+    "on",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "bin/tg-hi is a file"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "on",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "<TMP>/m-89/bin/tg-hi is already there; the command tg-hi can't be added",
+     "output": "NOT OK: <TMP>/m-89/bin/tg-hi is already there; the command tg-hi can't be added"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hi",
+       "file",
+       "0o644"
+      ]
+     ],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "on: again (already on)",
+   "fn": "pluginjob.run",
+   "args": [
+    "on",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "run on hello"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "on",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "commands: tg-hello, tg-hi\n  hello files: written or checked for 1 person(s)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-90/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-90/opt/hello/current/bin/tg-hi"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "off",
+   "fn": "pluginjob.run",
+   "args": [
+    "off",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "run on hello"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "off",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "commands removed: tg-hello, tg-hi\n  hello files: written or checked for 1 person(s)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "off: not on",
+   "fn": "pluginjob.run",
+   "args": [
+    "off",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "off",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "commands removed: none\n  hello files: written or checked for 1 person(s)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "settings: on (files written again)",
+   "fn": "pluginjob.run",
+   "args": [
+    "settings",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "run on hello",
+     "save_settings hello {greeting: good morning}"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "settings",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "  hello files: written or checked for 1 person(s)"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {
+       "hello": {
+        "greeting": "good morning",
+        "loud": false
+       }
+      }
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-93/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-93/opt/hello/current/bin/tg-hi"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "settings: off",
+   "fn": "pluginjob.run",
+   "args": [
+    "settings",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "settings",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "hello is off: no files to write"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "remove: on",
+   "fn": "pluginjob.run",
+   "args": [
+    "remove",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "run on hello"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "remove",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "commands removed: tg-hello, tg-hi\n  hello files: written or checked for 1 person(s)\nremoved hello"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "remove: not installed",
+   "fn": "pluginjob.run",
+   "args": [
+    "remove",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": []
+     }
+    ],
+    "steps": []
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "remove",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "removed hello"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {},
+      "paths": {},
+      "pending": {},
+      "pins": {},
+      "settings": {}
+     },
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "update: nothing newer",
+   "fn": "pluginjob.run",
+   "args": [
+    "update",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "update",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "file://<TMP>/<src>: 1 plugin(s)\nhello: 1.0.0 is the newest compatible version"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "update: not installed",
+   "fn": "pluginjob.run",
+   "args": [
+    "update",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": []
+     }
+    ],
+    "steps": []
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "update",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "hello isn't installed",
+     "output": "NOT OK: hello isn't installed"
+    },
+    "after": {
+     "state": null,
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "update: to 1.1.0 (on)",
+   "fn": "pluginjob.run",
+   "args": [
+    "update",
+    "hello",
+    "",
+    "1.1.0",
+    "alice@example.com",
+    "<COMMIT:src:hello@1.1.0>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0",
+       "1.1.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "run on hello",
+     "release 1.1.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "update",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "file://<TMP>/<src>: 1 plugin(s)\ninstalled Hello 1.1.0 (commit <COMMIT12:src:hello@1.1.0>) in <TMP>/m-99/opt/hello/1.1.0\ncommands: tg-hello, tg-hi\n  hello files: written or checked for 1 person(s)\nremoved the previous version, 1.0.0"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.1.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.1.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>",
+        "hello@1.1.0": "<COMMIT:src:hello@1.1.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.1.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-99/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-99/opt/hello/current/bin/tg-hi"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "update: to 1.1.0 (off, the previous kept)",
+   "fn": "pluginjob.run",
+   "args": [
+    "update",
+    "hello",
+    "",
+    "1.1.0",
+    "alice@example.com",
+    "<COMMIT:src:hello@1.1.0>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0",
+       "1.1.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "release 1.1.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "update",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "file://<TMP>/<src>: 1 plugin(s)\ninstalled Hello 1.1.0 (commit <COMMIT12:src:hello@1.1.0>) in <TMP>/m-100/opt/hello/1.1.0"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.1.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "previous": {
+         "commit": "<COMMIT:src:hello@1.0.0>",
+         "version": "1.0.0"
+        },
+        "source": "file://<TMP>/<src>",
+        "version": "1.1.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>",
+        "hello@1.1.0": "<COMMIT:src:hello@1.1.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.1.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "update: without a reviewed commit",
+   "fn": "pluginjob.run",
+   "args": [
+    "update",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0",
+       "1.1.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "run on hello",
+     "release 1.1.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "update",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "file://<TMP>/<src>: 1 plugin(s)\ninstalled Hello 1.1.0 (commit <COMMIT12:src:hello@1.1.0>) in <TMP>/m-101/opt/hello/1.1.0\ncommands: tg-hello, tg-hi\n  hello files: written or checked for 1 person(s)\nremoved the previous version, 1.0.0"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.1.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.1.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>",
+        "hello@1.1.0": "<COMMIT:src:hello@1.1.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.1.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-101/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-101/opt/hello/current/bin/tg-hi"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "update: reviewed commit differs",
+   "fn": "pluginjob.run",
+   "args": [
+    "update",
+    "hello",
+    "",
+    "1.1.0",
+    "alice@example.com",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0",
+       "1.1.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "run on hello",
+     "release 1.1.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "update",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "the newest version of hello is 1.1.0 (commit <COMMIT12:src:hello@1.1.0>), not the one shown when Update was chosen; review it again",
+     "output": "file://<TMP>/<src>: 1 plugin(s)\nNOT OK: the newest version of hello is 1.1.0 (commit <COMMIT12:src:hello@1.1.0>), not the one shown when Update was chosen; review it again"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>",
+        "hello@1.1.0": "<COMMIT:src:hello@1.1.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-102/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-102/opt/hello/current/bin/tg-hi"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "update: reviewed version differs",
+   "fn": "pluginjob.run",
+   "args": [
+    "update",
+    "hello",
+    "",
+    "1.0.5",
+    "alice@example.com",
+    "<COMMIT:src:hello@1.1.0>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0",
+       "1.1.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "run on hello",
+     "release 1.1.0"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "update",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "the newest version of hello is 1.1.0 (commit <COMMIT12:src:hello@1.1.0>), not the one shown when Update was chosen; review it again",
+     "output": "file://<TMP>/<src>: 1 plugin(s)\nNOT OK: the newest version of hello is 1.1.0 (commit <COMMIT12:src:hello@1.1.0>), not the one shown when Update was chosen; review it again"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>",
+        "hello@1.1.0": "<COMMIT:src:hello@1.1.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-103/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-103/opt/hello/current/bin/tg-hi"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "install: a failed update rolls back",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.1.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0",
+       "1.1.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "run on hello",
+     "release 1.1.0 ({'text': 'id = \"hello\"\\nname = \"Hello\"\\nversion = \"1.1.0\"\\ndescription = \"A plugin for the tests.\"\\nlicense = \"MIT\"\\nhomepage = \"https://example.com/hello\"\\n\\n[requires]\\ntinyguy = \">=0.18.0\"\\nplugin_api = 1\\n\\n[commands]\\nnames = [\"tg-hello\", \"tg-hi\", \"tg-new\"]\\n\\n[[agent_files]]\\nkind = \"skill\"\\nname = \"tinyguy-hello\"\\ndescription = \"Say hello to the other agents.\"\\nbody = \"agent/skill.md\"\\n\\n[[agent_files]]\\nkind = \"command\"\\nname = \"hello\"\\ndescription = \"Say \\\\\"hello\\\\\" to an agent\"\\nargument_hint = \"<agent>\"\\nallowed_commands = [\"tg-hello\"]\\nbody = \"agent/hello.md\"\\n\\n[[panels]]\\nlocation = \"agent-terminal\"\\nlabel = \"Hello\"\\npage = \"panel/index.html\"\\nbadge_action = \"badge\"\\n\\n[handle]\\nadmin_actions = [\"reset\"]\\n\\n[settings]\\n\\n[settings.greeting]\\ntype = \"text\"\\ndefault = \"hi\"\\nlabel = \"Greeting\"\\n\\n[settings.loud]\\ntype = \"bool\"\\ndefault = false\\nlabel = \"Shout\"\\n', 'extra': {'bin/tg-new': '#!/bin/sh\\n'}, 'label': 'adds tg-new'})",
+     "bin/tg-new made executable in the source (tag moved before any check); bin/tg-new is a file"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "1.1.0 didn't apply; 1.0.0 is back in use: <TMP>/m-104/bin/tg-new is already there; the command tg-new can't be added",
+     "output": "installed Hello 1.1.0 (commit <COMMIT12:src:hello@1.1.0/adds tg-new, executable>) in <TMP>/m-104/opt/hello/1.1.0\nNOT OK: 1.1.0 didn't apply (<TMP>/m-104/bin/tg-new is already there; the command tg-new can't be added); going back to 1.0.0\ncommands: tg-hello, tg-hi\n  hello files: written or checked for 1 person(s)\nNOT OK: 1.1.0 didn't apply; 1.0.0 is back in use: <TMP>/m-104/bin/tg-new is already there; the command tg-new can't be added"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {
+       "hello": [
+        ".agents/skills/tinyguy-hello/SKILL.md",
+        ".claude/commands/hello.md",
+        ".claude/skills/tinyguy-hello/SKILL.md",
+        ".codex/prompts/hello.md",
+        ".gemini/antigravity-cli/skills/hello/SKILL.md",
+        ".gemini/config/skills/tinyguy-hello/SKILL.md",
+        ".grok/skills/hello/SKILL.md"
+       ]
+      },
+      "blocked": {},
+      "commands": {
+       "hello": [
+        "tg-hello",
+        "tg-hi"
+       ]
+      },
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>",
+        "hello@1.1.0": "<COMMIT:src:hello@1.1.0/adds tg-new, executable>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [
+      [
+       "tg-hello",
+       "link",
+       "<TMP>/m-104/opt/hello/current/bin/tg-hello"
+      ],
+      [
+       "tg-hi",
+       "link",
+       "<TMP>/m-104/opt/hello/current/bin/tg-hi"
+      ],
+      [
+       "tg-new",
+       "file",
+       "0o644"
+      ]
+     ],
+     "plugins_on": [
+      "hello"
+     ],
+     "home": [
+      ".claude/commands/hello.md",
+      ".claude/skills/tinyguy-hello/SKILL.md"
+     ]
+    }
+   }
+  },
+  {
+   "name": "install: an older version (off: the newer kept)",
+   "fn": "pluginjob.run",
+   "args": [
+    "install",
+    "hello",
+    "file://<TMP>/<src>",
+    "1.0.0",
+    "alice@example.com",
+    ""
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0",
+       "1.1.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "release 1.1.0",
+     "run install hello 1.1.0 (reviewed commit)"
+    ]
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "install",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "",
+     "output": "installed Hello 1.0.0 (commit <COMMIT12:src:hello@1.0.0>) in <TMP>/m-105/opt/hello/1.0.0"
+    },
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "previous": {
+         "commit": "<COMMIT:src:hello@1.1.0>",
+         "version": "1.1.0"
+        },
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {},
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>",
+        "hello@1.1.0": "<COMMIT:src:hello@1.1.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.1.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.1.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "unknown kind",
+   "fn": "pluginjob.run",
+   "args": [
+    "nope",
+    "hello"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": []
+     }
+    ],
+    "steps": []
+   },
+   "result": {
+    "job": {
+     "running": false,
+     "kind": "nope",
+     "id": "hello",
+     "started": "<TIME>",
+     "finished": "<TIME>",
+     "error": "unknown kind nope",
+     "output": "NOT OK: unknown kind nope"
+    },
+    "after": {
+     "state": null,
+     "opt": [],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  },
+  {
+   "name": "daily",
+   "fn": "pluginjob.daily",
+   "args": [
+    "<helper>",
+    "<where>",
+    "<say>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "machine": "Machine in record.py: config with [plugins] sources = the source(s), on = []; users pat@example.com (the account running the recorder, active) and alice@example.com (admin, no account); Tiny Guy 0.18.0",
+    "sources": [
+     {
+      "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+      "releases": [
+       "1.0.0",
+       "1.1.0"
+      ]
+     }
+    ],
+    "steps": [
+     "release 1.0.0",
+     "run install hello 1.0.0 (reviewed commit)",
+     "release 1.1.0",
+     "plugins.json pending: hello2 (since 0), fresh (since now)"
+    ]
+   },
+   "result": {
+    "index": {
+     "checked": "<TIME>",
+     "tinyguy": "0.18.0",
+     "sources": [
+      {
+       "url": "file://<TMP>/<src>",
+       "error": "",
+       "plugins": [
+        {
+         "id": "hello",
+         "name": "Hello",
+         "description": "A plugin for the tests.",
+         "path": "hello",
+         "path_moved": false,
+         "pinned_path": "hello",
+         "versions": [
+          {
+           "version": "1.1.0",
+           "tag": "hello/v1.1.0",
+           "commit": "<COMMIT:src:hello@1.1.0>",
+           "moved": false,
+           "compatible": true,
+           "error": "",
+           "manifest": {
+            "id": "hello",
+            "name": "Hello",
+            "version": "1.1.0",
+            "description": "A plugin for the tests.",
+            "license": "MIT",
+            "homepage": "https://example.com/hello",
+            "requires": "0.18.0",
+            "plugin_api": 1,
+            "points": [
+             "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+             "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+             "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+             "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+             "Has settings for admins: \"Greeting\", \"Shout\"."
+            ],
+            "commands": [
+             "tg-hello",
+             "tg-hi"
+            ],
+            "admin_actions": [
+             "reset"
+            ],
+            "panels": [
+             {
+              "location": "agent-terminal",
+              "label": "Hello",
+              "page": "panel/index.html",
+              "badge": "badge"
+             }
+            ],
+            "files": {
+             "serve": false,
+             "google_fonts": false
+            },
+            "settings": [
+             {
+              "key": "greeting",
+              "type": "text",
+              "default": "hi",
+              "label": "Greeting",
+              "choices": []
+             },
+             {
+              "key": "loud",
+              "type": "bool",
+              "default": false,
+              "label": "Shout",
+              "choices": []
+             }
+            ]
+           }
+          },
+          {
+           "version": "1.0.0",
+           "tag": "hello/v1.0.0",
+           "commit": "<COMMIT:src:hello@1.0.0>",
+           "moved": false,
+           "compatible": true,
+           "error": "",
+           "manifest": {
+            "id": "hello",
+            "name": "Hello",
+            "version": "1.0.0",
+            "description": "A plugin for the tests.",
+            "license": "MIT",
+            "homepage": "https://example.com/hello",
+            "requires": "0.18.0",
+            "plugin_api": 1,
+            "points": [
+             "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+             "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+             "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+             "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+             "Has settings for admins: \"Greeting\", \"Shout\"."
+            ],
+            "commands": [
+             "tg-hello",
+             "tg-hi"
+            ],
+            "admin_actions": [
+             "reset"
+            ],
+            "panels": [
+             {
+              "location": "agent-terminal",
+              "label": "Hello",
+              "page": "panel/index.html",
+              "badge": "badge"
+             }
+            ],
+            "files": {
+             "serve": false,
+             "google_fonts": false
+            },
+            "settings": [
+             {
+              "key": "greeting",
+              "type": "text",
+              "default": "hi",
+              "label": "Greeting",
+              "choices": []
+             },
+             {
+              "key": "loud",
+              "type": "bool",
+              "default": false,
+              "label": "Shout",
+              "choices": []
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "updates": [
+      {
+       "id": "hello",
+       "name": "Hello",
+       "installed": "1.0.0",
+       "newest": "1.1.0",
+       "commit": "<COMMIT:src:hello@1.1.0>"
+      }
+     ],
+     "requests": [
+      {
+       "id": "fresh",
+       "source": "file://<TMP>/<src>",
+       "on": false,
+       "by": "x",
+       "since": "<TIME>",
+       "expired": false,
+       "version": "",
+       "commit": "",
+       "name": "fresh"
+      },
+      {
+       "id": "hello2",
+       "source": "file://<TMP>/<src>",
+       "on": true,
+       "by": "installer",
+       "since": 0,
+       "expired": true,
+       "version": "",
+       "commit": "",
+       "name": "hello2"
+      }
+     ]
+    },
+    "said": [
+     "file://<TMP>/<src>: 1 plugin(s)",
+     "fresh is a plugin: file://<TMP>/<src> has no release of it that this Tiny Guy can run yet; Settings → Plugins shows it when one exists",
+     "hello2: the request has expired (30 days); install it in Settings → Plugins",
+     "plugins: Hello 1.1.0 available"
+    ],
+    "after": {
+     "state": {
+      "agent_paths": {},
+      "blocked": {},
+      "commands": {},
+      "installed": {
+       "hello": {
+        "by": "alice@example.com",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "installed": "<TIME>",
+        "path": "hello",
+        "source": "file://<TMP>/<src>",
+        "version": "1.0.0"
+       }
+      },
+      "paths": {
+       "file://<TMP>/<src>": {
+        "hello": "hello"
+       }
+      },
+      "pending": {
+       "fresh": {
+        "by": "x",
+        "on": false,
+        "since": "<TIME>",
+        "source": "file://<TMP>/<src>"
+       },
+       "hello2": {
+        "by": "installer",
+        "on": true,
+        "since": 0,
+        "source": "file://<TMP>/<src>"
+       }
+      },
+      "pins": {
+       "file://<TMP>/<src>": {
+        "hello@1.0.0": "<COMMIT:src:hello@1.0.0>",
+        "hello@1.1.0": "<COMMIT:src:hello@1.1.0>"
+       }
+      },
+      "settings": {}
+     },
+     "opt": [
+      [
+       "hello",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/agent/hello.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/agent/skill.md",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/bin",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hello",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/bin/tg-hi",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/handle",
+       "file",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel",
+       "dir",
+       "0o755"
+      ],
+      [
+       "hello/1.0.0/panel/index.html",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/panel/panel.js",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/1.0.0/plugin.toml",
+       "file",
+       "0o644"
+      ],
+      [
+       "hello/current",
+       "link",
+       "1.0.0"
+      ]
+     ],
+     "bin": [],
+     "plugins_on": [],
+     "home": []
+    }
+   }
+  }
+ ]
+}

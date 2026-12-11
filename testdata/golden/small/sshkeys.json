@@ -1,0 +1,4277 @@
+{
+ "module": "tinyguy.sshkeys",
+ "notes": [
+  "Key material is made up (tests/test_ssh.py's blob()): sshkeys checks structure only, so any 32 bytes make an ed25519 key and 0x04+bytes a point.",
+  "A Key result is its fields plus fingerprint, id and line (properties), with \"_key\": true.",
+  "Paths: KEYS_BASE (\"/etc/tinyguy/ssh\") is passed as base wherever only its text is used (people_conf, person_problems, apply, keys_file); file cases use a temporary folder, named \"<dir>\" in setup/after, with files relative to it.",
+  "Sshd (the real one: sshd -t, sshd -T, systemctl) is skipped: it needs root and a real sshd. apply() runs against the data-described stand-in sshd in setup.sshd (see FakeSshd in record.py).",
+  "_replace/prepare_dir chown only as root; recorded as a normal user, so modes are recorded but ownership isn't."
+ ],
+ "cases": [
+  {
+   "name": "constants",
+   "fn": "sshkeys.<constants>",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "MAX_KEYS": 20,
+    "MAX_INPUT": 8192,
+    "MAX_COMMENT": 100,
+    "TYPES": {
+     "ssh-ed25519": [
+      "",
+      false
+     ],
+     "ecdsa-sha2-nistp256": [
+      "nistp256",
+      false
+     ],
+     "ecdsa-sha2-nistp384": [
+      "nistp384",
+      false
+     ],
+     "ecdsa-sha2-nistp521": [
+      "nistp521",
+      false
+     ],
+     "sk-ssh-ed25519@openssh.com": [
+      "",
+      true
+     ],
+     "sk-ecdsa-sha2-nistp256@openssh.com": [
+      "nistp256",
+      true
+     ]
+    },
+    "POINT_SIZE": {
+     "nistp256": 65,
+     "nistp384": 97,
+     "nistp521": 133
+    },
+    "OPTIONS": [
+     "agent-forwarding",
+     "cert-authority",
+     "command",
+     "environment",
+     "expiry-time",
+     "from",
+     "no-agent-forwarding",
+     "no-port-forwarding",
+     "no-pty",
+     "no-touch-required",
+     "no-user-rc",
+     "no-x11-forwarding",
+     "permitlisten",
+     "permitopen",
+     "port-forwarding",
+     "principals",
+     "pty",
+     "restrict",
+     "tunnel",
+     "user-rc",
+     "verify-required",
+     "x11-forwarding"
+    ],
+    "HOW": "Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-.",
+    "HEADER": "# SSH keys for {account}: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for {account} (30-tinyguy-people.conf). Changes made here are overwritten.\n",
+    "PERSON_SETTINGS": {
+     "authorizedkeysfile": "{d}/%u",
+     "authorizedkeyscommand": "none",
+     "authorizedprincipalsfile": "none",
+     "authenticationmethods": "publickey",
+     "pubkeyauthentication": "yes",
+     "passwordauthentication": "no",
+     "kbdinteractiveauthentication": "no",
+     "hostbasedauthentication": "no",
+     "trustedusercakeys": "none",
+     "allowtcpforwarding": "local",
+     "allowstreamlocalforwarding": "no",
+     "permittunnel": "no"
+    }
+   }
+  },
+  {
+   "name": "fingerprint_ed25519",
+   "fn": "sshkeys.fingerprint",
+   "args": [
+    "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+   ],
+   "kwargs": {},
+   "result": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA"
+  },
+  {
+   "name": "fingerprint_ecdsa256",
+   "fn": "sshkeys.fingerprint",
+   "args": [
+    "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
+   ],
+   "kwargs": {},
+   "result": "SHA256:ysl5kOrYBq+zKWkEjy28/gHPGFg3zt0deQ9D3z4CD6E"
+  },
+  {
+   "name": "fingerprint_empty",
+   "fn": "sshkeys.fingerprint",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU"
+  },
+  {
+   "name": "fingerprint_abc",
+   "fn": "sshkeys.fingerprint",
+   "args": [
+    "YWJj"
+   ],
+   "kwargs": {},
+   "result": "SHA256:ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0"
+  },
+  {
+   "name": "fingerprint_sk",
+   "fn": "sshkeys.fingerprint",
+   "args": [
+    "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFAAAABHNzaDo="
+   ],
+   "kwargs": {},
+   "result": "SHA256:LIAMjcCPS5wu0mHXuCfVw8vRR1N7TLBFxnftQta4BfY"
+  },
+  {
+   "name": "fingerprint_invalid_base64",
+   "fn": "sshkeys.fingerprint",
+   "args": [
+    "not base64!"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Error",
+    "message": "Invalid base64-encoded string: number of data characters (9) cannot be 1 more than a multiple of 4"
+   },
+   "note": "b64decode without validate drops non-alphabet characters, then fails on padding"
+  },
+  {
+   "name": "clean_comment_0",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "pat@laptop"
+   ],
+   "kwargs": {},
+   "result": "pat@laptop"
+  },
+  {
+   "name": "clean_comment_1",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "  spaced   out  "
+   ],
+   "kwargs": {},
+   "result": "spaced out"
+  },
+  {
+   "name": "clean_comment_2",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "tab\there"
+   ],
+   "kwargs": {},
+   "result": "tab here"
+  },
+  {
+   "name": "clean_comment_3",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "new\nline"
+   ],
+   "kwargs": {},
+   "result": "new line"
+  },
+  {
+   "name": "clean_comment_4",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "ctl\u0001\u001bchars"
+   ],
+   "kwargs": {},
+   "result": "ctl chars"
+  },
+  {
+   "name": "clean_comment_5",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "clean_comment_6",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "clean_comment_7",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+   ],
+   "kwargs": {},
+   "result": "word word word word word word word word word word word word word word word word word word word word"
+  },
+  {
+   "name": "clean_comment_8",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "café — 😀"
+   ],
+   "kwargs": {},
+   "result": "café — 😀"
+  },
+  {
+   "name": "clean_comment_9",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "zero​width"
+   ],
+   "kwargs": {},
+   "result": "zero width"
+  },
+  {
+   "name": "clean_comment_10",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    " nbsp "
+   ],
+   "kwargs": {},
+   "result": "nbsp"
+  },
+  {
+   "name": "clean_comment_11",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "line sep"
+   ],
+   "kwargs": {},
+   "result": "line sep"
+  },
+  {
+   "name": "clean_comment_12",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "clean_comment_13",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "clean_comment_14",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "          "
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "clean_comment_15",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "　ideographic　space"
+   ],
+   "kwargs": {},
+   "result": "ideographic space"
+  },
+  {
+   "name": "clean_comment_16",
+   "fn": "sshkeys.clean_comment",
+   "args": [
+    "trailing at 100                                                                                     x"
+   ],
+   "kwargs": {},
+   "result": "trailing at 100 x"
+  },
+  {
+   "name": "_strings_empty",
+   "fn": "sshkeys._strings",
+   "args": [
+    {
+     "base64": ""
+    }
+   ],
+   "kwargs": {},
+   "result": [],
+   "note": "args[0] is bytes, base64"
+  },
+  {
+   "name": "_strings_one",
+   "fn": "sshkeys._strings",
+   "args": [
+    {
+     "base64": "AAAAA2FiYw=="
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "base64": "YWJj"
+    }
+   ],
+   "note": "args[0] is bytes, base64"
+  },
+  {
+   "name": "_strings_two",
+   "fn": "sshkeys._strings",
+   "args": [
+    {
+     "base64": "AAAAAWEAAAAA"
+    }
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "base64": "YQ=="
+    },
+    {
+     "base64": ""
+    }
+   ],
+   "note": "args[0] is bytes, base64"
+  },
+  {
+   "name": "_strings_short_len",
+   "fn": "sshkeys._strings",
+   "args": [
+    {
+     "base64": "AAAA"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "short"
+   },
+   "note": "args[0] is bytes, base64"
+  },
+  {
+   "name": "_strings_len_over",
+   "fn": "sshkeys._strings",
+   "args": [
+    {
+     "base64": "AAAABWFiYw=="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "short"
+   },
+   "note": "args[0] is bytes, base64"
+  },
+  {
+   "name": "_strings_trailing",
+   "fn": "sshkeys._strings",
+   "args": [
+    {
+     "base64": "AAAAA2FiYwA="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "short"
+   },
+   "note": "args[0] is bytes, base64"
+  },
+  {
+   "name": "_check_blob_ed25519_ok",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ssh-ed25519",
+    {
+     "base64": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+    }
+   ],
+   "kwargs": {},
+   "result": null,
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ed25519_short",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ssh-ed25519",
+    {
+     "base64": "AAAAC3NzaC1lZDI1NTE5AAAAHwEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad ed25519 key"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ed25519_extra_field",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ssh-ed25519",
+    {
+     "base64": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAXg="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "wrong number of fields"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ed25519_no_key",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ssh-ed25519",
+    {
+     "base64": "AAAAC3NzaC1lZDI1NTE5"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "wrong number of fields"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_wrong_type",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ecdsa-sha2-nistp256",
+    {
+     "base64": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "its data is of another type"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_empty",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ssh-ed25519",
+    {
+     "base64": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "its data is of another type"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ecdsa256_ok",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ecdsa-sha2-nistp256",
+    {
+     "base64": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+    }
+   ],
+   "kwargs": {},
+   "result": null,
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ecdsa384_ok",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ecdsa-sha2-nistp384",
+    {
+     "base64": "AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=="
+    }
+   ],
+   "kwargs": {},
+   "result": null,
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ecdsa521_ok",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ecdsa-sha2-nistp521",
+    {
+     "base64": "AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=="
+    }
+   ],
+   "kwargs": {},
+   "result": null,
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ecdsa_wrong_curve",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ecdsa-sha2-nistp256",
+    {
+     "base64": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAzODQAAABBBAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad point"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ecdsa_wrong_size",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ecdsa-sha2-nistp256",
+    {
+     "base64": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABABAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad point"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ecdsa_compressed",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ecdsa-sha2-nistp256",
+    {
+     "base64": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBAgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad point"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_ecdsa_empty_point",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ecdsa-sha2-nistp256",
+    {
+     "base64": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAAAA"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad point"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_ed_ok",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ssh-ed25519@openssh.com",
+    {
+     "base64": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAABHNzaDo="
+    }
+   ],
+   "kwargs": {},
+   "result": null,
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_ecdsa_ok",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ecdsa-sha2-nistp256@openssh.com",
+    {
+     "base64": "AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAEc3NoOg=="
+    }
+   ],
+   "kwargs": {},
+   "result": null,
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_app_empty",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ssh-ed25519@openssh.com",
+    {
+     "base64": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAA=="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad application"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_app_256",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ssh-ed25519@openssh.com",
+    {
+     "base64": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAABAGFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="
+    }
+   ],
+   "kwargs": {},
+   "result": null,
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_app_257",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ssh-ed25519@openssh.com",
+    {
+     "base64": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAABAWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad application"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_app_space",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ssh-ed25519@openssh.com",
+    {
+     "base64": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAABnNzaDogeA=="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad application"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_app_del",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ssh-ed25519@openssh.com",
+    {
+     "base64": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAABXNzaDp/"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad application"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_app_tilde",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ecdsa-sha2-nistp256@openssh.com",
+    {
+     "base64": "AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAABfg=="
+    }
+   ],
+   "kwargs": {},
+   "result": null,
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_app_high",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ssh-ed25519@openssh.com",
+    {
+     "base64": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAABnNzaDrDqQ=="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "bad application"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_sk_missing_app",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "sk-ssh-ed25519@openssh.com",
+    {
+     "base64": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "wrong number of fields"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "_check_blob_truncated",
+   "fn": "sshkeys._check_blob",
+   "args": [
+    "ssh-ed25519",
+    {
+     "base64": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ValueError",
+    "message": "short"
+   },
+   "note": "args[1] is bytes, base64; result null = accepted"
+  },
+  {
+   "name": "parse_type_ssh-ed25519",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD a key"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD",
+    "comment": "a key",
+    "added": 0,
+    "fingerprint": "SHA256:gnDfULwoGkHCZ0cpikt5ZjeLoa9Yyo7dmFepI3UZQWc",
+    "id": "gnDfULwoGkHCZ0cpikt5ZjeLoa9Yyo7dmFepI3UZQWc",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD a key"
+   }
+  },
+  {
+   "name": "parse_type_ecdsa-sha2-nistp256",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= a key"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ecdsa-sha2-nistp256",
+    "data": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+    "comment": "a key",
+    "added": 0,
+    "fingerprint": "SHA256:egrchmn2f4QE8oYQyXI5yX9eCZ1XRAhOSdTMYtYCTLU",
+    "id": "egrchmn2f4QE8oYQyXI5yX9eCZ1XRAhOSdTMYtYCTLU",
+    "line": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= a key"
+   }
+  },
+  {
+   "name": "parse_type_ecdsa-sha2-nistp384",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw== a key"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ecdsa-sha2-nistp384",
+    "data": "AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw==",
+    "comment": "a key",
+    "added": 0,
+    "fingerprint": "SHA256:Fo39Pae7Z+p8jP7+rPO0mSIZknwZx6lBNi7STSKwpMw",
+    "id": "Fo39Pae7Z+p8jP7+rPO0mSIZknwZx6lBNi7STSKwpMw",
+    "line": "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw== a key"
+   }
+  },
+  {
+   "name": "parse_type_ecdsa-sha2-nistp521",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw== a key"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ecdsa-sha2-nistp521",
+    "data": "AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw==",
+    "comment": "a key",
+    "added": 0,
+    "fingerprint": "SHA256:otQvY3ShyuTIQCC8e95SLHztI7HPC8zPbI4NgwOHLD0",
+    "id": "otQvY3ShyuTIQCC8e95SLHztI7HPC8zPbI4NgwOHLD0",
+    "line": "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw== a key"
+   }
+  },
+  {
+   "name": "parse_type_sk-ssh-ed25519@openssh.com",
+   "fn": "sshkeys.parse",
+   "args": [
+    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= a key"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "sk-ssh-ed25519@openssh.com",
+    "data": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo=",
+    "comment": "a key",
+    "added": 0,
+    "fingerprint": "SHA256:7AGMgT09kkS9C0ox9TZUyaXeLeAkAgFFbsJaZTNmiZk",
+    "id": "7AGMgT09kkS9C0ox9TZUyaXeLeAkAgFFbsJaZTNmiZk",
+    "line": "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= a key"
+   }
+  },
+  {
+   "name": "parse_type_sk-ecdsa-sha2-nistp256@openssh.com",
+   "fn": "sshkeys.parse",
+   "args": [
+    "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMAAAAEc3NoOg== a key"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "sk-ecdsa-sha2-nistp256@openssh.com",
+    "data": "AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMAAAAEc3NoOg==",
+    "comment": "a key",
+    "added": 0,
+    "fingerprint": "SHA256:IxtPiP2QLK3Dyny6uqyhc1vQfR3VbyiAWAdwuMZfLs0",
+    "id": "IxtPiP2QLK3Dyny6uqyhc1vQfR3VbyiAWAdwuMZfLs0",
+    "line": "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMAAAAEc3NoOg== a key"
+   }
+  },
+  {
+   "name": "parse_no_comment",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+   }
+  },
+  {
+   "name": "parse_surrounding_whitespace",
+   "fn": "sshkeys.parse",
+   "args": [
+    "  \nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop  \n\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "pat@laptop",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   }
+  },
+  {
+   "name": "parse_trailing_newline",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "pat@laptop",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   }
+  },
+  {
+   "name": "parse_comment_spaces",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat   at   laptop  "
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "pat at laptop",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat at laptop"
+   }
+  },
+  {
+   "name": "parse_comment_tabs",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB\tpat\tlaptop"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "pat laptop",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat laptop"
+   }
+  },
+  {
+   "name": "parse_comment_control",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat\u0001\u0002x"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "pat x",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat x"
+   }
+  },
+  {
+   "name": "parse_comment_long",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+   }
+  },
+  {
+   "name": "parse_comment_unicode",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB café 😀"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "café 😀",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB café 😀"
+   }
+  },
+  {
+   "name": "parse_separator_tab",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519\tAAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB\tcomment here"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "comment here",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB comment here"
+   }
+  },
+  {
+   "name": "parse_separator_many_spaces",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519    AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB    c"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "c",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB c"
+   }
+  },
+  {
+   "name": "parse_noncanonical_padding_bits",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQF="
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ecdsa-sha2-nistp256",
+    "data": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "comment": "",
+    "added": 0,
+    "fingerprint": "SHA256:cQDGtJESFcyxJ4srPKSc0BzcNeskIbmsvyzAKJXScAc",
+    "id": "cQDGtJESFcyxJ4srPKSc0BzcNeskIbmsvyzAKJXScAc",
+    "line": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+   }
+  },
+  {
+   "name": "parse_exactly_max_input",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     "
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "pat@laptop",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   }
+  },
+  {
+   "name": "parse_crlf",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\r\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "pat@laptop",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   }
+  },
+  {
+   "name": "parse_not_str_none",
+   "fn": "sshkeys.parse",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_not_str_int",
+   "fn": "sshkeys.parse",
+   "args": [
+    123
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_not_str_list",
+   "fn": "sshkeys.parse",
+   "args": [
+    [
+     "ssh-ed25519"
+    ]
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_too_long",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      "
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is too long for a public key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_empty",
+   "fn": "sshkeys.parse",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_whitespace",
+   "fn": "sshkeys.parse",
+   "args": [
+    " \n\t "
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_openssh_private",
+   "fn": "sshkeys.parse",
+   "args": [
+    "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is a private key. It must stay on your device, and it was shown here, so don't use it: make a new key (Make a key, below) and paste its public key, the file that ends in .pub."
+   }
+  },
+  {
+   "name": "parse_rsa_private",
+   "fn": "sshkeys.parse",
+   "args": [
+    "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is a private key. It must stay on your device, and it was shown here, so don't use it: make a new key (Make a key, below) and paste its public key, the file that ends in .pub."
+   }
+  },
+  {
+   "name": "parse_pem_public",
+   "fn": "sshkeys.parse",
+   "args": [
+    "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is a private key. It must stay on your device, and it was shown here, so don't use it: make a new key (Make a key, below) and paste its public key, the file that ends in .pub."
+   }
+  },
+  {
+   "name": "parse_private_key_word",
+   "fn": "sshkeys.parse",
+   "args": [
+    "here is my PRIVATE KEY text"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is a private key. It must stay on your device, and it was shown here, so don't use it: make a new key (Make a key, below) and paste its public key, the file that ends in .pub."
+   }
+  },
+  {
+   "name": "parse_putty_private",
+   "fn": "sshkeys.parse",
+   "args": [
+    "PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is a private key. It must stay on your device, and it was shown here, so don't use it: make a new key (Make a key, below) and paste its public key, the file that ends in .pub."
+   }
+  },
+  {
+   "name": "parse_putty_public",
+   "fn": "sshkeys.parse",
+   "args": [
+    "---- BEGIN SSH2 PUBLIC KEY ----\nComment: \"x\"\nAAAAC3NzaC1lZDI1NTE5\n---- END SSH2 PUBLIC KEY ----"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is a public key in PuTTY's format. In PuTTYgen, copy the text in the box \"Public key for pasting into OpenSSH authorized_keys file\" instead: one line that starts with ssh-ed25519."
+   }
+  },
+  {
+   "name": "parse_two_keys",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is more than one line. Paste one key at a time: one line from the .pub file, starting with its type (ssh-ed25519 …). If the line was split when you copied it, copy it again from the file."
+   }
+  },
+  {
+   "name": "parse_two_keys_blank_between",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n\n  \nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is more than one line. Paste one key at a time: one line from the .pub file, starting with its type (ssh-ed25519 …). If the line was split when you copied it, copy it again from the file."
+   }
+  },
+  {
+   "name": "parse_split_line",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5\nAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is more than one line. Paste one key at a time: one line from the .pub file, starting with its type (ssh-ed25519 …). If the line was split when you copied it, copy it again from the file."
+   }
+  },
+  {
+   "name": "parse_type_only",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is only the key's type, without the key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_type_only_spaces",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519    "
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is only the key's type, without the key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_bad_base64",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 not*base64 c"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That key is incomplete or was changed. Copy the whole line from the .pub file again."
+   }
+  },
+  {
+   "name": "parse_base64_no_padding",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "",
+    "added": 0,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+   }
+  },
+  {
+   "name": "parse_base64_wrong_type",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ecdsa-sha2-nistp256 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That key is incomplete or was changed. Copy the whole line from the .pub file again."
+   }
+  },
+  {
+   "name": "parse_base64_truncated",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That key is incomplete or was changed. Copy the whole line from the .pub file again."
+   }
+  },
+  {
+   "name": "parse_ed25519_short",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAHwEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That key is incomplete or was changed. Copy the whole line from the .pub file again."
+   }
+  },
+  {
+   "name": "parse_sk_bad_app",
+   "fn": "sshkeys.parse",
+   "args": [
+    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAA=="
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That key is incomplete or was changed. Copy the whole line from the .pub file again."
+   }
+  },
+  {
+   "name": "parse_ssh_rsa",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "RSA keys aren't accepted on this machine. Make an Ed25519 key (Make a key, below) and paste its .pub file."
+   }
+  },
+  {
+   "name": "parse_rsa_sha2_256",
+   "fn": "sshkeys.parse",
+   "args": [
+    "rsa-sha2-256 AAAA"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "RSA keys aren't accepted on this machine. Make an Ed25519 key (Make a key, below) and paste its .pub file."
+   }
+  },
+  {
+   "name": "parse_rsa_sha2_512",
+   "fn": "sshkeys.parse",
+   "args": [
+    "rsa-sha2-512 AAAA"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "RSA keys aren't accepted on this machine. Make an Ed25519 key (Make a key, below) and paste its .pub file."
+   }
+  },
+  {
+   "name": "parse_ssh_rsa_cert",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-rsa-cert-v01@openssh.com AAAA c"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "RSA keys aren't accepted on this machine. Make an Ed25519 key (Make a key, below) and paste its .pub file."
+   }
+  },
+  {
+   "name": "parse_ssh_dss",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-dss AAAAB3NzaC1kc3MAAAAUAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAUAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAUAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAUAQEBAQEBAQEBAQEBAQEBAQEBAQE= pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "DSA keys aren't accepted on this machine. Make an Ed25519 key (Make a key, below) and paste its .pub file."
+   }
+  },
+  {
+   "name": "parse_ssh_dss_cert",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-dss-cert-v01@openssh.com AAAA"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "DSA keys aren't accepted on this machine. Make an Ed25519 key (Make a key, below) and paste its .pub file."
+   }
+  },
+  {
+   "name": "parse_ed25519_cert",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519-cert-v01@openssh.com AAAA c"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is an SSH certificate. Paste the public key itself: the .pub file without -cert in its name."
+   }
+  },
+  {
+   "name": "parse_ecdsa_cert",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ecdsa-sha2-nistp256-cert-v01@openssh.com AAAA"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is an SSH certificate. Paste the public key itself: the .pub file without -cert in its name."
+   }
+  },
+  {
+   "name": "parse_sk_cert",
+   "fn": "sshkeys.parse",
+   "args": [
+    "sk-ssh-ed25519-cert-v01@openssh.com AAAA"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That is an SSH certificate. Paste the public key itself: the .pub file without -cert in its name."
+   }
+  },
+  {
+   "name": "parse_option_command",
+   "fn": "sshkeys.parse",
+   "args": [
+    "command=\"ls\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste the key alone, starting with its type (ssh-ed25519 …). Options in front of the key, such as command= or from=, aren't accepted."
+   }
+  },
+  {
+   "name": "parse_option_from",
+   "fn": "sshkeys.parse",
+   "args": [
+    "from=\"*.example.com\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste the key alone, starting with its type (ssh-ed25519 …). Options in front of the key, such as command= or from=, aren't accepted."
+   }
+  },
+  {
+   "name": "parse_option_restrict",
+   "fn": "sshkeys.parse",
+   "args": [
+    "restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste the key alone, starting with its type (ssh-ed25519 …). Options in front of the key, such as command= or from=, aren't accepted."
+   }
+  },
+  {
+   "name": "parse_option_list",
+   "fn": "sshkeys.parse",
+   "args": [
+    "no-pty,no-port-forwarding ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste the key alone, starting with its type (ssh-ed25519 …). Options in front of the key, such as command= or from=, aren't accepted."
+   }
+  },
+  {
+   "name": "parse_option_upper",
+   "fn": "sshkeys.parse",
+   "args": [
+    "RESTRICT ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste the key alone, starting with its type (ssh-ed25519 …). Options in front of the key, such as command= or from=, aren't accepted."
+   }
+  },
+  {
+   "name": "parse_option_cert_authority",
+   "fn": "sshkeys.parse",
+   "args": [
+    "cert-authority ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste the key alone, starting with its type (ssh-ed25519 …). Options in front of the key, such as command= or from=, aren't accepted."
+   }
+  },
+  {
+   "name": "parse_option_environment",
+   "fn": "sshkeys.parse",
+   "args": [
+    "environment=\"A=b\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "Paste the key alone, starting with its type (ssh-ed25519 …). Options in front of the key, such as command= or from=, aren't accepted."
+   }
+  },
+  {
+   "name": "parse_option_unknown",
+   "fn": "sshkeys.parse",
+   "args": [
+    "foo=bar ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That isn't an SSH public key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_plain_text",
+   "fn": "sshkeys.parse",
+   "args": [
+    "hello world"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That isn't an SSH public key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_base64_alone",
+   "fn": "sshkeys.parse",
+   "args": [
+    "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That isn't an SSH public key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_ssh_ed448",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed448 AAAA"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That isn't an SSH public key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_uppercase_type",
+   "fn": "sshkeys.parse",
+   "args": [
+    "SSH-ED25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That isn't an SSH public key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_ecdsa_unknown_curve",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ecdsa-sha2-nistp224 AAAA"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError_",
+    "message": "That isn't an SSH public key. Paste one public key: the contents of the file that ends in .pub, one line that starts with ssh-ed25519, ecdsa-sha2- or sk-."
+   }
+  },
+  {
+   "name": "parse_added",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop",
+    1700000000
+   ],
+   "kwargs": {},
+   "result": {
+    "_key": true,
+    "type": "ssh-ed25519",
+    "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+    "comment": "pat@laptop",
+    "added": 1700000000,
+    "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+    "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+   }
+  },
+  {
+   "name": "parse_added_kw",
+   "fn": "sshkeys.parse",
+   "args": [
+    "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ== pat@laptop"
+   ],
+   "kwargs": {
+    "added": 5
+   },
+   "result": {
+    "_key": true,
+    "type": "ecdsa-sha2-nistp384",
+    "data": "AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ==",
+    "comment": "pat@laptop",
+    "added": 5,
+    "fingerprint": "SHA256:JP0xzyd8REQr1HG7WOkBt3/iM5bDqFWKdJEqZw8MQi0",
+    "id": "JP0xzyd8REQr1HG7WOkBt3/iM5bDqFWKdJEqZw8MQi0",
+    "line": "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ== pat@laptop"
+   }
+  },
+  {
+   "name": "Key_public_with_comment",
+   "fn": "sshkeys.Key.public",
+   "args": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH",
+     "comment": "pat@laptop",
+     "added": 1700000000,
+     "fingerprint": "SHA256:gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ",
+     "id": "gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH pat@laptop"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ",
+    "type": "ssh-ed25519",
+    "comment": "pat@laptop",
+    "fingerprint": "SHA256:gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ",
+    "added": 1700000000
+   }
+  },
+  {
+   "name": "Key_line_with_comment",
+   "fn": "sshkeys.Key.line",
+   "args": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH",
+     "comment": "pat@laptop",
+     "added": 1700000000,
+     "fingerprint": "SHA256:gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ",
+     "id": "gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH pat@laptop"
+    }
+   ],
+   "kwargs": {},
+   "result": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH pat@laptop"
+  },
+  {
+   "name": "Key_id_with_comment",
+   "fn": "sshkeys.Key.id",
+   "args": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH",
+     "comment": "pat@laptop",
+     "added": 1700000000,
+     "fingerprint": "SHA256:gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ",
+     "id": "gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH pat@laptop"
+    }
+   ],
+   "kwargs": {},
+   "result": "gNSIRW+2Iyiuvsdp/bgjy38bvWHw6wQm3tuoXrl3WjQ"
+  },
+  {
+   "name": "Key_public_no_comment",
+   "fn": "sshkeys.Key.public",
+   "args": [
+    {
+     "_key": true,
+     "type": "ecdsa-sha2-nistp521",
+     "data": "AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA==",
+     "comment": "",
+     "added": 0,
+     "fingerprint": "SHA256:yKx3/JNlgnfa2ZwwuR6BF/Me7Dw6HmYYfuBajwa4KV0",
+     "id": "yKx3/JNlgnfa2ZwwuR6BF/Me7Dw6HmYYfuBajwa4KV0",
+     "line": "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=="
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "id": "yKx3/JNlgnfa2ZwwuR6BF/Me7Dw6HmYYfuBajwa4KV0",
+    "type": "ecdsa-sha2-nistp521",
+    "comment": "",
+    "fingerprint": "SHA256:yKx3/JNlgnfa2ZwwuR6BF/Me7Dw6HmYYfuBajwa4KV0",
+    "added": 0
+   }
+  },
+  {
+   "name": "Key_line_no_comment",
+   "fn": "sshkeys.Key.line",
+   "args": [
+    {
+     "_key": true,
+     "type": "ecdsa-sha2-nistp521",
+     "data": "AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA==",
+     "comment": "",
+     "added": 0,
+     "fingerprint": "SHA256:yKx3/JNlgnfa2ZwwuR6BF/Me7Dw6HmYYfuBajwa4KV0",
+     "id": "yKx3/JNlgnfa2ZwwuR6BF/Me7Dw6HmYYfuBajwa4KV0",
+     "line": "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=="
+    }
+   ],
+   "kwargs": {},
+   "result": "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=="
+  },
+  {
+   "name": "Key_id_no_comment",
+   "fn": "sshkeys.Key.id",
+   "args": [
+    {
+     "_key": true,
+     "type": "ecdsa-sha2-nistp521",
+     "data": "AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA==",
+     "comment": "",
+     "added": 0,
+     "fingerprint": "SHA256:yKx3/JNlgnfa2ZwwuR6BF/Me7Dw6HmYYfuBajwa4KV0",
+     "id": "yKx3/JNlgnfa2ZwwuR6BF/Me7Dw6HmYYfuBajwa4KV0",
+     "line": "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=="
+    }
+   ],
+   "kwargs": {},
+   "result": "yKx3/JNlgnfa2ZwwuR6BF/Me7Dw6HmYYfuBajwa4KV0"
+  },
+  {
+   "name": "keys_file_base",
+   "fn": "sshkeys.keys_file",
+   "args": [
+    "pat",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": "/etc/tinyguy/ssh/pat"
+  },
+  {
+   "name": "keys_file_default",
+   "fn": "sshkeys.keys_file",
+   "args": [
+    "pat"
+   ],
+   "kwargs": {},
+   "result": "<KEYS_DIR>/pat",
+   "note": "KEYS_DIR (TINYGUY_SSH_KEYS, default /etc/tinyguy/ssh) shown as <KEYS_DIR>"
+  },
+  {
+   "name": "render_keys_two",
+   "fn": "sshkeys.render_keys",
+   "args": [
+    "pat",
+    [
+     {
+      "_key": true,
+      "type": "ssh-ed25519",
+      "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+      "comment": "pat@laptop",
+      "added": 1700000000,
+      "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+      "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+      "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+     },
+     {
+      "_key": true,
+      "type": "ecdsa-sha2-nistp256",
+      "data": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+      "comment": "",
+      "added": 0,
+      "fingerprint": "SHA256:ysl5kOrYBq+zKWkEjy28/gHPGFg3zt0deQ9D3z4CD6E",
+      "id": "ysl5kOrYBq+zKWkEjy28/gHPGFg3zt0deQ9D3z4CD6E",
+      "line": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
+     }
+    ]
+   ],
+   "kwargs": {},
+   "result": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n# added 0\necdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\n"
+  },
+  {
+   "name": "render_keys_none",
+   "fn": "sshkeys.render_keys",
+   "args": [
+    "sam",
+    []
+   ],
+   "kwargs": {},
+   "result": "# SSH keys for sam: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for sam (30-tinyguy-people.conf). Changes made here are overwritten.\n"
+  },
+  {
+   "name": "read_keys_missing",
+   "fn": "sshkeys.read_keys",
+   "args": [
+    "pat",
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": []
+  },
+  {
+   "name": "read_keys_rendered",
+   "fn": "sshkeys.read_keys",
+   "args": [
+    "pat",
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n# added 0\necdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\n# added 1700000500\nsk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey\n"
+    }
+   },
+   "result": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+     "comment": "pat@laptop",
+     "added": 1700000000,
+     "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+    },
+    {
+     "_key": true,
+     "type": "ecdsa-sha2-nistp256",
+     "data": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+     "comment": "",
+     "added": 0,
+     "fingerprint": "SHA256:ysl5kOrYBq+zKWkEjy28/gHPGFg3zt0deQ9D3z4CD6E",
+     "id": "ysl5kOrYBq+zKWkEjy28/gHPGFg3zt0deQ9D3z4CD6E",
+     "line": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
+    },
+    {
+     "_key": true,
+     "type": "sk-ssh-ed25519@openssh.com",
+     "data": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo=",
+     "comment": "yubikey",
+     "added": 1700000500,
+     "fingerprint": "SHA256:7AGMgT09kkS9C0ox9TZUyaXeLeAkAgFFbsJaZTNmiZk",
+     "id": "7AGMgT09kkS9C0ox9TZUyaXeLeAkAgFFbsJaZTNmiZk",
+     "line": "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey"
+    }
+   ]
+  },
+  {
+   "name": "read_keys_mixed",
+   "fn": "sshkeys.read_keys",
+   "args": [
+    "pat",
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 100\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n\n# a comment\nssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n#added 200\n# another comment\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC two\n# added 300\nnot a key\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD three\n#  added   400  \n  ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE pat@laptop  \n# added 1234567890123\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUF pat@laptop\n# added 500\n# added 600\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYG pat@laptop\n"
+    }
+   },
+   "result": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+     "comment": "pat@laptop",
+     "added": 100,
+     "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+    },
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC",
+     "comment": "two",
+     "added": 200,
+     "fingerprint": "SHA256:baqJQcVDEweKmw1OiZxGooCG2MGxYtwsQQzzOstxmiA",
+     "id": "baqJQcVDEweKmw1OiZxGooCG2MGxYtwsQQzzOstxmiA",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC two"
+    },
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD",
+     "comment": "three",
+     "added": 0,
+     "fingerprint": "SHA256:gnDfULwoGkHCZ0cpikt5ZjeLoa9Yyo7dmFepI3UZQWc",
+     "id": "gnDfULwoGkHCZ0cpikt5ZjeLoa9Yyo7dmFepI3UZQWc",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD three"
+    },
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+     "comment": "pat@laptop",
+     "added": 400,
+     "fingerprint": "SHA256:v56LLWsNzmslc8ACmJ+JqO4DU592MxGavqfSqKZS8jI",
+     "id": "v56LLWsNzmslc8ACmJ+JqO4DU592MxGavqfSqKZS8jI",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE pat@laptop"
+    },
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUF",
+     "comment": "pat@laptop",
+     "added": 0,
+     "fingerprint": "SHA256:JRp7tI7Meq1UAkL99HeWdwYGfeoqeGzeDjapVjNvKkA",
+     "id": "JRp7tI7Meq1UAkL99HeWdwYGfeoqeGzeDjapVjNvKkA",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUF pat@laptop"
+    },
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYG",
+     "comment": "pat@laptop",
+     "added": 600,
+     "fingerprint": "SHA256:NFcLH9/wH3EK7sALDPE/VAZ2QF7R6V+zAL2UWC6DAqQ",
+     "id": "NFcLH9/wH3EK7sALDPE/VAZ2QF7R6V+zAL2UWC6DAqQ",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYG pat@laptop"
+    }
+   ]
+  },
+  {
+   "name": "read_keys_empty_file",
+   "fn": "sshkeys.read_keys",
+   "args": [
+    "pat",
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": ""
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "read_keys_only_comments",
+   "fn": "sshkeys.read_keys",
+   "args": [
+    "pat",
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n"
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "read_keys_no_added_lines",
+   "fn": "sshkeys.read_keys",
+   "args": [
+    "pat",
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC pat@laptop\n"
+    }
+   },
+   "result": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+     "comment": "pat@laptop",
+     "added": 0,
+     "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+    },
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC",
+     "comment": "pat@laptop",
+     "added": 0,
+     "fingerprint": "SHA256:baqJQcVDEweKmw1OiZxGooCG2MGxYtwsQQzzOstxmiA",
+     "id": "baqJQcVDEweKmw1OiZxGooCG2MGxYtwsQQzzOstxmiA",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC pat@laptop"
+    }
+   ]
+  },
+  {
+   "name": "read_keys_crlf",
+   "fn": "sshkeys.read_keys",
+   "args": [
+    "pat",
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# added 7\r\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\r\n"
+    }
+   },
+   "result": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+     "comment": "pat@laptop",
+     "added": 7,
+     "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+    }
+   ]
+  },
+  {
+   "name": "read_keys_options_line_skipped",
+   "fn": "sshkeys.read_keys",
+   "args": [
+    "pat",
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# added 1\nrestrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC pat@laptop\n"
+    }
+   },
+   "result": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC",
+     "comment": "pat@laptop",
+     "added": 0,
+     "fingerprint": "SHA256:baqJQcVDEweKmw1OiZxGooCG2MGxYtwsQQzzOstxmiA",
+     "id": "baqJQcVDEweKmw1OiZxGooCG2MGxYtwsQQzzOstxmiA",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC pat@laptop"
+    }
+   ]
+  },
+  {
+   "name": "read_keys_base_is_file",
+   "fn": "sshkeys.read_keys",
+   "args": [
+    "pat",
+    "<dir>/keys"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "keys": "x"
+    }
+   },
+   "result": [],
+   "note": "NotADirectoryError: none"
+  },
+  {
+   "name": "write_keys_two",
+   "fn": "sshkeys.write_keys",
+   "args": [
+    "pat",
+    [
+     {
+      "_key": true,
+      "type": "ssh-ed25519",
+      "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+      "comment": "pat@laptop",
+      "added": 1700000000,
+      "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+      "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+      "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+     },
+     {
+      "_key": true,
+      "type": "sk-ssh-ed25519@openssh.com",
+      "data": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo=",
+      "comment": "yubikey",
+      "added": 1700000500,
+      "fingerprint": "SHA256:7AGMgT09kkS9C0ox9TZUyaXeLeAkAgFFbsJaZTNmiZk",
+      "id": "7AGMgT09kkS9C0ox9TZUyaXeLeAkAgFFbsJaZTNmiZk",
+      "line": "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey"
+     }
+    ],
+    "<dir>/keys"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {},
+    "note": "files null: the keys folder doesn't exist"
+   },
+   "result": null,
+   "after": {
+    "files": {
+     "pat": {
+      "text": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n# added 1700000500\nsk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey\n",
+      "mode": "0o644"
+     }
+    },
+    "dir_exists": true,
+    "dir_mode": "0o755"
+   }
+  },
+  {
+   "name": "write_keys_none_removes",
+   "fn": "sshkeys.write_keys",
+   "args": [
+    "pat",
+    [],
+    "<dir>/keys"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "old"
+    },
+    "note": "files null: the keys folder doesn't exist"
+   },
+   "result": null,
+   "after": {
+    "files": {},
+    "dir_exists": true,
+    "dir_mode": "0o755"
+   }
+  },
+  {
+   "name": "write_keys_none_missing",
+   "fn": "sshkeys.write_keys",
+   "args": [
+    "pat",
+    [],
+    "<dir>/keys"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {},
+    "note": "files null: the keys folder doesn't exist"
+   },
+   "result": null,
+   "after": {
+    "files": {},
+    "dir_exists": true,
+    "dir_mode": "0o755"
+   }
+  },
+  {
+   "name": "write_keys_replaces",
+   "fn": "sshkeys.write_keys",
+   "args": [
+    "pat",
+    [
+     {
+      "_key": true,
+      "type": "ecdsa-sha2-nistp256",
+      "data": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+      "comment": "",
+      "added": 0,
+      "fingerprint": "SHA256:ysl5kOrYBq+zKWkEjy28/gHPGFg3zt0deQ9D3z4CD6E",
+      "id": "ysl5kOrYBq+zKWkEjy28/gHPGFg3zt0deQ9D3z4CD6E",
+      "line": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
+     }
+    ],
+    "<dir>/keys"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "old"
+    },
+    "note": "files null: the keys folder doesn't exist"
+   },
+   "result": null,
+   "after": {
+    "files": {
+     "pat": {
+      "text": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 0\necdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\n",
+      "mode": "0o644"
+     }
+    },
+    "dir_exists": true,
+    "dir_mode": "0o755"
+   }
+  },
+  {
+   "name": "write_keys_makes_folder",
+   "fn": "sshkeys.write_keys",
+   "args": [
+    "pat",
+    [
+     {
+      "_key": true,
+      "type": "ssh-ed25519",
+      "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+      "comment": "pat@laptop",
+      "added": 1700000000,
+      "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+      "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+      "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+     }
+    ],
+    "<dir>/keys"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": null,
+    "note": "files null: the keys folder doesn't exist"
+   },
+   "result": null,
+   "after": {
+    "files": {
+     "pat": {
+      "text": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n",
+      "mode": "0o644"
+     }
+    },
+    "dir_exists": true,
+    "dir_mode": "0o755"
+   }
+  },
+  {
+   "name": "accounts_with_keys_missing",
+   "fn": "sshkeys.accounts_with_keys",
+   "args": [
+    "<dir>/keys"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": null,
+    "note": "a null file value is a folder; files null: no keys folder"
+   },
+   "result": []
+  },
+  {
+   "name": "accounts_with_keys_several",
+   "fn": "sshkeys.accounts_with_keys",
+   "args": [
+    "<dir>/keys"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n",
+     "sam": "# SSH keys for sam: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for sam (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 0\necdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\n",
+     ".hidden": "# SSH keys for x: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for x (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000500\nsk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey\n",
+     "empty": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n",
+     "junk": "not a key\n",
+     "sub": null,
+     "alex": "# SSH keys for alex: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for alex (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000500\nsk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey\n"
+    },
+    "note": "a null file value is a folder; files null: no keys folder"
+   },
+   "result": [
+    "alex",
+    "pat",
+    "sam"
+   ]
+  },
+  {
+   "name": "accounts_with_keys_empty_dir",
+   "fn": "sshkeys.accounts_with_keys",
+   "args": [
+    "<dir>/keys"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {},
+    "note": "a null file value is a folder; files null: no keys folder"
+   },
+   "result": []
+  },
+  {
+   "name": "owner_of_pat",
+   "fn": "sshkeys.owner_of",
+   "args": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+     "comment": "pat@laptop",
+     "added": 1700000000,
+     "fingerprint": "SHA256:RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "id": "RXm/ruZ0eTzRXKwi1AQEDynB0VgHQ2ac9KPSFdf/YnA",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop"
+    },
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n",
+     "sam": "# SSH keys for sam: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for sam (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 0\necdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\n# added 1700000500\nsk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey\n"
+    }
+   },
+   "result": "pat"
+  },
+  {
+   "name": "owner_of_sam",
+   "fn": "sshkeys.owner_of",
+   "args": [
+    {
+     "_key": true,
+     "type": "sk-ssh-ed25519@openssh.com",
+     "data": "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo=",
+     "comment": "yubikey",
+     "added": 1700000500,
+     "fingerprint": "SHA256:7AGMgT09kkS9C0ox9TZUyaXeLeAkAgFFbsJaZTNmiZk",
+     "id": "7AGMgT09kkS9C0ox9TZUyaXeLeAkAgFFbsJaZTNmiZk",
+     "line": "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey"
+    },
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n",
+     "sam": "# SSH keys for sam: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for sam (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 0\necdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\n# added 1700000500\nsk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey\n"
+    }
+   },
+   "result": "sam"
+  },
+  {
+   "name": "owner_of_nobody",
+   "fn": "sshkeys.owner_of",
+   "args": [
+    {
+     "_key": true,
+     "type": "ssh-ed25519",
+     "data": "AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ",
+     "comment": "pat@laptop",
+     "added": 0,
+     "fingerprint": "SHA256:xcTb/ZL8NmQsvo9k2j/c7dIyp7nvDnswfPZHlzcZwz0",
+     "id": "xcTb/ZL8NmQsvo9k2j/c7dIyp7nvDnswfPZHlzcZwz0",
+     "line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ pat@laptop"
+    },
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n",
+     "sam": "# SSH keys for sam: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for sam (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 0\necdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\n# added 1700000500\nsk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey\n"
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "owner_of_same_data_other_comment",
+   "fn": "sshkeys.owner_of",
+   "args": [
+    {
+     "_key": true,
+     "type": "ecdsa-sha2-nistp256",
+     "data": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+     "comment": "other comment",
+     "added": 0,
+     "fingerprint": "SHA256:ysl5kOrYBq+zKWkEjy28/gHPGFg3zt0deQ9D3z4CD6E",
+     "id": "ysl5kOrYBq+zKWkEjy28/gHPGFg3zt0deQ9D3z4CD6E",
+     "line": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI= other comment"
+    },
+    "<dir>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "pat": "# SSH keys for pat: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for pat (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 1700000000\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB pat@laptop\n",
+     "sam": "# SSH keys for sam: written by Tiny Guy's account helper from Settings → Personal → SSH keys.\n# sshd reads this file for sam (30-tinyguy-people.conf). Changes made here are overwritten.\n# added 0\necdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\n# added 1700000500\nsk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAAAABHNzaDo= yubikey\n"
+    }
+   },
+   "result": "sam"
+  },
+  {
+   "name": "read_settings_missing",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": null
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_on",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"people\": true, \"changed_by\": \"pat\", \"changed_at\": 1700000000}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": true,
+    "changed_by": "pat",
+    "changed_at": 1700000000
+   }
+  },
+  {
+   "name": "read_settings_off",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"people\": false}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_people_string",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"people\": \"yes\"}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_people_one",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"people\": 1}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_not_json",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "not json"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_list",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "[true]"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_null",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "null"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_empty",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": ""
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_changed_by_long",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"people\": true, \"changed_by\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": true,
+    "changed_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_changed_by_number",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"people\": true, \"changed_by\": 42}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": true,
+    "changed_by": "42",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_changed_by_null",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"people\": true, \"changed_by\": null}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": true,
+    "changed_by": "None",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_changed_at_negative",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"changed_at\": -5}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_changed_at_bool",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"changed_at\": true}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_changed_at_float",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"changed_at\": 1.5}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_changed_at_string",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"changed_at\": \"12\"}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_changed_at_zero",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"changed_at\": 0}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_extra_keys",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>/ssh.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "ssh.json": "{\"version\": 1, \"people\": true, \"other\": 1}"
+    },
+    "note": "null: no file"
+   },
+   "result": {
+    "people": true,
+    "changed_by": "",
+    "changed_at": 0
+   }
+  },
+  {
+   "name": "read_settings_is_dir",
+   "fn": "sshkeys.read_settings",
+   "args": [
+    "<dir>"
+   ],
+   "kwargs": {},
+   "result": {
+    "people": false,
+    "changed_by": "",
+    "changed_at": 0
+   },
+   "note": "path is a folder: OSError -> off"
+  },
+  {
+   "name": "write_settings_on",
+   "fn": "sshkeys.write_settings",
+   "args": [
+    {
+     "people": true,
+     "changed_by": "pat",
+     "changed_at": 1700000000
+    },
+    "<dir>/sub/ssh.json"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "files": {
+     "sub/ssh.json": {
+      "text": "{\n \"changed_at\": 1700000000,\n \"changed_by\": \"pat\",\n \"people\": true,\n \"version\": 1\n}\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "write_settings_default",
+   "fn": "sshkeys.write_settings",
+   "args": [
+    {
+     "people": false,
+     "changed_by": "",
+     "changed_at": 0
+    },
+    "<dir>/sub/ssh.json"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "files": {
+     "sub/ssh.json": {
+      "text": "{\n \"changed_at\": 0,\n \"changed_by\": \"\",\n \"people\": false,\n \"version\": 1\n}\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "write_settings_unicode",
+   "fn": "sshkeys.write_settings",
+   "args": [
+    {
+     "people": false,
+     "changed_by": "café",
+     "changed_at": 1
+    },
+    "<dir>/sub/ssh.json"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "files": {
+     "sub/ssh.json": {
+      "text": "{\n \"changed_at\": 1,\n \"changed_by\": \"caf\\u00e9\",\n \"people\": false,\n \"version\": 1\n}\n",
+      "mode": "0o644"
+     }
+    }
+   }
+  },
+  {
+   "name": "people_conf_one",
+   "fn": "sshkeys.people_conf",
+   "args": [
+    [
+     "pat"
+    ],
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+  },
+  {
+   "name": "people_conf_two",
+   "fn": "sshkeys.people_conf",
+   "args": [
+    [
+     "pat",
+     "sam"
+    ],
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat sam\nMatch User pat,sam\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+  },
+  {
+   "name": "people_conf_three",
+   "fn": "sshkeys.people_conf",
+   "args": [
+    [
+     "a",
+     "b",
+     "c"
+    ],
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers a b c\nMatch User a,b,c\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+  },
+  {
+   "name": "people_conf_other_base",
+   "fn": "sshkeys.people_conf",
+   "args": [
+    [
+     "pat"
+    ],
+    "/srv/keys"
+   ],
+   "kwargs": {},
+   "result": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /srv/keys/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /srv/keys/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+  },
+  {
+   "name": "person_problems_all_good",
+   "fn": "sshkeys.person_problems",
+   "args": [
+    {
+     "authorizedkeysfile": [
+      "/etc/tinyguy/ssh/%u"
+     ],
+     "authorizedkeyscommand": [
+      "none"
+     ],
+     "authorizedprincipalsfile": [
+      "none"
+     ],
+     "authenticationmethods": [
+      "publickey"
+     ],
+     "pubkeyauthentication": [
+      "yes"
+     ],
+     "passwordauthentication": [
+      "no"
+     ],
+     "kbdinteractiveauthentication": [
+      "no"
+     ],
+     "hostbasedauthentication": [
+      "no"
+     ],
+     "trustedusercakeys": [
+      "none"
+     ],
+     "allowtcpforwarding": [
+      "local"
+     ],
+     "allowstreamlocalforwarding": [
+      "no"
+     ],
+     "permittunnel": [
+      "no"
+     ]
+    },
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "person_problems_empty",
+   "fn": "sshkeys.person_problems",
+   "args": [
+    {},
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": [
+    "authorizedkeysfile is (unset)",
+    "authorizedkeyscommand is (unset)",
+    "authorizedprincipalsfile is (unset)",
+    "authenticationmethods is (unset)",
+    "pubkeyauthentication is (unset)",
+    "passwordauthentication is (unset)",
+    "kbdinteractiveauthentication is (unset)",
+    "hostbasedauthentication is (unset)",
+    "trustedusercakeys is (unset)",
+    "allowtcpforwarding is (unset)",
+    "allowstreamlocalforwarding is (unset)",
+    "permittunnel is (unset)"
+   ]
+  },
+  {
+   "name": "person_problems_password_yes",
+   "fn": "sshkeys.person_problems",
+   "args": [
+    {
+     "authorizedkeysfile": [
+      "/etc/tinyguy/ssh/%u"
+     ],
+     "authorizedkeyscommand": [
+      "none"
+     ],
+     "authorizedprincipalsfile": [
+      "none"
+     ],
+     "authenticationmethods": [
+      "publickey"
+     ],
+     "pubkeyauthentication": [
+      "yes"
+     ],
+     "passwordauthentication": [
+      "yes"
+     ],
+     "kbdinteractiveauthentication": [
+      "no"
+     ],
+     "hostbasedauthentication": [
+      "no"
+     ],
+     "trustedusercakeys": [
+      "none"
+     ],
+     "allowtcpforwarding": [
+      "local"
+     ],
+     "allowstreamlocalforwarding": [
+      "no"
+     ],
+     "permittunnel": [
+      "no"
+     ]
+    },
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": [
+    "passwordauthentication is yes"
+   ]
+  },
+  {
+   "name": "person_problems_two_bad",
+   "fn": "sshkeys.person_problems",
+   "args": [
+    {
+     "authorizedkeysfile": [
+      "/etc/tinyguy/ssh/%u"
+     ],
+     "authorizedkeyscommand": [
+      "none"
+     ],
+     "authorizedprincipalsfile": [
+      "none"
+     ],
+     "authenticationmethods": [
+      "any"
+     ],
+     "pubkeyauthentication": [
+      "yes"
+     ],
+     "passwordauthentication": [
+      "no"
+     ],
+     "kbdinteractiveauthentication": [
+      "no"
+     ],
+     "hostbasedauthentication": [
+      "no"
+     ],
+     "trustedusercakeys": [
+      "none"
+     ],
+     "allowtcpforwarding": [
+      "yes"
+     ],
+     "allowstreamlocalforwarding": [
+      "no"
+     ],
+     "permittunnel": [
+      "no"
+     ]
+    },
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": [
+    "authenticationmethods is any",
+    "allowtcpforwarding is yes"
+   ]
+  },
+  {
+   "name": "person_problems_keys_file_other",
+   "fn": "sshkeys.person_problems",
+   "args": [
+    {
+     "authorizedkeysfile": [
+      ".ssh/authorized_keys .ssh/authorized_keys2"
+     ],
+     "authorizedkeyscommand": [
+      "none"
+     ],
+     "authorizedprincipalsfile": [
+      "none"
+     ],
+     "authenticationmethods": [
+      "publickey"
+     ],
+     "pubkeyauthentication": [
+      "yes"
+     ],
+     "passwordauthentication": [
+      "no"
+     ],
+     "kbdinteractiveauthentication": [
+      "no"
+     ],
+     "hostbasedauthentication": [
+      "no"
+     ],
+     "trustedusercakeys": [
+      "none"
+     ],
+     "allowtcpforwarding": [
+      "local"
+     ],
+     "allowstreamlocalforwarding": [
+      "no"
+     ],
+     "permittunnel": [
+      "no"
+     ]
+    },
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": [
+    "authorizedkeysfile is .ssh/authorized_keys .ssh/authorized_keys2"
+   ]
+  },
+  {
+   "name": "person_problems_missing_one",
+   "fn": "sshkeys.person_problems",
+   "args": [
+    {
+     "authorizedkeysfile": [
+      "/etc/tinyguy/ssh/%u"
+     ],
+     "authorizedkeyscommand": [
+      "none"
+     ],
+     "authorizedprincipalsfile": [
+      "none"
+     ],
+     "authenticationmethods": [
+      "publickey"
+     ],
+     "pubkeyauthentication": [
+      "yes"
+     ],
+     "passwordauthentication": [
+      "no"
+     ],
+     "kbdinteractiveauthentication": [
+      "no"
+     ],
+     "hostbasedauthentication": [
+      "no"
+     ],
+     "trustedusercakeys": [
+      "none"
+     ],
+     "allowtcpforwarding": [
+      "local"
+     ],
+     "allowstreamlocalforwarding": [
+      "no"
+     ]
+    },
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": [
+    "permittunnel is (unset)"
+   ]
+  },
+  {
+   "name": "person_problems_multi_word",
+   "fn": "sshkeys.person_problems",
+   "args": [
+    {
+     "authorizedkeysfile": [
+      "/etc/tinyguy/ssh/%u"
+     ],
+     "authorizedkeyscommand": [
+      "none"
+     ],
+     "authorizedprincipalsfile": [
+      "none"
+     ],
+     "authenticationmethods": [
+      "publickey",
+      "password"
+     ],
+     "pubkeyauthentication": [
+      "yes"
+     ],
+     "passwordauthentication": [
+      "no"
+     ],
+     "kbdinteractiveauthentication": [
+      "no"
+     ],
+     "hostbasedauthentication": [
+      "no"
+     ],
+     "trustedusercakeys": [
+      "none"
+     ],
+     "allowtcpforwarding": [
+      "local"
+     ],
+     "allowstreamlocalforwarding": [
+      "no"
+     ],
+     "permittunnel": [
+      "no"
+     ]
+    },
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": [
+    "authenticationmethods is publickey password"
+   ]
+  },
+  {
+   "name": "person_problems_extra_keys_ignored",
+   "fn": "sshkeys.person_problems",
+   "args": [
+    {
+     "authorizedkeysfile": [
+      "/etc/tinyguy/ssh/%u"
+     ],
+     "authorizedkeyscommand": [
+      "none"
+     ],
+     "authorizedprincipalsfile": [
+      "none"
+     ],
+     "authenticationmethods": [
+      "publickey"
+     ],
+     "pubkeyauthentication": [
+      "yes"
+     ],
+     "passwordauthentication": [
+      "no"
+     ],
+     "kbdinteractiveauthentication": [
+      "no"
+     ],
+     "hostbasedauthentication": [
+      "no"
+     ],
+     "trustedusercakeys": [
+      "none"
+     ],
+     "allowtcpforwarding": [
+      "local"
+     ],
+     "allowstreamlocalforwarding": [
+      "no"
+     ],
+     "permittunnel": [
+      "no"
+     ],
+     "allowusers": [
+      "tinyguy",
+      "root"
+     ],
+     "port": [
+      "22"
+     ]
+    },
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "parse_effective_basic",
+   "fn": "sshkeys.parse_effective",
+   "args": [
+    "port 22\nPasswordAuthentication no\nallowusers tinyguy\nallowusers root\nallowusers pat sam\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "port": [
+     "22"
+    ],
+    "PasswordAuthentication": [
+     "no"
+    ],
+    "allowusers": [
+     "tinyguy",
+     "root",
+     "pat",
+     "sam"
+    ]
+   }
+  },
+  {
+   "name": "parse_effective_lowercase_only_for_split",
+   "fn": "sshkeys.parse_effective",
+   "args": [
+    "pubkeyauthentication yes\nauthorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "pubkeyauthentication": [
+     "yes"
+    ],
+    "authorizedkeysfile": [
+     ".ssh/authorized_keys .ssh/authorized_keys2"
+    ]
+   }
+  },
+  {
+   "name": "parse_effective_blank_and_spaces",
+   "fn": "sshkeys.parse_effective",
+   "args": [
+    "\n   \n  permittunnel   no  \nkey_only\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "permittunnel": [
+     "  no"
+    ],
+    "key_only": [
+     ""
+    ]
+   }
+  },
+  {
+   "name": "parse_effective_repeat_non_list",
+   "fn": "sshkeys.parse_effective",
+   "args": [
+    "port 22\nport 2222\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "port": [
+     "2222"
+    ]
+   }
+  },
+  {
+   "name": "parse_effective_deny_and_groups",
+   "fn": "sshkeys.parse_effective",
+   "args": [
+    "denyusers a b\ndenyusers c\nallowgroups g1\ndenygroups g2 g3\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "denyusers": [
+     "a",
+     "b",
+     "c"
+    ],
+    "allowgroups": [
+     "g1"
+    ],
+    "denygroups": [
+     "g2",
+     "g3"
+    ]
+   }
+  },
+  {
+   "name": "parse_effective_empty",
+   "fn": "sshkeys.parse_effective",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": {}
+  },
+  {
+   "name": "parse_effective_allowusers_empty_value",
+   "fn": "sshkeys.parse_effective",
+   "args": [
+    "allowusers\n"
+   ],
+   "kwargs": {},
+   "result": {
+    "allowusers": []
+   }
+  },
+  {
+   "name": "current_missing",
+   "fn": "sshkeys.current",
+   "args": [
+    "<dir>/30-tinyguy-people.conf"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "30-tinyguy-people.conf": null
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "current_written",
+   "fn": "sshkeys.current",
+   "args": [
+    "<dir>/30-tinyguy-people.conf"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "30-tinyguy-people.conf": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat sam\nMatch User pat,sam\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    }
+   },
+   "result": [
+    "pat",
+    "sam"
+   ]
+  },
+  {
+   "name": "current_no_allow",
+   "fn": "sshkeys.current",
+   "args": [
+    "<dir>/30-tinyguy-people.conf"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "30-tinyguy-people.conf": "# nothing\n"
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "current_allow_first",
+   "fn": "sshkeys.current",
+   "args": [
+    "<dir>/30-tinyguy-people.conf"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "30-tinyguy-people.conf": "AllowUsers x y\nAllowUsers z\n"
+    }
+   },
+   "result": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "name": "current_indented",
+   "fn": "sshkeys.current",
+   "args": [
+    "<dir>/30-tinyguy-people.conf"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "30-tinyguy-people.conf": "  AllowUsers x\n"
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "current_empty_allow",
+   "fn": "sshkeys.current",
+   "args": [
+    "<dir>/30-tinyguy-people.conf"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "30-tinyguy-people.conf": "AllowUsers \n"
+    }
+   },
+   "result": []
+  },
+  {
+   "name": "apply_first_person",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {}
+   },
+   "result": true,
+   "after": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": {
+      "text": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n",
+      "mode": "0o644"
+     }
+    },
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ],
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "effective",
+      "pat"
+     ],
+     [
+      "reload"
+     ]
+    ],
+    "reloads": 1,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_two_people",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat",
+     "sam"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {}
+   },
+   "result": true,
+   "after": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": {
+      "text": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat sam\nMatch User pat,sam\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n",
+      "mode": "0o644"
+     }
+    },
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ],
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "effective",
+      "pat"
+     ],
+     [
+      "effective",
+      "sam"
+     ],
+     [
+      "reload"
+     ]
+    ],
+    "reloads": 1,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat sam\nMatch User pat,sam\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_unchanged",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    },
+    "sshd": {}
+   },
+   "result": false,
+   "after": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": {
+      "text": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n",
+      "mode": "0o644"
+     }
+    },
+    "sshd_calls": [],
+    "reloads": 0,
+    "tested": []
+   }
+  },
+  {
+   "name": "apply_nobody_removes",
+   "fn": "sshkeys.apply",
+   "args": [
+    [],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    },
+    "sshd": {}
+   },
+   "result": true,
+   "after": {
+    "files": {},
+    "sshd_calls": [
+     [
+      "test"
+     ],
+     [
+      "reload"
+     ]
+    ],
+    "reloads": 1,
+    "tested": [
+     null
+    ]
+   }
+  },
+  {
+   "name": "apply_nobody_no_file",
+   "fn": "sshkeys.apply",
+   "args": [
+    [],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {}
+   },
+   "result": false,
+   "after": {
+    "files": {},
+    "sshd_calls": [],
+    "reloads": 0,
+    "tested": []
+   }
+  },
+  {
+   "name": "apply_replace_list",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "sam"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    },
+    "sshd": {}
+   },
+   "result": true,
+   "after": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": {
+      "text": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers sam\nMatch User sam\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n",
+      "mode": "0o644"
+     }
+    },
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ],
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "effective",
+      "sam"
+     ],
+     [
+      "reload"
+     ]
+    ],
+    "reloads": 1,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers sam\nMatch User sam\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_sshd_t_refuses_new",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {
+     "test": "line 3: Bad configuration option: Nope"
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "sshd -t refused the settings: line 3: Bad configuration option: Nope"
+   },
+   "after": {
+    "files": {},
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_sshd_t_refuses_restores",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat",
+     "sam"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    },
+    "sshd": {
+     "test": "bad"
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "sshd -t refused the settings: bad"
+   },
+   "after": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": {
+      "text": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n",
+      "mode": "0o644"
+     }
+    },
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat sam\nMatch User pat,sam\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_sshd_t_refuses_remove",
+   "fn": "sshkeys.apply",
+   "args": [
+    [],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    },
+    "sshd": {
+     "test": "bad"
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "sshd -t refused the settings: bad"
+   },
+   "after": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": {
+      "text": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n",
+      "mode": "0o644"
+     }
+    },
+    "sshd_calls": [
+     [
+      "test"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     null
+    ]
+   }
+  },
+  {
+   "name": "apply_no_base_allowusers",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {
+     "base_allow": []
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "sshd has no AllowUsers line of its own, so a list of people would shut out everyone else (tinyguy, root): setup/base.sh writes one in 20-hardening-extra.conf"
+   },
+   "after": {
+    "files": {},
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_no_base_allowusers_only_people",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "sam"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    },
+    "sshd": {
+     "base_allow": []
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "sshd has no AllowUsers line of its own, so a list of people would shut out everyone else (tinyguy, root): setup/base.sh writes one in 20-hardening-extra.conf"
+   },
+   "after": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": {
+      "text": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n",
+      "mode": "0o644"
+     }
+    },
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers sam\nMatch User sam\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_would_lose_admin",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {
+     "drop_after_write": [
+      "tinyguy"
+     ]
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "sshd would stop letting in tinyguy"
+   },
+   "after": {
+    "files": {},
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ],
+     [
+      "effective",
+      "root"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_would_lose_two",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {
+     "drop_after_write": [
+      "tinyguy",
+      "root"
+     ]
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "sshd would stop letting in tinyguy, root"
+   },
+   "after": {
+    "files": {},
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ],
+     [
+      "effective",
+      "root"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_person_overridden",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {
+     "override": {
+      "pat": {
+       "passwordauthentication": [
+        "yes"
+       ]
+      }
+     }
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "sshd's settings for pat aren't the ones 30-tinyguy-people.conf sets (passwordauthentication is yes); another file in /etc/ssh/sshd_config.d sets them first"
+   },
+   "after": {
+    "files": {},
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ],
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "effective",
+      "pat"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_second_person_overridden",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat",
+     "sam"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {
+     "override": {
+      "sam": {
+       "authenticationmethods": [
+        "any"
+       ],
+       "trustedusercakeys": [
+        "/etc/ca"
+       ]
+      }
+     }
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "sshd's settings for sam aren't the ones 30-tinyguy-people.conf sets (authenticationmethods is any; trustedusercakeys is /etc/ca); another file in /etc/ssh/sshd_config.d sets them first"
+   },
+   "after": {
+    "files": {},
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ],
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "effective",
+      "pat"
+     ],
+     [
+      "effective",
+      "sam"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat sam\nMatch User pat,sam\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  },
+  {
+   "name": "apply_effective_root_fails",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": null
+    },
+    "sshd": {
+     "effective_error": {
+      "root": "sshd -T exited 255"
+     }
+    }
+   },
+   "error": {
+    "type": "OSError",
+    "message": "sshd -T exited 255"
+   },
+   "after": {
+    "files": {},
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ]
+    ],
+    "reloads": 0,
+    "tested": []
+   }
+  },
+  {
+   "name": "apply_effective_person_fails",
+   "fn": "sshkeys.apply",
+   "args": [
+    [
+     "pat"
+    ],
+    "tinyguy",
+    "<sshd>",
+    "<dir>/sshd_config.d/30-tinyguy-people.conf",
+    "/etc/tinyguy/ssh"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers old\nMatch User old\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    },
+    "sshd": {
+     "effective_error": {
+      "pat": "no such user"
+     }
+    }
+   },
+   "error": {
+    "type": "SshdError",
+    "message": "no such user"
+   },
+   "after": {
+    "files": {
+     "sshd_config.d/30-tinyguy-people.conf": {
+      "text": "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers old\nMatch User old\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n",
+      "mode": "0o644"
+     }
+    },
+    "sshd_calls": [
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "test"
+     ],
+     [
+      "effective",
+      "root"
+     ],
+     [
+      "effective",
+      "pat"
+     ]
+    ],
+    "reloads": 0,
+    "tested": [
+     "# SSH for people (Settings → Machine): written by Tiny Guy's account helper; setup/base.sh doesn't\n# change it. Changes made here are overwritten. The people listed log in only with the keys in\n# /etc/tinyguy/ssh/<account>, written from Settings → Personal → SSH keys.\nAllowUsers pat\nMatch User pat\n  AuthorizedKeysFile /etc/tinyguy/ssh/%u\n  AuthorizedKeysCommand none\n  AuthorizedPrincipalsFile none\n  AuthenticationMethods publickey\n  PubkeyAuthentication yes\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n  AllowTcpForwarding local\n  AllowStreamLocalForwarding no\n  PermitTunnel no\nMatch all\n"
+    ]
+   }
+  }
+ ]
+}

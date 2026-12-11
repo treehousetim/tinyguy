@@ -1,0 +1,7350 @@
+{
+ "module": "tinyguy.dnsprovider (records clients)",
+ "python": "3.12.8",
+ "conventions": "- \"$TMP\" stands for the case's temporary folder, \"$REPO\" for the checkout's root.\n  - A case's \"setup.http_answers\" are the answers urlopen gives, in order:\n      {\"json\": X}                    200 with JSON body X\n      {\"http_error\": N, \"body\": S}   urllib.error.HTTPError with status N and body S\n      {\"url_error\": S}               urllib.error.URLError(S)\n    and \"requests\" lists what was sent: method, url, JSON body (or null), headers.\n  - \"output\": the lines handed to an out= callback (or printed), in order.\n  - Errors: {\"type\", \"message\"}; DnsApiError adds \"status\" and \"detail\"; SystemExit's\n    message is str(its code).\n  - Bytes are {\"base64\": \"...\"}.\n  - Dicts keyed by tuples (dns.plan's wanted) are given as [[key...], value] pairs.",
+ "note": "fn is '<Class>.<method>'; setup.env is the credentials dict the client is made with. The requests list is exactly what the client sends, in order.",
+ "cases": [
+  {
+   "name": "DigitalOcean zones",
+   "fn": "DigitalOcean.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "domains": [
+        {
+         "name": "example.com"
+        },
+        {
+         "name": "example.org"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": [
+    "example.com",
+    "example.org"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "DigitalOcean records",
+   "fn": "DigitalOcean.records",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "domain_records": [
+        {
+         "id": 11,
+         "type": "A",
+         "name": "*.dev",
+         "data": "100.64.0.1",
+         "ttl": 300
+        },
+        {
+         "id": 12,
+         "type": "MX",
+         "name": "@",
+         "data": "mail.example.com",
+         "priority": 10
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": [
+    {
+     "id": 11,
+     "type": "A",
+     "name": "*.dev",
+     "data": "100.64.0.1"
+    },
+    {
+     "id": 12,
+     "type": "MX",
+     "name": "@",
+     "data": "mail.example.com"
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "DigitalOcean create A",
+   "fn": "DigitalOcean.create",
+   "args": [
+    "example.com",
+    "A",
+    "*.dev",
+    "100.64.0.1",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    },
+    "http_answers": [
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "A",
+      "name": "*.dev",
+      "ttl": 300,
+      "data": "100.64.0.1"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "DigitalOcean create MX priority",
+   "fn": "DigitalOcean.create",
+   "args": [
+    "example.com",
+    "MX",
+    "send",
+    "feedback-smtp.example.com",
+    300,
+    10
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    },
+    "http_answers": [
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "MX",
+      "name": "send",
+      "ttl": 300,
+      "data": "feedback-smtp.example.com.",
+      "priority": 10
+     },
+     "headers": {
+      "Authorization": "Bearer dop-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "DigitalOcean create CNAME already dotted",
+   "fn": "DigitalOcean.create",
+   "args": [
+    "example.com",
+    "CNAME",
+    "www",
+    "t.example.com.",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    },
+    "http_answers": [
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "CNAME",
+      "name": "www",
+      "ttl": 300,
+      "data": "t.example.com."
+     },
+     "headers": {
+      "Authorization": "Bearer dop-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "DigitalOcean create TXT",
+   "fn": "DigitalOcean.create",
+   "args": [
+    "example.com",
+    "TXT",
+    "resend._domainkey",
+    "p=ABC",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    },
+    "http_answers": [
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records",
+     "body": {
+      "type": "TXT",
+      "name": "resend._domainkey",
+      "ttl": 300,
+      "data": "p=ABC"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "DigitalOcean update",
+   "fn": "DigitalOcean.update",
+   "args": [
+    "example.com",
+    11,
+    "A",
+    "*.dev",
+    "100.64.0.2",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    },
+    "http_answers": [
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "PUT",
+     "url": "https://api.digitalocean.com/v2/domains/example.com/records/11",
+     "body": {
+      "type": "A",
+      "name": "*.dev",
+      "ttl": 300,
+      "data": "100.64.0.2"
+     },
+     "headers": {
+      "Authorization": "Bearer dop-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "DigitalOcean error",
+   "fn": "DigitalOcean.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    },
+    "http_answers": [
+     {
+      "http_error": 401,
+      "body": "{\"message\":\"Unable to authenticate you\"}"
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "DigitalOcean GET https://api.digitalocean.com/v2/domains?per_page=200: HTTP 401 {\"message\":\"Unable to authenticate you\"}",
+    "status": 401,
+    "detail": "HTTP 401: Unable to authenticate you"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.digitalocean.com/v2/domains?per_page=200",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer dop-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "DigitalOcean missing token",
+   "fn": "DigitalOcean.__init__",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "KeyError",
+    "message": "'DO_AUTH_TOKEN'"
+   }
+  },
+  {
+   "name": "Cloudflare zones two pages",
+   "fn": "Cloudflare.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "name": "example.com",
+         "id": "zid1"
+        }
+       ],
+       "result_info": {
+        "total_pages": 2
+       }
+      }
+     },
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "name": "example.org",
+         "id": "zid2"
+        }
+       ],
+       "result_info": {
+        "total_pages": 2
+       }
+      }
+     }
+    ]
+   },
+   "result": [
+    "example.com",
+    "example.org"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=2",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare zones no result_info",
+   "fn": "Cloudflare.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "name": "example.com",
+         "id": "a"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": [
+    "example.com"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare zone_id lookup",
+   "fn": "Cloudflare.zone_id",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "id": "zid1"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": "zid1",
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?name=example.com",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare zone_id missing",
+   "fn": "Cloudflare.zone_id",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": []
+      }
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Cloudflare: no zone example.com",
+    "status": null,
+    "detail": "Cloudflare: no zone example.com"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?name=example.com",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare records",
+   "fn": "Cloudflare.records",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "id": "zid1"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "id": "r1",
+         "type": "A",
+         "name": "x.dev.example.com",
+         "content": "100.64.0.1"
+        },
+        {
+         "id": "r2",
+         "type": "TXT",
+         "name": "example.com",
+         "content": "\"v=spf1 -all\""
+        },
+        {
+         "id": "r3",
+         "type": "MX",
+         "name": "send.example.com",
+         "content": "feedback-smtp.example.com",
+         "priority": 10
+        },
+        {
+         "id": "r4",
+         "type": "CAA",
+         "name": "example.com"
+        }
+       ],
+       "result_info": {
+        "total_pages": 1
+       }
+      }
+     }
+    ]
+   },
+   "result": [
+    {
+     "id": "r1",
+     "type": "A",
+     "name": "x.dev",
+     "data": "100.64.0.1"
+    },
+    {
+     "id": "r2",
+     "type": "TXT",
+     "name": "@",
+     "data": "\"v=spf1 -all\""
+    },
+    {
+     "id": "r3",
+     "type": "MX",
+     "name": "send",
+     "data": "feedback-smtp.example.com"
+    },
+    {
+     "id": "r4",
+     "type": "CAA",
+     "name": "@",
+     "data": ""
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?name=example.com",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones/zid1/dns_records?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare create A (proxied off)",
+   "fn": "Cloudflare.create",
+   "args": [
+    "example.com",
+    "A",
+    "*.dev",
+    "100.64.0.1",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "id": "zid1"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "success": true
+      }
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?name=example.com",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.cloudflare.com/client/v4/zones/zid1/dns_records",
+     "body": {
+      "type": "A",
+      "name": "*.dev.example.com",
+      "content": "100.64.0.1",
+      "ttl": 300,
+      "proxied": false
+     },
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare create MX at apex",
+   "fn": "Cloudflare.create",
+   "args": [
+    "example.com",
+    "MX",
+    "@",
+    "mx.example.com.",
+    300,
+    10
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "id": "zid1"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "success": true
+      }
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?name=example.com",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.cloudflare.com/client/v4/zones/zid1/dns_records",
+     "body": {
+      "type": "MX",
+      "name": "example.com",
+      "content": "mx.example.com",
+      "ttl": 300,
+      "priority": 10
+     },
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare create TXT",
+   "fn": "Cloudflare.create",
+   "args": [
+    "example.com",
+    "TXT",
+    "send",
+    "v=spf1 include:amazonses.com ~all",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "id": "zid1"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "success": true
+      }
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?name=example.com",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.cloudflare.com/client/v4/zones/zid1/dns_records",
+     "body": {
+      "type": "TXT",
+      "name": "send.example.com",
+      "content": "v=spf1 include:amazonses.com ~all",
+      "ttl": 300
+     },
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare update CNAME",
+   "fn": "Cloudflare.update",
+   "args": [
+    "example.com",
+    "r9",
+    "CNAME",
+    "www",
+    "t.example.com",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": true,
+       "result": [
+        {
+         "id": "zid1"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "success": true
+      }
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?name=example.com",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "PUT",
+     "url": "https://api.cloudflare.com/client/v4/zones/zid1/dns_records/r9",
+     "body": {
+      "type": "CNAME",
+      "name": "www.example.com",
+      "content": "t.example.com",
+      "ttl": 300,
+      "proxied": false
+     },
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare call not success",
+   "fn": "Cloudflare.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "success": false,
+       "errors": [
+        {
+         "code": 1,
+         "message": "first"
+        },
+        "second"
+       ]
+      }
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Cloudflare GET /zones?per_page=100&page=1: [{'code': 1, 'message': 'first'}, 'second']",
+    "status": null,
+    "detail": "first; second"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Cloudflare call no success key",
+   "fn": "Cloudflare.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "CF_API_TOKEN": "cf-token"
+    },
+    "http_answers": [
+     {
+      "json": {}
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Cloudflare GET /zones?per_page=100&page=1: None",
+    "status": null,
+    "detail": "no success"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.cloudflare.com/client/v4/zones?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer cf-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner zones pages",
+   "fn": "Hetzner.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "zones": [
+        {
+         "name": "example.com"
+        }
+       ],
+       "meta": {
+        "pagination": {
+         "next_page": 2
+        }
+       }
+      }
+     },
+     {
+      "json": {
+       "zones": [
+        {
+         "name": "example.org"
+        }
+       ],
+       "meta": {
+        "pagination": {
+         "next_page": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "result": [
+    "example.com",
+    "example.org"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones?per_page=50&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones?per_page=50&page=2",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner rrsets",
+   "fn": "Hetzner.rrsets",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrsets": [
+        {
+         "name": "@",
+         "type": "TXT",
+         "records": [
+          {
+           "value": "\"google-site-verification=abc\""
+          },
+          {
+           "value": "\"v=spf1 -all\""
+          }
+         ]
+        },
+        {
+         "name": "send",
+         "type": "MX",
+         "records": [
+          {
+           "value": "10 feedback-smtp.example.com."
+          }
+         ]
+        },
+        {
+         "name": "www",
+         "type": "CNAME",
+         "records": [
+          {
+           "value": "example.com."
+          }
+         ]
+        },
+        {
+         "name": "*.dev",
+         "type": "A",
+         "records": [
+          {
+           "value": "100.64.0.1"
+          }
+         ]
+        },
+        {
+         "name": "empty",
+         "type": "A"
+        }
+       ],
+       "meta": {
+        "pagination": {
+         "next_page": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "result": [
+    [
+     "@",
+     "TXT",
+     [
+      "\"google-site-verification=abc\"",
+      "\"v=spf1 -all\""
+     ]
+    ],
+    [
+     "send",
+     "MX",
+     [
+      "10 feedback-smtp.example.com."
+     ]
+    ],
+    [
+     "www",
+     "CNAME",
+     [
+      "example.com."
+     ]
+    ],
+    [
+     "*.dev",
+     "A",
+     [
+      "100.64.0.1"
+     ]
+    ],
+    [
+     "empty",
+     "A",
+     []
+    ]
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets?per_page=50&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner records (one per value)",
+   "fn": "Hetzner.records",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrsets": [
+        {
+         "name": "@",
+         "type": "TXT",
+         "records": [
+          {
+           "value": "\"google-site-verification=abc\""
+          },
+          {
+           "value": "\"v=spf1 -all\""
+          }
+         ]
+        },
+        {
+         "name": "send",
+         "type": "MX",
+         "records": [
+          {
+           "value": "10 feedback-smtp.example.com."
+          }
+         ]
+        },
+        {
+         "name": "www",
+         "type": "CNAME",
+         "records": [
+          {
+           "value": "example.com."
+          }
+         ]
+        },
+        {
+         "name": "*.dev",
+         "type": "A",
+         "records": [
+          {
+           "value": "100.64.0.1"
+          }
+         ]
+        },
+        {
+         "name": "empty",
+         "type": "A"
+        }
+       ],
+       "meta": {
+        "pagination": {
+         "next_page": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "result": [
+    {
+     "id": "[\"@\", \"TXT\", \"\\\"google-site-verification=abc\\\"\"]",
+     "type": "TXT",
+     "name": "@",
+     "data": "google-site-verification=abc"
+    },
+    {
+     "id": "[\"@\", \"TXT\", \"\\\"v=spf1 -all\\\"\"]",
+     "type": "TXT",
+     "name": "@",
+     "data": "v=spf1 -all"
+    },
+    {
+     "id": "[\"send\", \"MX\", \"10 feedback-smtp.example.com.\"]",
+     "type": "MX",
+     "name": "send",
+     "data": "feedback-smtp.example.com"
+    },
+    {
+     "id": "[\"www\", \"CNAME\", \"example.com.\"]",
+     "type": "CNAME",
+     "name": "www",
+     "data": "example.com"
+    },
+    {
+     "id": "[\"*.dev\", \"A\", \"100.64.0.1\"]",
+     "type": "A",
+     "name": "*.dev",
+     "data": "100.64.0.1"
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets?per_page=50&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner get_set found",
+   "fn": "Hetzner.get_set",
+   "args": [
+    "example.com",
+    "*.dev",
+    "A"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrset": {
+        "records": [
+         {
+          "value": "100.64.0.1"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "result": [
+    "100.64.0.1"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/*.dev/A",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner get_set 404",
+   "fn": "Hetzner.get_set",
+   "args": [
+    "example.com",
+    "@",
+    "TXT"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "http_error": 404,
+      "body": "{}"
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/@/TXT",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner get_set 500 raises",
+   "fn": "Hetzner.get_set",
+   "args": [
+    "example.com",
+    "@",
+    "TXT"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "http_error": 500,
+      "body": "{}"
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Hetzner GET https://api.hetzner.cloud/v1/zones/example.com/rrsets/@/TXT: HTTP 500 {}",
+    "status": 500,
+    "detail": "HTTP 500: {}"
+   },
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/@/TXT",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner create new set (ttl min 60)",
+   "fn": "Hetzner.create",
+   "args": [
+    "example.com",
+    "A",
+    "*.dev",
+    "100.64.0.1",
+    30
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "http_error": 404,
+      "body": "{}"
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/*.dev/A",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets",
+     "body": {
+      "name": "*.dev",
+      "type": "A",
+      "ttl": 60,
+      "records": [
+       {
+        "value": "100.64.0.1"
+       }
+      ]
+     },
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner create adds to set",
+   "fn": "Hetzner.create",
+   "args": [
+    "example.com",
+    "TXT",
+    "@",
+    "v=spf1 -all",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrset": {
+        "records": [
+         {
+          "value": "\"google-site-verification=abc\""
+         }
+        ]
+       }
+      }
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/@/TXT",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/@/TXT/actions/set_records",
+     "body": {
+      "records": [
+       {
+        "value": "\"google-site-verification=abc\""
+       },
+       {
+        "value": "\"v=spf1 -all\""
+       }
+      ]
+     },
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner create already there",
+   "fn": "Hetzner.create",
+   "args": [
+    "example.com",
+    "TXT",
+    "@",
+    "v=spf1 -all",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrset": {
+        "records": [
+         {
+          "value": "\"v=spf1 -all\""
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/@/TXT",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner create MX default priority",
+   "fn": "Hetzner.create",
+   "args": [
+    "example.com",
+    "MX",
+    "send",
+    "feedback-smtp.example.com",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "http_error": 404,
+      "body": "{}"
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/send/MX",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets",
+     "body": {
+      "name": "send",
+      "type": "MX",
+      "ttl": 300,
+      "records": [
+       {
+        "value": "10 feedback-smtp.example.com."
+       }
+      ]
+     },
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner update replaces only that value",
+   "fn": "Hetzner.update",
+   "args": [
+    "example.com",
+    "[\"@\", \"TXT\", \"\\\"v=spf1 ~all\\\"\"]",
+    "TXT",
+    "@",
+    "v=spf1 -all",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrset": {
+        "records": [
+         {
+          "value": "\"google-site-verification=abc\""
+         },
+         {
+          "value": "\"v=spf1 ~all\""
+         }
+        ]
+       }
+      }
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/@/TXT",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/@/TXT/actions/set_records",
+     "body": {
+      "records": [
+       {
+        "value": "\"google-site-verification=abc\""
+       },
+       {
+        "value": "\"v=spf1 -all\""
+       }
+      ]
+     },
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner update set gone",
+   "fn": "Hetzner.update",
+   "args": [
+    "example.com",
+    "[\"*.dev\", \"A\", \"100.64.0.9\"]",
+    "A",
+    "*.dev",
+    "100.64.0.1",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "http_error": 404,
+      "body": "{}"
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/*.dev/A",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets",
+     "body": {
+      "name": "*.dev",
+      "type": "A",
+      "ttl": 300,
+      "records": [
+       {
+        "value": "100.64.0.1"
+       }
+      ]
+     },
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner update dedups",
+   "fn": "Hetzner.update",
+   "args": [
+    "example.com",
+    "[\"*.dev\", \"A\", \"100.64.0.9\"]",
+    "A",
+    "*.dev",
+    "100.64.0.1",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrset": {
+        "records": [
+         {
+          "value": "100.64.0.9"
+         },
+         {
+          "value": "100.64.0.1"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/*.dev/A",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.hetzner.cloud/v1/zones/example.com/rrsets/*.dev/A/actions/set_records",
+     "body": {
+      "records": [
+       {
+        "value": "100.64.0.1"
+       }
+      ]
+     },
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Hetzner quoting of names",
+   "fn": "Hetzner.get_set",
+   "args": [
+    "exa mple.com",
+    "_dmarc/x",
+    "TXT"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrset": {}
+      }
+     }
+    ]
+   },
+   "result": [],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.hetzner.cloud/v1/zones/exa%20mple.com/rrsets/_dmarc%2Fx/TXT",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer hz-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Porkbun zones",
+   "fn": "Porkbun.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "status": "SUCCESS",
+       "domains": [
+        {
+         "domain": "example.com"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": [
+    "example.com"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/domain/listAll",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "start": "0"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Porkbun zones 1000 then more",
+   "fn": "Porkbun.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "status": "SUCCESS",
+       "domains": [
+        {
+         "domain": "d0.example.com"
+        },
+        {
+         "domain": "d1.example.com"
+        },
+        {
+         "domain": "d2.example.com"
+        },
+        {
+         "domain": "d3.example.com"
+        },
+        {
+         "domain": "d4.example.com"
+        },
+        {
+         "domain": "d5.example.com"
+        },
+        {
+         "domain": "d6.example.com"
+        },
+        {
+         "domain": "d7.example.com"
+        },
+        {
+         "domain": "d8.example.com"
+        },
+        {
+         "domain": "d9.example.com"
+        },
+        {
+         "domain": "d10.example.com"
+        },
+        {
+         "domain": "d11.example.com"
+        },
+        {
+         "domain": "d12.example.com"
+        },
+        {
+         "domain": "d13.example.com"
+        },
+        {
+         "domain": "d14.example.com"
+        },
+        {
+         "domain": "d15.example.com"
+        },
+        {
+         "domain": "d16.example.com"
+        },
+        {
+         "domain": "d17.example.com"
+        },
+        {
+         "domain": "d18.example.com"
+        },
+        {
+         "domain": "d19.example.com"
+        },
+        {
+         "domain": "d20.example.com"
+        },
+        {
+         "domain": "d21.example.com"
+        },
+        {
+         "domain": "d22.example.com"
+        },
+        {
+         "domain": "d23.example.com"
+        },
+        {
+         "domain": "d24.example.com"
+        },
+        {
+         "domain": "d25.example.com"
+        },
+        {
+         "domain": "d26.example.com"
+        },
+        {
+         "domain": "d27.example.com"
+        },
+        {
+         "domain": "d28.example.com"
+        },
+        {
+         "domain": "d29.example.com"
+        },
+        {
+         "domain": "d30.example.com"
+        },
+        {
+         "domain": "d31.example.com"
+        },
+        {
+         "domain": "d32.example.com"
+        },
+        {
+         "domain": "d33.example.com"
+        },
+        {
+         "domain": "d34.example.com"
+        },
+        {
+         "domain": "d35.example.com"
+        },
+        {
+         "domain": "d36.example.com"
+        },
+        {
+         "domain": "d37.example.com"
+        },
+        {
+         "domain": "d38.example.com"
+        },
+        {
+         "domain": "d39.example.com"
+        },
+        {
+         "domain": "d40.example.com"
+        },
+        {
+         "domain": "d41.example.com"
+        },
+        {
+         "domain": "d42.example.com"
+        },
+        {
+         "domain": "d43.example.com"
+        },
+        {
+         "domain": "d44.example.com"
+        },
+        {
+         "domain": "d45.example.com"
+        },
+        {
+         "domain": "d46.example.com"
+        },
+        {
+         "domain": "d47.example.com"
+        },
+        {
+         "domain": "d48.example.com"
+        },
+        {
+         "domain": "d49.example.com"
+        },
+        {
+         "domain": "d50.example.com"
+        },
+        {
+         "domain": "d51.example.com"
+        },
+        {
+         "domain": "d52.example.com"
+        },
+        {
+         "domain": "d53.example.com"
+        },
+        {
+         "domain": "d54.example.com"
+        },
+        {
+         "domain": "d55.example.com"
+        },
+        {
+         "domain": "d56.example.com"
+        },
+        {
+         "domain": "d57.example.com"
+        },
+        {
+         "domain": "d58.example.com"
+        },
+        {
+         "domain": "d59.example.com"
+        },
+        {
+         "domain": "d60.example.com"
+        },
+        {
+         "domain": "d61.example.com"
+        },
+        {
+         "domain": "d62.example.com"
+        },
+        {
+         "domain": "d63.example.com"
+        },
+        {
+         "domain": "d64.example.com"
+        },
+        {
+         "domain": "d65.example.com"
+        },
+        {
+         "domain": "d66.example.com"
+        },
+        {
+         "domain": "d67.example.com"
+        },
+        {
+         "domain": "d68.example.com"
+        },
+        {
+         "domain": "d69.example.com"
+        },
+        {
+         "domain": "d70.example.com"
+        },
+        {
+         "domain": "d71.example.com"
+        },
+        {
+         "domain": "d72.example.com"
+        },
+        {
+         "domain": "d73.example.com"
+        },
+        {
+         "domain": "d74.example.com"
+        },
+        {
+         "domain": "d75.example.com"
+        },
+        {
+         "domain": "d76.example.com"
+        },
+        {
+         "domain": "d77.example.com"
+        },
+        {
+         "domain": "d78.example.com"
+        },
+        {
+         "domain": "d79.example.com"
+        },
+        {
+         "domain": "d80.example.com"
+        },
+        {
+         "domain": "d81.example.com"
+        },
+        {
+         "domain": "d82.example.com"
+        },
+        {
+         "domain": "d83.example.com"
+        },
+        {
+         "domain": "d84.example.com"
+        },
+        {
+         "domain": "d85.example.com"
+        },
+        {
+         "domain": "d86.example.com"
+        },
+        {
+         "domain": "d87.example.com"
+        },
+        {
+         "domain": "d88.example.com"
+        },
+        {
+         "domain": "d89.example.com"
+        },
+        {
+         "domain": "d90.example.com"
+        },
+        {
+         "domain": "d91.example.com"
+        },
+        {
+         "domain": "d92.example.com"
+        },
+        {
+         "domain": "d93.example.com"
+        },
+        {
+         "domain": "d94.example.com"
+        },
+        {
+         "domain": "d95.example.com"
+        },
+        {
+         "domain": "d96.example.com"
+        },
+        {
+         "domain": "d97.example.com"
+        },
+        {
+         "domain": "d98.example.com"
+        },
+        {
+         "domain": "d99.example.com"
+        },
+        {
+         "domain": "d100.example.com"
+        },
+        {
+         "domain": "d101.example.com"
+        },
+        {
+         "domain": "d102.example.com"
+        },
+        {
+         "domain": "d103.example.com"
+        },
+        {
+         "domain": "d104.example.com"
+        },
+        {
+         "domain": "d105.example.com"
+        },
+        {
+         "domain": "d106.example.com"
+        },
+        {
+         "domain": "d107.example.com"
+        },
+        {
+         "domain": "d108.example.com"
+        },
+        {
+         "domain": "d109.example.com"
+        },
+        {
+         "domain": "d110.example.com"
+        },
+        {
+         "domain": "d111.example.com"
+        },
+        {
+         "domain": "d112.example.com"
+        },
+        {
+         "domain": "d113.example.com"
+        },
+        {
+         "domain": "d114.example.com"
+        },
+        {
+         "domain": "d115.example.com"
+        },
+        {
+         "domain": "d116.example.com"
+        },
+        {
+         "domain": "d117.example.com"
+        },
+        {
+         "domain": "d118.example.com"
+        },
+        {
+         "domain": "d119.example.com"
+        },
+        {
+         "domain": "d120.example.com"
+        },
+        {
+         "domain": "d121.example.com"
+        },
+        {
+         "domain": "d122.example.com"
+        },
+        {
+         "domain": "d123.example.com"
+        },
+        {
+         "domain": "d124.example.com"
+        },
+        {
+         "domain": "d125.example.com"
+        },
+        {
+         "domain": "d126.example.com"
+        },
+        {
+         "domain": "d127.example.com"
+        },
+        {
+         "domain": "d128.example.com"
+        },
+        {
+         "domain": "d129.example.com"
+        },
+        {
+         "domain": "d130.example.com"
+        },
+        {
+         "domain": "d131.example.com"
+        },
+        {
+         "domain": "d132.example.com"
+        },
+        {
+         "domain": "d133.example.com"
+        },
+        {
+         "domain": "d134.example.com"
+        },
+        {
+         "domain": "d135.example.com"
+        },
+        {
+         "domain": "d136.example.com"
+        },
+        {
+         "domain": "d137.example.com"
+        },
+        {
+         "domain": "d138.example.com"
+        },
+        {
+         "domain": "d139.example.com"
+        },
+        {
+         "domain": "d140.example.com"
+        },
+        {
+         "domain": "d141.example.com"
+        },
+        {
+         "domain": "d142.example.com"
+        },
+        {
+         "domain": "d143.example.com"
+        },
+        {
+         "domain": "d144.example.com"
+        },
+        {
+         "domain": "d145.example.com"
+        },
+        {
+         "domain": "d146.example.com"
+        },
+        {
+         "domain": "d147.example.com"
+        },
+        {
+         "domain": "d148.example.com"
+        },
+        {
+         "domain": "d149.example.com"
+        },
+        {
+         "domain": "d150.example.com"
+        },
+        {
+         "domain": "d151.example.com"
+        },
+        {
+         "domain": "d152.example.com"
+        },
+        {
+         "domain": "d153.example.com"
+        },
+        {
+         "domain": "d154.example.com"
+        },
+        {
+         "domain": "d155.example.com"
+        },
+        {
+         "domain": "d156.example.com"
+        },
+        {
+         "domain": "d157.example.com"
+        },
+        {
+         "domain": "d158.example.com"
+        },
+        {
+         "domain": "d159.example.com"
+        },
+        {
+         "domain": "d160.example.com"
+        },
+        {
+         "domain": "d161.example.com"
+        },
+        {
+         "domain": "d162.example.com"
+        },
+        {
+         "domain": "d163.example.com"
+        },
+        {
+         "domain": "d164.example.com"
+        },
+        {
+         "domain": "d165.example.com"
+        },
+        {
+         "domain": "d166.example.com"
+        },
+        {
+         "domain": "d167.example.com"
+        },
+        {
+         "domain": "d168.example.com"
+        },
+        {
+         "domain": "d169.example.com"
+        },
+        {
+         "domain": "d170.example.com"
+        },
+        {
+         "domain": "d171.example.com"
+        },
+        {
+         "domain": "d172.example.com"
+        },
+        {
+         "domain": "d173.example.com"
+        },
+        {
+         "domain": "d174.example.com"
+        },
+        {
+         "domain": "d175.example.com"
+        },
+        {
+         "domain": "d176.example.com"
+        },
+        {
+         "domain": "d177.example.com"
+        },
+        {
+         "domain": "d178.example.com"
+        },
+        {
+         "domain": "d179.example.com"
+        },
+        {
+         "domain": "d180.example.com"
+        },
+        {
+         "domain": "d181.example.com"
+        },
+        {
+         "domain": "d182.example.com"
+        },
+        {
+         "domain": "d183.example.com"
+        },
+        {
+         "domain": "d184.example.com"
+        },
+        {
+         "domain": "d185.example.com"
+        },
+        {
+         "domain": "d186.example.com"
+        },
+        {
+         "domain": "d187.example.com"
+        },
+        {
+         "domain": "d188.example.com"
+        },
+        {
+         "domain": "d189.example.com"
+        },
+        {
+         "domain": "d190.example.com"
+        },
+        {
+         "domain": "d191.example.com"
+        },
+        {
+         "domain": "d192.example.com"
+        },
+        {
+         "domain": "d193.example.com"
+        },
+        {
+         "domain": "d194.example.com"
+        },
+        {
+         "domain": "d195.example.com"
+        },
+        {
+         "domain": "d196.example.com"
+        },
+        {
+         "domain": "d197.example.com"
+        },
+        {
+         "domain": "d198.example.com"
+        },
+        {
+         "domain": "d199.example.com"
+        },
+        {
+         "domain": "d200.example.com"
+        },
+        {
+         "domain": "d201.example.com"
+        },
+        {
+         "domain": "d202.example.com"
+        },
+        {
+         "domain": "d203.example.com"
+        },
+        {
+         "domain": "d204.example.com"
+        },
+        {
+         "domain": "d205.example.com"
+        },
+        {
+         "domain": "d206.example.com"
+        },
+        {
+         "domain": "d207.example.com"
+        },
+        {
+         "domain": "d208.example.com"
+        },
+        {
+         "domain": "d209.example.com"
+        },
+        {
+         "domain": "d210.example.com"
+        },
+        {
+         "domain": "d211.example.com"
+        },
+        {
+         "domain": "d212.example.com"
+        },
+        {
+         "domain": "d213.example.com"
+        },
+        {
+         "domain": "d214.example.com"
+        },
+        {
+         "domain": "d215.example.com"
+        },
+        {
+         "domain": "d216.example.com"
+        },
+        {
+         "domain": "d217.example.com"
+        },
+        {
+         "domain": "d218.example.com"
+        },
+        {
+         "domain": "d219.example.com"
+        },
+        {
+         "domain": "d220.example.com"
+        },
+        {
+         "domain": "d221.example.com"
+        },
+        {
+         "domain": "d222.example.com"
+        },
+        {
+         "domain": "d223.example.com"
+        },
+        {
+         "domain": "d224.example.com"
+        },
+        {
+         "domain": "d225.example.com"
+        },
+        {
+         "domain": "d226.example.com"
+        },
+        {
+         "domain": "d227.example.com"
+        },
+        {
+         "domain": "d228.example.com"
+        },
+        {
+         "domain": "d229.example.com"
+        },
+        {
+         "domain": "d230.example.com"
+        },
+        {
+         "domain": "d231.example.com"
+        },
+        {
+         "domain": "d232.example.com"
+        },
+        {
+         "domain": "d233.example.com"
+        },
+        {
+         "domain": "d234.example.com"
+        },
+        {
+         "domain": "d235.example.com"
+        },
+        {
+         "domain": "d236.example.com"
+        },
+        {
+         "domain": "d237.example.com"
+        },
+        {
+         "domain": "d238.example.com"
+        },
+        {
+         "domain": "d239.example.com"
+        },
+        {
+         "domain": "d240.example.com"
+        },
+        {
+         "domain": "d241.example.com"
+        },
+        {
+         "domain": "d242.example.com"
+        },
+        {
+         "domain": "d243.example.com"
+        },
+        {
+         "domain": "d244.example.com"
+        },
+        {
+         "domain": "d245.example.com"
+        },
+        {
+         "domain": "d246.example.com"
+        },
+        {
+         "domain": "d247.example.com"
+        },
+        {
+         "domain": "d248.example.com"
+        },
+        {
+         "domain": "d249.example.com"
+        },
+        {
+         "domain": "d250.example.com"
+        },
+        {
+         "domain": "d251.example.com"
+        },
+        {
+         "domain": "d252.example.com"
+        },
+        {
+         "domain": "d253.example.com"
+        },
+        {
+         "domain": "d254.example.com"
+        },
+        {
+         "domain": "d255.example.com"
+        },
+        {
+         "domain": "d256.example.com"
+        },
+        {
+         "domain": "d257.example.com"
+        },
+        {
+         "domain": "d258.example.com"
+        },
+        {
+         "domain": "d259.example.com"
+        },
+        {
+         "domain": "d260.example.com"
+        },
+        {
+         "domain": "d261.example.com"
+        },
+        {
+         "domain": "d262.example.com"
+        },
+        {
+         "domain": "d263.example.com"
+        },
+        {
+         "domain": "d264.example.com"
+        },
+        {
+         "domain": "d265.example.com"
+        },
+        {
+         "domain": "d266.example.com"
+        },
+        {
+         "domain": "d267.example.com"
+        },
+        {
+         "domain": "d268.example.com"
+        },
+        {
+         "domain": "d269.example.com"
+        },
+        {
+         "domain": "d270.example.com"
+        },
+        {
+         "domain": "d271.example.com"
+        },
+        {
+         "domain": "d272.example.com"
+        },
+        {
+         "domain": "d273.example.com"
+        },
+        {
+         "domain": "d274.example.com"
+        },
+        {
+         "domain": "d275.example.com"
+        },
+        {
+         "domain": "d276.example.com"
+        },
+        {
+         "domain": "d277.example.com"
+        },
+        {
+         "domain": "d278.example.com"
+        },
+        {
+         "domain": "d279.example.com"
+        },
+        {
+         "domain": "d280.example.com"
+        },
+        {
+         "domain": "d281.example.com"
+        },
+        {
+         "domain": "d282.example.com"
+        },
+        {
+         "domain": "d283.example.com"
+        },
+        {
+         "domain": "d284.example.com"
+        },
+        {
+         "domain": "d285.example.com"
+        },
+        {
+         "domain": "d286.example.com"
+        },
+        {
+         "domain": "d287.example.com"
+        },
+        {
+         "domain": "d288.example.com"
+        },
+        {
+         "domain": "d289.example.com"
+        },
+        {
+         "domain": "d290.example.com"
+        },
+        {
+         "domain": "d291.example.com"
+        },
+        {
+         "domain": "d292.example.com"
+        },
+        {
+         "domain": "d293.example.com"
+        },
+        {
+         "domain": "d294.example.com"
+        },
+        {
+         "domain": "d295.example.com"
+        },
+        {
+         "domain": "d296.example.com"
+        },
+        {
+         "domain": "d297.example.com"
+        },
+        {
+         "domain": "d298.example.com"
+        },
+        {
+         "domain": "d299.example.com"
+        },
+        {
+         "domain": "d300.example.com"
+        },
+        {
+         "domain": "d301.example.com"
+        },
+        {
+         "domain": "d302.example.com"
+        },
+        {
+         "domain": "d303.example.com"
+        },
+        {
+         "domain": "d304.example.com"
+        },
+        {
+         "domain": "d305.example.com"
+        },
+        {
+         "domain": "d306.example.com"
+        },
+        {
+         "domain": "d307.example.com"
+        },
+        {
+         "domain": "d308.example.com"
+        },
+        {
+         "domain": "d309.example.com"
+        },
+        {
+         "domain": "d310.example.com"
+        },
+        {
+         "domain": "d311.example.com"
+        },
+        {
+         "domain": "d312.example.com"
+        },
+        {
+         "domain": "d313.example.com"
+        },
+        {
+         "domain": "d314.example.com"
+        },
+        {
+         "domain": "d315.example.com"
+        },
+        {
+         "domain": "d316.example.com"
+        },
+        {
+         "domain": "d317.example.com"
+        },
+        {
+         "domain": "d318.example.com"
+        },
+        {
+         "domain": "d319.example.com"
+        },
+        {
+         "domain": "d320.example.com"
+        },
+        {
+         "domain": "d321.example.com"
+        },
+        {
+         "domain": "d322.example.com"
+        },
+        {
+         "domain": "d323.example.com"
+        },
+        {
+         "domain": "d324.example.com"
+        },
+        {
+         "domain": "d325.example.com"
+        },
+        {
+         "domain": "d326.example.com"
+        },
+        {
+         "domain": "d327.example.com"
+        },
+        {
+         "domain": "d328.example.com"
+        },
+        {
+         "domain": "d329.example.com"
+        },
+        {
+         "domain": "d330.example.com"
+        },
+        {
+         "domain": "d331.example.com"
+        },
+        {
+         "domain": "d332.example.com"
+        },
+        {
+         "domain": "d333.example.com"
+        },
+        {
+         "domain": "d334.example.com"
+        },
+        {
+         "domain": "d335.example.com"
+        },
+        {
+         "domain": "d336.example.com"
+        },
+        {
+         "domain": "d337.example.com"
+        },
+        {
+         "domain": "d338.example.com"
+        },
+        {
+         "domain": "d339.example.com"
+        },
+        {
+         "domain": "d340.example.com"
+        },
+        {
+         "domain": "d341.example.com"
+        },
+        {
+         "domain": "d342.example.com"
+        },
+        {
+         "domain": "d343.example.com"
+        },
+        {
+         "domain": "d344.example.com"
+        },
+        {
+         "domain": "d345.example.com"
+        },
+        {
+         "domain": "d346.example.com"
+        },
+        {
+         "domain": "d347.example.com"
+        },
+        {
+         "domain": "d348.example.com"
+        },
+        {
+         "domain": "d349.example.com"
+        },
+        {
+         "domain": "d350.example.com"
+        },
+        {
+         "domain": "d351.example.com"
+        },
+        {
+         "domain": "d352.example.com"
+        },
+        {
+         "domain": "d353.example.com"
+        },
+        {
+         "domain": "d354.example.com"
+        },
+        {
+         "domain": "d355.example.com"
+        },
+        {
+         "domain": "d356.example.com"
+        },
+        {
+         "domain": "d357.example.com"
+        },
+        {
+         "domain": "d358.example.com"
+        },
+        {
+         "domain": "d359.example.com"
+        },
+        {
+         "domain": "d360.example.com"
+        },
+        {
+         "domain": "d361.example.com"
+        },
+        {
+         "domain": "d362.example.com"
+        },
+        {
+         "domain": "d363.example.com"
+        },
+        {
+         "domain": "d364.example.com"
+        },
+        {
+         "domain": "d365.example.com"
+        },
+        {
+         "domain": "d366.example.com"
+        },
+        {
+         "domain": "d367.example.com"
+        },
+        {
+         "domain": "d368.example.com"
+        },
+        {
+         "domain": "d369.example.com"
+        },
+        {
+         "domain": "d370.example.com"
+        },
+        {
+         "domain": "d371.example.com"
+        },
+        {
+         "domain": "d372.example.com"
+        },
+        {
+         "domain": "d373.example.com"
+        },
+        {
+         "domain": "d374.example.com"
+        },
+        {
+         "domain": "d375.example.com"
+        },
+        {
+         "domain": "d376.example.com"
+        },
+        {
+         "domain": "d377.example.com"
+        },
+        {
+         "domain": "d378.example.com"
+        },
+        {
+         "domain": "d379.example.com"
+        },
+        {
+         "domain": "d380.example.com"
+        },
+        {
+         "domain": "d381.example.com"
+        },
+        {
+         "domain": "d382.example.com"
+        },
+        {
+         "domain": "d383.example.com"
+        },
+        {
+         "domain": "d384.example.com"
+        },
+        {
+         "domain": "d385.example.com"
+        },
+        {
+         "domain": "d386.example.com"
+        },
+        {
+         "domain": "d387.example.com"
+        },
+        {
+         "domain": "d388.example.com"
+        },
+        {
+         "domain": "d389.example.com"
+        },
+        {
+         "domain": "d390.example.com"
+        },
+        {
+         "domain": "d391.example.com"
+        },
+        {
+         "domain": "d392.example.com"
+        },
+        {
+         "domain": "d393.example.com"
+        },
+        {
+         "domain": "d394.example.com"
+        },
+        {
+         "domain": "d395.example.com"
+        },
+        {
+         "domain": "d396.example.com"
+        },
+        {
+         "domain": "d397.example.com"
+        },
+        {
+         "domain": "d398.example.com"
+        },
+        {
+         "domain": "d399.example.com"
+        },
+        {
+         "domain": "d400.example.com"
+        },
+        {
+         "domain": "d401.example.com"
+        },
+        {
+         "domain": "d402.example.com"
+        },
+        {
+         "domain": "d403.example.com"
+        },
+        {
+         "domain": "d404.example.com"
+        },
+        {
+         "domain": "d405.example.com"
+        },
+        {
+         "domain": "d406.example.com"
+        },
+        {
+         "domain": "d407.example.com"
+        },
+        {
+         "domain": "d408.example.com"
+        },
+        {
+         "domain": "d409.example.com"
+        },
+        {
+         "domain": "d410.example.com"
+        },
+        {
+         "domain": "d411.example.com"
+        },
+        {
+         "domain": "d412.example.com"
+        },
+        {
+         "domain": "d413.example.com"
+        },
+        {
+         "domain": "d414.example.com"
+        },
+        {
+         "domain": "d415.example.com"
+        },
+        {
+         "domain": "d416.example.com"
+        },
+        {
+         "domain": "d417.example.com"
+        },
+        {
+         "domain": "d418.example.com"
+        },
+        {
+         "domain": "d419.example.com"
+        },
+        {
+         "domain": "d420.example.com"
+        },
+        {
+         "domain": "d421.example.com"
+        },
+        {
+         "domain": "d422.example.com"
+        },
+        {
+         "domain": "d423.example.com"
+        },
+        {
+         "domain": "d424.example.com"
+        },
+        {
+         "domain": "d425.example.com"
+        },
+        {
+         "domain": "d426.example.com"
+        },
+        {
+         "domain": "d427.example.com"
+        },
+        {
+         "domain": "d428.example.com"
+        },
+        {
+         "domain": "d429.example.com"
+        },
+        {
+         "domain": "d430.example.com"
+        },
+        {
+         "domain": "d431.example.com"
+        },
+        {
+         "domain": "d432.example.com"
+        },
+        {
+         "domain": "d433.example.com"
+        },
+        {
+         "domain": "d434.example.com"
+        },
+        {
+         "domain": "d435.example.com"
+        },
+        {
+         "domain": "d436.example.com"
+        },
+        {
+         "domain": "d437.example.com"
+        },
+        {
+         "domain": "d438.example.com"
+        },
+        {
+         "domain": "d439.example.com"
+        },
+        {
+         "domain": "d440.example.com"
+        },
+        {
+         "domain": "d441.example.com"
+        },
+        {
+         "domain": "d442.example.com"
+        },
+        {
+         "domain": "d443.example.com"
+        },
+        {
+         "domain": "d444.example.com"
+        },
+        {
+         "domain": "d445.example.com"
+        },
+        {
+         "domain": "d446.example.com"
+        },
+        {
+         "domain": "d447.example.com"
+        },
+        {
+         "domain": "d448.example.com"
+        },
+        {
+         "domain": "d449.example.com"
+        },
+        {
+         "domain": "d450.example.com"
+        },
+        {
+         "domain": "d451.example.com"
+        },
+        {
+         "domain": "d452.example.com"
+        },
+        {
+         "domain": "d453.example.com"
+        },
+        {
+         "domain": "d454.example.com"
+        },
+        {
+         "domain": "d455.example.com"
+        },
+        {
+         "domain": "d456.example.com"
+        },
+        {
+         "domain": "d457.example.com"
+        },
+        {
+         "domain": "d458.example.com"
+        },
+        {
+         "domain": "d459.example.com"
+        },
+        {
+         "domain": "d460.example.com"
+        },
+        {
+         "domain": "d461.example.com"
+        },
+        {
+         "domain": "d462.example.com"
+        },
+        {
+         "domain": "d463.example.com"
+        },
+        {
+         "domain": "d464.example.com"
+        },
+        {
+         "domain": "d465.example.com"
+        },
+        {
+         "domain": "d466.example.com"
+        },
+        {
+         "domain": "d467.example.com"
+        },
+        {
+         "domain": "d468.example.com"
+        },
+        {
+         "domain": "d469.example.com"
+        },
+        {
+         "domain": "d470.example.com"
+        },
+        {
+         "domain": "d471.example.com"
+        },
+        {
+         "domain": "d472.example.com"
+        },
+        {
+         "domain": "d473.example.com"
+        },
+        {
+         "domain": "d474.example.com"
+        },
+        {
+         "domain": "d475.example.com"
+        },
+        {
+         "domain": "d476.example.com"
+        },
+        {
+         "domain": "d477.example.com"
+        },
+        {
+         "domain": "d478.example.com"
+        },
+        {
+         "domain": "d479.example.com"
+        },
+        {
+         "domain": "d480.example.com"
+        },
+        {
+         "domain": "d481.example.com"
+        },
+        {
+         "domain": "d482.example.com"
+        },
+        {
+         "domain": "d483.example.com"
+        },
+        {
+         "domain": "d484.example.com"
+        },
+        {
+         "domain": "d485.example.com"
+        },
+        {
+         "domain": "d486.example.com"
+        },
+        {
+         "domain": "d487.example.com"
+        },
+        {
+         "domain": "d488.example.com"
+        },
+        {
+         "domain": "d489.example.com"
+        },
+        {
+         "domain": "d490.example.com"
+        },
+        {
+         "domain": "d491.example.com"
+        },
+        {
+         "domain": "d492.example.com"
+        },
+        {
+         "domain": "d493.example.com"
+        },
+        {
+         "domain": "d494.example.com"
+        },
+        {
+         "domain": "d495.example.com"
+        },
+        {
+         "domain": "d496.example.com"
+        },
+        {
+         "domain": "d497.example.com"
+        },
+        {
+         "domain": "d498.example.com"
+        },
+        {
+         "domain": "d499.example.com"
+        },
+        {
+         "domain": "d500.example.com"
+        },
+        {
+         "domain": "d501.example.com"
+        },
+        {
+         "domain": "d502.example.com"
+        },
+        {
+         "domain": "d503.example.com"
+        },
+        {
+         "domain": "d504.example.com"
+        },
+        {
+         "domain": "d505.example.com"
+        },
+        {
+         "domain": "d506.example.com"
+        },
+        {
+         "domain": "d507.example.com"
+        },
+        {
+         "domain": "d508.example.com"
+        },
+        {
+         "domain": "d509.example.com"
+        },
+        {
+         "domain": "d510.example.com"
+        },
+        {
+         "domain": "d511.example.com"
+        },
+        {
+         "domain": "d512.example.com"
+        },
+        {
+         "domain": "d513.example.com"
+        },
+        {
+         "domain": "d514.example.com"
+        },
+        {
+         "domain": "d515.example.com"
+        },
+        {
+         "domain": "d516.example.com"
+        },
+        {
+         "domain": "d517.example.com"
+        },
+        {
+         "domain": "d518.example.com"
+        },
+        {
+         "domain": "d519.example.com"
+        },
+        {
+         "domain": "d520.example.com"
+        },
+        {
+         "domain": "d521.example.com"
+        },
+        {
+         "domain": "d522.example.com"
+        },
+        {
+         "domain": "d523.example.com"
+        },
+        {
+         "domain": "d524.example.com"
+        },
+        {
+         "domain": "d525.example.com"
+        },
+        {
+         "domain": "d526.example.com"
+        },
+        {
+         "domain": "d527.example.com"
+        },
+        {
+         "domain": "d528.example.com"
+        },
+        {
+         "domain": "d529.example.com"
+        },
+        {
+         "domain": "d530.example.com"
+        },
+        {
+         "domain": "d531.example.com"
+        },
+        {
+         "domain": "d532.example.com"
+        },
+        {
+         "domain": "d533.example.com"
+        },
+        {
+         "domain": "d534.example.com"
+        },
+        {
+         "domain": "d535.example.com"
+        },
+        {
+         "domain": "d536.example.com"
+        },
+        {
+         "domain": "d537.example.com"
+        },
+        {
+         "domain": "d538.example.com"
+        },
+        {
+         "domain": "d539.example.com"
+        },
+        {
+         "domain": "d540.example.com"
+        },
+        {
+         "domain": "d541.example.com"
+        },
+        {
+         "domain": "d542.example.com"
+        },
+        {
+         "domain": "d543.example.com"
+        },
+        {
+         "domain": "d544.example.com"
+        },
+        {
+         "domain": "d545.example.com"
+        },
+        {
+         "domain": "d546.example.com"
+        },
+        {
+         "domain": "d547.example.com"
+        },
+        {
+         "domain": "d548.example.com"
+        },
+        {
+         "domain": "d549.example.com"
+        },
+        {
+         "domain": "d550.example.com"
+        },
+        {
+         "domain": "d551.example.com"
+        },
+        {
+         "domain": "d552.example.com"
+        },
+        {
+         "domain": "d553.example.com"
+        },
+        {
+         "domain": "d554.example.com"
+        },
+        {
+         "domain": "d555.example.com"
+        },
+        {
+         "domain": "d556.example.com"
+        },
+        {
+         "domain": "d557.example.com"
+        },
+        {
+         "domain": "d558.example.com"
+        },
+        {
+         "domain": "d559.example.com"
+        },
+        {
+         "domain": "d560.example.com"
+        },
+        {
+         "domain": "d561.example.com"
+        },
+        {
+         "domain": "d562.example.com"
+        },
+        {
+         "domain": "d563.example.com"
+        },
+        {
+         "domain": "d564.example.com"
+        },
+        {
+         "domain": "d565.example.com"
+        },
+        {
+         "domain": "d566.example.com"
+        },
+        {
+         "domain": "d567.example.com"
+        },
+        {
+         "domain": "d568.example.com"
+        },
+        {
+         "domain": "d569.example.com"
+        },
+        {
+         "domain": "d570.example.com"
+        },
+        {
+         "domain": "d571.example.com"
+        },
+        {
+         "domain": "d572.example.com"
+        },
+        {
+         "domain": "d573.example.com"
+        },
+        {
+         "domain": "d574.example.com"
+        },
+        {
+         "domain": "d575.example.com"
+        },
+        {
+         "domain": "d576.example.com"
+        },
+        {
+         "domain": "d577.example.com"
+        },
+        {
+         "domain": "d578.example.com"
+        },
+        {
+         "domain": "d579.example.com"
+        },
+        {
+         "domain": "d580.example.com"
+        },
+        {
+         "domain": "d581.example.com"
+        },
+        {
+         "domain": "d582.example.com"
+        },
+        {
+         "domain": "d583.example.com"
+        },
+        {
+         "domain": "d584.example.com"
+        },
+        {
+         "domain": "d585.example.com"
+        },
+        {
+         "domain": "d586.example.com"
+        },
+        {
+         "domain": "d587.example.com"
+        },
+        {
+         "domain": "d588.example.com"
+        },
+        {
+         "domain": "d589.example.com"
+        },
+        {
+         "domain": "d590.example.com"
+        },
+        {
+         "domain": "d591.example.com"
+        },
+        {
+         "domain": "d592.example.com"
+        },
+        {
+         "domain": "d593.example.com"
+        },
+        {
+         "domain": "d594.example.com"
+        },
+        {
+         "domain": "d595.example.com"
+        },
+        {
+         "domain": "d596.example.com"
+        },
+        {
+         "domain": "d597.example.com"
+        },
+        {
+         "domain": "d598.example.com"
+        },
+        {
+         "domain": "d599.example.com"
+        },
+        {
+         "domain": "d600.example.com"
+        },
+        {
+         "domain": "d601.example.com"
+        },
+        {
+         "domain": "d602.example.com"
+        },
+        {
+         "domain": "d603.example.com"
+        },
+        {
+         "domain": "d604.example.com"
+        },
+        {
+         "domain": "d605.example.com"
+        },
+        {
+         "domain": "d606.example.com"
+        },
+        {
+         "domain": "d607.example.com"
+        },
+        {
+         "domain": "d608.example.com"
+        },
+        {
+         "domain": "d609.example.com"
+        },
+        {
+         "domain": "d610.example.com"
+        },
+        {
+         "domain": "d611.example.com"
+        },
+        {
+         "domain": "d612.example.com"
+        },
+        {
+         "domain": "d613.example.com"
+        },
+        {
+         "domain": "d614.example.com"
+        },
+        {
+         "domain": "d615.example.com"
+        },
+        {
+         "domain": "d616.example.com"
+        },
+        {
+         "domain": "d617.example.com"
+        },
+        {
+         "domain": "d618.example.com"
+        },
+        {
+         "domain": "d619.example.com"
+        },
+        {
+         "domain": "d620.example.com"
+        },
+        {
+         "domain": "d621.example.com"
+        },
+        {
+         "domain": "d622.example.com"
+        },
+        {
+         "domain": "d623.example.com"
+        },
+        {
+         "domain": "d624.example.com"
+        },
+        {
+         "domain": "d625.example.com"
+        },
+        {
+         "domain": "d626.example.com"
+        },
+        {
+         "domain": "d627.example.com"
+        },
+        {
+         "domain": "d628.example.com"
+        },
+        {
+         "domain": "d629.example.com"
+        },
+        {
+         "domain": "d630.example.com"
+        },
+        {
+         "domain": "d631.example.com"
+        },
+        {
+         "domain": "d632.example.com"
+        },
+        {
+         "domain": "d633.example.com"
+        },
+        {
+         "domain": "d634.example.com"
+        },
+        {
+         "domain": "d635.example.com"
+        },
+        {
+         "domain": "d636.example.com"
+        },
+        {
+         "domain": "d637.example.com"
+        },
+        {
+         "domain": "d638.example.com"
+        },
+        {
+         "domain": "d639.example.com"
+        },
+        {
+         "domain": "d640.example.com"
+        },
+        {
+         "domain": "d641.example.com"
+        },
+        {
+         "domain": "d642.example.com"
+        },
+        {
+         "domain": "d643.example.com"
+        },
+        {
+         "domain": "d644.example.com"
+        },
+        {
+         "domain": "d645.example.com"
+        },
+        {
+         "domain": "d646.example.com"
+        },
+        {
+         "domain": "d647.example.com"
+        },
+        {
+         "domain": "d648.example.com"
+        },
+        {
+         "domain": "d649.example.com"
+        },
+        {
+         "domain": "d650.example.com"
+        },
+        {
+         "domain": "d651.example.com"
+        },
+        {
+         "domain": "d652.example.com"
+        },
+        {
+         "domain": "d653.example.com"
+        },
+        {
+         "domain": "d654.example.com"
+        },
+        {
+         "domain": "d655.example.com"
+        },
+        {
+         "domain": "d656.example.com"
+        },
+        {
+         "domain": "d657.example.com"
+        },
+        {
+         "domain": "d658.example.com"
+        },
+        {
+         "domain": "d659.example.com"
+        },
+        {
+         "domain": "d660.example.com"
+        },
+        {
+         "domain": "d661.example.com"
+        },
+        {
+         "domain": "d662.example.com"
+        },
+        {
+         "domain": "d663.example.com"
+        },
+        {
+         "domain": "d664.example.com"
+        },
+        {
+         "domain": "d665.example.com"
+        },
+        {
+         "domain": "d666.example.com"
+        },
+        {
+         "domain": "d667.example.com"
+        },
+        {
+         "domain": "d668.example.com"
+        },
+        {
+         "domain": "d669.example.com"
+        },
+        {
+         "domain": "d670.example.com"
+        },
+        {
+         "domain": "d671.example.com"
+        },
+        {
+         "domain": "d672.example.com"
+        },
+        {
+         "domain": "d673.example.com"
+        },
+        {
+         "domain": "d674.example.com"
+        },
+        {
+         "domain": "d675.example.com"
+        },
+        {
+         "domain": "d676.example.com"
+        },
+        {
+         "domain": "d677.example.com"
+        },
+        {
+         "domain": "d678.example.com"
+        },
+        {
+         "domain": "d679.example.com"
+        },
+        {
+         "domain": "d680.example.com"
+        },
+        {
+         "domain": "d681.example.com"
+        },
+        {
+         "domain": "d682.example.com"
+        },
+        {
+         "domain": "d683.example.com"
+        },
+        {
+         "domain": "d684.example.com"
+        },
+        {
+         "domain": "d685.example.com"
+        },
+        {
+         "domain": "d686.example.com"
+        },
+        {
+         "domain": "d687.example.com"
+        },
+        {
+         "domain": "d688.example.com"
+        },
+        {
+         "domain": "d689.example.com"
+        },
+        {
+         "domain": "d690.example.com"
+        },
+        {
+         "domain": "d691.example.com"
+        },
+        {
+         "domain": "d692.example.com"
+        },
+        {
+         "domain": "d693.example.com"
+        },
+        {
+         "domain": "d694.example.com"
+        },
+        {
+         "domain": "d695.example.com"
+        },
+        {
+         "domain": "d696.example.com"
+        },
+        {
+         "domain": "d697.example.com"
+        },
+        {
+         "domain": "d698.example.com"
+        },
+        {
+         "domain": "d699.example.com"
+        },
+        {
+         "domain": "d700.example.com"
+        },
+        {
+         "domain": "d701.example.com"
+        },
+        {
+         "domain": "d702.example.com"
+        },
+        {
+         "domain": "d703.example.com"
+        },
+        {
+         "domain": "d704.example.com"
+        },
+        {
+         "domain": "d705.example.com"
+        },
+        {
+         "domain": "d706.example.com"
+        },
+        {
+         "domain": "d707.example.com"
+        },
+        {
+         "domain": "d708.example.com"
+        },
+        {
+         "domain": "d709.example.com"
+        },
+        {
+         "domain": "d710.example.com"
+        },
+        {
+         "domain": "d711.example.com"
+        },
+        {
+         "domain": "d712.example.com"
+        },
+        {
+         "domain": "d713.example.com"
+        },
+        {
+         "domain": "d714.example.com"
+        },
+        {
+         "domain": "d715.example.com"
+        },
+        {
+         "domain": "d716.example.com"
+        },
+        {
+         "domain": "d717.example.com"
+        },
+        {
+         "domain": "d718.example.com"
+        },
+        {
+         "domain": "d719.example.com"
+        },
+        {
+         "domain": "d720.example.com"
+        },
+        {
+         "domain": "d721.example.com"
+        },
+        {
+         "domain": "d722.example.com"
+        },
+        {
+         "domain": "d723.example.com"
+        },
+        {
+         "domain": "d724.example.com"
+        },
+        {
+         "domain": "d725.example.com"
+        },
+        {
+         "domain": "d726.example.com"
+        },
+        {
+         "domain": "d727.example.com"
+        },
+        {
+         "domain": "d728.example.com"
+        },
+        {
+         "domain": "d729.example.com"
+        },
+        {
+         "domain": "d730.example.com"
+        },
+        {
+         "domain": "d731.example.com"
+        },
+        {
+         "domain": "d732.example.com"
+        },
+        {
+         "domain": "d733.example.com"
+        },
+        {
+         "domain": "d734.example.com"
+        },
+        {
+         "domain": "d735.example.com"
+        },
+        {
+         "domain": "d736.example.com"
+        },
+        {
+         "domain": "d737.example.com"
+        },
+        {
+         "domain": "d738.example.com"
+        },
+        {
+         "domain": "d739.example.com"
+        },
+        {
+         "domain": "d740.example.com"
+        },
+        {
+         "domain": "d741.example.com"
+        },
+        {
+         "domain": "d742.example.com"
+        },
+        {
+         "domain": "d743.example.com"
+        },
+        {
+         "domain": "d744.example.com"
+        },
+        {
+         "domain": "d745.example.com"
+        },
+        {
+         "domain": "d746.example.com"
+        },
+        {
+         "domain": "d747.example.com"
+        },
+        {
+         "domain": "d748.example.com"
+        },
+        {
+         "domain": "d749.example.com"
+        },
+        {
+         "domain": "d750.example.com"
+        },
+        {
+         "domain": "d751.example.com"
+        },
+        {
+         "domain": "d752.example.com"
+        },
+        {
+         "domain": "d753.example.com"
+        },
+        {
+         "domain": "d754.example.com"
+        },
+        {
+         "domain": "d755.example.com"
+        },
+        {
+         "domain": "d756.example.com"
+        },
+        {
+         "domain": "d757.example.com"
+        },
+        {
+         "domain": "d758.example.com"
+        },
+        {
+         "domain": "d759.example.com"
+        },
+        {
+         "domain": "d760.example.com"
+        },
+        {
+         "domain": "d761.example.com"
+        },
+        {
+         "domain": "d762.example.com"
+        },
+        {
+         "domain": "d763.example.com"
+        },
+        {
+         "domain": "d764.example.com"
+        },
+        {
+         "domain": "d765.example.com"
+        },
+        {
+         "domain": "d766.example.com"
+        },
+        {
+         "domain": "d767.example.com"
+        },
+        {
+         "domain": "d768.example.com"
+        },
+        {
+         "domain": "d769.example.com"
+        },
+        {
+         "domain": "d770.example.com"
+        },
+        {
+         "domain": "d771.example.com"
+        },
+        {
+         "domain": "d772.example.com"
+        },
+        {
+         "domain": "d773.example.com"
+        },
+        {
+         "domain": "d774.example.com"
+        },
+        {
+         "domain": "d775.example.com"
+        },
+        {
+         "domain": "d776.example.com"
+        },
+        {
+         "domain": "d777.example.com"
+        },
+        {
+         "domain": "d778.example.com"
+        },
+        {
+         "domain": "d779.example.com"
+        },
+        {
+         "domain": "d780.example.com"
+        },
+        {
+         "domain": "d781.example.com"
+        },
+        {
+         "domain": "d782.example.com"
+        },
+        {
+         "domain": "d783.example.com"
+        },
+        {
+         "domain": "d784.example.com"
+        },
+        {
+         "domain": "d785.example.com"
+        },
+        {
+         "domain": "d786.example.com"
+        },
+        {
+         "domain": "d787.example.com"
+        },
+        {
+         "domain": "d788.example.com"
+        },
+        {
+         "domain": "d789.example.com"
+        },
+        {
+         "domain": "d790.example.com"
+        },
+        {
+         "domain": "d791.example.com"
+        },
+        {
+         "domain": "d792.example.com"
+        },
+        {
+         "domain": "d793.example.com"
+        },
+        {
+         "domain": "d794.example.com"
+        },
+        {
+         "domain": "d795.example.com"
+        },
+        {
+         "domain": "d796.example.com"
+        },
+        {
+         "domain": "d797.example.com"
+        },
+        {
+         "domain": "d798.example.com"
+        },
+        {
+         "domain": "d799.example.com"
+        },
+        {
+         "domain": "d800.example.com"
+        },
+        {
+         "domain": "d801.example.com"
+        },
+        {
+         "domain": "d802.example.com"
+        },
+        {
+         "domain": "d803.example.com"
+        },
+        {
+         "domain": "d804.example.com"
+        },
+        {
+         "domain": "d805.example.com"
+        },
+        {
+         "domain": "d806.example.com"
+        },
+        {
+         "domain": "d807.example.com"
+        },
+        {
+         "domain": "d808.example.com"
+        },
+        {
+         "domain": "d809.example.com"
+        },
+        {
+         "domain": "d810.example.com"
+        },
+        {
+         "domain": "d811.example.com"
+        },
+        {
+         "domain": "d812.example.com"
+        },
+        {
+         "domain": "d813.example.com"
+        },
+        {
+         "domain": "d814.example.com"
+        },
+        {
+         "domain": "d815.example.com"
+        },
+        {
+         "domain": "d816.example.com"
+        },
+        {
+         "domain": "d817.example.com"
+        },
+        {
+         "domain": "d818.example.com"
+        },
+        {
+         "domain": "d819.example.com"
+        },
+        {
+         "domain": "d820.example.com"
+        },
+        {
+         "domain": "d821.example.com"
+        },
+        {
+         "domain": "d822.example.com"
+        },
+        {
+         "domain": "d823.example.com"
+        },
+        {
+         "domain": "d824.example.com"
+        },
+        {
+         "domain": "d825.example.com"
+        },
+        {
+         "domain": "d826.example.com"
+        },
+        {
+         "domain": "d827.example.com"
+        },
+        {
+         "domain": "d828.example.com"
+        },
+        {
+         "domain": "d829.example.com"
+        },
+        {
+         "domain": "d830.example.com"
+        },
+        {
+         "domain": "d831.example.com"
+        },
+        {
+         "domain": "d832.example.com"
+        },
+        {
+         "domain": "d833.example.com"
+        },
+        {
+         "domain": "d834.example.com"
+        },
+        {
+         "domain": "d835.example.com"
+        },
+        {
+         "domain": "d836.example.com"
+        },
+        {
+         "domain": "d837.example.com"
+        },
+        {
+         "domain": "d838.example.com"
+        },
+        {
+         "domain": "d839.example.com"
+        },
+        {
+         "domain": "d840.example.com"
+        },
+        {
+         "domain": "d841.example.com"
+        },
+        {
+         "domain": "d842.example.com"
+        },
+        {
+         "domain": "d843.example.com"
+        },
+        {
+         "domain": "d844.example.com"
+        },
+        {
+         "domain": "d845.example.com"
+        },
+        {
+         "domain": "d846.example.com"
+        },
+        {
+         "domain": "d847.example.com"
+        },
+        {
+         "domain": "d848.example.com"
+        },
+        {
+         "domain": "d849.example.com"
+        },
+        {
+         "domain": "d850.example.com"
+        },
+        {
+         "domain": "d851.example.com"
+        },
+        {
+         "domain": "d852.example.com"
+        },
+        {
+         "domain": "d853.example.com"
+        },
+        {
+         "domain": "d854.example.com"
+        },
+        {
+         "domain": "d855.example.com"
+        },
+        {
+         "domain": "d856.example.com"
+        },
+        {
+         "domain": "d857.example.com"
+        },
+        {
+         "domain": "d858.example.com"
+        },
+        {
+         "domain": "d859.example.com"
+        },
+        {
+         "domain": "d860.example.com"
+        },
+        {
+         "domain": "d861.example.com"
+        },
+        {
+         "domain": "d862.example.com"
+        },
+        {
+         "domain": "d863.example.com"
+        },
+        {
+         "domain": "d864.example.com"
+        },
+        {
+         "domain": "d865.example.com"
+        },
+        {
+         "domain": "d866.example.com"
+        },
+        {
+         "domain": "d867.example.com"
+        },
+        {
+         "domain": "d868.example.com"
+        },
+        {
+         "domain": "d869.example.com"
+        },
+        {
+         "domain": "d870.example.com"
+        },
+        {
+         "domain": "d871.example.com"
+        },
+        {
+         "domain": "d872.example.com"
+        },
+        {
+         "domain": "d873.example.com"
+        },
+        {
+         "domain": "d874.example.com"
+        },
+        {
+         "domain": "d875.example.com"
+        },
+        {
+         "domain": "d876.example.com"
+        },
+        {
+         "domain": "d877.example.com"
+        },
+        {
+         "domain": "d878.example.com"
+        },
+        {
+         "domain": "d879.example.com"
+        },
+        {
+         "domain": "d880.example.com"
+        },
+        {
+         "domain": "d881.example.com"
+        },
+        {
+         "domain": "d882.example.com"
+        },
+        {
+         "domain": "d883.example.com"
+        },
+        {
+         "domain": "d884.example.com"
+        },
+        {
+         "domain": "d885.example.com"
+        },
+        {
+         "domain": "d886.example.com"
+        },
+        {
+         "domain": "d887.example.com"
+        },
+        {
+         "domain": "d888.example.com"
+        },
+        {
+         "domain": "d889.example.com"
+        },
+        {
+         "domain": "d890.example.com"
+        },
+        {
+         "domain": "d891.example.com"
+        },
+        {
+         "domain": "d892.example.com"
+        },
+        {
+         "domain": "d893.example.com"
+        },
+        {
+         "domain": "d894.example.com"
+        },
+        {
+         "domain": "d895.example.com"
+        },
+        {
+         "domain": "d896.example.com"
+        },
+        {
+         "domain": "d897.example.com"
+        },
+        {
+         "domain": "d898.example.com"
+        },
+        {
+         "domain": "d899.example.com"
+        },
+        {
+         "domain": "d900.example.com"
+        },
+        {
+         "domain": "d901.example.com"
+        },
+        {
+         "domain": "d902.example.com"
+        },
+        {
+         "domain": "d903.example.com"
+        },
+        {
+         "domain": "d904.example.com"
+        },
+        {
+         "domain": "d905.example.com"
+        },
+        {
+         "domain": "d906.example.com"
+        },
+        {
+         "domain": "d907.example.com"
+        },
+        {
+         "domain": "d908.example.com"
+        },
+        {
+         "domain": "d909.example.com"
+        },
+        {
+         "domain": "d910.example.com"
+        },
+        {
+         "domain": "d911.example.com"
+        },
+        {
+         "domain": "d912.example.com"
+        },
+        {
+         "domain": "d913.example.com"
+        },
+        {
+         "domain": "d914.example.com"
+        },
+        {
+         "domain": "d915.example.com"
+        },
+        {
+         "domain": "d916.example.com"
+        },
+        {
+         "domain": "d917.example.com"
+        },
+        {
+         "domain": "d918.example.com"
+        },
+        {
+         "domain": "d919.example.com"
+        },
+        {
+         "domain": "d920.example.com"
+        },
+        {
+         "domain": "d921.example.com"
+        },
+        {
+         "domain": "d922.example.com"
+        },
+        {
+         "domain": "d923.example.com"
+        },
+        {
+         "domain": "d924.example.com"
+        },
+        {
+         "domain": "d925.example.com"
+        },
+        {
+         "domain": "d926.example.com"
+        },
+        {
+         "domain": "d927.example.com"
+        },
+        {
+         "domain": "d928.example.com"
+        },
+        {
+         "domain": "d929.example.com"
+        },
+        {
+         "domain": "d930.example.com"
+        },
+        {
+         "domain": "d931.example.com"
+        },
+        {
+         "domain": "d932.example.com"
+        },
+        {
+         "domain": "d933.example.com"
+        },
+        {
+         "domain": "d934.example.com"
+        },
+        {
+         "domain": "d935.example.com"
+        },
+        {
+         "domain": "d936.example.com"
+        },
+        {
+         "domain": "d937.example.com"
+        },
+        {
+         "domain": "d938.example.com"
+        },
+        {
+         "domain": "d939.example.com"
+        },
+        {
+         "domain": "d940.example.com"
+        },
+        {
+         "domain": "d941.example.com"
+        },
+        {
+         "domain": "d942.example.com"
+        },
+        {
+         "domain": "d943.example.com"
+        },
+        {
+         "domain": "d944.example.com"
+        },
+        {
+         "domain": "d945.example.com"
+        },
+        {
+         "domain": "d946.example.com"
+        },
+        {
+         "domain": "d947.example.com"
+        },
+        {
+         "domain": "d948.example.com"
+        },
+        {
+         "domain": "d949.example.com"
+        },
+        {
+         "domain": "d950.example.com"
+        },
+        {
+         "domain": "d951.example.com"
+        },
+        {
+         "domain": "d952.example.com"
+        },
+        {
+         "domain": "d953.example.com"
+        },
+        {
+         "domain": "d954.example.com"
+        },
+        {
+         "domain": "d955.example.com"
+        },
+        {
+         "domain": "d956.example.com"
+        },
+        {
+         "domain": "d957.example.com"
+        },
+        {
+         "domain": "d958.example.com"
+        },
+        {
+         "domain": "d959.example.com"
+        },
+        {
+         "domain": "d960.example.com"
+        },
+        {
+         "domain": "d961.example.com"
+        },
+        {
+         "domain": "d962.example.com"
+        },
+        {
+         "domain": "d963.example.com"
+        },
+        {
+         "domain": "d964.example.com"
+        },
+        {
+         "domain": "d965.example.com"
+        },
+        {
+         "domain": "d966.example.com"
+        },
+        {
+         "domain": "d967.example.com"
+        },
+        {
+         "domain": "d968.example.com"
+        },
+        {
+         "domain": "d969.example.com"
+        },
+        {
+         "domain": "d970.example.com"
+        },
+        {
+         "domain": "d971.example.com"
+        },
+        {
+         "domain": "d972.example.com"
+        },
+        {
+         "domain": "d973.example.com"
+        },
+        {
+         "domain": "d974.example.com"
+        },
+        {
+         "domain": "d975.example.com"
+        },
+        {
+         "domain": "d976.example.com"
+        },
+        {
+         "domain": "d977.example.com"
+        },
+        {
+         "domain": "d978.example.com"
+        },
+        {
+         "domain": "d979.example.com"
+        },
+        {
+         "domain": "d980.example.com"
+        },
+        {
+         "domain": "d981.example.com"
+        },
+        {
+         "domain": "d982.example.com"
+        },
+        {
+         "domain": "d983.example.com"
+        },
+        {
+         "domain": "d984.example.com"
+        },
+        {
+         "domain": "d985.example.com"
+        },
+        {
+         "domain": "d986.example.com"
+        },
+        {
+         "domain": "d987.example.com"
+        },
+        {
+         "domain": "d988.example.com"
+        },
+        {
+         "domain": "d989.example.com"
+        },
+        {
+         "domain": "d990.example.com"
+        },
+        {
+         "domain": "d991.example.com"
+        },
+        {
+         "domain": "d992.example.com"
+        },
+        {
+         "domain": "d993.example.com"
+        },
+        {
+         "domain": "d994.example.com"
+        },
+        {
+         "domain": "d995.example.com"
+        },
+        {
+         "domain": "d996.example.com"
+        },
+        {
+         "domain": "d997.example.com"
+        },
+        {
+         "domain": "d998.example.com"
+        },
+        {
+         "domain": "d999.example.com"
+        }
+       ]
+      }
+     },
+     {
+      "json": {
+       "status": "SUCCESS",
+       "domains": [
+        {
+         "domain": "last.example.com"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": [
+    "d0.example.com",
+    "d1.example.com",
+    "d2.example.com",
+    "d3.example.com",
+    "d4.example.com",
+    "d5.example.com",
+    "d6.example.com",
+    "d7.example.com",
+    "d8.example.com",
+    "d9.example.com",
+    "d10.example.com",
+    "d11.example.com",
+    "d12.example.com",
+    "d13.example.com",
+    "d14.example.com",
+    "d15.example.com",
+    "d16.example.com",
+    "d17.example.com",
+    "d18.example.com",
+    "d19.example.com",
+    "d20.example.com",
+    "d21.example.com",
+    "d22.example.com",
+    "d23.example.com",
+    "d24.example.com",
+    "d25.example.com",
+    "d26.example.com",
+    "d27.example.com",
+    "d28.example.com",
+    "d29.example.com",
+    "d30.example.com",
+    "d31.example.com",
+    "d32.example.com",
+    "d33.example.com",
+    "d34.example.com",
+    "d35.example.com",
+    "d36.example.com",
+    "d37.example.com",
+    "d38.example.com",
+    "d39.example.com",
+    "d40.example.com",
+    "d41.example.com",
+    "d42.example.com",
+    "d43.example.com",
+    "d44.example.com",
+    "d45.example.com",
+    "d46.example.com",
+    "d47.example.com",
+    "d48.example.com",
+    "d49.example.com",
+    "d50.example.com",
+    "d51.example.com",
+    "d52.example.com",
+    "d53.example.com",
+    "d54.example.com",
+    "d55.example.com",
+    "d56.example.com",
+    "d57.example.com",
+    "d58.example.com",
+    "d59.example.com",
+    "d60.example.com",
+    "d61.example.com",
+    "d62.example.com",
+    "d63.example.com",
+    "d64.example.com",
+    "d65.example.com",
+    "d66.example.com",
+    "d67.example.com",
+    "d68.example.com",
+    "d69.example.com",
+    "d70.example.com",
+    "d71.example.com",
+    "d72.example.com",
+    "d73.example.com",
+    "d74.example.com",
+    "d75.example.com",
+    "d76.example.com",
+    "d77.example.com",
+    "d78.example.com",
+    "d79.example.com",
+    "d80.example.com",
+    "d81.example.com",
+    "d82.example.com",
+    "d83.example.com",
+    "d84.example.com",
+    "d85.example.com",
+    "d86.example.com",
+    "d87.example.com",
+    "d88.example.com",
+    "d89.example.com",
+    "d90.example.com",
+    "d91.example.com",
+    "d92.example.com",
+    "d93.example.com",
+    "d94.example.com",
+    "d95.example.com",
+    "d96.example.com",
+    "d97.example.com",
+    "d98.example.com",
+    "d99.example.com",
+    "d100.example.com",
+    "d101.example.com",
+    "d102.example.com",
+    "d103.example.com",
+    "d104.example.com",
+    "d105.example.com",
+    "d106.example.com",
+    "d107.example.com",
+    "d108.example.com",
+    "d109.example.com",
+    "d110.example.com",
+    "d111.example.com",
+    "d112.example.com",
+    "d113.example.com",
+    "d114.example.com",
+    "d115.example.com",
+    "d116.example.com",
+    "d117.example.com",
+    "d118.example.com",
+    "d119.example.com",
+    "d120.example.com",
+    "d121.example.com",
+    "d122.example.com",
+    "d123.example.com",
+    "d124.example.com",
+    "d125.example.com",
+    "d126.example.com",
+    "d127.example.com",
+    "d128.example.com",
+    "d129.example.com",
+    "d130.example.com",
+    "d131.example.com",
+    "d132.example.com",
+    "d133.example.com",
+    "d134.example.com",
+    "d135.example.com",
+    "d136.example.com",
+    "d137.example.com",
+    "d138.example.com",
+    "d139.example.com",
+    "d140.example.com",
+    "d141.example.com",
+    "d142.example.com",
+    "d143.example.com",
+    "d144.example.com",
+    "d145.example.com",
+    "d146.example.com",
+    "d147.example.com",
+    "d148.example.com",
+    "d149.example.com",
+    "d150.example.com",
+    "d151.example.com",
+    "d152.example.com",
+    "d153.example.com",
+    "d154.example.com",
+    "d155.example.com",
+    "d156.example.com",
+    "d157.example.com",
+    "d158.example.com",
+    "d159.example.com",
+    "d160.example.com",
+    "d161.example.com",
+    "d162.example.com",
+    "d163.example.com",
+    "d164.example.com",
+    "d165.example.com",
+    "d166.example.com",
+    "d167.example.com",
+    "d168.example.com",
+    "d169.example.com",
+    "d170.example.com",
+    "d171.example.com",
+    "d172.example.com",
+    "d173.example.com",
+    "d174.example.com",
+    "d175.example.com",
+    "d176.example.com",
+    "d177.example.com",
+    "d178.example.com",
+    "d179.example.com",
+    "d180.example.com",
+    "d181.example.com",
+    "d182.example.com",
+    "d183.example.com",
+    "d184.example.com",
+    "d185.example.com",
+    "d186.example.com",
+    "d187.example.com",
+    "d188.example.com",
+    "d189.example.com",
+    "d190.example.com",
+    "d191.example.com",
+    "d192.example.com",
+    "d193.example.com",
+    "d194.example.com",
+    "d195.example.com",
+    "d196.example.com",
+    "d197.example.com",
+    "d198.example.com",
+    "d199.example.com",
+    "d200.example.com",
+    "d201.example.com",
+    "d202.example.com",
+    "d203.example.com",
+    "d204.example.com",
+    "d205.example.com",
+    "d206.example.com",
+    "d207.example.com",
+    "d208.example.com",
+    "d209.example.com",
+    "d210.example.com",
+    "d211.example.com",
+    "d212.example.com",
+    "d213.example.com",
+    "d214.example.com",
+    "d215.example.com",
+    "d216.example.com",
+    "d217.example.com",
+    "d218.example.com",
+    "d219.example.com",
+    "d220.example.com",
+    "d221.example.com",
+    "d222.example.com",
+    "d223.example.com",
+    "d224.example.com",
+    "d225.example.com",
+    "d226.example.com",
+    "d227.example.com",
+    "d228.example.com",
+    "d229.example.com",
+    "d230.example.com",
+    "d231.example.com",
+    "d232.example.com",
+    "d233.example.com",
+    "d234.example.com",
+    "d235.example.com",
+    "d236.example.com",
+    "d237.example.com",
+    "d238.example.com",
+    "d239.example.com",
+    "d240.example.com",
+    "d241.example.com",
+    "d242.example.com",
+    "d243.example.com",
+    "d244.example.com",
+    "d245.example.com",
+    "d246.example.com",
+    "d247.example.com",
+    "d248.example.com",
+    "d249.example.com",
+    "d250.example.com",
+    "d251.example.com",
+    "d252.example.com",
+    "d253.example.com",
+    "d254.example.com",
+    "d255.example.com",
+    "d256.example.com",
+    "d257.example.com",
+    "d258.example.com",
+    "d259.example.com",
+    "d260.example.com",
+    "d261.example.com",
+    "d262.example.com",
+    "d263.example.com",
+    "d264.example.com",
+    "d265.example.com",
+    "d266.example.com",
+    "d267.example.com",
+    "d268.example.com",
+    "d269.example.com",
+    "d270.example.com",
+    "d271.example.com",
+    "d272.example.com",
+    "d273.example.com",
+    "d274.example.com",
+    "d275.example.com",
+    "d276.example.com",
+    "d277.example.com",
+    "d278.example.com",
+    "d279.example.com",
+    "d280.example.com",
+    "d281.example.com",
+    "d282.example.com",
+    "d283.example.com",
+    "d284.example.com",
+    "d285.example.com",
+    "d286.example.com",
+    "d287.example.com",
+    "d288.example.com",
+    "d289.example.com",
+    "d290.example.com",
+    "d291.example.com",
+    "d292.example.com",
+    "d293.example.com",
+    "d294.example.com",
+    "d295.example.com",
+    "d296.example.com",
+    "d297.example.com",
+    "d298.example.com",
+    "d299.example.com",
+    "d300.example.com",
+    "d301.example.com",
+    "d302.example.com",
+    "d303.example.com",
+    "d304.example.com",
+    "d305.example.com",
+    "d306.example.com",
+    "d307.example.com",
+    "d308.example.com",
+    "d309.example.com",
+    "d310.example.com",
+    "d311.example.com",
+    "d312.example.com",
+    "d313.example.com",
+    "d314.example.com",
+    "d315.example.com",
+    "d316.example.com",
+    "d317.example.com",
+    "d318.example.com",
+    "d319.example.com",
+    "d320.example.com",
+    "d321.example.com",
+    "d322.example.com",
+    "d323.example.com",
+    "d324.example.com",
+    "d325.example.com",
+    "d326.example.com",
+    "d327.example.com",
+    "d328.example.com",
+    "d329.example.com",
+    "d330.example.com",
+    "d331.example.com",
+    "d332.example.com",
+    "d333.example.com",
+    "d334.example.com",
+    "d335.example.com",
+    "d336.example.com",
+    "d337.example.com",
+    "d338.example.com",
+    "d339.example.com",
+    "d340.example.com",
+    "d341.example.com",
+    "d342.example.com",
+    "d343.example.com",
+    "d344.example.com",
+    "d345.example.com",
+    "d346.example.com",
+    "d347.example.com",
+    "d348.example.com",
+    "d349.example.com",
+    "d350.example.com",
+    "d351.example.com",
+    "d352.example.com",
+    "d353.example.com",
+    "d354.example.com",
+    "d355.example.com",
+    "d356.example.com",
+    "d357.example.com",
+    "d358.example.com",
+    "d359.example.com",
+    "d360.example.com",
+    "d361.example.com",
+    "d362.example.com",
+    "d363.example.com",
+    "d364.example.com",
+    "d365.example.com",
+    "d366.example.com",
+    "d367.example.com",
+    "d368.example.com",
+    "d369.example.com",
+    "d370.example.com",
+    "d371.example.com",
+    "d372.example.com",
+    "d373.example.com",
+    "d374.example.com",
+    "d375.example.com",
+    "d376.example.com",
+    "d377.example.com",
+    "d378.example.com",
+    "d379.example.com",
+    "d380.example.com",
+    "d381.example.com",
+    "d382.example.com",
+    "d383.example.com",
+    "d384.example.com",
+    "d385.example.com",
+    "d386.example.com",
+    "d387.example.com",
+    "d388.example.com",
+    "d389.example.com",
+    "d390.example.com",
+    "d391.example.com",
+    "d392.example.com",
+    "d393.example.com",
+    "d394.example.com",
+    "d395.example.com",
+    "d396.example.com",
+    "d397.example.com",
+    "d398.example.com",
+    "d399.example.com",
+    "d400.example.com",
+    "d401.example.com",
+    "d402.example.com",
+    "d403.example.com",
+    "d404.example.com",
+    "d405.example.com",
+    "d406.example.com",
+    "d407.example.com",
+    "d408.example.com",
+    "d409.example.com",
+    "d410.example.com",
+    "d411.example.com",
+    "d412.example.com",
+    "d413.example.com",
+    "d414.example.com",
+    "d415.example.com",
+    "d416.example.com",
+    "d417.example.com",
+    "d418.example.com",
+    "d419.example.com",
+    "d420.example.com",
+    "d421.example.com",
+    "d422.example.com",
+    "d423.example.com",
+    "d424.example.com",
+    "d425.example.com",
+    "d426.example.com",
+    "d427.example.com",
+    "d428.example.com",
+    "d429.example.com",
+    "d430.example.com",
+    "d431.example.com",
+    "d432.example.com",
+    "d433.example.com",
+    "d434.example.com",
+    "d435.example.com",
+    "d436.example.com",
+    "d437.example.com",
+    "d438.example.com",
+    "d439.example.com",
+    "d440.example.com",
+    "d441.example.com",
+    "d442.example.com",
+    "d443.example.com",
+    "d444.example.com",
+    "d445.example.com",
+    "d446.example.com",
+    "d447.example.com",
+    "d448.example.com",
+    "d449.example.com",
+    "d450.example.com",
+    "d451.example.com",
+    "d452.example.com",
+    "d453.example.com",
+    "d454.example.com",
+    "d455.example.com",
+    "d456.example.com",
+    "d457.example.com",
+    "d458.example.com",
+    "d459.example.com",
+    "d460.example.com",
+    "d461.example.com",
+    "d462.example.com",
+    "d463.example.com",
+    "d464.example.com",
+    "d465.example.com",
+    "d466.example.com",
+    "d467.example.com",
+    "d468.example.com",
+    "d469.example.com",
+    "d470.example.com",
+    "d471.example.com",
+    "d472.example.com",
+    "d473.example.com",
+    "d474.example.com",
+    "d475.example.com",
+    "d476.example.com",
+    "d477.example.com",
+    "d478.example.com",
+    "d479.example.com",
+    "d480.example.com",
+    "d481.example.com",
+    "d482.example.com",
+    "d483.example.com",
+    "d484.example.com",
+    "d485.example.com",
+    "d486.example.com",
+    "d487.example.com",
+    "d488.example.com",
+    "d489.example.com",
+    "d490.example.com",
+    "d491.example.com",
+    "d492.example.com",
+    "d493.example.com",
+    "d494.example.com",
+    "d495.example.com",
+    "d496.example.com",
+    "d497.example.com",
+    "d498.example.com",
+    "d499.example.com",
+    "d500.example.com",
+    "d501.example.com",
+    "d502.example.com",
+    "d503.example.com",
+    "d504.example.com",
+    "d505.example.com",
+    "d506.example.com",
+    "d507.example.com",
+    "d508.example.com",
+    "d509.example.com",
+    "d510.example.com",
+    "d511.example.com",
+    "d512.example.com",
+    "d513.example.com",
+    "d514.example.com",
+    "d515.example.com",
+    "d516.example.com",
+    "d517.example.com",
+    "d518.example.com",
+    "d519.example.com",
+    "d520.example.com",
+    "d521.example.com",
+    "d522.example.com",
+    "d523.example.com",
+    "d524.example.com",
+    "d525.example.com",
+    "d526.example.com",
+    "d527.example.com",
+    "d528.example.com",
+    "d529.example.com",
+    "d530.example.com",
+    "d531.example.com",
+    "d532.example.com",
+    "d533.example.com",
+    "d534.example.com",
+    "d535.example.com",
+    "d536.example.com",
+    "d537.example.com",
+    "d538.example.com",
+    "d539.example.com",
+    "d540.example.com",
+    "d541.example.com",
+    "d542.example.com",
+    "d543.example.com",
+    "d544.example.com",
+    "d545.example.com",
+    "d546.example.com",
+    "d547.example.com",
+    "d548.example.com",
+    "d549.example.com",
+    "d550.example.com",
+    "d551.example.com",
+    "d552.example.com",
+    "d553.example.com",
+    "d554.example.com",
+    "d555.example.com",
+    "d556.example.com",
+    "d557.example.com",
+    "d558.example.com",
+    "d559.example.com",
+    "d560.example.com",
+    "d561.example.com",
+    "d562.example.com",
+    "d563.example.com",
+    "d564.example.com",
+    "d565.example.com",
+    "d566.example.com",
+    "d567.example.com",
+    "d568.example.com",
+    "d569.example.com",
+    "d570.example.com",
+    "d571.example.com",
+    "d572.example.com",
+    "d573.example.com",
+    "d574.example.com",
+    "d575.example.com",
+    "d576.example.com",
+    "d577.example.com",
+    "d578.example.com",
+    "d579.example.com",
+    "d580.example.com",
+    "d581.example.com",
+    "d582.example.com",
+    "d583.example.com",
+    "d584.example.com",
+    "d585.example.com",
+    "d586.example.com",
+    "d587.example.com",
+    "d588.example.com",
+    "d589.example.com",
+    "d590.example.com",
+    "d591.example.com",
+    "d592.example.com",
+    "d593.example.com",
+    "d594.example.com",
+    "d595.example.com",
+    "d596.example.com",
+    "d597.example.com",
+    "d598.example.com",
+    "d599.example.com",
+    "d600.example.com",
+    "d601.example.com",
+    "d602.example.com",
+    "d603.example.com",
+    "d604.example.com",
+    "d605.example.com",
+    "d606.example.com",
+    "d607.example.com",
+    "d608.example.com",
+    "d609.example.com",
+    "d610.example.com",
+    "d611.example.com",
+    "d612.example.com",
+    "d613.example.com",
+    "d614.example.com",
+    "d615.example.com",
+    "d616.example.com",
+    "d617.example.com",
+    "d618.example.com",
+    "d619.example.com",
+    "d620.example.com",
+    "d621.example.com",
+    "d622.example.com",
+    "d623.example.com",
+    "d624.example.com",
+    "d625.example.com",
+    "d626.example.com",
+    "d627.example.com",
+    "d628.example.com",
+    "d629.example.com",
+    "d630.example.com",
+    "d631.example.com",
+    "d632.example.com",
+    "d633.example.com",
+    "d634.example.com",
+    "d635.example.com",
+    "d636.example.com",
+    "d637.example.com",
+    "d638.example.com",
+    "d639.example.com",
+    "d640.example.com",
+    "d641.example.com",
+    "d642.example.com",
+    "d643.example.com",
+    "d644.example.com",
+    "d645.example.com",
+    "d646.example.com",
+    "d647.example.com",
+    "d648.example.com",
+    "d649.example.com",
+    "d650.example.com",
+    "d651.example.com",
+    "d652.example.com",
+    "d653.example.com",
+    "d654.example.com",
+    "d655.example.com",
+    "d656.example.com",
+    "d657.example.com",
+    "d658.example.com",
+    "d659.example.com",
+    "d660.example.com",
+    "d661.example.com",
+    "d662.example.com",
+    "d663.example.com",
+    "d664.example.com",
+    "d665.example.com",
+    "d666.example.com",
+    "d667.example.com",
+    "d668.example.com",
+    "d669.example.com",
+    "d670.example.com",
+    "d671.example.com",
+    "d672.example.com",
+    "d673.example.com",
+    "d674.example.com",
+    "d675.example.com",
+    "d676.example.com",
+    "d677.example.com",
+    "d678.example.com",
+    "d679.example.com",
+    "d680.example.com",
+    "d681.example.com",
+    "d682.example.com",
+    "d683.example.com",
+    "d684.example.com",
+    "d685.example.com",
+    "d686.example.com",
+    "d687.example.com",
+    "d688.example.com",
+    "d689.example.com",
+    "d690.example.com",
+    "d691.example.com",
+    "d692.example.com",
+    "d693.example.com",
+    "d694.example.com",
+    "d695.example.com",
+    "d696.example.com",
+    "d697.example.com",
+    "d698.example.com",
+    "d699.example.com",
+    "d700.example.com",
+    "d701.example.com",
+    "d702.example.com",
+    "d703.example.com",
+    "d704.example.com",
+    "d705.example.com",
+    "d706.example.com",
+    "d707.example.com",
+    "d708.example.com",
+    "d709.example.com",
+    "d710.example.com",
+    "d711.example.com",
+    "d712.example.com",
+    "d713.example.com",
+    "d714.example.com",
+    "d715.example.com",
+    "d716.example.com",
+    "d717.example.com",
+    "d718.example.com",
+    "d719.example.com",
+    "d720.example.com",
+    "d721.example.com",
+    "d722.example.com",
+    "d723.example.com",
+    "d724.example.com",
+    "d725.example.com",
+    "d726.example.com",
+    "d727.example.com",
+    "d728.example.com",
+    "d729.example.com",
+    "d730.example.com",
+    "d731.example.com",
+    "d732.example.com",
+    "d733.example.com",
+    "d734.example.com",
+    "d735.example.com",
+    "d736.example.com",
+    "d737.example.com",
+    "d738.example.com",
+    "d739.example.com",
+    "d740.example.com",
+    "d741.example.com",
+    "d742.example.com",
+    "d743.example.com",
+    "d744.example.com",
+    "d745.example.com",
+    "d746.example.com",
+    "d747.example.com",
+    "d748.example.com",
+    "d749.example.com",
+    "d750.example.com",
+    "d751.example.com",
+    "d752.example.com",
+    "d753.example.com",
+    "d754.example.com",
+    "d755.example.com",
+    "d756.example.com",
+    "d757.example.com",
+    "d758.example.com",
+    "d759.example.com",
+    "d760.example.com",
+    "d761.example.com",
+    "d762.example.com",
+    "d763.example.com",
+    "d764.example.com",
+    "d765.example.com",
+    "d766.example.com",
+    "d767.example.com",
+    "d768.example.com",
+    "d769.example.com",
+    "d770.example.com",
+    "d771.example.com",
+    "d772.example.com",
+    "d773.example.com",
+    "d774.example.com",
+    "d775.example.com",
+    "d776.example.com",
+    "d777.example.com",
+    "d778.example.com",
+    "d779.example.com",
+    "d780.example.com",
+    "d781.example.com",
+    "d782.example.com",
+    "d783.example.com",
+    "d784.example.com",
+    "d785.example.com",
+    "d786.example.com",
+    "d787.example.com",
+    "d788.example.com",
+    "d789.example.com",
+    "d790.example.com",
+    "d791.example.com",
+    "d792.example.com",
+    "d793.example.com",
+    "d794.example.com",
+    "d795.example.com",
+    "d796.example.com",
+    "d797.example.com",
+    "d798.example.com",
+    "d799.example.com",
+    "d800.example.com",
+    "d801.example.com",
+    "d802.example.com",
+    "d803.example.com",
+    "d804.example.com",
+    "d805.example.com",
+    "d806.example.com",
+    "d807.example.com",
+    "d808.example.com",
+    "d809.example.com",
+    "d810.example.com",
+    "d811.example.com",
+    "d812.example.com",
+    "d813.example.com",
+    "d814.example.com",
+    "d815.example.com",
+    "d816.example.com",
+    "d817.example.com",
+    "d818.example.com",
+    "d819.example.com",
+    "d820.example.com",
+    "d821.example.com",
+    "d822.example.com",
+    "d823.example.com",
+    "d824.example.com",
+    "d825.example.com",
+    "d826.example.com",
+    "d827.example.com",
+    "d828.example.com",
+    "d829.example.com",
+    "d830.example.com",
+    "d831.example.com",
+    "d832.example.com",
+    "d833.example.com",
+    "d834.example.com",
+    "d835.example.com",
+    "d836.example.com",
+    "d837.example.com",
+    "d838.example.com",
+    "d839.example.com",
+    "d840.example.com",
+    "d841.example.com",
+    "d842.example.com",
+    "d843.example.com",
+    "d844.example.com",
+    "d845.example.com",
+    "d846.example.com",
+    "d847.example.com",
+    "d848.example.com",
+    "d849.example.com",
+    "d850.example.com",
+    "d851.example.com",
+    "d852.example.com",
+    "d853.example.com",
+    "d854.example.com",
+    "d855.example.com",
+    "d856.example.com",
+    "d857.example.com",
+    "d858.example.com",
+    "d859.example.com",
+    "d860.example.com",
+    "d861.example.com",
+    "d862.example.com",
+    "d863.example.com",
+    "d864.example.com",
+    "d865.example.com",
+    "d866.example.com",
+    "d867.example.com",
+    "d868.example.com",
+    "d869.example.com",
+    "d870.example.com",
+    "d871.example.com",
+    "d872.example.com",
+    "d873.example.com",
+    "d874.example.com",
+    "d875.example.com",
+    "d876.example.com",
+    "d877.example.com",
+    "d878.example.com",
+    "d879.example.com",
+    "d880.example.com",
+    "d881.example.com",
+    "d882.example.com",
+    "d883.example.com",
+    "d884.example.com",
+    "d885.example.com",
+    "d886.example.com",
+    "d887.example.com",
+    "d888.example.com",
+    "d889.example.com",
+    "d890.example.com",
+    "d891.example.com",
+    "d892.example.com",
+    "d893.example.com",
+    "d894.example.com",
+    "d895.example.com",
+    "d896.example.com",
+    "d897.example.com",
+    "d898.example.com",
+    "d899.example.com",
+    "d900.example.com",
+    "d901.example.com",
+    "d902.example.com",
+    "d903.example.com",
+    "d904.example.com",
+    "d905.example.com",
+    "d906.example.com",
+    "d907.example.com",
+    "d908.example.com",
+    "d909.example.com",
+    "d910.example.com",
+    "d911.example.com",
+    "d912.example.com",
+    "d913.example.com",
+    "d914.example.com",
+    "d915.example.com",
+    "d916.example.com",
+    "d917.example.com",
+    "d918.example.com",
+    "d919.example.com",
+    "d920.example.com",
+    "d921.example.com",
+    "d922.example.com",
+    "d923.example.com",
+    "d924.example.com",
+    "d925.example.com",
+    "d926.example.com",
+    "d927.example.com",
+    "d928.example.com",
+    "d929.example.com",
+    "d930.example.com",
+    "d931.example.com",
+    "d932.example.com",
+    "d933.example.com",
+    "d934.example.com",
+    "d935.example.com",
+    "d936.example.com",
+    "d937.example.com",
+    "d938.example.com",
+    "d939.example.com",
+    "d940.example.com",
+    "d941.example.com",
+    "d942.example.com",
+    "d943.example.com",
+    "d944.example.com",
+    "d945.example.com",
+    "d946.example.com",
+    "d947.example.com",
+    "d948.example.com",
+    "d949.example.com",
+    "d950.example.com",
+    "d951.example.com",
+    "d952.example.com",
+    "d953.example.com",
+    "d954.example.com",
+    "d955.example.com",
+    "d956.example.com",
+    "d957.example.com",
+    "d958.example.com",
+    "d959.example.com",
+    "d960.example.com",
+    "d961.example.com",
+    "d962.example.com",
+    "d963.example.com",
+    "d964.example.com",
+    "d965.example.com",
+    "d966.example.com",
+    "d967.example.com",
+    "d968.example.com",
+    "d969.example.com",
+    "d970.example.com",
+    "d971.example.com",
+    "d972.example.com",
+    "d973.example.com",
+    "d974.example.com",
+    "d975.example.com",
+    "d976.example.com",
+    "d977.example.com",
+    "d978.example.com",
+    "d979.example.com",
+    "d980.example.com",
+    "d981.example.com",
+    "d982.example.com",
+    "d983.example.com",
+    "d984.example.com",
+    "d985.example.com",
+    "d986.example.com",
+    "d987.example.com",
+    "d988.example.com",
+    "d989.example.com",
+    "d990.example.com",
+    "d991.example.com",
+    "d992.example.com",
+    "d993.example.com",
+    "d994.example.com",
+    "d995.example.com",
+    "d996.example.com",
+    "d997.example.com",
+    "d998.example.com",
+    "d999.example.com",
+    "last.example.com"
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/domain/listAll",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "start": "0"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/domain/listAll",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "start": "1000"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Porkbun records",
+   "fn": "Porkbun.records",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "status": "SUCCESS",
+       "records": [
+        {
+         "id": 101,
+         "name": "example.com",
+         "type": "TXT",
+         "content": "v=spf1 -all"
+        },
+        {
+         "id": "102",
+         "name": "x.dev.example.com",
+         "type": "A",
+         "content": "100.64.0.1"
+        },
+        {
+         "id": 103,
+         "name": "send.example.com",
+         "type": "MX"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "result": [
+    {
+     "id": "101",
+     "type": "TXT",
+     "name": "@",
+     "data": "v=spf1 -all"
+    },
+    {
+     "id": "102",
+     "type": "A",
+     "name": "x.dev",
+     "data": "100.64.0.1"
+    },
+    {
+     "id": "103",
+     "type": "MX",
+     "name": "send",
+     "data": ""
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/dns/retrieve/example.com",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Porkbun create apex MX (ttl min 600)",
+   "fn": "Porkbun.create",
+   "args": [
+    "example.com",
+    "MX",
+    "@",
+    "mx.example.com.",
+    300,
+    10
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "status": "SUCCESS",
+       "id": 5
+      }
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/dns/create/example.com",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "name": "",
+      "type": "MX",
+      "content": "mx.example.com",
+      "ttl": 600,
+      "prio": 10
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Porkbun create TXT keeps data",
+   "fn": "Porkbun.create",
+   "args": [
+    "example.com",
+    "TXT",
+    "send",
+    "v=spf1 -all.",
+    900
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "status": "SUCCESS"
+      }
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/dns/create/example.com",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "name": "send",
+      "type": "TXT",
+      "content": "v=spf1 -all.",
+      "ttl": 900
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Porkbun update",
+   "fn": "Porkbun.update",
+   "args": [
+    "example.com",
+    102,
+    "A",
+    "*.dev",
+    "100.64.0.2",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "status": "SUCCESS"
+      }
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/dns/edit/example.com/102",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret",
+      "name": "*.dev",
+      "type": "A",
+      "content": "100.64.0.2",
+      "ttl": 600
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Porkbun error status",
+   "fn": "Porkbun.records",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "status": "ERROR",
+       "message": "Domain is not opted in to API access."
+      }
+     }
+    ]
+   },
+   "error": {
+    "type": "DnsApiError",
+    "message": "Porkbun /dns/retrieve/example.com: Domain is not opted in to API access.",
+    "status": null,
+    "detail": "Domain is not opted in to API access."
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "url": "https://api.porkbun.com/api/json/v3/dns/retrieve/example.com",
+     "body": {
+      "apikey": "pk1_key",
+      "secretapikey": "sk1_secret"
+     },
+     "headers": {
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Porkbun records_refused",
+   "fn": "Porkbun.records_refused",
+   "args": [
+    "example.com",
+    {
+     "DnsApiError": {
+      "message": "x",
+      "status": null,
+      "detail": "not opted in"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "PORKBUN_API_KEY": "pk1_key",
+     "PORKBUN_API_SECRET_KEY": "sk1_secret"
+    }
+   },
+   "result": "API keys work and example.com is in the account, but its records can't be read (not opted in): turn on API access for the domain (Domain Management → the domain → Details)"
+  },
+  {
+   "name": "Gandi zones",
+   "fn": "Gandi.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "GANDI_BEARER_TOKEN": "gd-token"
+    },
+    "http_answers": [
+     {
+      "json": [
+       {
+        "fqdn": "example.com"
+       },
+       {
+        "fqdn": "example.org"
+       }
+      ]
+     }
+    ]
+   },
+   "result": [
+    "example.com",
+    "example.org"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Gandi zones paged",
+   "fn": "Gandi.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "GANDI_BEARER_TOKEN": "gd-token"
+    },
+    "http_answers": [
+     {
+      "json": [
+       {
+        "fqdn": "d0.example.com"
+       },
+       {
+        "fqdn": "d1.example.com"
+       },
+       {
+        "fqdn": "d2.example.com"
+       },
+       {
+        "fqdn": "d3.example.com"
+       },
+       {
+        "fqdn": "d4.example.com"
+       },
+       {
+        "fqdn": "d5.example.com"
+       },
+       {
+        "fqdn": "d6.example.com"
+       },
+       {
+        "fqdn": "d7.example.com"
+       },
+       {
+        "fqdn": "d8.example.com"
+       },
+       {
+        "fqdn": "d9.example.com"
+       },
+       {
+        "fqdn": "d10.example.com"
+       },
+       {
+        "fqdn": "d11.example.com"
+       },
+       {
+        "fqdn": "d12.example.com"
+       },
+       {
+        "fqdn": "d13.example.com"
+       },
+       {
+        "fqdn": "d14.example.com"
+       },
+       {
+        "fqdn": "d15.example.com"
+       },
+       {
+        "fqdn": "d16.example.com"
+       },
+       {
+        "fqdn": "d17.example.com"
+       },
+       {
+        "fqdn": "d18.example.com"
+       },
+       {
+        "fqdn": "d19.example.com"
+       },
+       {
+        "fqdn": "d20.example.com"
+       },
+       {
+        "fqdn": "d21.example.com"
+       },
+       {
+        "fqdn": "d22.example.com"
+       },
+       {
+        "fqdn": "d23.example.com"
+       },
+       {
+        "fqdn": "d24.example.com"
+       },
+       {
+        "fqdn": "d25.example.com"
+       },
+       {
+        "fqdn": "d26.example.com"
+       },
+       {
+        "fqdn": "d27.example.com"
+       },
+       {
+        "fqdn": "d28.example.com"
+       },
+       {
+        "fqdn": "d29.example.com"
+       },
+       {
+        "fqdn": "d30.example.com"
+       },
+       {
+        "fqdn": "d31.example.com"
+       },
+       {
+        "fqdn": "d32.example.com"
+       },
+       {
+        "fqdn": "d33.example.com"
+       },
+       {
+        "fqdn": "d34.example.com"
+       },
+       {
+        "fqdn": "d35.example.com"
+       },
+       {
+        "fqdn": "d36.example.com"
+       },
+       {
+        "fqdn": "d37.example.com"
+       },
+       {
+        "fqdn": "d38.example.com"
+       },
+       {
+        "fqdn": "d39.example.com"
+       },
+       {
+        "fqdn": "d40.example.com"
+       },
+       {
+        "fqdn": "d41.example.com"
+       },
+       {
+        "fqdn": "d42.example.com"
+       },
+       {
+        "fqdn": "d43.example.com"
+       },
+       {
+        "fqdn": "d44.example.com"
+       },
+       {
+        "fqdn": "d45.example.com"
+       },
+       {
+        "fqdn": "d46.example.com"
+       },
+       {
+        "fqdn": "d47.example.com"
+       },
+       {
+        "fqdn": "d48.example.com"
+       },
+       {
+        "fqdn": "d49.example.com"
+       },
+       {
+        "fqdn": "d50.example.com"
+       },
+       {
+        "fqdn": "d51.example.com"
+       },
+       {
+        "fqdn": "d52.example.com"
+       },
+       {
+        "fqdn": "d53.example.com"
+       },
+       {
+        "fqdn": "d54.example.com"
+       },
+       {
+        "fqdn": "d55.example.com"
+       },
+       {
+        "fqdn": "d56.example.com"
+       },
+       {
+        "fqdn": "d57.example.com"
+       },
+       {
+        "fqdn": "d58.example.com"
+       },
+       {
+        "fqdn": "d59.example.com"
+       },
+       {
+        "fqdn": "d60.example.com"
+       },
+       {
+        "fqdn": "d61.example.com"
+       },
+       {
+        "fqdn": "d62.example.com"
+       },
+       {
+        "fqdn": "d63.example.com"
+       },
+       {
+        "fqdn": "d64.example.com"
+       },
+       {
+        "fqdn": "d65.example.com"
+       },
+       {
+        "fqdn": "d66.example.com"
+       },
+       {
+        "fqdn": "d67.example.com"
+       },
+       {
+        "fqdn": "d68.example.com"
+       },
+       {
+        "fqdn": "d69.example.com"
+       },
+       {
+        "fqdn": "d70.example.com"
+       },
+       {
+        "fqdn": "d71.example.com"
+       },
+       {
+        "fqdn": "d72.example.com"
+       },
+       {
+        "fqdn": "d73.example.com"
+       },
+       {
+        "fqdn": "d74.example.com"
+       },
+       {
+        "fqdn": "d75.example.com"
+       },
+       {
+        "fqdn": "d76.example.com"
+       },
+       {
+        "fqdn": "d77.example.com"
+       },
+       {
+        "fqdn": "d78.example.com"
+       },
+       {
+        "fqdn": "d79.example.com"
+       },
+       {
+        "fqdn": "d80.example.com"
+       },
+       {
+        "fqdn": "d81.example.com"
+       },
+       {
+        "fqdn": "d82.example.com"
+       },
+       {
+        "fqdn": "d83.example.com"
+       },
+       {
+        "fqdn": "d84.example.com"
+       },
+       {
+        "fqdn": "d85.example.com"
+       },
+       {
+        "fqdn": "d86.example.com"
+       },
+       {
+        "fqdn": "d87.example.com"
+       },
+       {
+        "fqdn": "d88.example.com"
+       },
+       {
+        "fqdn": "d89.example.com"
+       },
+       {
+        "fqdn": "d90.example.com"
+       },
+       {
+        "fqdn": "d91.example.com"
+       },
+       {
+        "fqdn": "d92.example.com"
+       },
+       {
+        "fqdn": "d93.example.com"
+       },
+       {
+        "fqdn": "d94.example.com"
+       },
+       {
+        "fqdn": "d95.example.com"
+       },
+       {
+        "fqdn": "d96.example.com"
+       },
+       {
+        "fqdn": "d97.example.com"
+       },
+       {
+        "fqdn": "d98.example.com"
+       },
+       {
+        "fqdn": "d99.example.com"
+       }
+      ]
+     },
+     {
+      "json": []
+     }
+    ]
+   },
+   "result": [
+    "d0.example.com",
+    "d1.example.com",
+    "d2.example.com",
+    "d3.example.com",
+    "d4.example.com",
+    "d5.example.com",
+    "d6.example.com",
+    "d7.example.com",
+    "d8.example.com",
+    "d9.example.com",
+    "d10.example.com",
+    "d11.example.com",
+    "d12.example.com",
+    "d13.example.com",
+    "d14.example.com",
+    "d15.example.com",
+    "d16.example.com",
+    "d17.example.com",
+    "d18.example.com",
+    "d19.example.com",
+    "d20.example.com",
+    "d21.example.com",
+    "d22.example.com",
+    "d23.example.com",
+    "d24.example.com",
+    "d25.example.com",
+    "d26.example.com",
+    "d27.example.com",
+    "d28.example.com",
+    "d29.example.com",
+    "d30.example.com",
+    "d31.example.com",
+    "d32.example.com",
+    "d33.example.com",
+    "d34.example.com",
+    "d35.example.com",
+    "d36.example.com",
+    "d37.example.com",
+    "d38.example.com",
+    "d39.example.com",
+    "d40.example.com",
+    "d41.example.com",
+    "d42.example.com",
+    "d43.example.com",
+    "d44.example.com",
+    "d45.example.com",
+    "d46.example.com",
+    "d47.example.com",
+    "d48.example.com",
+    "d49.example.com",
+    "d50.example.com",
+    "d51.example.com",
+    "d52.example.com",
+    "d53.example.com",
+    "d54.example.com",
+    "d55.example.com",
+    "d56.example.com",
+    "d57.example.com",
+    "d58.example.com",
+    "d59.example.com",
+    "d60.example.com",
+    "d61.example.com",
+    "d62.example.com",
+    "d63.example.com",
+    "d64.example.com",
+    "d65.example.com",
+    "d66.example.com",
+    "d67.example.com",
+    "d68.example.com",
+    "d69.example.com",
+    "d70.example.com",
+    "d71.example.com",
+    "d72.example.com",
+    "d73.example.com",
+    "d74.example.com",
+    "d75.example.com",
+    "d76.example.com",
+    "d77.example.com",
+    "d78.example.com",
+    "d79.example.com",
+    "d80.example.com",
+    "d81.example.com",
+    "d82.example.com",
+    "d83.example.com",
+    "d84.example.com",
+    "d85.example.com",
+    "d86.example.com",
+    "d87.example.com",
+    "d88.example.com",
+    "d89.example.com",
+    "d90.example.com",
+    "d91.example.com",
+    "d92.example.com",
+    "d93.example.com",
+    "d94.example.com",
+    "d95.example.com",
+    "d96.example.com",
+    "d97.example.com",
+    "d98.example.com",
+    "d99.example.com"
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains?per_page=100&page=2",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Gandi zones null answer",
+   "fn": "Gandi.zones",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "GANDI_BEARER_TOKEN": "gd-token"
+    },
+    "http_answers": [
+     {
+      "json": null
+     }
+    ]
+   },
+   "result": [],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains?per_page=100&page=1",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Gandi rrsets",
+   "fn": "Gandi.rrsets",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "GANDI_BEARER_TOKEN": "gd-token"
+    },
+    "http_answers": [
+     {
+      "json": [
+       {
+        "rrset_name": "@",
+        "rrset_type": "MX",
+        "rrset_values": [
+         "10 spool.mail.gandi.net.",
+         "50 fb.mail.gandi.net."
+        ]
+       },
+       {
+        "rrset_name": "@",
+        "rrset_type": "TXT",
+        "rrset_values": [
+         "\"v=spf1 include:_mailcust.gandi.net ?all\""
+        ]
+       },
+       {
+        "rrset_name": "www",
+        "rrset_type": "CNAME",
+        "rrset_values": [
+         "webredir.vip.gandi.net."
+        ]
+       },
+       {
+        "rrset_name": "none",
+        "rrset_type": "A"
+       }
+      ]
+     }
+    ]
+   },
+   "result": [
+    [
+     "@",
+     "MX",
+     [
+      "10 spool.mail.gandi.net.",
+      "50 fb.mail.gandi.net."
+     ]
+    ],
+    [
+     "@",
+     "TXT",
+     [
+      "\"v=spf1 include:_mailcust.gandi.net ?all\""
+     ]
+    ],
+    [
+     "www",
+     "CNAME",
+     [
+      "webredir.vip.gandi.net."
+     ]
+    ],
+    [
+     "none",
+     "A",
+     []
+    ]
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Gandi records",
+   "fn": "Gandi.records",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "GANDI_BEARER_TOKEN": "gd-token"
+    },
+    "http_answers": [
+     {
+      "json": [
+       {
+        "rrset_name": "@",
+        "rrset_type": "MX",
+        "rrset_values": [
+         "10 spool.mail.gandi.net.",
+         "50 fb.mail.gandi.net."
+        ]
+       },
+       {
+        "rrset_name": "@",
+        "rrset_type": "TXT",
+        "rrset_values": [
+         "\"v=spf1 include:_mailcust.gandi.net ?all\""
+        ]
+       },
+       {
+        "rrset_name": "www",
+        "rrset_type": "CNAME",
+        "rrset_values": [
+         "webredir.vip.gandi.net."
+        ]
+       },
+       {
+        "rrset_name": "none",
+        "rrset_type": "A"
+       }
+      ]
+     }
+    ]
+   },
+   "result": [
+    {
+     "id": "[\"@\", \"MX\", \"10 spool.mail.gandi.net.\"]",
+     "type": "MX",
+     "name": "@",
+     "data": "spool.mail.gandi.net"
+    },
+    {
+     "id": "[\"@\", \"MX\", \"50 fb.mail.gandi.net.\"]",
+     "type": "MX",
+     "name": "@",
+     "data": "fb.mail.gandi.net"
+    },
+    {
+     "id": "[\"@\", \"TXT\", \"\\\"v=spf1 include:_mailcust.gandi.net ?all\\\"\"]",
+     "type": "TXT",
+     "name": "@",
+     "data": "v=spf1 include:_mailcust.gandi.net ?all"
+    },
+    {
+     "id": "[\"www\", \"CNAME\", \"webredir.vip.gandi.net.\"]",
+     "type": "CNAME",
+     "name": "www",
+     "data": "webredir.vip.gandi.net"
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Gandi get_set 404",
+   "fn": "Gandi.get_set",
+   "args": [
+    "example.com",
+    "send",
+    "MX"
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "GANDI_BEARER_TOKEN": "gd-token"
+    },
+    "http_answers": [
+     {
+      "http_error": 404,
+      "body": "{}"
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/send/MX",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Gandi create new (ttl min 300)",
+   "fn": "Gandi.create",
+   "args": [
+    "example.com",
+    "MX",
+    "send",
+    "feedback-smtp.example.com",
+    60,
+    10
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "GANDI_BEARER_TOKEN": "gd-token"
+    },
+    "http_answers": [
+     {
+      "http_error": 404,
+      "body": "{}"
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/send/MX",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "PUT",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/send/MX",
+     "body": {
+      "rrset_values": [
+       "10 feedback-smtp.example.com."
+      ],
+      "rrset_ttl": 300
+     },
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Gandi create add",
+   "fn": "Gandi.create",
+   "args": [
+    "example.com",
+    "TXT",
+    "@",
+    "v=spf1 -all",
+    600
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "GANDI_BEARER_TOKEN": "gd-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrset_values": [
+        "\"other\""
+       ]
+      }
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/@/TXT",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "PUT",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/@/TXT",
+     "body": {
+      "rrset_values": [
+       "\"other\"",
+       "\"v=spf1 -all\""
+      ],
+      "rrset_ttl": 600
+     },
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "Gandi update",
+   "fn": "Gandi.update",
+   "args": [
+    "example.com",
+    "[\"www\", \"CNAME\", \"old.example.com.\"]",
+    "CNAME",
+    "www",
+    "new.example.com",
+    300
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "GANDI_BEARER_TOKEN": "gd-token"
+    },
+    "http_answers": [
+     {
+      "json": {
+       "rrset_values": [
+        "old.example.com."
+       ]
+      }
+     },
+     {
+      "json": {}
+     }
+    ]
+   },
+   "result": null,
+   "requests": [
+    {
+     "method": "GET",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/www/CNAME",
+     "body": null,
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    },
+    {
+     "method": "PUT",
+     "url": "https://api.gandi.net/v5/livedns/domains/example.com/records/www/CNAME",
+     "body": {
+      "rrset_values": [
+       "new.example.com."
+      ],
+      "rrset_ttl": 300
+     },
+     "headers": {
+      "Authorization": "Bearer gd-token",
+      "Content-type": "application/json",
+      "User-agent": "tinyguy/1"
+     },
+     "timeout": 20
+    }
+   ]
+  },
+  {
+   "name": "DigitalOcean.refused status=401",
+   "fn": "DigitalOcean.refused",
+   "args": [
+    {
+     "DnsApiError": {
+      "message": "m",
+      "status": 401,
+      "detail": "the detail"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    }
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the credentials (the detail)"
+   }
+  },
+  {
+   "name": "DigitalOcean.refused status=403",
+   "fn": "DigitalOcean.refused",
+   "args": [
+    {
+     "DnsApiError": {
+      "message": "m",
+      "status": 403,
+      "detail": "the detail"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    }
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the credentials (the detail)"
+   }
+  },
+  {
+   "name": "DigitalOcean.refused status=0",
+   "fn": "DigitalOcean.refused",
+   "args": [
+    {
+     "DnsApiError": {
+      "message": "m",
+      "status": 0,
+      "detail": "the detail"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    }
+   },
+   "result": {
+    "ok": false,
+    "message": "couldn't reach DigitalOcean: the detail"
+   }
+  },
+  {
+   "name": "DigitalOcean.refused status=500",
+   "fn": "DigitalOcean.refused",
+   "args": [
+    {
+     "DnsApiError": {
+      "message": "m",
+      "status": 500,
+      "detail": "the detail"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    }
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the call: the detail"
+   }
+  },
+  {
+   "name": "DigitalOcean.refused status=None",
+   "fn": "DigitalOcean.refused",
+   "args": [
+    {
+     "DnsApiError": {
+      "message": "m",
+      "status": null,
+      "detail": "the detail"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    }
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the call: the detail"
+   }
+  },
+  {
+   "name": "DigitalOcean.refused status=404",
+   "fn": "DigitalOcean.refused",
+   "args": [
+    {
+     "DnsApiError": {
+      "message": "m",
+      "status": 404,
+      "detail": "the detail"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "DO_AUTH_TOKEN": "dop-token"
+    }
+   },
+   "result": {
+    "ok": false,
+    "message": "DigitalOcean refused the call: the detail"
+   }
+  },
+  {
+   "name": "Hetzner.records_refused (base)",
+   "fn": "Hetzner.records_refused",
+   "args": [
+    "example.com",
+    {
+     "DnsApiError": {
+      "message": "m",
+      "status": 403,
+      "detail": "HTTP 403: no"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "env": {
+     "HETZNER_API_TOKEN": "hz-token"
+    }
+   },
+   "result": "Token works and zone example.com is there, but its records can't be read: Hetzner refused the credentials (HTTP 403: no)"
+  },
+  {
+   "name": "DnsApiError detail defaults to message",
+   "fn": "dnsprovider.DnsApiError",
+   "args": [
+    "only message"
+   ],
+   "kwargs": {},
+   "result": {
+    "type": "DnsApiError",
+    "message": "only message",
+    "status": null,
+    "detail": "only message"
+   }
+  }
+ ]
+}

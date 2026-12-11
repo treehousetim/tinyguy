@@ -1,0 +1,743 @@
+{
+ "module": "tinyguy.provision",
+ "group": "dns",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "dns_apply/anon/base",
+   "fn": "Helper.handle",
+   "op": "dns_apply",
+   "args": [
+    {
+     "op": "dns_apply"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_apply/member/base",
+   "fn": "Helper.handle",
+   "op": "dns_apply",
+   "args": [
+    {
+     "op": "dns_apply",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_apply/admin/base",
+   "fn": "Helper.handle",
+   "op": "dns_apply",
+   "args": [
+    {
+     "op": "dns_apply",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_apply/invited/base",
+   "fn": "Helper.handle",
+   "op": "dns_apply",
+   "args": [
+    {
+     "op": "dns_apply",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_apply/stranger/base",
+   "fn": "Helper.handle",
+   "op": "dns_apply",
+   "args": [
+    {
+     "op": "dns_apply",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_check/anon/base",
+   "fn": "Helper.handle",
+   "op": "dns_check",
+   "args": [
+    {
+     "op": "dns_check",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_check/member/base",
+   "fn": "Helper.handle",
+   "op": "dns_check",
+   "args": [
+    {
+     "op": "dns_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_check/admin/base",
+   "fn": "Helper.handle",
+   "op": "dns_check",
+   "args": [
+    {
+     "op": "dns_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "DO_AUTH_TOKEN is needed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_check/admin/provider=\"cloudflare\"",
+   "fn": "Helper.handle",
+   "op": "dns_check",
+   "args": [
+    {
+     "op": "dns_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "cloudflare",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "CF_API_TOKEN is needed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_check/admin/provider=\"manual\"",
+   "fn": "Helper.handle",
+   "op": "dns_check",
+   "args": [
+    {
+     "op": "dns_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "manual",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "pick one of the built-in DNS providers"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_check/admin/values={\"x\": 1}",
+   "fn": "Helper.handle",
+   "op": "dns_check",
+   "args": [
+    {
+     "op": "dns_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "digitalocean",
+     "values": {
+      "x": 1
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "DigitalOcean doesn't use those variables"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_check/admin/values=\"bad\"",
+   "fn": "Helper.handle",
+   "op": "dns_check",
+   "args": [
+    {
+     "op": "dns_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "digitalocean",
+     "values": "bad"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "values must name each variable"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_check/invited/base",
+   "fn": "Helper.handle",
+   "op": "dns_check",
+   "args": [
+    {
+     "op": "dns_check",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_check/stranger/base",
+   "fn": "Helper.handle",
+   "op": "dns_check",
+   "args": [
+    {
+     "op": "dns_check",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_get/anon/base",
+   "fn": "Helper.handle",
+   "op": "dns_get",
+   "args": [
+    {
+     "op": "dns_get"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_get/member/base",
+   "fn": "Helper.handle",
+   "op": "dns_get",
+   "args": [
+    {
+     "op": "dns_get",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_get/admin/base",
+   "fn": "Helper.handle",
+   "op": "dns_get",
+   "args": [
+    {
+     "op": "dns_get",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "provider": "digitalocean",
+    "label": "DigitalOcean",
+    "custom": false,
+    "records": "api",
+    "variables": [
+     {
+      "name": "DO_AUTH_TOKEN",
+      "set": false
+     }
+    ],
+    "domain": "example.com",
+    "dashboard": "tinyguy.example.com",
+    "certificate": null,
+    "job": {},
+    "upgrading": false,
+    "providers": [
+     {
+      "name": "digitalocean",
+      "label": "DigitalOcean",
+      "env": [
+       "DO_AUTH_TOKEN"
+      ],
+      "credentials": "API token with the domain scope",
+      "records": "api"
+     },
+     {
+      "name": "cloudflare",
+      "label": "Cloudflare",
+      "env": [
+       "CF_API_TOKEN"
+      ],
+      "credentials": "API token with Zone:Read and DNS:Edit on the zone",
+      "records": "api"
+     },
+     {
+      "name": "route53",
+      "label": "Amazon Route 53",
+      "env": [
+       "AWS_ACCESS_KEY_ID",
+       "AWS_SECRET_ACCESS_KEY"
+      ],
+      "credentials": "IAM access key allowed to change the hosted zone's records",
+      "records": "manual"
+     },
+     {
+      "name": "hetzner",
+      "label": "Hetzner",
+      "env": [
+       "HETZNER_API_TOKEN"
+      ],
+      "credentials": "Hetzner Console API token (read and write), from the project that holds the zone",
+      "records": "api"
+     },
+     {
+      "name": "porkbun",
+      "label": "Porkbun",
+      "env": [
+       "PORKBUN_API_KEY",
+       "PORKBUN_API_SECRET_KEY"
+      ],
+      "credentials": "API key and secret key, with API access turned on for the domain",
+      "records": "api"
+     },
+     {
+      "name": "namecheap",
+      "label": "Namecheap",
+      "env": [
+       "NAMECHEAP_API_KEY",
+       "NAMECHEAP_API_USER",
+       "NAMECHEAP_CLIENT_IP"
+      ],
+      "credentials": "API key, account name, and the machine's public IPv4 address (allow-listed in Namecheap)",
+      "records": "manual"
+     },
+     {
+      "name": "gandi",
+      "label": "Gandi",
+      "env": [
+       "GANDI_BEARER_TOKEN"
+      ],
+      "credentials": "personal access token with the domain's technical configuration",
+      "records": "api"
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_get/invited/base",
+   "fn": "Helper.handle",
+   "op": "dns_get",
+   "args": [
+    {
+     "op": "dns_get",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_get/stranger/base",
+   "fn": "Helper.handle",
+   "op": "dns_get",
+   "args": [
+    {
+     "op": "dns_get",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_records/anon/base",
+   "fn": "Helper.handle",
+   "op": "dns_records",
+   "args": [
+    {
+     "op": "dns_records"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_records/member/base",
+   "fn": "Helper.handle",
+   "op": "dns_records",
+   "args": [
+    {
+     "op": "dns_records",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_records/admin/base",
+   "fn": "Helper.handle",
+   "op": "dns_records",
+   "args": [
+    {
+     "op": "dns_records",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "records": "api",
+    "problems": false,
+    "lines": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_records/invited/base",
+   "fn": "Helper.handle",
+   "op": "dns_records",
+   "args": [
+    {
+     "op": "dns_records",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_records/stranger/base",
+   "fn": "Helper.handle",
+   "op": "dns_records",
+   "args": [
+    {
+     "op": "dns_records",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_set/anon/base",
+   "fn": "Helper.handle",
+   "op": "dns_set",
+   "args": [
+    {
+     "op": "dns_set",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_set/member/base",
+   "fn": "Helper.handle",
+   "op": "dns_set",
+   "args": [
+    {
+     "op": "dns_set",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_set/admin/base",
+   "fn": "Helper.handle",
+   "op": "dns_set",
+   "args": [
+    {
+     "op": "dns_set",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "DO_AUTH_TOKEN is needed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_set/admin/provider=\"cloudflare\"",
+   "fn": "Helper.handle",
+   "op": "dns_set",
+   "args": [
+    {
+     "op": "dns_set",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "cloudflare",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "CF_API_TOKEN is needed"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_set/admin/provider=\"manual\"",
+   "fn": "Helper.handle",
+   "op": "dns_set",
+   "args": [
+    {
+     "op": "dns_set",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "manual",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "pick one of the built-in DNS providers"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_set/admin/values={\"x\": 1}",
+   "fn": "Helper.handle",
+   "op": "dns_set",
+   "args": [
+    {
+     "op": "dns_set",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "digitalocean",
+     "values": {
+      "x": 1
+     }
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "DigitalOcean doesn't use those variables"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_set/admin/values=\"bad\"",
+   "fn": "Helper.handle",
+   "op": "dns_set",
+   "args": [
+    {
+     "op": "dns_set",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "provider": "digitalocean",
+     "values": "bad"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "values must name each variable"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_set/invited/base",
+   "fn": "Helper.handle",
+   "op": "dns_set",
+   "args": [
+    {
+     "op": "dns_set",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "dns_set/stranger/base",
+   "fn": "Helper.handle",
+   "op": "dns_set",
+   "args": [
+    {
+     "op": "dns_set",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "provider": "digitalocean",
+     "values": {}
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  }
+ ]
+}

@@ -1,0 +1,4633 @@
+{
+ "module": "tinyguy.upgrade",
+ "recorded_with": "python 3.12.8, TZ=UTC",
+ "notes": "agents_daily, plugins_daily, plugins_requests with a pending request and _run_setup run real subprocesses (pluginjob, agentjob, base.sh, install.sh as root): not recorded. run() is recorded with _git, fetch_releases, _run_setup, run_migrations, plugins_requests, check, read_state/write_state and the clock faked (setup says what each answered).",
+ "fakes": {
+  "time.time": "fixed at 1765000000 where a case says so (setup.time)",
+  "opener": "a fake urllib opener: answers with setup.response (status, headers, body) or raises HTTPError(code)"
+ },
+ "cases": [
+  {
+   "name": "strip_ansi/0",
+   "fn": "strip_ansi",
+   "args": [
+    "plain"
+   ],
+   "kwargs": {},
+   "result": "plain"
+  },
+  {
+   "name": "strip_ansi/1",
+   "fn": "strip_ansi",
+   "args": [
+    "\u001b[32mgreen\u001b[0m"
+   ],
+   "kwargs": {},
+   "result": "green"
+  },
+  {
+   "name": "strip_ansi/2",
+   "fn": "strip_ansi",
+   "args": [
+    "\u001b[1;31mbold red\u001b[m text"
+   ],
+   "kwargs": {},
+   "result": "bold red text"
+  },
+  {
+   "name": "strip_ansi/3",
+   "fn": "strip_ansi",
+   "args": [
+    "\u001b]0;title\u0007after"
+   ],
+   "kwargs": {},
+   "result": "after"
+  },
+  {
+   "name": "strip_ansi/4",
+   "fn": "strip_ansi",
+   "args": [
+    "\u001b]8;;http://example.com\u001b\\link\u001b]8;;\u001b\\"
+   ],
+   "kwargs": {},
+   "result": "link"
+  },
+  {
+   "name": "strip_ansi/5",
+   "fn": "strip_ansi",
+   "args": [
+    "sgr0\u001b(B\u001b[m done"
+   ],
+   "kwargs": {},
+   "result": "sgr0 done"
+  },
+  {
+   "name": "strip_ansi/6",
+   "fn": "strip_ansi",
+   "args": [
+    "\u001b=keypad\u001b>"
+   ],
+   "kwargs": {},
+   "result": "\u001b=keypad\u001b>"
+  },
+  {
+   "name": "strip_ansi/7",
+   "fn": "strip_ansi",
+   "args": [
+    "\u001b[2K\u001b[1Gline"
+   ],
+   "kwargs": {},
+   "result": "line"
+  },
+  {
+   "name": "strip_ansi/8",
+   "fn": "strip_ansi",
+   "args": [
+    "\u001b[?25lhidden\u001b[?25h"
+   ],
+   "kwargs": {},
+   "result": "hidden"
+  },
+  {
+   "name": "strip_ansi/9",
+   "fn": "strip_ansi",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "strip_ansi/10",
+   "fn": "strip_ansi",
+   "args": [
+    "multi\n\u001b[33mline\u001b[0m\n"
+   ],
+   "kwargs": {},
+   "result": "multi\nline\n"
+  },
+  {
+   "name": "strip_ansi/11",
+   "fn": "strip_ansi",
+   "args": [
+    "lone \u001b escape"
+   ],
+   "kwargs": {},
+   "result": "lone \u001b escape"
+  },
+  {
+   "name": "strip_ansi/12",
+   "fn": "strip_ansi",
+   "args": [
+    "\u001bMreverse"
+   ],
+   "kwargs": {},
+   "result": "reverse"
+  },
+  {
+   "name": "strip_ansi/13",
+   "fn": "strip_ansi",
+   "args": [
+    "\u001b*0x"
+   ],
+   "kwargs": {},
+   "result": "x"
+  },
+  {
+   "name": "parse_tag/'v1.2.3'",
+   "fn": "parse_tag",
+   "args": [
+    "v1.2.3"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "name": "parse_tag/'v0.0.0'",
+   "fn": "parse_tag",
+   "args": [
+    "v0.0.0"
+   ],
+   "kwargs": {},
+   "result": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "parse_tag/'v10.20.30'",
+   "fn": "parse_tag",
+   "args": [
+    "v10.20.30"
+   ],
+   "kwargs": {},
+   "result": [
+    10,
+    20,
+    30
+   ]
+  },
+  {
+   "name": "parse_tag/'1.2.3'",
+   "fn": "parse_tag",
+   "args": [
+    "1.2.3"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "parse_tag/'v1.2'",
+   "fn": "parse_tag",
+   "args": [
+    "v1.2"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "parse_tag/'v1.2.3.4'",
+   "fn": "parse_tag",
+   "args": [
+    "v1.2.3.4"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "parse_tag/'v1.2.3-rc1'",
+   "fn": "parse_tag",
+   "args": [
+    "v1.2.3-rc1"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "parse_tag/''",
+   "fn": "parse_tag",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "parse_tag/'V1.2.3'",
+   "fn": "parse_tag",
+   "args": [
+    "V1.2.3"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "parse_tag/'v01.002.0003'",
+   "fn": "parse_tag",
+   "args": [
+    "v01.002.0003"
+   ],
+   "kwargs": {},
+   "result": [
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "name": "parse_tag/'v1.2.3\\n'",
+   "fn": "parse_tag",
+   "args": [
+    "v1.2.3\n"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "parse_tag/' v1.2.3'",
+   "fn": "parse_tag",
+   "args": [
+    " v1.2.3"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "parse_tag/'vx.y.z'",
+   "fn": "parse_tag",
+   "args": [
+    "vx.y.z"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "parse_tag/'v999999999999.0.1'",
+   "fn": "parse_tag",
+   "args": [
+    "v999999999999.0.1"
+   ],
+   "kwargs": {},
+   "result": [
+    999999999999,
+    0,
+    1
+   ]
+  },
+  {
+   "name": "parse_tag/None",
+   "fn": "parse_tag",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "pending/v1.2.2",
+   "fn": "pending",
+   "args": [
+    [
+     {
+      "tag": "v1.3.0"
+     },
+     {
+      "tag": "v1.2.10"
+     },
+     {
+      "tag": "v1.2.2"
+     },
+     {
+      "tag": "v1.2.1"
+     },
+     {
+      "tag": "v0.9.0"
+     }
+    ],
+    "v1.2.2"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "tag": "v1.3.0"
+    },
+    {
+     "tag": "v1.2.10"
+    }
+   ]
+  },
+  {
+   "name": "pending/v1.3.0",
+   "fn": "pending",
+   "args": [
+    [
+     {
+      "tag": "v1.3.0"
+     },
+     {
+      "tag": "v1.2.10"
+     },
+     {
+      "tag": "v1.2.2"
+     },
+     {
+      "tag": "v1.2.1"
+     },
+     {
+      "tag": "v0.9.0"
+     }
+    ],
+    "v1.3.0"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "pending/empty",
+   "fn": "pending",
+   "args": [
+    [
+     {
+      "tag": "v1.3.0"
+     },
+     {
+      "tag": "v1.2.10"
+     },
+     {
+      "tag": "v1.2.2"
+     },
+     {
+      "tag": "v1.2.1"
+     },
+     {
+      "tag": "v0.9.0"
+     }
+    ],
+    ""
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "tag": "v1.3.0"
+    },
+    {
+     "tag": "v1.2.10"
+    },
+    {
+     "tag": "v1.2.2"
+    },
+    {
+     "tag": "v1.2.1"
+    },
+    {
+     "tag": "v0.9.0"
+    }
+   ]
+  },
+  {
+   "name": "pending/garbage",
+   "fn": "pending",
+   "args": [
+    [
+     {
+      "tag": "v1.3.0"
+     },
+     {
+      "tag": "v1.2.10"
+     },
+     {
+      "tag": "v1.2.2"
+     },
+     {
+      "tag": "v1.2.1"
+     },
+     {
+      "tag": "v0.9.0"
+     }
+    ],
+    "garbage"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "tag": "v1.3.0"
+    },
+    {
+     "tag": "v1.2.10"
+    },
+    {
+     "tag": "v1.2.2"
+    },
+    {
+     "tag": "v1.2.1"
+    },
+    {
+     "tag": "v0.9.0"
+    }
+   ]
+  },
+  {
+   "name": "pending/v0.0.1",
+   "fn": "pending",
+   "args": [
+    [
+     {
+      "tag": "v1.3.0"
+     },
+     {
+      "tag": "v1.2.10"
+     },
+     {
+      "tag": "v1.2.2"
+     },
+     {
+      "tag": "v1.2.1"
+     },
+     {
+      "tag": "v0.9.0"
+     }
+    ],
+    "v0.0.1"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "tag": "v1.3.0"
+    },
+    {
+     "tag": "v1.2.10"
+    },
+    {
+     "tag": "v1.2.2"
+    },
+    {
+     "tag": "v1.2.1"
+    },
+    {
+     "tag": "v0.9.0"
+    }
+   ]
+  },
+  {
+   "name": "pending/v2.0.0",
+   "fn": "pending",
+   "args": [
+    [
+     {
+      "tag": "v1.3.0"
+     },
+     {
+      "tag": "v1.2.10"
+     },
+     {
+      "tag": "v1.2.2"
+     },
+     {
+      "tag": "v1.2.1"
+     },
+     {
+      "tag": "v0.9.0"
+     }
+    ],
+    "v2.0.0"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "pending/v1.2.9",
+   "fn": "pending",
+   "args": [
+    [
+     {
+      "tag": "v1.3.0"
+     },
+     {
+      "tag": "v1.2.10"
+     },
+     {
+      "tag": "v1.2.2"
+     },
+     {
+      "tag": "v1.2.1"
+     },
+     {
+      "tag": "v0.9.0"
+     }
+    ],
+    "v1.2.9"
+   ],
+   "kwargs": {},
+   "result": [
+    {
+     "tag": "v1.3.0"
+    },
+    {
+     "tag": "v1.2.10"
+    }
+   ]
+  },
+  {
+   "name": "progress/empty",
+   "fn": "progress",
+   "args": [
+    {}
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 0,
+    "finished": 0,
+    "failed": false,
+    "target": "",
+    "estimate": 0
+   }
+  },
+  {
+   "name": "progress/running",
+   "fn": "progress",
+   "args": [
+    {
+     "running": true,
+     "started": 100,
+     "target": "v1.2.3"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": true,
+    "started": 100,
+    "finished": 0,
+    "failed": false,
+    "target": "v1.2.3",
+    "estimate": 0
+   }
+  },
+  {
+   "name": "progress/durations",
+   "fn": "progress",
+   "args": [
+    {
+     "durations": [
+      60,
+      120,
+      90
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 0,
+    "finished": 0,
+    "failed": false,
+    "target": "",
+    "estimate": 90
+   }
+  },
+  {
+   "name": "progress/durations-mixed",
+   "fn": "progress",
+   "args": [
+    {
+     "durations": [
+      60,
+      0,
+      -5,
+      "x",
+      30.7,
+      true,
+      null,
+      45
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 0,
+    "finished": 0,
+    "failed": false,
+    "target": "",
+    "estimate": 34
+   }
+  },
+  {
+   "name": "progress/legacy-one",
+   "fn": "progress",
+   "args": [
+    {
+     "started": 100,
+     "finished": 160
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 100,
+    "finished": 160,
+    "failed": false,
+    "target": "",
+    "estimate": 60
+   }
+  },
+  {
+   "name": "progress/legacy-error",
+   "fn": "progress",
+   "args": [
+    {
+     "started": 100,
+     "finished": 160,
+     "error": "boom"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 100,
+    "finished": 160,
+    "failed": true,
+    "target": "",
+    "estimate": 0
+   }
+  },
+  {
+   "name": "progress/legacy-running",
+   "fn": "progress",
+   "args": [
+    {
+     "started": 100,
+     "finished": 160,
+     "running": true
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": true,
+    "started": 100,
+    "finished": 160,
+    "failed": false,
+    "target": "",
+    "estimate": 0
+   }
+  },
+  {
+   "name": "progress/legacy-not-after",
+   "fn": "progress",
+   "args": [
+    {
+     "started": 160,
+     "finished": 100
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 160,
+    "finished": 100,
+    "failed": false,
+    "target": "",
+    "estimate": 0
+   }
+  },
+  {
+   "name": "progress/failed",
+   "fn": "progress",
+   "args": [
+    {
+     "error": "boom",
+     "started": 1,
+     "finished": 2,
+     "target": "v1.0.0"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 1,
+    "finished": 2,
+    "failed": true,
+    "target": "v1.0.0",
+    "estimate": 0
+   }
+  },
+  {
+   "name": "progress/failed-running",
+   "fn": "progress",
+   "args": [
+    {
+     "error": "boom",
+     "running": true
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": true,
+    "started": 0,
+    "finished": 0,
+    "failed": false,
+    "target": "",
+    "estimate": 0
+   }
+  },
+  {
+   "name": "progress/rounding",
+   "fn": "progress",
+   "args": [
+    {
+     "durations": [
+      1,
+      2
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 0,
+    "finished": 0,
+    "failed": false,
+    "target": "",
+    "estimate": 2
+   }
+  },
+  {
+   "name": "progress/rounding2",
+   "fn": "progress",
+   "args": [
+    {
+     "durations": [
+      1,
+      2,
+      2
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 0,
+    "finished": 0,
+    "failed": false,
+    "target": "",
+    "estimate": 2
+   }
+  },
+  {
+   "name": "progress/rounding3",
+   "fn": "progress",
+   "args": [
+    {
+     "durations": [
+      3,
+      4
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 0,
+    "finished": 0,
+    "failed": false,
+    "target": "",
+    "estimate": 4
+   }
+  },
+  {
+   "name": "progress/nulls",
+   "fn": "progress",
+   "args": [
+    {
+     "started": null,
+     "finished": null,
+     "target": null
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "TypeError",
+    "message": "'>' not supported between instances of 'NoneType' and 'NoneType'"
+   }
+  },
+  {
+   "name": "progress/target-number",
+   "fn": "progress",
+   "args": [
+    {
+     "target": 5
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "running": false,
+    "started": 0,
+    "finished": 0,
+    "failed": false,
+    "target": "5",
+    "estimate": 0
+   }
+  },
+  {
+   "name": "settings/missing",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "channel": "release",
+    "auto": false
+   }
+  },
+  {
+   "name": "settings/no-table",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "[machine]\nname = \"x\"\n"
+    }
+   },
+   "result": {
+    "channel": "release",
+    "auto": false
+   }
+  },
+  {
+   "name": "settings/main",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "[upgrade]\nchannel = \"main\"\nauto = true\n"
+    }
+   },
+   "result": {
+    "channel": "main",
+    "auto": true
+   }
+  },
+  {
+   "name": "settings/release",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "[upgrade]\nchannel = \"release\"\n"
+    }
+   },
+   "result": {
+    "channel": "release",
+    "auto": false
+   }
+  },
+  {
+   "name": "settings/bogus-channel",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "[upgrade]\nchannel = \"nightly\"\nauto = false\n"
+    }
+   },
+   "result": {
+    "channel": "release",
+    "auto": false
+   }
+  },
+  {
+   "name": "settings/auto-string",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "[upgrade]\nauto = \"true\"\n"
+    }
+   },
+   "result": {
+    "channel": "release",
+    "auto": false
+   }
+  },
+  {
+   "name": "settings/auto-int",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "[upgrade]\nauto = 1\n"
+    }
+   },
+   "result": {
+    "channel": "release",
+    "auto": false
+   }
+  },
+  {
+   "name": "settings/invalid-toml",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "[upgrade\nchannel="
+    }
+   },
+   "result": {
+    "channel": "release",
+    "auto": false
+   }
+  },
+  {
+   "name": "settings/empty-table",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "[upgrade]\n"
+    }
+   },
+   "result": {
+    "channel": "release",
+    "auto": false
+   }
+  },
+  {
+   "name": "settings/channel-int",
+   "fn": "settings",
+   "args": [
+    "<root>/config.toml"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "config.toml": "[upgrade]\nchannel = 3\n"
+    }
+   },
+   "result": {
+    "channel": "release",
+    "auto": false
+   }
+  },
+  {
+   "name": "fetch_releases/normal-with-etag",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "body": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.3.0",
+       "draft": true,
+       "name": "draft"
+      },
+      {
+       "tag_name": "v1.4.0",
+       "prerelease": true
+      },
+      {
+       "tag_name": "nightly"
+      },
+      {
+       "tag_name": "v1.9.9"
+      },
+      {
+       "name": "no tag"
+      },
+      {
+       "tag_name": "v0.1.0",
+       "name": null,
+       "body": "",
+       "html_url": "",
+       "published_at": ""
+      }
+     ],
+     "etag": "W/\"abc\""
+    },
+    "cache_file": null
+   },
+   "result": [
+    {
+     "tag": "v1.10.0",
+     "name": "v1.10.0",
+     "notes": "",
+     "url": "https://example.com/r/v1.10.0",
+     "date": "2026-03-01T00:00:00Z"
+    },
+    {
+     "tag": "v1.9.9",
+     "name": "v1.9.9",
+     "notes": "",
+     "url": "",
+     "date": ""
+    },
+    {
+     "tag": "v1.2.0",
+     "name": "One two",
+     "notes": "notes 1.2",
+     "url": "https://example.com/r/v1.2.0",
+     "date": "2026-01-02T00:00:00Z"
+    },
+    {
+     "tag": "v0.1.0",
+     "name": "v0.1.0",
+     "notes": "",
+     "url": "",
+     "date": ""
+    }
+   ],
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": {
+     "repo": "example/tinyguy",
+     "etag": "W/\"abc\"",
+     "data": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.3.0",
+       "draft": true,
+       "name": "draft"
+      },
+      {
+       "tag_name": "v1.4.0",
+       "prerelease": true
+      },
+      {
+       "tag_name": "nightly"
+      },
+      {
+       "tag_name": "v1.9.9"
+      },
+      {
+       "name": "no tag"
+      },
+      {
+       "tag_name": "v0.1.0",
+       "name": null,
+       "body": "",
+       "html_url": "",
+       "published_at": ""
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "fetch_releases/normal-no-etag",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "body": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.3.0",
+       "draft": true,
+       "name": "draft"
+      },
+      {
+       "tag_name": "v1.4.0",
+       "prerelease": true
+      },
+      {
+       "tag_name": "nightly"
+      },
+      {
+       "tag_name": "v1.9.9"
+      },
+      {
+       "name": "no tag"
+      },
+      {
+       "tag_name": "v0.1.0",
+       "name": null,
+       "body": "",
+       "html_url": "",
+       "published_at": ""
+      }
+     ]
+    },
+    "cache_file": null
+   },
+   "result": [
+    {
+     "tag": "v1.10.0",
+     "name": "v1.10.0",
+     "notes": "",
+     "url": "https://example.com/r/v1.10.0",
+     "date": "2026-03-01T00:00:00Z"
+    },
+    {
+     "tag": "v1.9.9",
+     "name": "v1.9.9",
+     "notes": "",
+     "url": "",
+     "date": ""
+    },
+    {
+     "tag": "v1.2.0",
+     "name": "One two",
+     "notes": "notes 1.2",
+     "url": "https://example.com/r/v1.2.0",
+     "date": "2026-01-02T00:00:00Z"
+    },
+    {
+     "tag": "v0.1.0",
+     "name": "v0.1.0",
+     "notes": "",
+     "url": "",
+     "date": ""
+    }
+   ],
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": null
+   }
+  },
+  {
+   "name": "fetch_releases/empty",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "body": []
+    },
+    "cache_file": null
+   },
+   "result": [],
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": null
+   }
+  },
+  {
+   "name": "fetch_releases/304-with-cache",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "code": 304
+    },
+    "cache_file": {
+     "repo": "example/tinyguy",
+     "etag": "W/\"old\"",
+     "data": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      }
+     ]
+    }
+   },
+   "result": [
+    {
+     "tag": "v1.10.0",
+     "name": "v1.10.0",
+     "notes": "",
+     "url": "https://example.com/r/v1.10.0",
+     "date": "2026-03-01T00:00:00Z"
+    },
+    {
+     "tag": "v1.2.0",
+     "name": "One two",
+     "notes": "notes 1.2",
+     "url": "https://example.com/r/v1.2.0",
+     "date": "2026-01-02T00:00:00Z"
+    }
+   ],
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "If-none-match": "W/\"old\"",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": {
+     "repo": "example/tinyguy",
+     "etag": "W/\"old\"",
+     "data": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "fetch_releases/304-cache-other-repo",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "code": 304
+    },
+    "cache_file": {
+     "repo": "example/other",
+     "etag": "W/\"old\"",
+     "data": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      }
+     ]
+    }
+   },
+   "error": {
+    "type": "HTTPError",
+    "message": "HTTP Error 304: Not Modified"
+   },
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": {
+     "repo": "example/other",
+     "etag": "W/\"old\"",
+     "data": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "fetch_releases/304-no-cache",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "code": 304
+    },
+    "cache_file": null
+   },
+   "error": {
+    "type": "HTTPError",
+    "message": "HTTP Error 304: Not Modified"
+   },
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": null
+   }
+  },
+  {
+   "name": "fetch_releases/304-cache-data-not-list",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "code": 304
+    },
+    "cache_file": {
+     "repo": "example/tinyguy",
+     "etag": "W/\"old\"",
+     "data": {}
+    }
+   },
+   "error": {
+    "type": "HTTPError",
+    "message": "HTTP Error 304: Not Modified"
+   },
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "If-none-match": "W/\"old\"",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": {
+     "repo": "example/tinyguy",
+     "etag": "W/\"old\"",
+     "data": {}
+    }
+   }
+  },
+  {
+   "name": "fetch_releases/404",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "code": 404
+    },
+    "cache_file": null
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "GitHub has no public repository example/tinyguy (a private one needs no release check)"
+   },
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": null
+   }
+  },
+  {
+   "name": "fetch_releases/500",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "code": 500
+    },
+    "cache_file": null
+   },
+   "error": {
+    "type": "HTTPError",
+    "message": "HTTP Error 500: Internal Server Error"
+   },
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": null
+   }
+  },
+  {
+   "name": "fetch_releases/200-replaces-cache",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "body": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      }
+     ],
+     "etag": "W/\"new\""
+    },
+    "cache_file": {
+     "repo": "example/tinyguy",
+     "etag": "W/\"old\"",
+     "data": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.3.0",
+       "draft": true,
+       "name": "draft"
+      },
+      {
+       "tag_name": "v1.4.0",
+       "prerelease": true
+      },
+      {
+       "tag_name": "nightly"
+      },
+      {
+       "tag_name": "v1.9.9"
+      },
+      {
+       "name": "no tag"
+      },
+      {
+       "tag_name": "v0.1.0",
+       "name": null,
+       "body": "",
+       "html_url": "",
+       "published_at": ""
+      }
+     ]
+    }
+   },
+   "result": [
+    {
+     "tag": "v1.2.0",
+     "name": "One two",
+     "notes": "notes 1.2",
+     "url": "https://example.com/r/v1.2.0",
+     "date": "2026-01-02T00:00:00Z"
+    }
+   ],
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "If-none-match": "W/\"old\"",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": {
+     "repo": "example/tinyguy",
+     "etag": "W/\"new\"",
+     "data": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "fetch_releases/cache-invalid-json",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "body": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      }
+     ]
+    },
+    "cache_file": "not json"
+   },
+   "result": [
+    {
+     "tag": "v1.2.0",
+     "name": "One two",
+     "notes": "notes 1.2",
+     "url": "https://example.com/r/v1.2.0",
+     "date": "2026-01-02T00:00:00Z"
+    }
+   ],
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": "not json"
+   }
+  },
+  {
+   "name": "fetch_releases/cache-without-etag",
+   "fn": "fetch_releases",
+   "args": [
+    "example/tinyguy"
+   ],
+   "kwargs": {},
+   "setup": {
+    "response": {
+     "body": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      }
+     ]
+    },
+    "cache_file": {
+     "repo": "example/tinyguy",
+     "data": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.3.0",
+       "draft": true,
+       "name": "draft"
+      },
+      {
+       "tag_name": "v1.4.0",
+       "prerelease": true
+      },
+      {
+       "tag_name": "nightly"
+      },
+      {
+       "tag_name": "v1.9.9"
+      },
+      {
+       "name": "no tag"
+      },
+      {
+       "tag_name": "v0.1.0",
+       "name": null,
+       "body": "",
+       "html_url": "",
+       "published_at": ""
+      }
+     ]
+    }
+   },
+   "result": [
+    {
+     "tag": "v1.2.0",
+     "name": "One two",
+     "notes": "notes 1.2",
+     "url": "https://example.com/r/v1.2.0",
+     "date": "2026-01-02T00:00:00Z"
+    }
+   ],
+   "after": {
+    "requests": [
+     {
+      "url": "https://api.github.com/repos/example/tinyguy/releases?per_page=100",
+      "headers": {
+       "Accept": "application/vnd.github+json",
+       "User-agent": "tinyguy-upgrade"
+      },
+      "timeout": 30
+     }
+    ],
+    "cache_file": {
+     "repo": "example/tinyguy",
+     "data": [
+      {
+       "tag_name": "v1.2.0",
+       "name": "One two",
+       "body": "notes 1.2",
+       "html_url": "https://example.com/r/v1.2.0",
+       "published_at": "2026-01-02T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.10.0",
+       "name": "",
+       "body": null,
+       "html_url": "https://example.com/r/v1.10.0",
+       "published_at": "2026-03-01T00:00:00Z"
+      },
+      {
+       "tag_name": "v1.3.0",
+       "draft": true,
+       "name": "draft"
+      },
+      {
+       "tag_name": "v1.4.0",
+       "prerelease": true
+      },
+      {
+       "tag_name": "nightly"
+      },
+      {
+       "tag_name": "v1.9.9"
+      },
+      {
+       "name": "no tag"
+      },
+      {
+       "tag_name": "v0.1.0",
+       "name": null,
+       "body": "",
+       "html_url": "",
+       "published_at": ""
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "done_ids/missing",
+   "fn": "done_ids",
+   "args": [
+    "<root>/migrations.done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations.done": null
+   },
+   "result": []
+  },
+  {
+   "name": "done_ids/empty",
+   "fn": "done_ids",
+   "args": [
+    "<root>/migrations.done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations.done": ""
+   },
+   "result": []
+  },
+  {
+   "name": "done_ids/lines",
+   "fn": "done_ids",
+   "args": [
+    "<root>/migrations.done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations.done": "0001 0001-agents 1700000000\n0002 0002-x 1\n\n  \n0003\n"
+   },
+   "result": [
+    "0001",
+    "0002",
+    "0003"
+   ]
+  },
+  {
+   "name": "done_ids/spaces",
+   "fn": "done_ids",
+   "args": [
+    "<root>/migrations.done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations.done": "  0004   0004-y  5\n"
+   },
+   "result": [
+    "0004"
+   ]
+  },
+  {
+   "name": "migration_files/mixed",
+   "fn": "migration_files",
+   "args": [
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": [
+     "0002-b.py",
+     "0001-a.py",
+     "0010-z.py",
+     "001-short.py",
+     "0003-c.txt",
+     "abcd-x.py",
+     "0004_noddash.py",
+     "0005-.py",
+     "README.md"
+    ]
+   },
+   "result": [
+    "0001-a.py",
+    "0002-b.py",
+    "0005-.py",
+    "0010-z.py"
+   ]
+  },
+  {
+   "name": "migration_files/missing-folder",
+   "fn": "migration_files",
+   "args": [
+    "<root>/nope"
+   ],
+   "kwargs": {},
+   "result": []
+  },
+  {
+   "name": "run_migrations/ok",
+   "fn": "run_migrations",
+   "args": [
+    "<root>",
+    "<root>/done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations": {
+     "0001-note.py": "def run(ctx):\n    ctx['log']('working')\n    return 'did a thing'\n",
+     "0002-none.py": "def run(ctx):\n    return None\n",
+     "0003-done-already.py": "def run(ctx):\n    raise SystemExit('should not run')\n",
+     "0004-multi.py": "def run(ctx):\n    print('noise')\n    return 'last line'\n"
+    },
+    "migrations.done": "0003 0003-done-already 1\n"
+   },
+   "result": [
+    "0001-note",
+    "0002-none",
+    "0004-multi"
+   ],
+   "after": {
+    "log": [
+     "working",
+     "migration 0001-note.py: did a thing",
+     "migration 0002-none.py: done",
+     "migration 0004-multi.py: last line"
+    ],
+    "migrations.done": "0003 0003-done-already 1\n0001 0001-note <time>\n0002 0002-none <time>\n0004 0004-multi <time>\n"
+   }
+  },
+  {
+   "name": "run_migrations/fail-raise",
+   "fn": "run_migrations",
+   "args": [
+    "<root>",
+    "<root>/done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations": {
+     "0001-first.py": "def run(ctx):\n    return 'first'\n",
+     "0002-bad.py": "def run(ctx):\n    raise RuntimeError('disk full')\n",
+     "0003-after.py": "def run(ctx):\n    return 'never'\n"
+    }
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "migration 0002-bad.py failed: disk full"
+   },
+   "after": {
+    "log": [
+     "migration 0001-first.py: first",
+     "disk full"
+    ],
+    "migrations.done": "0001 0001-first <time>\n"
+   }
+  },
+  {
+   "name": "run_migrations/fail-raise-empty",
+   "fn": "run_migrations",
+   "args": [
+    "<root>",
+    "<root>/done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations": {
+     "0001-first.py": "def run(ctx):\n    return 'first'\n",
+     "0002-bad.py": "def run(ctx):\n    raise ValueError()\n",
+     "0003-after.py": "def run(ctx):\n    return 'never'\n"
+    }
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "migration 0002-bad.py failed: ValueError"
+   },
+   "after": {
+    "log": [
+     "migration 0001-first.py: first",
+     "ValueError"
+    ],
+    "migrations.done": "0001 0001-first <time>\n"
+   }
+  },
+  {
+   "name": "run_migrations/fail-exit",
+   "fn": "run_migrations",
+   "args": [
+    "<root>",
+    "<root>/done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations": {
+     "0001-first.py": "def run(ctx):\n    return 'first'\n",
+     "0002-bad.py": "import sys\ndef run(ctx):\n    sys.exit(3)\n",
+     "0003-after.py": "def run(ctx):\n    return 'never'\n"
+    }
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "migration 0002-bad.py failed: exit status 3"
+   },
+   "after": {
+    "log": [
+     "migration 0001-first.py: first"
+    ],
+    "migrations.done": "0001 0001-first <time>\n"
+   }
+  },
+  {
+   "name": "run_migrations/fail-log-then-raise",
+   "fn": "run_migrations",
+   "args": [
+    "<root>",
+    "<root>/done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations": {
+     "0001-first.py": "def run(ctx):\n    return 'first'\n",
+     "0002-bad.py": "def run(ctx):\n    ctx['log']('step 1')\n    raise RuntimeError('step 2 failed')\n",
+     "0003-after.py": "def run(ctx):\n    return 'never'\n"
+    }
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "migration 0002-bad.py failed: step 2 failed"
+   },
+   "after": {
+    "log": [
+     "migration 0001-first.py: first",
+     "step 1",
+     "step 2 failed"
+    ],
+    "migrations.done": "0001 0001-first <time>\n"
+   }
+  },
+  {
+   "name": "run_migrations/fail-no-run",
+   "fn": "run_migrations",
+   "args": [
+    "<root>",
+    "<root>/done"
+   ],
+   "kwargs": {},
+   "setup": {
+    "migrations": {
+     "0001-first.py": "def run(ctx):\n    return 'first'\n",
+     "0002-bad.py": "x = 1\n",
+     "0003-after.py": "def run(ctx):\n    return 'never'\n"
+    }
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "migration 0002-bad.py failed: module 'tinyguy_migration' has no attribute 'run'"
+   },
+   "after": {
+    "log": [
+     "migration 0001-first.py: first",
+     "module 'tinyguy_migration' has no attribute 'run'"
+    ],
+    "migrations.done": "0001 0001-first <time>\n"
+   }
+  },
+  {
+   "name": "github_repo/https",
+   "fn": "github_repo",
+   "args": [
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "origin": "https://github.com/example/tinyguy.git"
+   },
+   "result": "example/tinyguy"
+  },
+  {
+   "name": "github_repo/https-no-git",
+   "fn": "github_repo",
+   "args": [
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "origin": "https://github.com/example/tinyguy"
+   },
+   "result": "example/tinyguy"
+  },
+  {
+   "name": "github_repo/ssh",
+   "fn": "github_repo",
+   "args": [
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "origin": "git@github.com:example/tinyguy.git"
+   },
+   "result": "example/tinyguy"
+  },
+  {
+   "name": "github_repo/ssh-url",
+   "fn": "github_repo",
+   "args": [
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "origin": "ssh://git@github.com/example/tiny.guy.git"
+   },
+   "result": "example/tiny.guy"
+  },
+  {
+   "name": "github_repo/not-github",
+   "fn": "github_repo",
+   "args": [
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "origin": "https://example.com/example/tinyguy.git"
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "the checkout's origin isn't a GitHub repository: https://example.com/example/tinyguy.git"
+   }
+  },
+  {
+   "name": "github_repo/too-deep",
+   "fn": "github_repo",
+   "args": [
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "origin": "https://github.com/a/b/c"
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "the checkout's origin isn't a GitHub repository: https://github.com/a/b/c"
+   }
+  },
+  {
+   "name": "github_repo/none",
+   "fn": "github_repo",
+   "args": [
+    "<root>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "origin": null
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "the checkout's origin isn't a GitHub repository: (none)"
+   }
+  },
+  {
+   "name": "check/behind",
+   "fn": "check",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "time": 1765000000.5,
+    "github_repo": "example/tinyguy",
+    "version.current": {
+     "version": "v1.1.0",
+     "tag": "v1.1.0"
+    },
+    "settings": {
+     "channel": "release",
+     "auto": true
+    },
+    "state_before": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ]
+    },
+    "releases": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3",
+      "extra": 1
+     },
+     {
+      "tag": "v1.2.0",
+      "name": "1.2",
+      "notes": "n2",
+      "url": "u2",
+      "date": "d2"
+     },
+     {
+      "tag": "v1.1.0",
+      "name": "1.1",
+      "notes": "n1",
+      "url": "u1",
+      "date": "d1"
+     }
+    ],
+    "releases_error": null
+   },
+   "result": {
+    "keep": "me",
+    "available": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3"
+     },
+     {
+      "tag": "v1.2.0",
+      "name": "1.2",
+      "notes": "n2",
+      "url": "u2",
+      "date": "d2"
+     }
+    ],
+    "checked": 1765000000,
+    "check_error": "",
+    "repo": "example/tinyguy",
+    "channel": "release",
+    "auto": true,
+    "current": "v1.1.0",
+    "current_tag": "v1.1.0",
+    "latest": "v1.3.0"
+   },
+   "after": {
+    "state": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "v1.3.0",
+       "name": "1.3",
+       "notes": "n3",
+       "url": "u3",
+       "date": "d3"
+      },
+      {
+       "tag": "v1.2.0",
+       "name": "1.2",
+       "notes": "n2",
+       "url": "u2",
+       "date": "d2"
+      }
+     ],
+     "checked": 1765000000,
+     "check_error": "",
+     "repo": "example/tinyguy",
+     "channel": "release",
+     "auto": true,
+     "current": "v1.1.0",
+     "current_tag": "v1.1.0",
+     "latest": "v1.3.0"
+    }
+   }
+  },
+  {
+   "name": "check/current",
+   "fn": "check",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "time": 1765000000.5,
+    "github_repo": "example/tinyguy",
+    "version.current": {
+     "version": "v1.3.0",
+     "tag": "v1.3.0"
+    },
+    "settings": {
+     "channel": "release",
+     "auto": true
+    },
+    "state_before": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ]
+    },
+    "releases": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3",
+      "extra": 1
+     },
+     {
+      "tag": "v1.2.0",
+      "name": "1.2",
+      "notes": "n2",
+      "url": "u2",
+      "date": "d2"
+     },
+     {
+      "tag": "v1.1.0",
+      "name": "1.1",
+      "notes": "n1",
+      "url": "u1",
+      "date": "d1"
+     }
+    ],
+    "releases_error": null
+   },
+   "result": {
+    "keep": "me",
+    "available": [],
+    "checked": 1765000000,
+    "check_error": "",
+    "repo": "example/tinyguy",
+    "channel": "release",
+    "auto": true,
+    "current": "v1.3.0",
+    "current_tag": "v1.3.0",
+    "latest": "v1.3.0"
+   },
+   "after": {
+    "state": {
+     "keep": "me",
+     "available": [],
+     "checked": 1765000000,
+     "check_error": "",
+     "repo": "example/tinyguy",
+     "channel": "release",
+     "auto": true,
+     "current": "v1.3.0",
+     "current_tag": "v1.3.0",
+     "latest": "v1.3.0"
+    }
+   }
+  },
+  {
+   "name": "check/unreleased",
+   "fn": "check",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "time": 1765000000.5,
+    "github_repo": "example/tinyguy",
+    "version.current": {
+     "version": "unreleased",
+     "tag": ""
+    },
+    "settings": {
+     "channel": "release",
+     "auto": true
+    },
+    "state_before": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ]
+    },
+    "releases": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3",
+      "extra": 1
+     },
+     {
+      "tag": "v1.2.0",
+      "name": "1.2",
+      "notes": "n2",
+      "url": "u2",
+      "date": "d2"
+     },
+     {
+      "tag": "v1.1.0",
+      "name": "1.1",
+      "notes": "n1",
+      "url": "u1",
+      "date": "d1"
+     }
+    ],
+    "releases_error": null
+   },
+   "result": {
+    "keep": "me",
+    "available": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3"
+     },
+     {
+      "tag": "v1.2.0",
+      "name": "1.2",
+      "notes": "n2",
+      "url": "u2",
+      "date": "d2"
+     },
+     {
+      "tag": "v1.1.0",
+      "name": "1.1",
+      "notes": "n1",
+      "url": "u1",
+      "date": "d1"
+     }
+    ],
+    "checked": 1765000000,
+    "check_error": "",
+    "repo": "example/tinyguy",
+    "channel": "release",
+    "auto": true,
+    "current": "unreleased",
+    "current_tag": "",
+    "latest": "v1.3.0"
+   },
+   "after": {
+    "state": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "v1.3.0",
+       "name": "1.3",
+       "notes": "n3",
+       "url": "u3",
+       "date": "d3"
+      },
+      {
+       "tag": "v1.2.0",
+       "name": "1.2",
+       "notes": "n2",
+       "url": "u2",
+       "date": "d2"
+      },
+      {
+       "tag": "v1.1.0",
+       "name": "1.1",
+       "notes": "n1",
+       "url": "u1",
+       "date": "d1"
+      }
+     ],
+     "checked": 1765000000,
+     "check_error": "",
+     "repo": "example/tinyguy",
+     "channel": "release",
+     "auto": true,
+     "current": "unreleased",
+     "current_tag": "",
+     "latest": "v1.3.0"
+    }
+   }
+  },
+  {
+   "name": "check/no-releases",
+   "fn": "check",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "time": 1765000000.5,
+    "github_repo": "example/tinyguy",
+    "version.current": {
+     "version": "v1.0.0",
+     "tag": "v1.0.0"
+    },
+    "settings": {
+     "channel": "release",
+     "auto": true
+    },
+    "state_before": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ]
+    },
+    "releases": [],
+    "releases_error": null
+   },
+   "result": {
+    "keep": "me",
+    "available": [],
+    "checked": 1765000000,
+    "check_error": "",
+    "repo": "example/tinyguy",
+    "channel": "release",
+    "auto": true,
+    "current": "v1.0.0",
+    "current_tag": "v1.0.0",
+    "latest": ""
+   },
+   "after": {
+    "state": {
+     "keep": "me",
+     "available": [],
+     "checked": 1765000000,
+     "check_error": "",
+     "repo": "example/tinyguy",
+     "channel": "release",
+     "auto": true,
+     "current": "v1.0.0",
+     "current_tag": "v1.0.0",
+     "latest": ""
+    }
+   }
+  },
+  {
+   "name": "check/no-version-keys",
+   "fn": "check",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "time": 1765000000.5,
+    "github_repo": "example/tinyguy",
+    "version.current": {},
+    "settings": {
+     "channel": "release",
+     "auto": true
+    },
+    "state_before": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ]
+    },
+    "releases": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3",
+      "extra": 1
+     }
+    ],
+    "releases_error": null
+   },
+   "result": {
+    "keep": "me",
+    "available": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3"
+     }
+    ],
+    "checked": 1765000000,
+    "check_error": "",
+    "repo": "example/tinyguy",
+    "channel": "release",
+    "auto": true,
+    "current": "",
+    "current_tag": "",
+    "latest": "v1.3.0"
+   },
+   "after": {
+    "state": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "v1.3.0",
+       "name": "1.3",
+       "notes": "n3",
+       "url": "u3",
+       "date": "d3"
+      }
+     ],
+     "checked": 1765000000,
+     "check_error": "",
+     "repo": "example/tinyguy",
+     "channel": "release",
+     "auto": true,
+     "current": "",
+     "current_tag": "",
+     "latest": "v1.3.0"
+    }
+   }
+  },
+  {
+   "name": "check/error-upgrade",
+   "fn": "check",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "time": 1765000000.5,
+    "github_repo": "example/tinyguy",
+    "version.current": {
+     "version": "v1"
+    },
+    "settings": {
+     "channel": "release",
+     "auto": true
+    },
+    "state_before": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ]
+    },
+    "releases": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3",
+      "extra": 1
+     },
+     {
+      "tag": "v1.2.0",
+      "name": "1.2",
+      "notes": "n2",
+      "url": "u2",
+      "date": "d2"
+     },
+     {
+      "tag": "v1.1.0",
+      "name": "1.1",
+      "notes": "n1",
+      "url": "u1",
+      "date": "d1"
+     }
+    ],
+    "releases_error": {
+     "type": "UpgradeError",
+     "message": "GitHub has no public repository example/x"
+    }
+   },
+   "result": {
+    "keep": "me",
+    "available": [
+     {
+      "tag": "old"
+     }
+    ],
+    "checked": 1765000000,
+    "check_error": "GitHub has no public repository example/x"
+   },
+   "after": {
+    "state": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ],
+     "checked": 1765000000,
+     "check_error": "GitHub has no public repository example/x"
+    }
+   }
+  },
+  {
+   "name": "check/error-os",
+   "fn": "check",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "time": 1765000000.5,
+    "github_repo": "example/tinyguy",
+    "version.current": {
+     "version": "v1"
+    },
+    "settings": {
+     "channel": "release",
+     "auto": true
+    },
+    "state_before": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ]
+    },
+    "releases": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3",
+      "extra": 1
+     },
+     {
+      "tag": "v1.2.0",
+      "name": "1.2",
+      "notes": "n2",
+      "url": "u2",
+      "date": "d2"
+     },
+     {
+      "tag": "v1.1.0",
+      "name": "1.1",
+      "notes": "n1",
+      "url": "u1",
+      "date": "d1"
+     }
+    ],
+    "releases_error": {
+     "type": "OSError",
+     "message": "timed out"
+    }
+   },
+   "result": {
+    "keep": "me",
+    "available": [
+     {
+      "tag": "old"
+     }
+    ],
+    "checked": 1765000000,
+    "check_error": "timed out"
+   },
+   "after": {
+    "state": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ],
+     "checked": 1765000000,
+     "check_error": "timed out"
+    }
+   }
+  },
+  {
+   "name": "check/error-value",
+   "fn": "check",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "time": 1765000000.5,
+    "github_repo": "example/tinyguy",
+    "version.current": {
+     "version": "v1"
+    },
+    "settings": {
+     "channel": "release",
+     "auto": true
+    },
+    "state_before": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ]
+    },
+    "releases": [
+     {
+      "tag": "v1.3.0",
+      "name": "1.3",
+      "notes": "n3",
+      "url": "u3",
+      "date": "d3",
+      "extra": 1
+     },
+     {
+      "tag": "v1.2.0",
+      "name": "1.2",
+      "notes": "n2",
+      "url": "u2",
+      "date": "d2"
+     },
+     {
+      "tag": "v1.1.0",
+      "name": "1.1",
+      "notes": "n1",
+      "url": "u1",
+      "date": "d1"
+     }
+    ],
+    "releases_error": {
+     "type": "ValueError",
+     "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "result": {
+    "keep": "me",
+    "available": [
+     {
+      "tag": "old"
+     }
+    ],
+    "checked": 1765000000,
+    "check_error": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "after": {
+    "state": {
+     "keep": "me",
+     "available": [
+      {
+       "tag": "old"
+      }
+     ],
+     "checked": 1765000000,
+     "check_error": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   }
+  },
+  {
+   "name": "run/not-root",
+   "fn": "run",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "euid": 1000
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "upgrades run as root (dev upgrade uses sudo)"
+   }
+  },
+  {
+   "name": "run/newest-release",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "result": {
+    "running": false,
+    "started": 1765000000,
+    "error": "",
+    "output": "switched to v1.3.0\ninstalled",
+    "target": "v1.3.0",
+    "finished": 1765000042,
+    "durations": [
+     42
+    ]
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "merge-base",
+       "--is-ancestor",
+       "refs/tags/v1.3.0^{commit}",
+       "origin/main"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "refs/tags/v1.3.0"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "switched to v1.3.0",
+     "installed"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": "v1.3.0"
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "",
+      "output": "switched to v1.3.0\ninstalled",
+      "target": "v1.3.0",
+      "finished": 1765000042,
+      "durations": [
+       42
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/to-older",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": "v1.2.0"
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "result": {
+    "running": false,
+    "started": 1765000000,
+    "error": "",
+    "output": "switched to v1.2.0\ninstalled",
+    "target": "v1.2.0",
+    "finished": 1765000042,
+    "durations": [
+     42
+    ]
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "merge-base",
+       "--is-ancestor",
+       "refs/tags/v1.2.0^{commit}",
+       "origin/main"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "refs/tags/v1.2.0"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "switched to v1.2.0",
+     "installed"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": "v1.2.0"
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "",
+      "output": "switched to v1.2.0\ninstalled",
+      "target": "v1.2.0",
+      "finished": 1765000042,
+      "durations": [
+       42
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/no-published",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "this repository has no published releases yet"
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "0123456789abcdef0123456789abcdef01234567"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "failed: this repository has no published releases yet",
+     "installed",
+     "went back to 0123456"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "this repository has no published releases yet",
+      "output": "failed: this repository has no published releases yet\ninstalled\nwent back to 0123456",
+      "target": "",
+      "finished": 1765000042
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/not-published",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": "v9.9.9"
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "v9.9.9 isn't a published release"
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "0123456789abcdef0123456789abcdef01234567"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "failed: v9.9.9 isn't a published release",
+     "installed",
+     "went back to 0123456"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "v9.9.9 isn't a published release",
+      "output": "failed: v9.9.9 isn't a published release\ninstalled\nwent back to 0123456",
+      "target": "",
+      "finished": 1765000042
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/no-tag",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "the release v1.3.0 has no tag in the repository"
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "0123456789abcdef0123456789abcdef01234567"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "failed: the release v1.3.0 has no tag in the repository",
+     "installed",
+     "went back to 0123456"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "the release v1.3.0 has no tag in the repository",
+      "output": "failed: the release v1.3.0 has no tag in the repository\ninstalled\nwent back to 0123456",
+      "target": "",
+      "finished": 1765000042
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/not-on-main",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": false,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "the release v1.3.0 isn't on main"
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "merge-base",
+       "--is-ancestor",
+       "refs/tags/v1.3.0^{commit}",
+       "origin/main"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "0123456789abcdef0123456789abcdef01234567"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "failed: the release v1.3.0 isn't on main",
+     "installed",
+     "went back to 0123456"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "the release v1.3.0 isn't on main",
+      "output": "failed: the release v1.3.0 isn't on main\ninstalled\nwent back to 0123456",
+      "target": "",
+      "finished": 1765000042
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/main-channel",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "main",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "result": {
+    "running": false,
+    "started": 1765000000,
+    "error": "",
+    "output": "switched to main\ninstalled",
+    "target": "main",
+    "finished": 1765000042,
+    "durations": [
+     42
+    ]
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "main"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "merge",
+       "--ff-only",
+       "--quiet",
+       "origin/main"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "switched to main",
+     "installed"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": "main"
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "",
+      "output": "switched to main\ninstalled",
+      "target": "main",
+      "finished": 1765000042,
+      "durations": [
+       42
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/main-channel-with-to",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": "v1.2.0"
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "main",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "result": {
+    "running": false,
+    "started": 1765000000,
+    "error": "",
+    "output": "switched to v1.2.0\ninstalled",
+    "target": "v1.2.0",
+    "finished": 1765000042,
+    "durations": [
+     42
+    ]
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "merge-base",
+       "--is-ancestor",
+       "refs/tags/v1.2.0^{commit}",
+       "origin/main"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "refs/tags/v1.2.0"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "switched to v1.2.0",
+     "installed"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": "v1.2.0"
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "",
+      "output": "switched to v1.2.0\ninstalled",
+      "target": "v1.2.0",
+      "finished": 1765000042,
+      "durations": [
+       42
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/with-migrations",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [
+     "0001-agents"
+    ],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "result": {
+    "running": false,
+    "started": 1765000000,
+    "error": "",
+    "output": "switched to v1.3.0\nmigration 0001-agents.py: done\ninstalled",
+    "target": "v1.3.0",
+    "plugin_notes": [
+     "a plugin is offered in Settings → Plugins"
+    ],
+    "finished": 1765000042,
+    "durations": [
+     42
+    ]
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "merge-base",
+       "--is-ancestor",
+       "refs/tags/v1.3.0^{commit}",
+       "origin/main"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "refs/tags/v1.3.0"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "switched to v1.3.0",
+     "migration 0001-agents.py: done",
+     "installed"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": "v1.3.0"
+     },
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": "v1.3.0",
+      "plugin_notes": [
+       "a plugin is offered in Settings → Plugins"
+      ]
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "",
+      "output": "switched to v1.3.0\nmigration 0001-agents.py: done\ninstalled",
+      "target": "v1.3.0",
+      "plugin_notes": [
+       "a plugin is offered in Settings → Plugins"
+      ],
+      "finished": 1765000042,
+      "durations": [
+       42
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/setup-fails",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": true,
+    "state_before": {},
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "error": {
+    "type": "UpgradeError",
+    "message": "bash /repo/setup/base.sh failed:\nlast line"
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "merge-base",
+       "--is-ancestor",
+       "refs/tags/v1.3.0^{commit}",
+       "origin/main"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "refs/tags/v1.3.0"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "0123456789abcdef0123456789abcdef01234567"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy",
+     "tinyguy"
+    ],
+    "log": [
+     "switched to v1.3.0",
+     "failed: bash /repo/setup/base.sh failed:\nlast line",
+     "going back failed too: bash /repo/setup/base.sh failed:\nlast line"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": "v1.3.0"
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "bash /repo/setup/base.sh failed:\nlast line",
+      "output": "switched to v1.3.0\nfailed: bash /repo/setup/base.sh failed:\nlast line\ngoing back failed too: bash /repo/setup/base.sh failed:\nlast line",
+      "target": "v1.3.0",
+      "finished": 1765000042
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/fetch-oserror",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": {
+     "type": "OSError",
+     "message": "connection reset"
+    },
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "error": {
+    "type": "OSError",
+    "message": "connection reset"
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "0123456789abcdef0123456789abcdef01234567"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "failed: couldn't read the releases: connection reset",
+     "installed",
+     "went back to 0123456"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "couldn't read the releases: connection reset",
+      "output": "failed: couldn't read the releases: connection reset\ninstalled\nwent back to 0123456",
+      "target": "",
+      "finished": 1765000042
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/fetch-valueerror",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {},
+    "fetch_error": {
+     "type": "ValueError",
+     "message": "Expecting value: line 1 column 1 (char 0)"
+    },
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "error": {
+    "type": "ValueError",
+    "message": "Expecting value: line 1 column 1 (char 0)"
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "0123456789abcdef0123456789abcdef01234567"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "failed: couldn't read the releases: Expecting value: line 1 column 1 (char 0)",
+     "installed",
+     "went back to 0123456"
+    ],
+    "states_written": [
+     {
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "running": false,
+      "started": 1765000000,
+      "error": "couldn't read the releases: Expecting value: line 1 column 1 (char 0)",
+      "output": "failed: couldn't read the releases: Expecting value: line 1 column 1 (char 0)\ninstalled\nwent back to 0123456",
+      "target": "",
+      "finished": 1765000042
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/legacy-duration",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {
+     "started": 100,
+     "finished": 160
+    },
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "result": {
+    "started": 1765000000,
+    "finished": 1765000042,
+    "durations": [
+     60,
+     42
+    ],
+    "running": false,
+    "error": "",
+    "output": "switched to v1.3.0\ninstalled",
+    "target": "v1.3.0"
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "merge-base",
+       "--is-ancestor",
+       "refs/tags/v1.3.0^{commit}",
+       "origin/main"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "refs/tags/v1.3.0"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "switched to v1.3.0",
+     "installed"
+    ],
+    "states_written": [
+     {
+      "started": 1765000000,
+      "finished": 160,
+      "durations": [
+       60
+      ],
+      "running": true,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "started": 1765000000,
+      "finished": 160,
+      "durations": [
+       60
+      ],
+      "running": true,
+      "error": "",
+      "output": "",
+      "target": "v1.3.0"
+     },
+     {
+      "started": 1765000000,
+      "finished": 1765000042,
+      "durations": [
+       60,
+       42
+      ],
+      "running": false,
+      "error": "",
+      "output": "switched to v1.3.0\ninstalled",
+      "target": "v1.3.0"
+     }
+    ]
+   }
+  },
+  {
+   "name": "run/durations-capped",
+   "fn": "run",
+   "args": [],
+   "kwargs": {
+    "to": ""
+   },
+   "setup": {
+    "euid": 0,
+    "checkout_owner": "tinyguy",
+    "settings": {
+     "channel": "release",
+     "auto": false
+    },
+    "published_releases": [
+     "v1.3.0",
+     "v1.2.0"
+    ],
+    "tags": [
+     "v1.2.0",
+     "v1.3.0"
+    ],
+    "tag_on_main": true,
+    "migrations_run": [],
+    "setup_fails": false,
+    "state_before": {
+     "durations": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ]
+    },
+    "fetch_error": null,
+    "time": [
+     1765000000,
+     1765000042
+    ],
+    "head": "0123456789abcdef0123456789abcdef01234567"
+   },
+   "result": {
+    "durations": [
+     2,
+     3,
+     4,
+     5,
+     42
+    ],
+    "running": false,
+    "started": 1765000000,
+    "error": "",
+    "output": "switched to v1.3.0\ninstalled",
+    "target": "v1.3.0",
+    "finished": 1765000042
+   },
+   "after": {
+    "git": [
+     {
+      "args": [
+       "rev-parse",
+       "HEAD"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "fetch",
+       "--tags",
+       "--prune",
+       "--quiet",
+       "origin"
+      ],
+      "as_user": "tinyguy"
+     },
+     {
+      "args": [
+       "tag",
+       "--list",
+       "v*"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "merge-base",
+       "--is-ancestor",
+       "refs/tags/v1.3.0^{commit}",
+       "origin/main"
+      ],
+      "as_user": null
+     },
+     {
+      "args": [
+       "checkout",
+       "--quiet",
+       "refs/tags/v1.3.0"
+      ],
+      "as_user": "tinyguy"
+     }
+    ],
+    "setup_runs": [
+     "tinyguy"
+    ],
+    "log": [
+     "switched to v1.3.0",
+     "installed"
+    ],
+    "states_written": [
+     {
+      "durations": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ],
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": ""
+     },
+     {
+      "durations": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ],
+      "running": true,
+      "started": 1765000000,
+      "error": "",
+      "output": "",
+      "target": "v1.3.0"
+     },
+     {
+      "durations": [
+       2,
+       3,
+       4,
+       5,
+       42
+      ],
+      "running": false,
+      "started": 1765000000,
+      "error": "",
+      "output": "switched to v1.3.0\ninstalled",
+      "target": "v1.3.0",
+      "finished": 1765000042
+     }
+    ]
+   }
+  },
+  {
+   "name": "plugins_requests/none-pending",
+   "fn": "plugins_requests",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "plugins.json": null
+   },
+   "result": []
+  },
+  {
+   "name": "main/status",
+   "fn": "main",
+   "args": [
+    [
+     "status"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "state": {
+     "current": "v1.2.3",
+     "checked": 5
+    }
+   },
+   "result": {
+    "return": 0,
+    "stdout": "{\n \"current\": \"v1.2.3\",\n \"checked\": 5\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main/run-not-root",
+   "fn": "main",
+   "args": [
+    [
+     "run"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "euid": 1000
+   },
+   "result": {
+    "return": 1,
+    "stdout": "",
+    "stderr": "upgrade: upgrades run as root (dev upgrade uses sudo)\n"
+   }
+  },
+  {
+   "name": "main/bad-choice",
+   "fn": "main",
+   "args": [
+    [
+     "bogus"
+    ]
+   ],
+   "kwargs": {},
+   "result": {
+    "return": {
+     "SystemExit": 2
+    },
+    "stdout": "",
+    "stderr": "usage: tinyguy-upgrade [-h] [--to TO] {check,status,run,auto}\ntinyguy-upgrade: error: argument what: invalid choice: 'bogus' (choose from check, status, run, auto)\n"
+   }
+  },
+  {
+   "name": "main/check-ok",
+   "fn": "main",
+   "args": [
+    [
+     "check"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "check_returns": {
+     "current": "v1.0.0",
+     "latest": "v1.2.0",
+     "available": [
+      {},
+      {}
+     ]
+    }
+   },
+   "result": {
+    "return": 0,
+    "stdout": "v1.0.0; newest release v1.2.0; 2 newer\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main/check-err",
+   "fn": "main",
+   "args": [
+    [
+     "check"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "check_returns": {
+     "check_error": "GitHub has no public repository example/x"
+    }
+   },
+   "result": {
+    "return": 0,
+    "stdout": "?; newest release ?; 0 newer; check failed: GitHub has no public repository example/x\n",
+    "stderr": ""
+   }
+  },
+  {
+   "name": "main/check-empty",
+   "fn": "main",
+   "args": [
+    [
+     "check"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "check_returns": {}
+   },
+   "result": {
+    "return": 0,
+    "stdout": "?; newest release ?; 0 newer\n",
+    "stderr": ""
+   }
+  }
+ ]
+}

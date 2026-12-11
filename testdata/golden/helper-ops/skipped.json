@@ -1,0 +1,14 @@
+[
+ {
+  "op": "plugins_list",
+  "who": "admin",
+  "variant": "base",
+  "reason": "subprocess.run"
+ },
+ {
+  "op": "printers",
+  "who": "member",
+  "variant": "action=\"cancel\"",
+  "reason": "subprocess.run"
+ }
+]

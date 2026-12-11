@@ -1,0 +1,665 @@
+{
+ "module": "tinyguy.dnsjob",
+ "python": "3.12.8",
+ "conventions": "- \"$TMP\" stands for the case's temporary folder, \"$REPO\" for the checkout's root.\n  - A case's \"setup.http_answers\" are the answers urlopen gives, in order:\n      {\"json\": X}                    200 with JSON body X\n      {\"http_error\": N, \"body\": S}   urllib.error.HTTPError with status N and body S\n      {\"url_error\": S}               urllib.error.URLError(S)\n    and \"requests\" lists what was sent: method, url, JSON body (or null), headers.\n  - \"output\": the lines handed to an out= callback (or printed), in order.\n  - Errors: {\"type\", \"message\"}; DnsApiError adds \"status\" and \"detail\"; SystemExit's\n    message is str(its code).\n  - Bytes are {\"base64\": \"...\"}.\n  - Dicts keyed by tuples (dns.plan's wanted) are given as [[key...], value] pairs.",
+ "note": "The clock is fixed at 1767225600 where started/finished appear. dnsjob.run is given its command (sh -c ...) and hidden values; the default (sudo install.sh) isn't run.",
+ "cases": [
+  {
+   "name": "dnsjob.UNIT",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "tinyguy-dns-apply"
+  },
+  {
+   "name": "dnsjob.OUTPUT_TAIL",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": 8000
+  },
+  {
+   "name": "dnsjob.STATE default (env TINYGUY_DNS_APPLY_STATE overrides)",
+   "fn": "constant",
+   "args": [],
+   "kwargs": {},
+   "result": "/var/lib/tinyguy/dns-apply.json"
+  },
+  {
+   "name": "read_state: missing",
+   "fn": "dnsjob.read_state",
+   "args": [
+    "$TMP/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": null
+   },
+   "result": {}
+  },
+  {
+   "name": "read_state: valid",
+   "fn": "dnsjob.read_state",
+   "args": [
+    "$TMP/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "{\"running\": true, \"started\": 5}"
+   },
+   "result": {
+    "running": true,
+    "started": 5
+   }
+  },
+  {
+   "name": "read_state: invalid json",
+   "fn": "dnsjob.read_state",
+   "args": [
+    "$TMP/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "{nope"
+   },
+   "result": {}
+  },
+  {
+   "name": "read_state: empty",
+   "fn": "dnsjob.read_state",
+   "args": [
+    "$TMP/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": ""
+   },
+   "result": {}
+  },
+  {
+   "name": "read_state: list",
+   "fn": "dnsjob.read_state",
+   "args": [
+    "$TMP/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "[1]"
+   },
+   "result": [
+    1
+   ]
+  },
+  {
+   "name": "write_state: creates folder, indent=1, mode 644",
+   "fn": "dnsjob.write_state",
+   "args": [
+    {
+     "running": false,
+     "error": "",
+     "output": "a\nb"
+    },
+    "$TMP/sub/s.json"
+   ],
+   "kwargs": {},
+   "result": {
+    "text": "{\n \"running\": false,\n \"error\": \"\",\n \"output\": \"a\\nb\"\n}",
+    "mode": "0o644",
+    "tmp_left": false
+   }
+  },
+  {
+   "name": "running: running and active",
+   "fn": "dnsjob.running",
+   "args": [
+    "$TMP/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "{\"running\": true}",
+    "unit_active": true
+   },
+   "result": true
+  },
+  {
+   "name": "running: running, unit gone",
+   "fn": "dnsjob.running",
+   "args": [
+    "$TMP/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "{\"running\": true}",
+    "unit_active": false
+   },
+   "result": false
+  },
+  {
+   "name": "running: not running",
+   "fn": "dnsjob.running",
+   "args": [
+    "$TMP/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "{\"running\": false}",
+    "unit_active": true
+   },
+   "result": false
+  },
+  {
+   "name": "running: no state",
+   "fn": "dnsjob.running",
+   "args": [
+    "$TMP/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": null,
+    "unit_active": true
+   },
+   "result": false
+  },
+  {
+   "name": "secrets: mixed lengths",
+   "fn": "dnsjob.secrets",
+   "args": [
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "A=short\nB=longer-value\nC=x\n"
+   },
+   "result": [
+    "longer-value",
+    "short"
+   ]
+  },
+  {
+   "name": "secrets: duplicates",
+   "fn": "dnsjob.secrets",
+   "args": [
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "A=same-value\nB=same-value\n"
+   },
+   "result": [
+    "same-value"
+   ]
+  },
+  {
+   "name": "secrets: quoted",
+   "fn": "dnsjob.secrets",
+   "args": [
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": "T=\"quoted-token\"\n"
+   },
+   "result": [
+    "quoted-token"
+   ]
+  },
+  {
+   "name": "secrets: missing",
+   "fn": "dnsjob.secrets",
+   "args": [
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": null
+   },
+   "result": []
+  },
+  {
+   "name": "secrets: empty",
+   "fn": "dnsjob.secrets",
+   "args": [
+    "$TMP/dns.env"
+   ],
+   "kwargs": {},
+   "setup": {
+    "file_text": ""
+   },
+   "result": []
+  },
+  {
+   "name": "secrets: default files (dns.env and do.env)",
+   "fn": "dnsjob.secrets",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "dns.env": "CF_API_TOKEN=cf-abc\n",
+    "do.env": "DO_AUTH_TOKEN=do-longer-token\nX=cf-abc\n"
+   },
+   "result": [
+    "do-longer-token",
+    "cf-abc"
+   ]
+  },
+  {
+   "name": "scrub 'token abc123 rejected'",
+   "fn": "dnsjob.scrub",
+   "args": [
+    "token abc123 rejected",
+    [
+     "abc123"
+    ]
+   ],
+   "kwargs": {},
+   "result": "token [hidden] rejected"
+  },
+  {
+   "name": "scrub 'aaaa'",
+   "fn": "dnsjob.scrub",
+   "args": [
+    "aaaa",
+    [
+     "aa"
+    ]
+   ],
+   "kwargs": {},
+   "result": "[hidden][hidden]"
+  },
+  {
+   "name": "scrub 'x-long-y'",
+   "fn": "dnsjob.scrub",
+   "args": [
+    "x-long-y",
+    [
+     "x-long-y",
+     "long"
+    ]
+   ],
+   "kwargs": {},
+   "result": "[hidden]"
+  },
+  {
+   "name": "scrub 'nothing'",
+   "fn": "dnsjob.scrub",
+   "args": [
+    "nothing",
+    []
+   ],
+   "kwargs": {},
+   "result": "nothing"
+  },
+  {
+   "name": "scrub 'a a a'",
+   "fn": "dnsjob.scrub",
+   "args": [
+    "a a a",
+    [
+     "a"
+    ]
+   ],
+   "kwargs": {},
+   "result": "[hidden] [hidden] [hidden]"
+  },
+  {
+   "name": "run: ok, secret hidden",
+   "fn": "dnsjob.run",
+   "args": [
+    "$TMP/dns-apply.json",
+    [
+     "sh",
+     "-c",
+     "echo building; echo 'token tok-abcdef123 rejected'; exit 0"
+    ],
+    [
+     "tok-abcdef123"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "clock": 1767225600
+   },
+   "result": {
+    "returned": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "building\ntoken [hidden] rejected"
+    },
+    "saved": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "building\ntoken [hidden] rejected"
+    }
+   }
+  },
+  {
+   "name": "run: fails",
+   "fn": "dnsjob.run",
+   "args": [
+    "$TMP/dns-apply.json",
+    [
+     "sh",
+     "-c",
+     "echo NOT OK; exit 1"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "clock": 1767225600
+   },
+   "result": {
+    "returned": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "install.sh reported a problem (exit 1); the output's NOT OK lines say what",
+     "output": "NOT OK"
+    },
+    "saved": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "install.sh reported a problem (exit 1); the output's NOT OK lines say what",
+     "output": "NOT OK"
+    }
+   }
+  },
+  {
+   "name": "run: exit 3 with stderr",
+   "fn": "dnsjob.run",
+   "args": [
+    "$TMP/dns-apply.json",
+    [
+     "sh",
+     "-c",
+     "echo out; echo err >&2; exit 3"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "clock": 1767225600
+   },
+   "result": {
+    "returned": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "install.sh reported a problem (exit 3); the output's NOT OK lines say what",
+     "output": "out\nerr"
+    },
+    "saved": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "install.sh reported a problem (exit 3); the output's NOT OK lines say what",
+     "output": "out\nerr"
+    }
+   }
+  },
+  {
+   "name": "run: ansi codes removed",
+   "fn": "dnsjob.run",
+   "args": [
+    "$TMP/dns-apply.json",
+    [
+     "sh",
+     "-c",
+     "printf '\\033[1;32mOK\\033[0m done\\n\\033[31mred\\033[0m\\n'"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "clock": 1767225600
+   },
+   "result": {
+    "returned": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "OK done\nred"
+    },
+    "saved": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "OK done\nred"
+    }
+   }
+  },
+  {
+   "name": "run: no output",
+   "fn": "dnsjob.run",
+   "args": [
+    "$TMP/dns-apply.json",
+    [
+     "sh",
+     "-c",
+     "true"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "clock": 1767225600
+   },
+   "result": {
+    "returned": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": ""
+    },
+    "saved": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": ""
+    }
+   }
+  },
+  {
+   "name": "run: output tail kept",
+   "fn": "dnsjob.run",
+   "args": [
+    "$TMP/dns-apply.json",
+    [
+     "sh",
+     "-c",
+     "i=0; while [ $i -lt 1000 ]; do echo line-$i-xxxxxxxx; i=$((i+1)); done"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "clock": 1767225600
+   },
+   "result": {
+    "returned": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "xxxxxxxx\nline-556-xxxxxxxx\nline-557-xxxxxxxx\nline-558-xxxxxxxx\nline-559-xxxxxxxx\nline-560-xxxxxxxx\nline-561-xxxxxxxx\nline-562-xxxxxxxx\nline-563-xxxxxxxx\nline-564-xxxxxxxx\nline-565-xxxxxxxx\nline-566-xxxxxxxx\nline-567-xxxxxxxx\nline-568-xxxxxxxx\nline-569-xxxxxxxx\nline-570-xxxxxxxx\nline-571-xxxxxxxx\nline-572-xxxxxxxx\nline-573-xxxxxxxx\nline-574-xxxxxxxx\nline-575-xxxxxxxx\nline-576-xxxxxxxx\nline-577-xxxxxxxx\nline-578-xxxxxxxx\nline-579-xxxxxxxx\nline-580-xxxxxxxx\nline-581-xxxxxxxx\nline-582-xxxxxxxx\nline-583-xxxxxxxx\nline-584-xxxxxxxx\nline-585-xxxxxxxx\nline-586-xxxxxxxx\nline-587-xxxxxxxx\nline-588-xxxxxxxx\nline-589-xxxxxxxx\nline-590-xxxxxxxx\nline-591-xxxxxxxx\nline-592-xxxxxxxx\nline-593-xxxxxxxx\nline-594-xxxxxxxx\nline-595-xxxxxxxx\nline-596-xxxxxxxx\nline-597-xxxxxxxx\nline-598-xxxxxxxx\nline-599-xxxxxxxx\nline-600-xxxxxxxx\nline-601-xxxxxxxx\nline-602-xxxxxxxx\nline-603-xxxxxxxx\nline-604-xxxxxxxx\nline-605-xxxxxxxx\nline-606-xxxxxxxx\nline-607-xxxxxxxx\nline-608-xxxxxxxx\nline-609-xxxxxxxx\nline-610-xxxxxxxx\nline-611-xxxxxxxx\nline-612-xxxxxxxx\nline-613-xxxxxxxx\nline-614-xxxxxxxx\nline-615-xxxxxxxx\nline-616-xxxxxxxx\nline-617-xxxxxxxx\nline-618-xxxxxxxx\nline-619-xxxxxxxx\nline-620-xxxxxxxx\nline-621-xxxxxxxx\nline-622-xxxxxxxx\nline-623-xxxxxxxx\nline-624-xxxxxxxx\nline-625-xxxxxxxx\nline-626-xxxxxxxx\nline-627-xxxxxxxx\nline-628-xxxxxxxx\nline-629-xxxxxxxx\nline-630-xxxxxxxx\nline-631-xxxxxxxx\nline-632-xxxxxxxx\nline-633-xxxxxxxx\nline-634-xxxxxxxx\nline-635-xxxxxxxx\nline-636-xxxxxxxx\nline-637-xxxxxxxx\nline-638-xxxxxxxx\nline-639-xxxxxxxx\nline-640-xxxxxxxx\nline-641-xxxxxxxx\nline-642-xxxxxxxx\nline-643-xxxxxxxx\nline-644-xxxxxxxx\nline-645-xxxxxxxx\nline-646-xxxxxxxx\nline-647-xxxxxxxx\nline-648-xxxxxxxx\nline-649-xxxxxxxx\nline-650-xxxxxxxx\nline-651-xxxxxxxx\nline-652-xxxxxxxx\nline-653-xxxxxxxx\nline-654-xxxxxxxx\nline-655-xxxxxxxx\nline-656-xxxxxxxx\nline-657-xxxxxxxx\nline-658-xxxxxxxx\nline-659-xxxxxxxx\nline-660-xxxxxxxx\nline-661-xxxxxxxx\nline-662-xxxxxxxx\nline-663-xxxxxxxx\nline-664-xxxxxxxx\nline-665-xxxxxxxx\nline-666-xxxxxxxx\nline-667-xxxxxxxx\nline-668-xxxxxxxx\nline-669-xxxxxxxx\nline-670-xxxxxxxx\nline-671-xxxxxxxx\nline-672-xxxxxxxx\nline-673-xxxxxxxx\nline-674-xxxxxxxx\nline-675-xxxxxxxx\nline-676-xxxxxxxx\nline-677-xxxxxxxx\nline-678-xxxxxxxx\nline-679-xxxxxxxx\nline-680-xxxxxxxx\nline-681-xxxxxxxx\nline-682-xxxxxxxx\nline-683-xxxxxxxx\nline-684-xxxxxxxx\nline-685-xxxxxxxx\nline-686-xxxxxxxx\nline-687-xxxxxxxx\nline-688-xxxxxxxx\nline-689-xxxxxxxx\nline-690-xxxxxxxx\nline-691-xxxxxxxx\nline-692-xxxxxxxx\nline-693-xxxxxxxx\nline-694-xxxxxxxx\nline-695-xxxxxxxx\nline-696-xxxxxxxx\nline-697-xxxxxxxx\nline-698-xxxxxxxx\nline-699-xxxxxxxx\nline-700-xxxxxxxx\nline-701-xxxxxxxx\nline-702-xxxxxxxx\nline-703-xxxxxxxx\nline-704-xxxxxxxx\nline-705-xxxxxxxx\nline-706-xxxxxxxx\nline-707-xxxxxxxx\nline-708-xxxxxxxx\nline-709-xxxxxxxx\nline-710-xxxxxxxx\nline-711-xxxxxxxx\nline-712-xxxxxxxx\nline-713-xxxxxxxx\nline-714-xxxxxxxx\nline-715-xxxxxxxx\nline-716-xxxxxxxx\nline-717-xxxxxxxx\nline-718-xxxxxxxx\nline-719-xxxxxxxx\nline-720-xxxxxxxx\nline-721-xxxxxxxx\nline-722-xxxxxxxx\nline-723-xxxxxxxx\nline-724-xxxxxxxx\nline-725-xxxxxxxx\nline-726-xxxxxxxx\nline-727-xxxxxxxx\nline-728-xxxxxxxx\nline-729-xxxxxxxx\nline-730-xxxxxxxx\nline-731-xxxxxxxx\nline-732-xxxxxxxx\nline-733-xxxxxxxx\nline-734-xxxxxxxx\nline-735-xxxxxxxx\nline-736-xxxxxxxx\nline-737-xxxxxxxx\nline-738-xxxxxxxx\nline-739-xxxxxxxx\nline-740-xxxxxxxx\nline-741-xxxxxxxx\nline-742-xxxxxxxx\nline-743-xxxxxxxx\nline-744-xxxxxxxx\nline-745-xxxxxxxx\nline-746-xxxxxxxx\nline-747-xxxxxxxx\nline-748-xxxxxxxx\nline-749-xxxxxxxx\nline-750-xxxxxxxx\nline-751-xxxxxxxx\nline-752-xxxxxxxx\nline-753-xxxxxxxx\nline-754-xxxxxxxx\nline-755-xxxxxxxx\nline-756-xxxxxxxx\nline-757-xxxxxxxx\nline-758-xxxxxxxx\nline-759-xxxxxxxx\nline-760-xxxxxxxx\nline-761-xxxxxxxx\nline-762-xxxxxxxx\nline-763-xxxxxxxx\nline-764-xxxxxxxx\nline-765-xxxxxxxx\nline-766-xxxxxxxx\nline-767-xxxxxxxx\nline-768-xxxxxxxx\nline-769-xxxxxxxx\nline-770-xxxxxxxx\nline-771-xxxxxxxx\nline-772-xxxxxxxx\nline-773-xxxxxxxx\nline-774-xxxxxxxx\nline-775-xxxxxxxx\nline-776-xxxxxxxx\nline-777-xxxxxxxx\nline-778-xxxxxxxx\nline-779-xxxxxxxx\nline-780-xxxxxxxx\nline-781-xxxxxxxx\nline-782-xxxxxxxx\nline-783-xxxxxxxx\nline-784-xxxxxxxx\nline-785-xxxxxxxx\nline-786-xxxxxxxx\nline-787-xxxxxxxx\nline-788-xxxxxxxx\nline-789-xxxxxxxx\nline-790-xxxxxxxx\nline-791-xxxxxxxx\nline-792-xxxxxxxx\nline-793-xxxxxxxx\nline-794-xxxxxxxx\nline-795-xxxxxxxx\nline-796-xxxxxxxx\nline-797-xxxxxxxx\nline-798-xxxxxxxx\nline-799-xxxxxxxx\nline-800-xxxxxxxx\nline-801-xxxxxxxx\nline-802-xxxxxxxx\nline-803-xxxxxxxx\nline-804-xxxxxxxx\nline-805-xxxxxxxx\nline-806-xxxxxxxx\nline-807-xxxxxxxx\nline-808-xxxxxxxx\nline-809-xxxxxxxx\nline-810-xxxxxxxx\nline-811-xxxxxxxx\nline-812-xxxxxxxx\nline-813-xxxxxxxx\nline-814-xxxxxxxx\nline-815-xxxxxxxx\nline-816-xxxxxxxx\nline-817-xxxxxxxx\nline-818-xxxxxxxx\nline-819-xxxxxxxx\nline-820-xxxxxxxx\nline-821-xxxxxxxx\nline-822-xxxxxxxx\nline-823-xxxxxxxx\nline-824-xxxxxxxx\nline-825-xxxxxxxx\nline-826-xxxxxxxx\nline-827-xxxxxxxx\nline-828-xxxxxxxx\nline-829-xxxxxxxx\nline-830-xxxxxxxx\nline-831-xxxxxxxx\nline-832-xxxxxxxx\nline-833-xxxxxxxx\nline-834-xxxxxxxx\nline-835-xxxxxxxx\nline-836-xxxxxxxx\nline-837-xxxxxxxx\nline-838-xxxxxxxx\nline-839-xxxxxxxx\nline-840-xxxxxxxx\nline-841-xxxxxxxx\nline-842-xxxxxxxx\nline-843-xxxxxxxx\nline-844-xxxxxxxx\nline-845-xxxxxxxx\nline-846-xxxxxxxx\nline-847-xxxxxxxx\nline-848-xxxxxxxx\nline-849-xxxxxxxx\nline-850-xxxxxxxx\nline-851-xxxxxxxx\nline-852-xxxxxxxx\nline-853-xxxxxxxx\nline-854-xxxxxxxx\nline-855-xxxxxxxx\nline-856-xxxxxxxx\nline-857-xxxxxxxx\nline-858-xxxxxxxx\nline-859-xxxxxxxx\nline-860-xxxxxxxx\nline-861-xxxxxxxx\nline-862-xxxxxxxx\nline-863-xxxxxxxx\nline-864-xxxxxxxx\nline-865-xxxxxxxx\nline-866-xxxxxxxx\nline-867-xxxxxxxx\nline-868-xxxxxxxx\nline-869-xxxxxxxx\nline-870-xxxxxxxx\nline-871-xxxxxxxx\nline-872-xxxxxxxx\nline-873-xxxxxxxx\nline-874-xxxxxxxx\nline-875-xxxxxxxx\nline-876-xxxxxxxx\nline-877-xxxxxxxx\nline-878-xxxxxxxx\nline-879-xxxxxxxx\nline-880-xxxxxxxx\nline-881-xxxxxxxx\nline-882-xxxxxxxx\nline-883-xxxxxxxx\nline-884-xxxxxxxx\nline-885-xxxxxxxx\nline-886-xxxxxxxx\nline-887-xxxxxxxx\nline-888-xxxxxxxx\nline-889-xxxxxxxx\nline-890-xxxxxxxx\nline-891-xxxxxxxx\nline-892-xxxxxxxx\nline-893-xxxxxxxx\nline-894-xxxxxxxx\nline-895-xxxxxxxx\nline-896-xxxxxxxx\nline-897-xxxxxxxx\nline-898-xxxxxxxx\nline-899-xxxxxxxx\nline-900-xxxxxxxx\nline-901-xxxxxxxx\nline-902-xxxxxxxx\nline-903-xxxxxxxx\nline-904-xxxxxxxx\nline-905-xxxxxxxx\nline-906-xxxxxxxx\nline-907-xxxxxxxx\nline-908-xxxxxxxx\nline-909-xxxxxxxx\nline-910-xxxxxxxx\nline-911-xxxxxxxx\nline-912-xxxxxxxx\nline-913-xxxxxxxx\nline-914-xxxxxxxx\nline-915-xxxxxxxx\nline-916-xxxxxxxx\nline-917-xxxxxxxx\nline-918-xxxxxxxx\nline-919-xxxxxxxx\nline-920-xxxxxxxx\nline-921-xxxxxxxx\nline-922-xxxxxxxx\nline-923-xxxxxxxx\nline-924-xxxxxxxx\nline-925-xxxxxxxx\nline-926-xxxxxxxx\nline-927-xxxxxxxx\nline-928-xxxxxxxx\nline-929-xxxxxxxx\nline-930-xxxxxxxx\nline-931-xxxxxxxx\nline-932-xxxxxxxx\nline-933-xxxxxxxx\nline-934-xxxxxxxx\nline-935-xxxxxxxx\nline-936-xxxxxxxx\nline-937-xxxxxxxx\nline-938-xxxxxxxx\nline-939-xxxxxxxx\nline-940-xxxxxxxx\nline-941-xxxxxxxx\nline-942-xxxxxxxx\nline-943-xxxxxxxx\nline-944-xxxxxxxx\nline-945-xxxxxxxx\nline-946-xxxxxxxx\nline-947-xxxxxxxx\nline-948-xxxxxxxx\nline-949-xxxxxxxx\nline-950-xxxxxxxx\nline-951-xxxxxxxx\nline-952-xxxxxxxx\nline-953-xxxxxxxx\nline-954-xxxxxxxx\nline-955-xxxxxxxx\nline-956-xxxxxxxx\nline-957-xxxxxxxx\nline-958-xxxxxxxx\nline-959-xxxxxxxx\nline-960-xxxxxxxx\nline-961-xxxxxxxx\nline-962-xxxxxxxx\nline-963-xxxxxxxx\nline-964-xxxxxxxx\nline-965-xxxxxxxx\nline-966-xxxxxxxx\nline-967-xxxxxxxx\nline-968-xxxxxxxx\nline-969-xxxxxxxx\nline-970-xxxxxxxx\nline-971-xxxxxxxx\nline-972-xxxxxxxx\nline-973-xxxxxxxx\nline-974-xxxxxxxx\nline-975-xxxxxxxx\nline-976-xxxxxxxx\nline-977-xxxxxxxx\nline-978-xxxxxxxx\nline-979-xxxxxxxx\nline-980-xxxxxxxx\nline-981-xxxxxxxx\nline-982-xxxxxxxx\nline-983-xxxxxxxx\nline-984-xxxxxxxx\nline-985-xxxxxxxx\nline-986-xxxxxxxx\nline-987-xxxxxxxx\nline-988-xxxxxxxx\nline-989-xxxxxxxx\nline-990-xxxxxxxx\nline-991-xxxxxxxx\nline-992-xxxxxxxx\nline-993-xxxxxxxx\nline-994-xxxxxxxx\nline-995-xxxxxxxx\nline-996-xxxxxxxx\nline-997-xxxxxxxx\nline-998-xxxxxxxx\nline-999-xxxxxxxx"
+    },
+    "saved": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "xxxxxxxx\nline-556-xxxxxxxx\nline-557-xxxxxxxx\nline-558-xxxxxxxx\nline-559-xxxxxxxx\nline-560-xxxxxxxx\nline-561-xxxxxxxx\nline-562-xxxxxxxx\nline-563-xxxxxxxx\nline-564-xxxxxxxx\nline-565-xxxxxxxx\nline-566-xxxxxxxx\nline-567-xxxxxxxx\nline-568-xxxxxxxx\nline-569-xxxxxxxx\nline-570-xxxxxxxx\nline-571-xxxxxxxx\nline-572-xxxxxxxx\nline-573-xxxxxxxx\nline-574-xxxxxxxx\nline-575-xxxxxxxx\nline-576-xxxxxxxx\nline-577-xxxxxxxx\nline-578-xxxxxxxx\nline-579-xxxxxxxx\nline-580-xxxxxxxx\nline-581-xxxxxxxx\nline-582-xxxxxxxx\nline-583-xxxxxxxx\nline-584-xxxxxxxx\nline-585-xxxxxxxx\nline-586-xxxxxxxx\nline-587-xxxxxxxx\nline-588-xxxxxxxx\nline-589-xxxxxxxx\nline-590-xxxxxxxx\nline-591-xxxxxxxx\nline-592-xxxxxxxx\nline-593-xxxxxxxx\nline-594-xxxxxxxx\nline-595-xxxxxxxx\nline-596-xxxxxxxx\nline-597-xxxxxxxx\nline-598-xxxxxxxx\nline-599-xxxxxxxx\nline-600-xxxxxxxx\nline-601-xxxxxxxx\nline-602-xxxxxxxx\nline-603-xxxxxxxx\nline-604-xxxxxxxx\nline-605-xxxxxxxx\nline-606-xxxxxxxx\nline-607-xxxxxxxx\nline-608-xxxxxxxx\nline-609-xxxxxxxx\nline-610-xxxxxxxx\nline-611-xxxxxxxx\nline-612-xxxxxxxx\nline-613-xxxxxxxx\nline-614-xxxxxxxx\nline-615-xxxxxxxx\nline-616-xxxxxxxx\nline-617-xxxxxxxx\nline-618-xxxxxxxx\nline-619-xxxxxxxx\nline-620-xxxxxxxx\nline-621-xxxxxxxx\nline-622-xxxxxxxx\nline-623-xxxxxxxx\nline-624-xxxxxxxx\nline-625-xxxxxxxx\nline-626-xxxxxxxx\nline-627-xxxxxxxx\nline-628-xxxxxxxx\nline-629-xxxxxxxx\nline-630-xxxxxxxx\nline-631-xxxxxxxx\nline-632-xxxxxxxx\nline-633-xxxxxxxx\nline-634-xxxxxxxx\nline-635-xxxxxxxx\nline-636-xxxxxxxx\nline-637-xxxxxxxx\nline-638-xxxxxxxx\nline-639-xxxxxxxx\nline-640-xxxxxxxx\nline-641-xxxxxxxx\nline-642-xxxxxxxx\nline-643-xxxxxxxx\nline-644-xxxxxxxx\nline-645-xxxxxxxx\nline-646-xxxxxxxx\nline-647-xxxxxxxx\nline-648-xxxxxxxx\nline-649-xxxxxxxx\nline-650-xxxxxxxx\nline-651-xxxxxxxx\nline-652-xxxxxxxx\nline-653-xxxxxxxx\nline-654-xxxxxxxx\nline-655-xxxxxxxx\nline-656-xxxxxxxx\nline-657-xxxxxxxx\nline-658-xxxxxxxx\nline-659-xxxxxxxx\nline-660-xxxxxxxx\nline-661-xxxxxxxx\nline-662-xxxxxxxx\nline-663-xxxxxxxx\nline-664-xxxxxxxx\nline-665-xxxxxxxx\nline-666-xxxxxxxx\nline-667-xxxxxxxx\nline-668-xxxxxxxx\nline-669-xxxxxxxx\nline-670-xxxxxxxx\nline-671-xxxxxxxx\nline-672-xxxxxxxx\nline-673-xxxxxxxx\nline-674-xxxxxxxx\nline-675-xxxxxxxx\nline-676-xxxxxxxx\nline-677-xxxxxxxx\nline-678-xxxxxxxx\nline-679-xxxxxxxx\nline-680-xxxxxxxx\nline-681-xxxxxxxx\nline-682-xxxxxxxx\nline-683-xxxxxxxx\nline-684-xxxxxxxx\nline-685-xxxxxxxx\nline-686-xxxxxxxx\nline-687-xxxxxxxx\nline-688-xxxxxxxx\nline-689-xxxxxxxx\nline-690-xxxxxxxx\nline-691-xxxxxxxx\nline-692-xxxxxxxx\nline-693-xxxxxxxx\nline-694-xxxxxxxx\nline-695-xxxxxxxx\nline-696-xxxxxxxx\nline-697-xxxxxxxx\nline-698-xxxxxxxx\nline-699-xxxxxxxx\nline-700-xxxxxxxx\nline-701-xxxxxxxx\nline-702-xxxxxxxx\nline-703-xxxxxxxx\nline-704-xxxxxxxx\nline-705-xxxxxxxx\nline-706-xxxxxxxx\nline-707-xxxxxxxx\nline-708-xxxxxxxx\nline-709-xxxxxxxx\nline-710-xxxxxxxx\nline-711-xxxxxxxx\nline-712-xxxxxxxx\nline-713-xxxxxxxx\nline-714-xxxxxxxx\nline-715-xxxxxxxx\nline-716-xxxxxxxx\nline-717-xxxxxxxx\nline-718-xxxxxxxx\nline-719-xxxxxxxx\nline-720-xxxxxxxx\nline-721-xxxxxxxx\nline-722-xxxxxxxx\nline-723-xxxxxxxx\nline-724-xxxxxxxx\nline-725-xxxxxxxx\nline-726-xxxxxxxx\nline-727-xxxxxxxx\nline-728-xxxxxxxx\nline-729-xxxxxxxx\nline-730-xxxxxxxx\nline-731-xxxxxxxx\nline-732-xxxxxxxx\nline-733-xxxxxxxx\nline-734-xxxxxxxx\nline-735-xxxxxxxx\nline-736-xxxxxxxx\nline-737-xxxxxxxx\nline-738-xxxxxxxx\nline-739-xxxxxxxx\nline-740-xxxxxxxx\nline-741-xxxxxxxx\nline-742-xxxxxxxx\nline-743-xxxxxxxx\nline-744-xxxxxxxx\nline-745-xxxxxxxx\nline-746-xxxxxxxx\nline-747-xxxxxxxx\nline-748-xxxxxxxx\nline-749-xxxxxxxx\nline-750-xxxxxxxx\nline-751-xxxxxxxx\nline-752-xxxxxxxx\nline-753-xxxxxxxx\nline-754-xxxxxxxx\nline-755-xxxxxxxx\nline-756-xxxxxxxx\nline-757-xxxxxxxx\nline-758-xxxxxxxx\nline-759-xxxxxxxx\nline-760-xxxxxxxx\nline-761-xxxxxxxx\nline-762-xxxxxxxx\nline-763-xxxxxxxx\nline-764-xxxxxxxx\nline-765-xxxxxxxx\nline-766-xxxxxxxx\nline-767-xxxxxxxx\nline-768-xxxxxxxx\nline-769-xxxxxxxx\nline-770-xxxxxxxx\nline-771-xxxxxxxx\nline-772-xxxxxxxx\nline-773-xxxxxxxx\nline-774-xxxxxxxx\nline-775-xxxxxxxx\nline-776-xxxxxxxx\nline-777-xxxxxxxx\nline-778-xxxxxxxx\nline-779-xxxxxxxx\nline-780-xxxxxxxx\nline-781-xxxxxxxx\nline-782-xxxxxxxx\nline-783-xxxxxxxx\nline-784-xxxxxxxx\nline-785-xxxxxxxx\nline-786-xxxxxxxx\nline-787-xxxxxxxx\nline-788-xxxxxxxx\nline-789-xxxxxxxx\nline-790-xxxxxxxx\nline-791-xxxxxxxx\nline-792-xxxxxxxx\nline-793-xxxxxxxx\nline-794-xxxxxxxx\nline-795-xxxxxxxx\nline-796-xxxxxxxx\nline-797-xxxxxxxx\nline-798-xxxxxxxx\nline-799-xxxxxxxx\nline-800-xxxxxxxx\nline-801-xxxxxxxx\nline-802-xxxxxxxx\nline-803-xxxxxxxx\nline-804-xxxxxxxx\nline-805-xxxxxxxx\nline-806-xxxxxxxx\nline-807-xxxxxxxx\nline-808-xxxxxxxx\nline-809-xxxxxxxx\nline-810-xxxxxxxx\nline-811-xxxxxxxx\nline-812-xxxxxxxx\nline-813-xxxxxxxx\nline-814-xxxxxxxx\nline-815-xxxxxxxx\nline-816-xxxxxxxx\nline-817-xxxxxxxx\nline-818-xxxxxxxx\nline-819-xxxxxxxx\nline-820-xxxxxxxx\nline-821-xxxxxxxx\nline-822-xxxxxxxx\nline-823-xxxxxxxx\nline-824-xxxxxxxx\nline-825-xxxxxxxx\nline-826-xxxxxxxx\nline-827-xxxxxxxx\nline-828-xxxxxxxx\nline-829-xxxxxxxx\nline-830-xxxxxxxx\nline-831-xxxxxxxx\nline-832-xxxxxxxx\nline-833-xxxxxxxx\nline-834-xxxxxxxx\nline-835-xxxxxxxx\nline-836-xxxxxxxx\nline-837-xxxxxxxx\nline-838-xxxxxxxx\nline-839-xxxxxxxx\nline-840-xxxxxxxx\nline-841-xxxxxxxx\nline-842-xxxxxxxx\nline-843-xxxxxxxx\nline-844-xxxxxxxx\nline-845-xxxxxxxx\nline-846-xxxxxxxx\nline-847-xxxxxxxx\nline-848-xxxxxxxx\nline-849-xxxxxxxx\nline-850-xxxxxxxx\nline-851-xxxxxxxx\nline-852-xxxxxxxx\nline-853-xxxxxxxx\nline-854-xxxxxxxx\nline-855-xxxxxxxx\nline-856-xxxxxxxx\nline-857-xxxxxxxx\nline-858-xxxxxxxx\nline-859-xxxxxxxx\nline-860-xxxxxxxx\nline-861-xxxxxxxx\nline-862-xxxxxxxx\nline-863-xxxxxxxx\nline-864-xxxxxxxx\nline-865-xxxxxxxx\nline-866-xxxxxxxx\nline-867-xxxxxxxx\nline-868-xxxxxxxx\nline-869-xxxxxxxx\nline-870-xxxxxxxx\nline-871-xxxxxxxx\nline-872-xxxxxxxx\nline-873-xxxxxxxx\nline-874-xxxxxxxx\nline-875-xxxxxxxx\nline-876-xxxxxxxx\nline-877-xxxxxxxx\nline-878-xxxxxxxx\nline-879-xxxxxxxx\nline-880-xxxxxxxx\nline-881-xxxxxxxx\nline-882-xxxxxxxx\nline-883-xxxxxxxx\nline-884-xxxxxxxx\nline-885-xxxxxxxx\nline-886-xxxxxxxx\nline-887-xxxxxxxx\nline-888-xxxxxxxx\nline-889-xxxxxxxx\nline-890-xxxxxxxx\nline-891-xxxxxxxx\nline-892-xxxxxxxx\nline-893-xxxxxxxx\nline-894-xxxxxxxx\nline-895-xxxxxxxx\nline-896-xxxxxxxx\nline-897-xxxxxxxx\nline-898-xxxxxxxx\nline-899-xxxxxxxx\nline-900-xxxxxxxx\nline-901-xxxxxxxx\nline-902-xxxxxxxx\nline-903-xxxxxxxx\nline-904-xxxxxxxx\nline-905-xxxxxxxx\nline-906-xxxxxxxx\nline-907-xxxxxxxx\nline-908-xxxxxxxx\nline-909-xxxxxxxx\nline-910-xxxxxxxx\nline-911-xxxxxxxx\nline-912-xxxxxxxx\nline-913-xxxxxxxx\nline-914-xxxxxxxx\nline-915-xxxxxxxx\nline-916-xxxxxxxx\nline-917-xxxxxxxx\nline-918-xxxxxxxx\nline-919-xxxxxxxx\nline-920-xxxxxxxx\nline-921-xxxxxxxx\nline-922-xxxxxxxx\nline-923-xxxxxxxx\nline-924-xxxxxxxx\nline-925-xxxxxxxx\nline-926-xxxxxxxx\nline-927-xxxxxxxx\nline-928-xxxxxxxx\nline-929-xxxxxxxx\nline-930-xxxxxxxx\nline-931-xxxxxxxx\nline-932-xxxxxxxx\nline-933-xxxxxxxx\nline-934-xxxxxxxx\nline-935-xxxxxxxx\nline-936-xxxxxxxx\nline-937-xxxxxxxx\nline-938-xxxxxxxx\nline-939-xxxxxxxx\nline-940-xxxxxxxx\nline-941-xxxxxxxx\nline-942-xxxxxxxx\nline-943-xxxxxxxx\nline-944-xxxxxxxx\nline-945-xxxxxxxx\nline-946-xxxxxxxx\nline-947-xxxxxxxx\nline-948-xxxxxxxx\nline-949-xxxxxxxx\nline-950-xxxxxxxx\nline-951-xxxxxxxx\nline-952-xxxxxxxx\nline-953-xxxxxxxx\nline-954-xxxxxxxx\nline-955-xxxxxxxx\nline-956-xxxxxxxx\nline-957-xxxxxxxx\nline-958-xxxxxxxx\nline-959-xxxxxxxx\nline-960-xxxxxxxx\nline-961-xxxxxxxx\nline-962-xxxxxxxx\nline-963-xxxxxxxx\nline-964-xxxxxxxx\nline-965-xxxxxxxx\nline-966-xxxxxxxx\nline-967-xxxxxxxx\nline-968-xxxxxxxx\nline-969-xxxxxxxx\nline-970-xxxxxxxx\nline-971-xxxxxxxx\nline-972-xxxxxxxx\nline-973-xxxxxxxx\nline-974-xxxxxxxx\nline-975-xxxxxxxx\nline-976-xxxxxxxx\nline-977-xxxxxxxx\nline-978-xxxxxxxx\nline-979-xxxxxxxx\nline-980-xxxxxxxx\nline-981-xxxxxxxx\nline-982-xxxxxxxx\nline-983-xxxxxxxx\nline-984-xxxxxxxx\nline-985-xxxxxxxx\nline-986-xxxxxxxx\nline-987-xxxxxxxx\nline-988-xxxxxxxx\nline-989-xxxxxxxx\nline-990-xxxxxxxx\nline-991-xxxxxxxx\nline-992-xxxxxxxx\nline-993-xxxxxxxx\nline-994-xxxxxxxx\nline-995-xxxxxxxx\nline-996-xxxxxxxx\nline-997-xxxxxxxx\nline-998-xxxxxxxx\nline-999-xxxxxxxx"
+    }
+   }
+  },
+  {
+   "name": "run: no trailing newline",
+   "fn": "dnsjob.run",
+   "args": [
+    "$TMP/dns-apply.json",
+    [
+     "sh",
+     "-c",
+     "printf 'a\\nb'"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "clock": 1767225600
+   },
+   "result": {
+    "returned": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "a\nb"
+    },
+    "saved": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "a\nb"
+    }
+   }
+  },
+  {
+   "name": "run: invalid utf-8 replaced",
+   "fn": "dnsjob.run",
+   "args": [
+    "$TMP/dns-apply.json",
+    [
+     "sh",
+     "-c",
+     "printf 'bad \\377 byte\\n'"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "clock": 1767225600
+   },
+   "result": {
+    "returned": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "bad � byte"
+    },
+    "saved": {
+     "running": false,
+     "started": 1767225600,
+     "finished": 1767225600,
+     "error": "",
+     "output": "bad � byte"
+    }
+   }
+  },
+  {
+   "name": "run: command missing",
+   "fn": "dnsjob.run",
+   "args": [
+    "$TMP/dns-apply.json",
+    [
+     "/nonexistent/tinyguy-install.sh"
+    ],
+    []
+   ],
+   "kwargs": {},
+   "setup": {
+    "clock": 1767225600
+   },
+   "result": {
+    "running": false,
+    "started": 1767225600,
+    "finished": 1767225600,
+    "error": "install.sh reported a problem (exit -1); the output's NOT OK lines say what",
+    "output": "couldn't run install.sh: [Errno 2] No such file or directory: '/nonexistent/tinyguy-install.sh'"
+   }
+  },
+  {
+   "name": "main status",
+   "fn": "dnsjob.main",
+   "args": [
+    [
+     "status"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "state_text": "{\"running\": false, \"error\": \"\", \"output\": \"x\"}"
+   },
+   "result": 0,
+   "stdout": "{\n \"running\": false,\n \"error\": \"\",\n \"output\": \"x\"\n}\n"
+  },
+  {
+   "name": "main status, no state",
+   "fn": "dnsjob.main",
+   "args": [
+    [
+     "status"
+    ]
+   ],
+   "kwargs": {},
+   "result": 0,
+   "stdout": "{}\n"
+  },
+  {
+   "name": "main run as non-root",
+   "fn": "dnsjob.main",
+   "args": [
+    [
+     "run"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "euid": 1000
+   },
+   "result": 2,
+   "stdout": "",
+   "stderr": "dnsjob run is for root (the account helper starts it)\n"
+  },
+  {
+   "name": "main bad argument",
+   "fn": "dnsjob.main",
+   "args": [
+    [
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "stdout": "",
+   "stderr": "usage: tinyguy-dnsjob [-h] {run,status}\ntinyguy-dnsjob: error: argument what: invalid choice: 'nope' (choose from run, status)\n"
+  },
+  {
+   "name": "main no argument",
+   "fn": "dnsjob.main",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "stdout": "",
+   "stderr": "usage: tinyguy-dnsjob [-h] {run,status}\ntinyguy-dnsjob: error: the following arguments are required: what\n"
+  }
+ ]
+}

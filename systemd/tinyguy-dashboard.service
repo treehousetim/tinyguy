@@ -9,8 +9,7 @@ Wants=network-online.target
 
 [Service]
 User=@USER@
-ExecStart=/usr/bin/python3 @REPO@/dashboard/server.py
-Environment=PYTHONUNBUFFERED=1
+ExecStart=@REPO@/bin/tinyguy dashboard
 Environment=TINYGUY_DASHBOARD_LISTEN=unix:/run/tinyguy-dashboard/dashboard.sock
 EnvironmentFile=-/etc/tinyguy/listen.env
 RuntimeDirectory=tinyguy-dashboard

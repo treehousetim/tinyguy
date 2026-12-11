@@ -1,0 +1,1099 @@
+{
+ "module": "tinyguy.remotecontrol",
+ "note": "branch(folder) and titles(home, spec). setup.files are written under a temporary folder; branch's arg is a path relative to it, titles' home is that folder.",
+ "cases": [
+  {
+   "name": "branch plain branch",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git/HEAD": "ref: refs/heads/main\n"
+    }
+   },
+   "result": "main"
+  },
+  {
+   "name": "branch slash branch",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git/HEAD": "ref: refs/heads/feature/login\n"
+    }
+   },
+   "result": "feature/login"
+  },
+  {
+   "name": "branch detached",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git/HEAD": "0123456789abcdef0123456789abcdef01234567\n"
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "branch no git",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "dirs": [
+     "r"
+    ]
+   },
+   "result": ""
+  },
+  {
+   "name": "branch no folder",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {},
+   "result": ""
+  },
+  {
+   "name": "branch HEAD missing",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "dirs": [
+     "r/.git"
+    ]
+   },
+   "result": ""
+  },
+  {
+   "name": "branch whitespace around",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git/HEAD": "  ref: refs/heads/dev  \n\n"
+    }
+   },
+   "result": "dev"
+  },
+  {
+   "name": "branch not heads ref",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git/HEAD": "ref: refs/remotes/origin/main\n"
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "branch empty HEAD",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git/HEAD": ""
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "branch prefix only",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git/HEAD": "ref: refs/heads/"
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "branch gitdir file relative",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git": "gitdir: ../wt/r\n",
+     "wt/r/HEAD": "ref: refs/heads/wt-branch\n"
+    }
+   },
+   "result": "wt-branch"
+  },
+  {
+   "name": "branch gitdir file no space",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git": "gitdir:../wt/r",
+     "wt/r/HEAD": "ref: refs/heads/x\n"
+    }
+   },
+   "result": "x"
+  },
+  {
+   "name": "branch gitdir file bad",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git": "nonsense\n"
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "branch gitdir file missing target",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git": "gitdir: ../nope\n"
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "branch gitdir file detached",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git": "gitdir: g\n",
+     "r/g/HEAD": "abc\n"
+    }
+   },
+   "result": ""
+  },
+  {
+   "name": "branch unicode branch",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git/HEAD": "ref: refs/heads/fix-ü\n"
+    }
+   },
+   "result": "fix-ü"
+  },
+  {
+   "name": "branch crlf",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "r/.git/HEAD": "ref: refs/heads/main\r\n"
+    }
+   },
+   "result": "main"
+  },
+  {
+   "name": "branch symlinked folder",
+   "fn": "remotecontrol.branch",
+   "args": [
+    "$DIR/r"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "real/.git/HEAD": "ref: refs/heads/linked\n"
+    },
+    "symlinks": {
+     "r": "real"
+    }
+   },
+   "result": "linked"
+  },
+  {
+   "name": "titles empty",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {}
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {}
+  },
+  {
+   "name": "titles copy with rc_name",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       "fix-login"
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n"
+    }
+   },
+   "result": {
+    "web": {
+     "branch": "main",
+     "title": "example · web · fix-login"
+    }
+   }
+  },
+  {
+   "name": "titles copy branch as last part",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n"
+    }
+   },
+   "result": {
+    "web": {
+     "branch": "main",
+     "title": "example · web · main"
+    }
+   }
+  },
+  {
+   "name": "titles copy detached: name",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "deadbeef\n"
+    }
+   },
+   "result": {
+    "web": {
+     "title": "example · web · web"
+    }
+   }
+  },
+  {
+   "name": "titles copy no folder: name",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "example · web · web"
+    }
+   }
+  },
+  {
+   "name": "titles group",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "g": {
+     "title": "example · Shop"
+    }
+   }
+  },
+  {
+   "name": "titles group branch not read",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "g": {
+      "kind": "group",
+      "parts": [
+       "example",
+       "Shop",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/g/.git/HEAD": "ref: refs/heads/main\n"
+    }
+   },
+   "result": {
+    "g": {
+     "title": "example · Shop"
+    }
+   }
+  },
+  {
+   "name": "titles empty machine",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "",
+       "web",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n"
+    }
+   },
+   "result": {
+    "web": {
+     "branch": "main",
+     "title": "web · main"
+    }
+   }
+  },
+  {
+   "name": "titles all empty copy",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "",
+       "",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "web"
+    }
+   }
+  },
+  {
+   "name": "titles all empty group",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "g": {
+      "kind": "group",
+      "parts": [
+       "",
+       "",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "g": {
+     "title": ""
+    }
+   }
+  },
+  {
+   "name": "titles copy two parts",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web"
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git/HEAD": "ref: refs/heads/main\n"
+    }
+   },
+   "result": {
+    "web": {
+     "title": "example · web"
+    }
+   }
+  },
+  {
+   "name": "titles unknown kind",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "other",
+      "parts": [
+       "a",
+       "b",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "a · b"
+    }
+   }
+  },
+  {
+   "name": "titles no parts",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy"
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": ""
+    }
+   }
+  },
+  {
+   "name": "titles null parts",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": null
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": ""
+    }
+   }
+  },
+  {
+   "name": "titles non-string parts",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "group",
+      "parts": [
+       1,
+       0,
+       "x"
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "1 · x"
+    }
+   }
+  },
+  {
+   "name": "titles duplicate titles",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       "main"
+      ]
+     },
+     "web2": {
+      "kind": "copy",
+      "parts": [
+       "example",
+       "web",
+       "main"
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "example · web · main · web"
+    },
+    "web2": {
+     "title": "example · web · main · web2"
+    }
+   }
+  },
+  {
+   "name": "titles duplicate via branch",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "a": {
+      "kind": "copy",
+      "parts": [
+       "m",
+       "web",
+       ""
+      ]
+     },
+     "b": {
+      "kind": "copy",
+      "parts": [
+       "m",
+       "web",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/a/.git/HEAD": "ref: refs/heads/main\n",
+     "projects/b/.git/HEAD": "ref: refs/heads/main\n"
+    }
+   },
+   "result": {
+    "a": {
+     "branch": "main",
+     "title": "m · web · main · a"
+    },
+    "b": {
+     "branch": "main",
+     "title": "m · web · main · b"
+    }
+   }
+  },
+  {
+   "name": "titles three duplicates and one unique",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "a": {
+      "kind": "group",
+      "parts": [
+       "m",
+       "G",
+       ""
+      ]
+     },
+     "b": {
+      "kind": "group",
+      "parts": [
+       "m",
+       "G",
+       ""
+      ]
+     },
+     "c": {
+      "kind": "group",
+      "parts": [
+       "m",
+       "G",
+       ""
+      ]
+     },
+     "d": {
+      "kind": "group",
+      "parts": [
+       "m",
+       "H",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "a": {
+     "title": "m · G · a"
+    },
+    "b": {
+     "title": "m · G · b"
+    },
+    "c": {
+     "title": "m · G · c"
+    },
+    "d": {
+     "title": "m · H"
+    }
+   }
+  },
+  {
+   "name": "titles long title cut",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+       "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+       "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm · rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    }
+   }
+  },
+  {
+   "name": "titles long duplicate cut with tail",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+       "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+       "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+     },
+     "web-other-name": {
+      "kind": "copy",
+      "parts": [
+       "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+       "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+       "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm · rrrrrrrrrrrrrrrrrrrrrrrrr · web"
+    },
+    "web-other-name": {
+     "title": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm · rrrrrrrrrrrrrr · web-other-name"
+    }
+   }
+  },
+  {
+   "name": "titles cut at separator",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+       "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+       "b"
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm · rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    }
+   }
+  },
+  {
+   "name": "titles duplicate tail cut at separator",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "xxxxxxxxxxxxxxxxxxxx": {
+      "kind": "group",
+      "parts": [
+       "mmmmmmmmmmmmmmmmmmmm",
+       "rrrrrrrrrrrrrrrrrrrr",
+       ""
+      ]
+     },
+     "yyyyyyyyyyyyyyyyyyyy": {
+      "kind": "group",
+      "parts": [
+       "mmmmmmmmmmmmmmmmmmmm",
+       "rrrrrrrrrrrrrrrrrrrr",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "xxxxxxxxxxxxxxxxxxxx": {
+     "title": "mmmmmmmmmmmmmmmmmmmm · rrrrrrrrrrrrrrrrrr · xxxxxxxxxxxxxxxxxxxx"
+    },
+    "yyyyyyyyyyyyyyyyyyyy": {
+     "title": "mmmmmmmmmmmmmmmmmmmm · rrrrrrrrrrrrrrrrrr · yyyyyyyyyyyyyyyyyyyy"
+    }
+   }
+  },
+  {
+   "name": "titles very long name tail",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn": {
+      "kind": "group",
+      "parts": [
+       "m",
+       "G",
+       ""
+      ]
+     },
+     "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo": {
+      "kind": "group",
+      "parts": [
+       "m",
+       "G",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn": {
+     "title": "m · nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo": {
+     "title": "m · oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+    }
+   }
+  },
+  {
+   "name": "titles dup after cut",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "a": {
+      "kind": "group",
+      "parts": [
+       "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "",
+       ""
+      ]
+     },
+     "b": {
+      "kind": "group",
+      "parts": [
+       "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "y",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "a": {
+     "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx · a"
+    },
+    "b": {
+     "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx · b"
+    }
+   }
+  },
+  {
+   "name": "titles copy rc_name equals other group",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "m",
+       "G",
+       "x"
+      ]
+     },
+     "g": {
+      "kind": "group",
+      "parts": [
+       "m",
+       "G · x",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "m · G · x · web"
+    },
+    "g": {
+     "title": "m · G · x · g"
+    }
+   }
+  },
+  {
+   "name": "titles unicode parts",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "ünï",
+       "wéb",
+       "fix-ü"
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web": {
+     "title": "ünï · wéb · fix-ü"
+    }
+   }
+  },
+  {
+   "name": "titles copy name used when branch empty and name has dots",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web.v2": {
+      "kind": "copy",
+      "parts": [
+       "m",
+       "web",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {
+    "web.v2": {
+     "title": "m · web · web.v2"
+    }
+   }
+  },
+  {
+   "name": "titles gitdir worktree branch",
+   "fn": "remotecontrol.titles",
+   "args": [
+    "$HOME",
+    {
+     "web": {
+      "kind": "copy",
+      "parts": [
+       "m",
+       "web",
+       ""
+      ]
+     }
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "projects/web/.git": "gitdir: ../../wt\n",
+     "wt/HEAD": "ref: refs/heads/feature/x\n"
+    }
+   },
+   "result": {
+    "web": {
+     "branch": "feature/x",
+     "title": "m · web · feature/x"
+    }
+   }
+  }
+ ]
+}

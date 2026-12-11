@@ -1,0 +1,2262 @@
+{
+ "module": "tinyguy.remotecontrol",
+ "note": "prompt_empty(screen) and _cells(screen) on tmux capture-pane -p -e text. _cells' result is lines of [character, dim, reverse].",
+ "cases": [
+  {
+   "name": "prompt_empty empty",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty bare prompt",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty bare prompt no space",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    ">"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty chevron prompt",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "❯ "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty prompt with draft",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> hello"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty chevron draft",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "❯ fix it"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty prompt dim placeholder",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[2mTry \"refactor\"\u001b[22m"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty boxed empty",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "╭────╮\n│ >  │\n╰────╯"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty boxed ascii bar",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "| > |"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty heavy box",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "┃ > ┃"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty boxed draft",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "│ > hi │"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty boxed placeholder",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "│ > \u001b[2mTry\u001b[0m │"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty cursor reverse space",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7m \u001b[27m"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty cursor reverse letter then dim",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7mT\u001b[27m\u001b[2mry \"x\"\u001b[22m"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty cursor reverse dim letter",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7m\u001b[2mT\u001b[27mry\u001b[22m"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty cursor reverse letter alone",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7mT\u001b[27m"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty cursor reverse letter then plain",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7mT\u001b[27mry"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty cursor at end of draft",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> hi\u001b[7m \u001b[27m"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty menu line",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "❯ 1. Yes\n  2. No"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty menu then prompt below",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "❯ 1. Yes\n> "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty prompt then text below",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \nsome output"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty prompt above draft prompt",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \n> draft"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty draft above empty prompt",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> draft\n> "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty no prompt",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "Welcome to Claude\nok"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty marker no space",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    ">x"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty marker tab",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    ">\t"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty color codes",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b[38;5;12m> \u001b[0m"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty truecolor codes",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b[38;2;1;2;3m> \u001b[48;2;9;9;9m\u001b[2mhint\u001b[0m"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty color code with 2 in params",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b[38;5;2m> x"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty color 38;2 with 7",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b[38;2;7;7;7m> \u001b[0m"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty sgr reset in middle",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[2mhint\u001b[0mx"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty sgr empty is reset",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[2mhint\u001b[mx"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty osc title",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b]0;title\u0007> "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty osc st",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b]8;;http://example.com\u001b\\link\u001b]8;;\u001b\\\n> "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty cursor move escape",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b[2J\u001b[H> "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty two-char escape",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b=> "
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty lone escape at end",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty control chars dropped",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u0007\b"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty carriage return",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \r"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty trailing spaces",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    ">      "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty leading spaces",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "     > "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty dim marker",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b[2m> \u001b[22m"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty reverse marker",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b[7m>\u001b[27m "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty prompt in dim placeholder after spaces",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    ">    \u001b[2mhint\u001b[22m   "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty sgr colon params",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "\u001b[38:5:1m> "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty sgr 1;2 bold dim",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[1;2mhint"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty sgr 2 then 22 then text",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[2ma\u001b[22mb"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty wide chars",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> 日本"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty nbsp after marker",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    ">  "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty nbsp as separator",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> "
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty box chars inside text",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> │"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty crlf lines",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> draft\r\n> \r\n"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty many lines empty last",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "out\nmore\n> \n\n\n"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty reverse then dim then text",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7m \u001b[27mx"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty reverse space then dim",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7m \u001b[27m\u001b[2mhint\u001b[22m"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty reverse dim then plain",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7m\u001b[2mx\u001b[0my"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty reverse two cells",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7mab\u001b[27m"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty reverse letter dim next only",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "> \u001b[7ma\u001b[27m\u001b[2mb\u001b[22mc"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty unicode prompt with box",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "│ ❯ │"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "prompt_empty box only",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "│ │"
+   ],
+   "kwargs": {},
+   "result": false
+  },
+  {
+   "name": "prompt_empty marker only boxed",
+   "fn": "remotecontrol.prompt_empty",
+   "args": [
+    "│>│"
+   ],
+   "kwargs": {},
+   "result": true
+  },
+  {
+   "name": "_cells empty",
+   "fn": "remotecontrol._cells",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": [
+    []
+   ]
+  },
+  {
+   "name": "_cells bare prompt",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> "
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells bare prompt no space",
+   "fn": "remotecontrol._cells",
+   "args": [
+    ">"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells chevron prompt",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "❯ "
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "❯",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells prompt with draft",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> hello"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "h",
+      false,
+      false
+     ],
+     [
+      "e",
+      false,
+      false
+     ],
+     [
+      "l",
+      false,
+      false
+     ],
+     [
+      "l",
+      false,
+      false
+     ],
+     [
+      "o",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells chevron draft",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "❯ fix it"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "❯",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "f",
+      false,
+      false
+     ],
+     [
+      "i",
+      false,
+      false
+     ],
+     [
+      "x",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "i",
+      false,
+      false
+     ],
+     [
+      "t",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells prompt dim placeholder",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u001b[2mTry \"refactor\"\u001b[22m"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "T",
+      true,
+      false
+     ],
+     [
+      "r",
+      true,
+      false
+     ],
+     [
+      "y",
+      true,
+      false
+     ],
+     [
+      " ",
+      true,
+      false
+     ],
+     [
+      "\"",
+      true,
+      false
+     ],
+     [
+      "r",
+      true,
+      false
+     ],
+     [
+      "e",
+      true,
+      false
+     ],
+     [
+      "f",
+      true,
+      false
+     ],
+     [
+      "a",
+      true,
+      false
+     ],
+     [
+      "c",
+      true,
+      false
+     ],
+     [
+      "t",
+      true,
+      false
+     ],
+     [
+      "o",
+      true,
+      false
+     ],
+     [
+      "r",
+      true,
+      false
+     ],
+     [
+      "\"",
+      true,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells boxed empty",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "╭────╮\n│ >  │\n╰────╯"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "╭",
+      false,
+      false
+     ],
+     [
+      "─",
+      false,
+      false
+     ],
+     [
+      "─",
+      false,
+      false
+     ],
+     [
+      "─",
+      false,
+      false
+     ],
+     [
+      "─",
+      false,
+      false
+     ],
+     [
+      "╮",
+      false,
+      false
+     ]
+    ],
+    [
+     [
+      "│",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "│",
+      false,
+      false
+     ]
+    ],
+    [
+     [
+      "╰",
+      false,
+      false
+     ],
+     [
+      "─",
+      false,
+      false
+     ],
+     [
+      "─",
+      false,
+      false
+     ],
+     [
+      "─",
+      false,
+      false
+     ],
+     [
+      "─",
+      false,
+      false
+     ],
+     [
+      "╯",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells boxed ascii bar",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "| > |"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "|",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "|",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells heavy box",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "┃ > ┃"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "┃",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "┃",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells boxed draft",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "│ > hi │"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "│",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "h",
+      false,
+      false
+     ],
+     [
+      "i",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "│",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells boxed placeholder",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "│ > \u001b[2mTry\u001b[0m │"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "│",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "T",
+      true,
+      false
+     ],
+     [
+      "r",
+      true,
+      false
+     ],
+     [
+      "y",
+      true,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "│",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells cursor reverse space",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u001b[7m \u001b[27m"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      true
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells cursor reverse letter then dim",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u001b[7mT\u001b[27m\u001b[2mry \"x\"\u001b[22m"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "T",
+      false,
+      true
+     ],
+     [
+      "r",
+      true,
+      false
+     ],
+     [
+      "y",
+      true,
+      false
+     ],
+     [
+      " ",
+      true,
+      false
+     ],
+     [
+      "\"",
+      true,
+      false
+     ],
+     [
+      "x",
+      true,
+      false
+     ],
+     [
+      "\"",
+      true,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells cursor reverse dim letter",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u001b[7m\u001b[2mT\u001b[27mry\u001b[22m"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "T",
+      true,
+      true
+     ],
+     [
+      "r",
+      true,
+      false
+     ],
+     [
+      "y",
+      true,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells cursor reverse letter alone",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u001b[7mT\u001b[27m"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "T",
+      false,
+      true
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells cursor reverse letter then plain",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u001b[7mT\u001b[27mry"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "T",
+      false,
+      true
+     ],
+     [
+      "r",
+      false,
+      false
+     ],
+     [
+      "y",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells cursor at end of draft",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> hi\u001b[7m \u001b[27m"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "h",
+      false,
+      false
+     ],
+     [
+      "i",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      true
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells menu line",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "❯ 1. Yes\n  2. No"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "❯",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "1",
+      false,
+      false
+     ],
+     [
+      ".",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "Y",
+      false,
+      false
+     ],
+     [
+      "e",
+      false,
+      false
+     ],
+     [
+      "s",
+      false,
+      false
+     ]
+    ],
+    [
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "2",
+      false,
+      false
+     ],
+     [
+      ".",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "N",
+      false,
+      false
+     ],
+     [
+      "o",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells menu then prompt below",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "❯ 1. Yes\n> "
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "❯",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "1",
+      false,
+      false
+     ],
+     [
+      ".",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "Y",
+      false,
+      false
+     ],
+     [
+      "e",
+      false,
+      false
+     ],
+     [
+      "s",
+      false,
+      false
+     ]
+    ],
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells prompt then text below",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \nsome output"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ],
+    [
+     [
+      "s",
+      false,
+      false
+     ],
+     [
+      "o",
+      false,
+      false
+     ],
+     [
+      "m",
+      false,
+      false
+     ],
+     [
+      "e",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "o",
+      false,
+      false
+     ],
+     [
+      "u",
+      false,
+      false
+     ],
+     [
+      "t",
+      false,
+      false
+     ],
+     [
+      "p",
+      false,
+      false
+     ],
+     [
+      "u",
+      false,
+      false
+     ],
+     [
+      "t",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells prompt above draft prompt",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \n> draft"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ],
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "d",
+      false,
+      false
+     ],
+     [
+      "r",
+      false,
+      false
+     ],
+     [
+      "a",
+      false,
+      false
+     ],
+     [
+      "f",
+      false,
+      false
+     ],
+     [
+      "t",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells draft above empty prompt",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> draft\n> "
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "d",
+      false,
+      false
+     ],
+     [
+      "r",
+      false,
+      false
+     ],
+     [
+      "a",
+      false,
+      false
+     ],
+     [
+      "f",
+      false,
+      false
+     ],
+     [
+      "t",
+      false,
+      false
+     ]
+    ],
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells no prompt",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "Welcome to Claude\nok"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "W",
+      false,
+      false
+     ],
+     [
+      "e",
+      false,
+      false
+     ],
+     [
+      "l",
+      false,
+      false
+     ],
+     [
+      "c",
+      false,
+      false
+     ],
+     [
+      "o",
+      false,
+      false
+     ],
+     [
+      "m",
+      false,
+      false
+     ],
+     [
+      "e",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "t",
+      false,
+      false
+     ],
+     [
+      "o",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "C",
+      false,
+      false
+     ],
+     [
+      "l",
+      false,
+      false
+     ],
+     [
+      "a",
+      false,
+      false
+     ],
+     [
+      "u",
+      false,
+      false
+     ],
+     [
+      "d",
+      false,
+      false
+     ],
+     [
+      "e",
+      false,
+      false
+     ]
+    ],
+    [
+     [
+      "o",
+      false,
+      false
+     ],
+     [
+      "k",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells marker no space",
+   "fn": "remotecontrol._cells",
+   "args": [
+    ">x"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      "x",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells marker tab",
+   "fn": "remotecontrol._cells",
+   "args": [
+    ">\t"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells color codes",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "\u001b[38;5;12m> \u001b[0m"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells truecolor codes",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "\u001b[38;2;1;2;3m> \u001b[48;2;9;9;9m\u001b[2mhint\u001b[0m"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "h",
+      true,
+      false
+     ],
+     [
+      "i",
+      true,
+      false
+     ],
+     [
+      "n",
+      true,
+      false
+     ],
+     [
+      "t",
+      true,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells color code with 2 in params",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "\u001b[38;5;2m> x"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "x",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells color 38;2 with 7",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "\u001b[38;2;7;7;7m> \u001b[0m"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells sgr reset in middle",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u001b[2mhint\u001b[0mx"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "h",
+      true,
+      false
+     ],
+     [
+      "i",
+      true,
+      false
+     ],
+     [
+      "n",
+      true,
+      false
+     ],
+     [
+      "t",
+      true,
+      false
+     ],
+     [
+      "x",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells sgr empty is reset",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u001b[2mhint\u001b[mx"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      "h",
+      true,
+      false
+     ],
+     [
+      "i",
+      true,
+      false
+     ],
+     [
+      "n",
+      true,
+      false
+     ],
+     [
+      "t",
+      true,
+      false
+     ],
+     [
+      "x",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells osc title",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "\u001b]0;title\u0007> "
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells osc st",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "\u001b]8;;http://example.com\u001b\\link\u001b]8;;\u001b\\\n> "
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "l",
+      false,
+      false
+     ],
+     [
+      "i",
+      false,
+      false
+     ],
+     [
+      "n",
+      false,
+      false
+     ],
+     [
+      "k",
+      false,
+      false
+     ]
+    ],
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells cursor move escape",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "\u001b[2J\u001b[H> "
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells two-char escape",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "\u001b=> "
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      "=",
+      false,
+      false
+     ],
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells lone escape at end",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u001b"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells control chars dropped",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \u0007\b"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells carriage return",
+   "fn": "remotecontrol._cells",
+   "args": [
+    "> \r"
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "_cells trailing spaces",
+   "fn": "remotecontrol._cells",
+   "args": [
+    ">      "
+   ],
+   "kwargs": {},
+   "result": [
+    [
+     [
+      ">",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ],
+     [
+      " ",
+      false,
+      false
+     ]
+    ]
+   ]
+  }
+ ]
+}

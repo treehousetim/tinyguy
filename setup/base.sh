@@ -14,15 +14,17 @@
 #   --check         report only; change nothing.
 #
 # What it does, in order:
-#   1. packages: Debian basics, plus the Docker, GitHub CLI and Tailscale apt repos, and
-#      the coding agents turned on in [agents] that are installed for the whole machine
+#   1. packages: Debian basics (Go among them: Tiny Guy's program is built on the machine),
+#      plus the Docker, GitHub CLI and Tailscale apt repos; bin/tinyguy built from this
+#      checkout (setup/build-tinyguy.sh); the coding agents turned on in [agents] that are
+#      installed for the whole machine
 #   2. network: Wi-Fi power saving off (it caused 100-280 ms pings and dropouts);
 #      every onboard Ethernet port set to DHCP (preferred over Wi-Fi when plugged in)
 #   3. SSH: no RSA anywhere, keys only, MaxAuthTries 3, root + the admin user (with their own
 #      ~/.ssh/authorized_keys). People with keys are let in by 30-tinyguy-people.conf, which
-#      the account helper writes (lib/tinyguy/sshkeys.py) and this script leaves alone.
+#      the account helper writes (internal/sshkeys) and this script leaves alone.
 #   4. kernel/network hardening (sysctl), automatic security updates, disk health (smartd);
-#      safe restarts into a new kernel (lib/tinyguy/reboot.py: GRUB's saved entry, a kernel
+#      safe restarts into a new kernel (internal/reboot: GRUB's saved entry, a kernel
 #      tried for one start, panic=10, the hardware watchdog when there is one, the units)
 #   5. the admin user: sudo + docker groups, Claude Code at ~/.local/bin/claude (while it's on)
 #   6. firmware: refresh, list or (--firmware) install updates
@@ -42,6 +44,8 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 FILES=$HERE/files
+# Tiny Guy's program, when this script runs from a checkout (setup/build-tinyguy.sh builds it).
+TG=$HERE/../bin/tinyguy
 ADMIN=; FIRMWARE=0; CHECK=0; EXITNODE=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -102,9 +106,11 @@ apt_repo() { # apt_repo <name> <key url> <keyring path> <list line> <key fingerp
 # ------------------------------------------------------------------ 1
 step "Packages"
 # uidmap + slirp4netns: rootless Docker, one per person; acl: letting
-# a copy's containers write into it (lib/tinyguy/provision.py, serve); sbsigntool: sbverify,
-# a kernel's signature checked before a restart with Secure Boot on (lib/tinyguy/reboot.py)
-PKGS=(sudo curl ca-certificates gpg git openssh-server tmux iw python3 unattended-upgrades smartmontools fwupd ufw msmtp-mta bsd-mailx dnsutils uidmap slirp4netns acl sbsigntool
+# a copy's containers write into it (internal/helper/sites, serve); sbsigntool: sbverify,
+# a kernel's signature checked before a restart with Secure Boot on (internal/reboot);
+# golang-go: builds bin/tinyguy (setup/build-tinyguy.sh); python3: plugins' programs (the
+# plugin API, lib/tinyguy/pluginapi.py)
+PKGS=(sudo curl ca-certificates gpg git golang-go openssh-server tmux iw python3 unattended-upgrades smartmontools fwupd ufw msmtp-mta bsd-mailx dnsutils uidmap slirp4netns acl sbsigntool
       cups cups-client cups-ipp-utils cups-filters avahi-daemon avahi-utils sane-utils sane-airscan)   # printers and scanners (docs/PRINTERS.md)
 missing=(); for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
 if [ ${#missing[@]} = 0 ]; then ok "base packages"
@@ -150,17 +156,28 @@ if node --version 2>/dev/null | grep -q '^v2[2-9]'; then
   elif [ $CHECK = 1 ]; then note "would enable corepack (pnpm, yarn)"
   else corepack enable && did "corepack enabled: pnpm, yarn"; fi
 fi
+# Tiny Guy's program, built from this checkout before the steps below use it. An upgrade
+# from a release before it reaches here with none built.
+if [ -f "$HERE/../go.mod" ] && [ -d "$HERE/../cmd/tinyguy" ]; then
+  build_args=(); [ $CHECK = 1 ] && build_args=(--check)
+  if out=$(bash "$HERE/build-tinyguy.sh" "${build_args[@]}" 2>&1); then
+    case $out in ok\ *) ok "${out#ok }" ;; would\ *) note "$out" ;; *) did "$out" ;; esac
+  else
+    note "NOT OK: ${out//$'\n'/; }"
+  fi
+fi
+
 # Coding agents for the whole machine ([agents] in /etc/tinyguy/config.toml): Codex CLI
-# from npm, at the version pinned in lib/tinyguy/agents.py or the one an admin chose with
+# from npm, at the version pinned in internal/agents or the one an admin chose with
 # the Agents tab's Update ([agents] codex_version), whichever is newer; removed when it is
 # turned off. (Grok Build and Antigravity CLI are installed per person, by the agents job
 # the account helper starts.) When an upgrade asked for that job (migration 0002, when the
 # config has Gemini CLI on, read as agy), it starts here, after the machine-wide ones. The
 # npm package of Gemini CLI, which earlier releases installed, is removed here whenever it is
 # there (agents.RETIRED_NPM).
-if [ -f /etc/tinyguy/config.toml ] && command -v npm >/dev/null; then
+if [ -f /etc/tinyguy/config.toml ] && [ -x "$TG" ] && command -v npm >/dev/null; then
   agent_args=(); [ $CHECK = 1 ] && agent_args=(--check)
-  if out=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$HERE/../lib" python3 -m tinyguy.agents machine "${agent_args[@]}" 2>&1); then
+  if out=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml "$TG" agents machine "${agent_args[@]}" 2>&1); then
     while IFS= read -r line; do
       case $line in ok\ *) ok "${line#ok }" ;; would\ *) note "$line" ;; *) did "$line" ;; esac
     done <<<"$out"
@@ -168,9 +185,9 @@ if [ -f /etc/tinyguy/config.toml ] && command -v npm >/dev/null; then
     note "NOT OK: coding agents: ${out//$'\n'/; }"
   fi
 fi
-if [ -f /etc/tinyguy/config.toml ]; then
+if [ -f /etc/tinyguy/config.toml ] && [ -x "$TG" ]; then
   agent_args=(); [ $CHECK = 1 ] && agent_args=(--check)
-  if out=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$HERE/../lib" python3 -m tinyguy.agentjob start-pending "${agent_args[@]}" 2>&1); then
+  if out=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml "$TG" agentjob start-pending "${agent_args[@]}" 2>&1); then
     while IFS= read -r line; do
       case $line in '') ;; would\ *) note "$line" ;; *) did "$line" ;; esac
     done <<<"$out"
@@ -299,10 +316,10 @@ done
 step "Restarts into a new kernel"
 # GRUB boots a saved entry and tries a new kernel for one start; panic=10; the hardware
 # watchdog when the machine has one; the check after a restart and the [reboot] schedule
-# (lib/tinyguy/reboot.py). A machine without GRUB (a container) gets a note.
-if [ -f "$HERE/../lib/tinyguy/reboot.py" ]; then
+# (internal/reboot). A machine without GRUB (a container) gets a note.
+if [ -x "$TG" ]; then
   rbargs=(setup); [ $CHECK = 1 ] && rbargs+=(--check)
-  if out=$(PYTHONPATH="$HERE/../lib" python3 -m tinyguy.reboot "${rbargs[@]}" 2>&1); then
+  if out=$("$TG" reboot "${rbargs[@]}" 2>&1); then
     while IFS= read -r line; do
       case $line in
         '') ;;
@@ -315,17 +332,17 @@ if [ -f "$HERE/../lib/tinyguy/reboot.py" ]; then
   else
     note "NOT OK: restarts: ${out//$'\n'/; }"
   fi
-else note "no lib/ next to setup/: restarts are set up by the next run of base.sh from a checkout"; fi
+else note "no bin/tinyguy next to setup/: restarts are set up by the next run of base.sh from a checkout"; fi
 
 step "Mail"
 # The system side (msmtp to Resend, root's mail to the admins, failure alerts) once
-# `dev mail setup` has stored the sending key; see lib/tinyguy/mail.py.
-if [ -f "$HERE/../lib/tinyguy/mail.py" ]; then
+# `dev mail setup` has stored the sending key; see internal/mail.
+if [ -x "$TG" ]; then
   mailargs=(apply); [ $CHECK = 1 ] && mailargs+=(--check)
-  out=$(PYTHONPATH="$HERE/../lib" python3 -m tinyguy.mail "${mailargs[@]}" 2>&1) || true
+  out=$("$TG" mail "${mailargs[@]}" 2>&1) || true
   printf '%s\n' "$out"
   grep -q "wrote\|enabled" <<<"$out" && CHANGED=1
-else note "no lib/ next to setup/: mail is set up by install.sh"; fi
+else note "no bin/tinyguy next to setup/: mail is set up by install.sh"; fi
 
 step "Printing"
 # CUPS and SANE come with the packages above (docs/PRINTERS.md). Printers are added on the
@@ -348,8 +365,9 @@ AH=$(getent passwd "$ADMIN" | cut -d: -f6)
 # Claude Code for the machine account while it's turned on ([agents] claude, on unless
 # `claude = false`; a config that doesn't load yet counts as on). Turned off, a copy already
 # there is left as it is.
-claude_on=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$HERE/../lib" python3 -c \
-  'from tinyguy import config; print("off" if not config.load().agents.claude else "on")' 2>/dev/null || echo on)
+claude_on=on; rc=0
+TINYGUY_CONFIG=/etc/tinyguy/config.toml "$TG" __agent-on claude 2>/dev/null || rc=$?
+if [ $rc = 1 ]; then claude_on=off; fi
 if [ "$claude_on" = off ]; then ok "Claude Code is turned off ([agents] claude = false): not installed for $ADMIN"
 elif [ -x "$AH/.local/bin/claude" ]; then ok "Claude Code $(su - "$ADMIN" -c '~/.local/bin/claude --version' 2>/dev/null | head -1)"
 elif [ $CHECK = 1 ]; then note "would install Claude Code for $ADMIN"

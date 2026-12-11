@@ -1,6 +1,7 @@
 #!/bin/bash
 # SSH for people with a real sshd, in a throwaway Debian 13 container (systemd inside): install
-# Tiny Guy from this working tree, then, through the account helper (in-process, as root):
+# Tiny Guy from this working tree, then, through the account helper (in-process, as root: the
+# tests/container/tgtest program, built for the container):
 #   1. the machine account and root log in with their own ~/.ssh/authorized_keys;
 #   2. pat adds a key; while SSH for people is off, pat can't log in;
 #   3. on: pat logs in with that key; sam (an active person without a key) can't; a key in pat's
@@ -30,6 +31,10 @@ git -C "$WORK/core" init -q -b main
 git -C "$WORK/core" add -A
 git -C "$WORK/core" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "ssh test"
 git -C "$WORK/core" tag v0.18.0
+# The account helper's operations, in-process, as the dashboard asks for them (tgtest helper),
+# built here for the container's Linux; it sits in /src, next to the committed tree.
+GOOS=linux GOARCH=$(docker version -f '{{.Server.Arch}}') CGO_ENABLED=0 \
+  go -C "$HERE" build -tags containertest -o "$WORK/core/tgtest" ./tests/container/tgtest
 
 docker build -q -t tg-installer-test -f - "$HERE/tests/container" >/dev/null <<'DOCKER'
 FROM debian:trixie
@@ -79,34 +84,11 @@ echo "pat:a-password-1234" | chpasswd
 for p in pat sam; do install -d -m 700 -o "$p" -g "$p" "/home/$p/.ssh"; done
 cat pat-own.pub > /home/pat/.ssh/authorized_keys; chown pat:pat /home/pat/.ssh/authorized_keys
 cat sam-own.pub > /home/sam/.ssh/authorized_keys; chown sam:sam /home/sam/.ssh/authorized_keys
-cd /home/tinyguy/tinyguy && PYTHONPATH=lib python3 - <<"PY"
-from tinyguy import users as usr
-reg = usr.Registry.load()
-for login, unix, role in (("admin@example.com", "admin1", "admin"), ("pat@example.com", "pat", "member"),
-                          ("sam@example.com", "sam", "member"), ("dee@example.com", "dee", "member")):
-    if not reg.by_login(login):
-        reg.users.append(usr.User(login=login, unix=unix, role=role, status="active"))
-reg.save()
-PY'
+/src/tgtest users admin@example.com=admin1=admin pat@example.com=pat=member sam@example.com=sam=member dee@example.com=dee=member'
 
-# The helper's operations, as the dashboard asks for them (in-process, as root).
-cat > "$WORK/core/helper.py" <<'PY'
-import json, sys
-sys.path.insert(0, "/home/tinyguy/tinyguy/lib")
-from tinyguy import provision
-op, who, *rest = sys.argv[1:]
-req = {"op": op, **json.loads(rest[0] if rest else "{}")}
-if who.startswith("admin:"):
-    req.update(actor=who[6:], role="admin")
-else:
-    req["login"] = who
-try:
-    r = provision.Helper().handle(req)
-except provision.Refused as e:
-    r = {"ok": False, "error": str(e)}
-print(json.dumps(r))
-PY
-helper() { docker exec "$NAME" python3 /src/helper.py "$@"; }
+# The helper's operations, as the dashboard asks for them (in-process, as root):
+# helper <op> <login, or admin:<login>> [<json>]
+helper() { docker exec "$NAME" /src/tgtest helper "$@"; }
 # can <user> <key>: 0 when that key logs in as that user and runs `id -un`
 can() { x "ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   -o LogLevel=ERROR -o ConnectTimeout=5 -i /keys/$2 $1@127.0.0.1 id -un 2>/dev/null" | grep -qx "$1"; }

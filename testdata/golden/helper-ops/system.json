@@ -1,0 +1,1765 @@
+{
+ "module": "tinyguy.provision",
+ "group": "system",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "cleanup_get/anon/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_get",
+   "args": [
+    {
+     "op": "cleanup_get"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_get/member/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_get",
+   "args": [
+    {
+     "op": "cleanup_get",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_get/admin/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_get",
+   "args": [
+    {
+     "op": "cleanup_get",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "on": false,
+    "grace_days": 7,
+    "default_grace_days": 7,
+    "max_grace_days": 365,
+    "changed_by": "",
+    "changed_at": 0,
+    "waiting": [],
+    "last": {}
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_get/invited/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_get",
+   "args": [
+    {
+     "op": "cleanup_get",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_get/stranger/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_get",
+   "args": [
+    {
+     "op": "cleanup_get",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_run/anon/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "scheduled": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_run/anon/scheduled=true",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "scheduled": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "only the daily cleanup timer starts a scheduled run"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_run/member/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "scheduled": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_run/member/scheduled=true",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "scheduled": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "only the daily cleanup timer starts a scheduled run"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_run/admin/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "scheduled": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "report": {
+     "started": 1765000000,
+     "by": "alice@example.com",
+     "scheduled": false,
+     "on": false,
+     "grace_days": 7,
+     "removed": [],
+     "kept": [],
+     "waiting": [],
+     "leftovers": [],
+     "catalog": [],
+     "errors": [],
+     "finished": 1765000000
+    }
+   },
+   "files_changed": {
+    "cleanup-last.json": "{\n \"by\": \"alice@example.com\",\n \"catalog\": [],\n \"errors\": [],\n \"finished\": 1765000000,\n \"grace_days\": 7,\n \"kept\": [],\n \"leftovers\": [],\n \"on\": false,\n \"removed\": [],\n \"scheduled\": false,\n \"started\": 1765000000,\n \"waiting\": []\n}\n"
+   }
+  },
+  {
+   "name": "cleanup_run/admin/scheduled=true",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "scheduled": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "only the daily cleanup timer starts a scheduled run"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_run/invited/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "scheduled": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_run/invited/scheduled=true",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "scheduled": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "only the daily cleanup timer starts a scheduled run"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_run/stranger/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "scheduled": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_run/stranger/scheduled=true",
+   "fn": "Helper.handle",
+   "op": "cleanup_run",
+   "args": [
+    {
+     "op": "cleanup_run",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "scheduled": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "only the daily cleanup timer starts a scheduled run"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_settings/anon/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_settings",
+   "args": [
+    {
+     "op": "cleanup_settings",
+     "grace_days": 7,
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_settings/member/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_settings",
+   "args": [
+    {
+     "op": "cleanup_settings",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "grace_days": 7,
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_settings/admin/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_settings",
+   "args": [
+    {
+     "op": "cleanup_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "grace_days": 7,
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "on": true,
+    "grace_days": 7
+   },
+   "files_changed": {
+    "cleanup.json": "{\n \"changed_at\": 1765000000,\n \"changed_by\": \"alice@example.com\",\n \"grace_days\": 7,\n \"on\": true,\n \"version\": 1\n}\n"
+   }
+  },
+  {
+   "name": "cleanup_settings/admin/grace_days=0",
+   "fn": "Helper.handle",
+   "op": "cleanup_settings",
+   "args": [
+    {
+     "op": "cleanup_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "grace_days": 0,
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the grace period is 1 to 365 days"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_settings/admin/on=false",
+   "fn": "Helper.handle",
+   "op": "cleanup_settings",
+   "args": [
+    {
+     "op": "cleanup_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "grace_days": 7,
+     "on": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "on": false,
+    "grace_days": 7
+   },
+   "files_changed": {
+    "cleanup.json": "{\n \"changed_at\": 1765000000,\n \"changed_by\": \"alice@example.com\",\n \"grace_days\": 7,\n \"on\": false,\n \"version\": 1\n}\n"
+   }
+  },
+  {
+   "name": "cleanup_settings/admin/on=\"yes\"",
+   "fn": "Helper.handle",
+   "op": "cleanup_settings",
+   "args": [
+    {
+     "op": "cleanup_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "grace_days": 7,
+     "on": "yes"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "on must be true or false"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_settings/invited/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_settings",
+   "args": [
+    {
+     "op": "cleanup_settings",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "grace_days": 7,
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "cleanup_settings/stranger/base",
+   "fn": "Helper.handle",
+   "op": "cleanup_settings",
+   "args": [
+    {
+     "op": "cleanup_settings",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "grace_days": 7,
+     "on": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_status/anon/base",
+   "fn": "Helper.handle",
+   "op": "mail_status",
+   "args": [
+    {
+     "op": "mail_status"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_status/member/base",
+   "fn": "Helper.handle",
+   "op": "mail_status",
+   "args": [
+    {
+     "op": "mail_status",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_status/admin/base",
+   "fn": "Helper.handle",
+   "op": "mail_status",
+   "args": [
+    {
+     "op": "mail_status",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "configured": false,
+    "mail_domain": "",
+    "from": "",
+    "name": "",
+    "recipients": [
+     "alice@example.com"
+    ],
+    "recipients_from": "admins"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_status/invited/base",
+   "fn": "Helper.handle",
+   "op": "mail_status",
+   "args": [
+    {
+     "op": "mail_status",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_status/stranger/base",
+   "fn": "Helper.handle",
+   "op": "mail_status",
+   "args": [
+    {
+     "op": "mail_status",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_test/anon/base",
+   "fn": "Helper.handle",
+   "op": "mail_test",
+   "args": [
+    {
+     "op": "mail_test"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_test/member/base",
+   "fn": "Helper.handle",
+   "op": "mail_test",
+   "args": [
+    {
+     "op": "mail_test",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_test/admin/base",
+   "fn": "Helper.handle",
+   "op": "mail_test",
+   "args": [
+    {
+     "op": "mail_test",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "this machine doesn't send mail yet; set it up with `dev mail setup` as the machine account"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_test/invited/base",
+   "fn": "Helper.handle",
+   "op": "mail_test",
+   "args": [
+    {
+     "op": "mail_test",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "mail_test/stranger/base",
+   "fn": "Helper.handle",
+   "op": "mail_test",
+   "args": [
+    {
+     "op": "mail_test",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_cancel/anon/base",
+   "fn": "Helper.handle",
+   "op": "reboot_cancel",
+   "args": [
+    {
+     "op": "reboot_cancel",
+     "undo": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_cancel/member/base",
+   "fn": "Helper.handle",
+   "op": "reboot_cancel",
+   "args": [
+    {
+     "op": "reboot_cancel",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "undo": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_cancel/admin/base",
+   "fn": "Helper.handle",
+   "op": "reboot_cancel",
+   "args": [
+    {
+     "op": "reboot_cancel",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "undo": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "note": "the scheduled restart on 2025-12-07 won't happen"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_cancel/admin/undo=true",
+   "fn": "Helper.handle",
+   "op": "reboot_cancel",
+   "args": [
+    {
+     "op": "reboot_cancel",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "undo": true
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "note": "the next scheduled restart will happen"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_cancel/invited/base",
+   "fn": "Helper.handle",
+   "op": "reboot_cancel",
+   "args": [
+    {
+     "op": "reboot_cancel",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "undo": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_cancel/stranger/base",
+   "fn": "Helper.handle",
+   "op": "reboot_cancel",
+   "args": [
+    {
+     "op": "reboot_cancel",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "undo": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_get/anon/base",
+   "fn": "Helper.handle",
+   "op": "reboot_get",
+   "args": [
+    {
+     "op": "reboot_get"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_get/member/base",
+   "fn": "Helper.handle",
+   "op": "reboot_get",
+   "args": [
+    {
+     "op": "reboot_get",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_get/admin/base",
+   "fn": "Helper.handle",
+   "op": "reboot_get",
+   "args": [
+    {
+     "op": "reboot_get",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "running": "6.12.118+deb13-amd64",
+    "kernels": [
+     "6.12.118+deb13-amd64",
+     "6.12.121+deb13-amd64"
+    ],
+    "waiting": "6.12.121+deb13-amd64",
+    "reboot_required": true,
+    "reboot_pkgs": [],
+    "needed": true,
+    "settings": {
+     "auto": true,
+     "day": "any",
+     "time": "04:00"
+    },
+    "on_calendar": "*-*-* 04:00:00",
+    "next_run": 1765080000,
+    "next_date": "2025-12-07",
+    "skip": "",
+    "timezone": "Etc/UTC",
+    "pending": null,
+    "attempt": null,
+    "history": [],
+    "watchdog": {
+     "device": false,
+     "runtime": "",
+     "reboot": "",
+     "ours": false
+    },
+    "panic": {
+     "sysctl": "",
+     "cmdline": false,
+     "ours": false
+    },
+    "grub": {
+     "problems": [],
+     "saved_entry": "gnulinux-advanced-9b2e8f4a-1c3d-4e5f-8a6b-7c8d9e0f1a2b>gnulinux-6.12.118+deb13-amd64-advanced-9b2e8f4a-1c3d-4e5f-8a6b-7c8d9e0f1a2b",
+     "saved_kernel": "6.12.118+deb13-amd64",
+     "secure_boot": false
+    },
+    "checks": [],
+    "updates": [],
+    "working": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_get/invited/base",
+   "fn": "Helper.handle",
+   "op": "reboot_get",
+   "args": [
+    {
+     "op": "reboot_get",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_get/stranger/base",
+   "fn": "Helper.handle",
+   "op": "reboot_get",
+   "args": [
+    {
+     "op": "reboot_get",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_now/anon/base",
+   "fn": "Helper.handle",
+   "op": "reboot_now",
+   "args": [
+    {
+     "op": "reboot_now"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_now/member/base",
+   "fn": "Helper.handle",
+   "op": "reboot_now",
+   "args": [
+    {
+     "op": "reboot_now",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_now/admin/base",
+   "fn": "Helper.handle",
+   "op": "reboot_now",
+   "args": [
+    {
+     "op": "reboot_now",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "at": 1765000060,
+    "kernel": "6.12.121+deb13-amd64",
+    "previous": "6.12.118+deb13-amd64"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_now/invited/base",
+   "fn": "Helper.handle",
+   "op": "reboot_now",
+   "args": [
+    {
+     "op": "reboot_now",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_now/stranger/base",
+   "fn": "Helper.handle",
+   "op": "reboot_now",
+   "args": [
+    {
+     "op": "reboot_now",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_settings/anon/base",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "auto": true,
+     "day": "sun",
+     "time": "03:00"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_settings/member/base",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "auto": true,
+     "day": "sun",
+     "time": "03:00"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_settings/admin/base",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": true,
+     "day": "sun",
+     "time": "03:00"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "auto": true,
+    "day": "sun",
+    "time": "03:00",
+    "on_calendar": "Sun *-*-* 03:00:00",
+    "changed": true,
+    "done": []
+   },
+   "files_changed": {
+    "m.toml": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n\n[reboot]\nauto = true\nday = \"sun\"\ntime = \"03:00\"\n",
+    "m.toml.bak": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n"
+   }
+  },
+  {
+   "name": "reboot_settings/admin/auto=false",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": false,
+     "day": "sun",
+     "time": "03:00"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "auto": false,
+    "day": "sun",
+    "time": "03:00",
+    "on_calendar": "Sun *-*-* 03:00:00",
+    "changed": true,
+    "done": []
+   },
+   "files_changed": {
+    "m.toml": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n\n[reboot]\nauto = false\nday = \"sun\"\ntime = \"03:00\"\n",
+    "m.toml.bak": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n"
+   }
+  },
+  {
+   "name": "reboot_settings/admin/auto=\"x\"",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": "x",
+     "day": "sun",
+     "time": "03:00"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "[reboot] auto must be true or false"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_settings/admin/day=\"mon\"",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": true,
+     "day": "mon",
+     "time": "03:00"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "auto": true,
+    "day": "mon",
+    "time": "03:00",
+    "on_calendar": "Mon *-*-* 03:00:00",
+    "changed": true,
+    "done": []
+   },
+   "files_changed": {
+    "m.toml": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n\n[reboot]\nauto = true\nday = \"mon\"\ntime = \"03:00\"\n",
+    "m.toml.bak": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n"
+   }
+  },
+  {
+   "name": "reboot_settings/admin/day=\"x\"",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": true,
+     "day": "x",
+     "time": "03:00"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "[reboot] day must be one of any, mon, tue, wed, thu, fri, sat, sun"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_settings/admin/time=\"25:00\"",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": true,
+     "day": "sun",
+     "time": "25:00"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "[reboot] time must be a 24-hour time such as \"04:00\""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_settings/invited/base",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "auto": true,
+     "day": "sun",
+     "time": "03:00"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "reboot_settings/stranger/base",
+   "fn": "Helper.handle",
+   "op": "reboot_settings",
+   "args": [
+    {
+     "op": "reboot_settings",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "auto": true,
+     "day": "sun",
+     "time": "03:00"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "system_get/anon/base",
+   "fn": "Helper.handle",
+   "op": "system_get",
+   "args": [
+    {
+     "op": "system_get"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "system_get/member/base",
+   "fn": "Helper.handle",
+   "op": "system_get",
+   "args": [
+    {
+     "op": "system_get",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "system_get/admin/base",
+   "fn": "Helper.handle",
+   "op": "system_get",
+   "args": [
+    {
+     "op": "system_get",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "domain": "example.com",
+    "dashboard": "tinyguy.example.com",
+    "tailnet": "",
+    "config": "<DIR>/m.toml"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "system_get/invited/base",
+   "fn": "Helper.handle",
+   "op": "system_get",
+   "args": [
+    {
+     "op": "system_get",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "system_get/stranger/base",
+   "fn": "Helper.handle",
+   "op": "system_get",
+   "args": [
+    {
+     "op": "system_get",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_check/anon/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_check",
+   "args": [
+    {
+     "op": "upgrade_check"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_check/member/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_check",
+   "args": [
+    {
+     "op": "upgrade_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_check/admin/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_check",
+   "args": [
+    {
+     "op": "upgrade_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_check/invited/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_check",
+   "args": [
+    {
+     "op": "upgrade_check",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_check/stranger/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_check",
+   "args": [
+    {
+     "op": "upgrade_check",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_settings/anon/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_settings",
+   "args": [
+    {
+     "op": "upgrade_settings",
+     "auto": true,
+     "channel": "release"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_settings/member/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_settings",
+   "args": [
+    {
+     "op": "upgrade_settings",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "auto": true,
+     "channel": "release"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_settings/admin/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_settings",
+   "args": [
+    {
+     "op": "upgrade_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": true,
+     "channel": "release"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "channel": "release",
+    "auto": true,
+    "changed": true
+   },
+   "files_changed": {
+    "m.toml": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\nauto = true\n\n[dns]\nprovider = \"digitalocean\"\n",
+    "m.toml.bak": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n"
+   }
+  },
+  {
+   "name": "upgrade_settings/admin/auto=false",
+   "fn": "Helper.handle",
+   "op": "upgrade_settings",
+   "args": [
+    {
+     "op": "upgrade_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": false,
+     "channel": "release"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "channel": "release",
+    "auto": false,
+    "changed": true
+   },
+   "files_changed": {
+    "m.toml": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\nauto = false\n\n[dns]\nprovider = \"digitalocean\"\n",
+    "m.toml.bak": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n"
+   }
+  },
+  {
+   "name": "upgrade_settings/admin/auto=\"x\"",
+   "fn": "Helper.handle",
+   "op": "upgrade_settings",
+   "args": [
+    {
+     "op": "upgrade_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": "x",
+     "channel": "release"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "[upgrade] auto must be true or false"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_settings/admin/channel=\"main\"",
+   "fn": "Helper.handle",
+   "op": "upgrade_settings",
+   "args": [
+    {
+     "op": "upgrade_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": true,
+     "channel": "main"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "channel": "main",
+    "auto": true,
+    "changed": true
+   },
+   "files_changed": {
+    "m.toml": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"main\"\nauto = true\n\n[dns]\nprovider = \"digitalocean\"\n",
+    "m.toml.bak": "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n\n[upgrade]\nchannel = \"release\"\n\n[dns]\nprovider = \"digitalocean\"\n"
+   }
+  },
+  {
+   "name": "upgrade_settings/admin/channel=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "upgrade_settings",
+   "args": [
+    {
+     "op": "upgrade_settings",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "auto": true,
+     "channel": "nope"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "[upgrade] channel must be \"release\" or \"main\""
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_settings/invited/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_settings",
+   "args": [
+    {
+     "op": "upgrade_settings",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "auto": true,
+     "channel": "release"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_settings/stranger/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_settings",
+   "args": [
+    {
+     "op": "upgrade_settings",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "auto": true,
+     "channel": "release"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_start/anon/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_start",
+   "args": [
+    {
+     "op": "upgrade_start",
+     "to": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_start/member/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_start",
+   "args": [
+    {
+     "op": "upgrade_start",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "to": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_start/admin/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_start",
+   "args": [
+    {
+     "op": "upgrade_start",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "to": ""
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_start/admin/to=\"main\"",
+   "fn": "Helper.handle",
+   "op": "upgrade_start",
+   "args": [
+    {
+     "op": "upgrade_start",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "to": "main"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a release (vX.Y.Z)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_start/invited/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_start",
+   "args": [
+    {
+     "op": "upgrade_start",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "to": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "upgrade_start/stranger/base",
+   "fn": "Helper.handle",
+   "op": "upgrade_start",
+   "args": [
+    {
+     "op": "upgrade_start",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "to": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  }
+ ]
+}

@@ -1,0 +1,2306 @@
+{
+ "module": "tinyguy.provision",
+ "group": "catalog",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "catalog/anon/base",
+   "fn": "Helper.handle",
+   "op": "catalog",
+   "args": [
+    {
+     "op": "catalog"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog/member/base",
+   "fn": "Helper.handle",
+   "op": "catalog",
+   "args": [
+    {
+     "op": "catalog",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entries": [
+     {
+      "repo": "example-org/api",
+      "label": "API",
+      "branch": "main",
+      "added_by": "alice@example.com",
+      "added": 1765000000,
+      "read_only": false,
+      "on_list": [
+       "api"
+      ]
+     },
+     {
+      "repo": "example-org/web",
+      "label": "Web app",
+      "branch": "",
+      "added_by": "alice@example.com",
+      "added": 1765000000,
+      "read_only": false,
+      "on_list": [
+       "web"
+      ]
+     }
+    ],
+    "groups": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog/admin/base",
+   "fn": "Helper.handle",
+   "op": "catalog",
+   "args": [
+    {
+     "op": "catalog",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entries": [
+     {
+      "repo": "example-org/api",
+      "label": "API",
+      "branch": "main",
+      "added_by": "alice@example.com",
+      "added": 1765000000,
+      "read_only": false,
+      "on_list": []
+     },
+     {
+      "repo": "example-org/web",
+      "label": "Web app",
+      "branch": "",
+      "added_by": "alice@example.com",
+      "added": 1765000000,
+      "read_only": false,
+      "on_list": []
+     }
+    ],
+    "groups": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog/invited/base",
+   "fn": "Helper.handle",
+   "op": "catalog",
+   "args": [
+    {
+     "op": "catalog",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog/stranger/base",
+   "fn": "Helper.handle",
+   "op": "catalog",
+   "args": [
+    {
+     "op": "catalog",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/anon/base",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/member/base",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/admin/base",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "example-org/web is in the catalog already"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/admin/branch=\"bad..branch\"",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "bad..branch",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'bad..branch' isn't a git branch name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/admin/branch=\"-x\"",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "-x",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'-x' isn't a git branch name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/admin/branch=\"a b\"",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "a b",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'a b' isn't a git branch name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/admin/repo=\"\"",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "give a repository: owner/name, or its GitHub address"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/admin/repo=\"other/app\"",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "other/app"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "other/app",
+     "label": "Web app",
+     "branch": "main",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": true
+    }
+   },
+   "files_changed": {
+    "catalog.d/other__app.toml": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"other/app\"\nlabel = \"Web app\"\nbranch = \"main\"\nadded_by = \"alice@example.com\"\nadded = 1765000000\n"
+   }
+  },
+  {
+   "name": "catalog_add/admin/repo=\"example-org/api\"",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/api"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "example-org/api is in the catalog already"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/invited/base",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_add/stranger/base",
+   "fn": "Helper.handle",
+   "op": "catalog_add",
+   "args": [
+    {
+     "op": "catalog_add",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_admin/anon/base",
+   "fn": "Helper.handle",
+   "op": "catalog_admin",
+   "args": [
+    {
+     "op": "catalog_admin"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_admin/member/base",
+   "fn": "Helper.handle",
+   "op": "catalog_admin",
+   "args": [
+    {
+     "op": "catalog_admin",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_admin/admin/base",
+   "fn": "Helper.handle",
+   "op": "catalog_admin",
+   "args": [
+    {
+     "op": "catalog_admin",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entries": [
+     {
+      "repo": "example-org/api",
+      "label": "API",
+      "branch": "main",
+      "added_by": "alice@example.com",
+      "added": 1765000000,
+      "read_only": false
+     },
+     {
+      "repo": "example-org/web",
+      "label": "Web app",
+      "branch": "",
+      "added_by": "alice@example.com",
+      "added": 1765000000,
+      "read_only": false
+     }
+    ],
+    "groups": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_admin/invited/base",
+   "fn": "Helper.handle",
+   "op": "catalog_admin",
+   "args": [
+    {
+     "op": "catalog_admin",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_admin/stranger/base",
+   "fn": "Helper.handle",
+   "op": "catalog_admin",
+   "args": [
+    {
+     "op": "catalog_admin",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_create/anon/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_create",
+   "args": [
+    {
+     "op": "catalog_group_create",
+     "label": "Web app",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_create/member/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_create",
+   "args": [
+    {
+     "op": "catalog_group_create",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "label": "Web app",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_create/admin/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_create",
+   "args": [
+    {
+     "op": "catalog_group_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "a group needs two or more repositories from the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_create/admin/label=\"\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_create",
+   "args": [
+    {
+     "op": "catalog_group_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "give the group a label: one line, up to 80 characters"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_create/admin/repos=\"x\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_create",
+   "args": [
+    {
+     "op": "catalog_group_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "repos": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "repos must be a list of catalog repositories"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_create/admin/repos=[\"bad repo\"]",
+   "fn": "Helper.handle",
+   "op": "catalog_group_create",
+   "args": [
+    {
+     "op": "catalog_group_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "repos": [
+      "bad repo"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "bad repo isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_create/admin/repos=[\"example-org/web\", \"example-org/api\"]",
+   "fn": "Helper.handle",
+   "op": "catalog_group_create",
+   "args": [
+    {
+     "op": "catalog_group_create",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "repos": [
+      "example-org/web",
+      "example-org/api"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "group": {
+     "name": "web-app",
+     "label": "Web app",
+     "added_by": "alice@example.com",
+     "read_only": false,
+     "repos": [
+      {
+       "repo": "example-org/web",
+       "label": "Web app",
+       "removed": false
+      },
+      {
+       "repo": "example-org/api",
+       "label": "API",
+       "removed": false
+      }
+     ]
+    }
+   },
+   "files_changed": {
+    "catalog-groups.d/web-app.toml": "# Tiny Guy's catalog: a group of repositories worked on together.\nname = \"web-app\"\nlabel = \"Web app\"\nrepos = [\"example-org/web\", \"example-org/api\"]\nadded_by = \"alice@example.com\"\n"
+   }
+  },
+  {
+   "name": "catalog_group_create/invited/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_create",
+   "args": [
+    {
+     "op": "catalog_group_create",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "label": "Web app",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_create/stranger/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_create",
+   "args": [
+    {
+     "op": "catalog_group_create",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "label": "Web app",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/anon/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/member/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/admin/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called web"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/admin/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called "
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/admin/name=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "nope"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called nope"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/admin/name=\"../etc\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "../etc"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called ../etc"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/admin/name=\"team\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "team"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called team"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/admin/name=\"Web App!\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "Web App!"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called Web App!"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/admin/name=5",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": 5
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called 5"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/invited/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_remove/stranger/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_remove",
+   "args": [
+    {
+     "op": "catalog_group_remove",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/anon/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "label": "Web app",
+     "name": "web",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/member/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "label": "Web app",
+     "name": "web",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/admin/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "name": "web",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called web"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/admin/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "name": "",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called "
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/admin/name=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "name": "nope",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called nope"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/admin/name=\"../etc\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "name": "../etc",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called ../etc"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/admin/name=\"team\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "name": "team",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called team"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/admin/name=\"Web App!\"",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "name": "Web App!",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called Web App!"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/admin/name=5",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "label": "Web app",
+     "name": 5,
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called 5"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/invited/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "label": "Web app",
+     "name": "web",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_group_update/stranger/base",
+   "fn": "Helper.handle",
+   "op": "catalog_group_update",
+   "args": [
+    {
+     "op": "catalog_group_update",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "label": "Web app",
+     "name": "web",
+     "repos": [
+      "example-org/web"
+     ]
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_remove/anon/base",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_remove/member/base",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_remove/admin/base",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "example-org/web",
+     "label": "Web app",
+     "branch": "",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": false,
+     "removed_at": 1765000000,
+     "removed_by": "alice@example.com"
+    }
+   },
+   "files_changed": {
+    "catalog.d/example-org__web.toml": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"example-org/web\"\nlabel = \"Web app\"\nadded_by = \"alice@example.com\"\nadded = 1765000000\nremoved_at = 1765000000\nremoved_by = \"alice@example.com\"\n"
+   }
+  },
+  {
+   "name": "catalog_remove/admin/repo=\"\"",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": " isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_remove/admin/repo=\"bad repo\"",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "bad repo"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "bad repo isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_remove/admin/repo=\"other/app\"",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "other/app"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "other/app isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_remove/admin/repo=\"example-org/api\"",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "example-org/api"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "example-org/api",
+     "label": "API",
+     "branch": "main",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": false,
+     "removed_at": 1765000000,
+     "removed_by": "alice@example.com"
+    }
+   },
+   "files_changed": {
+    "catalog.d/example-org__api.toml": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"example-org/api\"\nlabel = \"API\"\nbranch = \"main\"\nadded_by = \"alice@example.com\"\nadded = 1765000000\nremoved_at = 1765000000\nremoved_by = \"alice@example.com\"\n"
+   }
+  },
+  {
+   "name": "catalog_remove/admin/repo=7",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": 7
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "7 isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_remove/invited/base",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_remove/stranger/base",
+   "fn": "Helper.handle",
+   "op": "catalog_remove",
+   "args": [
+    {
+     "op": "catalog_remove",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/anon/base",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/member/base",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/admin/base",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "example-org/web",
+     "label": "Web app",
+     "branch": "main",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": false
+    }
+   },
+   "files_changed": {
+    "catalog.d/example-org__web.toml": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"example-org/web\"\nlabel = \"Web app\"\nbranch = \"main\"\nadded_by = \"alice@example.com\"\nadded = 1765000000\n"
+   }
+  },
+  {
+   "name": "catalog_update/admin/branch=\"\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "example-org/web",
+     "label": "Web app",
+     "branch": "",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": false
+    }
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/admin/branch=\"feature/x\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "feature/x",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "example-org/web",
+     "label": "Web app",
+     "branch": "feature/x",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": false
+    }
+   },
+   "files_changed": {
+    "catalog.d/example-org__web.toml": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"example-org/web\"\nlabel = \"Web app\"\nbranch = \"feature/x\"\nadded_by = \"alice@example.com\"\nadded = 1765000000\n"
+   }
+  },
+  {
+   "name": "catalog_update/admin/branch=\"bad..branch\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "bad..branch",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'bad..branch' isn't a git branch name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/admin/branch=\"-x\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "-x",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'-x' isn't a git branch name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/admin/branch=\"a b\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "a b",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "'a b' isn't a git branch name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/admin/label=\"\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "the label is one line, up to 80 characters"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/admin/label=\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "example-org/web",
+     "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "branch": "main",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": false
+    }
+   },
+   "files_changed": {
+    "catalog.d/example-org__web.toml": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"example-org/web\"\nlabel = \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\nbranch = \"main\"\nadded_by = \"alice@example.com\"\nadded = 1765000000\n"
+   }
+  },
+  {
+   "name": "catalog_update/admin/label=\"Team\\u0001\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Team\u0001",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "example-org/web",
+     "label": "Team",
+     "branch": "main",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": false
+    }
+   },
+   "files_changed": {
+    "catalog.d/example-org__web.toml": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"example-org/web\"\nlabel = \"Team\"\nbranch = \"main\"\nadded_by = \"alice@example.com\"\nadded = 1765000000\n"
+   }
+  },
+  {
+   "name": "catalog_update/admin/label=3",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": 3,
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "example-org/web",
+     "label": "3",
+     "branch": "main",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": false
+    }
+   },
+   "files_changed": {
+    "catalog.d/example-org__web.toml": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"example-org/web\"\nlabel = \"3\"\nbranch = \"main\"\nadded_by = \"alice@example.com\"\nadded = 1765000000\n"
+   }
+  },
+  {
+   "name": "catalog_update/admin/repo=\"\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": " isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/admin/repo=\"bad repo\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "bad repo"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "bad repo isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/admin/repo=\"other/app\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "other/app"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "other/app isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/admin/repo=\"example-org/api\"",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/api"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "entry": {
+     "repo": "example-org/api",
+     "label": "Web app",
+     "branch": "main",
+     "added_by": "alice@example.com",
+     "added": 1765000000,
+     "read_only": false
+    }
+   },
+   "files_changed": {
+    "catalog.d/example-org__api.toml": "# Tiny Guy's catalog: one repository anyone here can add to their list (Settings → Catalog).\nrepo = \"example-org/api\"\nlabel = \"Web app\"\nbranch = \"main\"\nadded_by = \"alice@example.com\"\nadded = 1765000000\n"
+   }
+  },
+  {
+   "name": "catalog_update/admin/repo=7",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": 7
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "7 isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/invited/base",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "catalog_update/stranger/base",
+   "fn": "Helper.handle",
+   "op": "catalog_update",
+   "args": [
+    {
+     "op": "catalog_update",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "branch": "main",
+     "label": "Web app",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/anon/base",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "group": "",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/member/base",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "group": "",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/admin/base",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "group": "",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "pick one or more people"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/admin/group=\"team\"",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "group": "team",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called team"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/admin/group=\"nope\"",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "group": "nope",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no catalog group called nope"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/admin/people=[{\"login\": \"pat@example.com\", \"repos\": [",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "group": "",
+     "people": [
+      {
+       "login": "pat@example.com",
+       "repos": [
+        "example-org/web"
+       ]
+      }
+     ],
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "results": [
+     {
+      "login": "{'login': 'pat@example.com', 'repos': ['example-org/web']}",
+      "ok": false,
+      "error": "not an active person here"
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/admin/repo=\"\"",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "group": "",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": " isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/admin/repo=\"bad repo\"",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "group": "",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": "bad repo"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "bad repo isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/admin/repo=\"other/app\"",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "group": "",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": "other/app"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "other/app isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/admin/repo=7",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "group": "",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": 7
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "7 isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/invited/base",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "group": "",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give/stranger/base",
+   "fn": "Helper.handle",
+   "op": "give",
+   "args": [
+    {
+     "op": "give",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "group": "",
+     "people": {
+      "pat@example.com": [
+       "example-org/web"
+      ]
+     },
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give_people/anon/base",
+   "fn": "Helper.handle",
+   "op": "give_people",
+   "args": [
+    {
+     "op": "give_people"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give_people/member/base",
+   "fn": "Helper.handle",
+   "op": "give_people",
+   "args": [
+    {
+     "op": "give_people",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give_people/admin/base",
+   "fn": "Helper.handle",
+   "op": "give_people",
+   "args": [
+    {
+     "op": "give_people",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": " isn't in the catalog"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give_people/invited/base",
+   "fn": "Helper.handle",
+   "op": "give_people",
+   "args": [
+    {
+     "op": "give_people",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "give_people/stranger/base",
+   "fn": "Helper.handle",
+   "op": "give_people",
+   "args": [
+    {
+     "op": "give_people",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  }
+ ]
+}

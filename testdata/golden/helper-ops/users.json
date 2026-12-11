@@ -1,0 +1,1096 @@
+{
+ "module": "tinyguy.provision",
+ "group": "users",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "docker/anon/base",
+   "fn": "Helper.handle",
+   "op": "docker",
+   "args": [
+    {
+     "op": "docker"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "docker/member/base",
+   "fn": "Helper.handle",
+   "op": "docker",
+   "args": [
+    {
+     "op": "docker",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "note": "Docker ready"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "docker/admin/base",
+   "fn": "Helper.handle",
+   "op": "docker",
+   "args": [
+    {
+     "op": "docker",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "note": "Docker ready"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "docker/invited/base",
+   "fn": "Helper.handle",
+   "op": "docker",
+   "args": [
+    {
+     "op": "docker",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "docker/stranger/base",
+   "fn": "Helper.handle",
+   "op": "docker",
+   "args": [
+    {
+     "op": "docker",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "git/anon/base",
+   "fn": "Helper.handle",
+   "op": "git",
+   "args": [
+    {
+     "op": "git",
+     "email": "pat@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "git/member/base",
+   "fn": "Helper.handle",
+   "op": "git",
+   "args": [
+    {
+     "op": "git",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "email": "pat@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "git/member/email=\"bad\"",
+   "fn": "Helper.handle",
+   "op": "git",
+   "args": [
+    {
+     "op": "git",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "email": "bad",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that doesn't look like an email address"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "git/member/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "git",
+   "args": [
+    {
+     "op": "git",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "email": "pat@example.com",
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "enter your name (up to 80 characters)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "git/admin/base",
+   "fn": "Helper.handle",
+   "op": "git",
+   "args": [
+    {
+     "op": "git",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "email": "pat@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "git/admin/email=\"bad\"",
+   "fn": "Helper.handle",
+   "op": "git",
+   "args": [
+    {
+     "op": "git",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "email": "bad",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that doesn't look like an email address"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "git/admin/name=\"\"",
+   "fn": "Helper.handle",
+   "op": "git",
+   "args": [
+    {
+     "op": "git",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "email": "pat@example.com",
+     "name": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "enter your name (up to 80 characters)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "git/invited/base",
+   "fn": "Helper.handle",
+   "op": "git",
+   "args": [
+    {
+     "op": "git",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "email": "pat@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "git/stranger/base",
+   "fn": "Helper.handle",
+   "op": "git",
+   "args": [
+    {
+     "op": "git",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "email": "pat@example.com",
+     "name": "web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "invite/anon/base",
+   "fn": "Helper.handle",
+   "op": "invite",
+   "args": [
+    {
+     "op": "invite",
+     "admin": false,
+     "email": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "invite/member/base",
+   "fn": "Helper.handle",
+   "op": "invite",
+   "args": [
+    {
+     "op": "invite",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "admin": false,
+     "email": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "invite/admin/base",
+   "fn": "Helper.handle",
+   "op": "invite",
+   "args": [
+    {
+     "op": "invite",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "admin": false,
+     "email": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "alice@example.com is already set up (alice)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "invite/invited/base",
+   "fn": "Helper.handle",
+   "op": "invite",
+   "args": [
+    {
+     "op": "invite",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "admin": false,
+     "email": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "invite/stranger/base",
+   "fn": "Helper.handle",
+   "op": "invite",
+   "args": [
+    {
+     "op": "invite",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "admin": false,
+     "email": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "list/anon/base",
+   "fn": "Helper.handle",
+   "op": "list",
+   "args": [
+    {
+     "op": "list"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "list/member/base",
+   "fn": "Helper.handle",
+   "op": "list",
+   "args": [
+    {
+     "op": "list",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "list/admin/base",
+   "fn": "Helper.handle",
+   "op": "list",
+   "args": [
+    {
+     "op": "list",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "users": [
+     {
+      "login": "alice@example.com",
+      "unix": "alice",
+      "role": "admin",
+      "status": "active",
+      "name": "",
+      "invite_expires": 0,
+      "created": 1765000000
+     },
+     {
+      "login": "pat@example.com",
+      "unix": "pat",
+      "role": "member",
+      "status": "active",
+      "name": "",
+      "invite_expires": 0,
+      "created": 1765000000
+     },
+     {
+      "login": "bob@example.com",
+      "unix": "bob",
+      "role": "member",
+      "status": "active",
+      "name": "",
+      "invite_expires": 0,
+      "created": 1765000000
+     },
+     {
+      "login": "sam@example.com",
+      "unix": "sam",
+      "role": "member",
+      "status": "invited",
+      "name": "",
+      "invite_expires": 0,
+      "created": 1765000000
+     }
+    ],
+    "mail": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "list/invited/base",
+   "fn": "Helper.handle",
+   "op": "list",
+   "args": [
+    {
+     "op": "list",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "list/stranger/base",
+   "fn": "Helper.handle",
+   "op": "list",
+   "args": [
+    {
+     "op": "list",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "my_list/anon/base",
+   "fn": "Helper.handle",
+   "op": "my_list",
+   "args": [
+    {
+     "op": "my_list"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "my_list/member/base",
+   "fn": "Helper.handle",
+   "op": "my_list",
+   "args": [
+    {
+     "op": "my_list",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "version": 1,
+    "account": "pat",
+    "copies": [
+     {
+      "name": "web",
+      "repo": "example-org/web",
+      "branch": "",
+      "label": "Web app",
+      "origin": "",
+      "added": 0
+     },
+     {
+      "name": "api",
+      "repo": "example-org/api",
+      "branch": "",
+      "label": "api",
+      "origin": "",
+      "added": 0
+     }
+    ],
+    "groups": [
+     {
+      "name": "team",
+      "label": "Team",
+      "copies": [
+       "web",
+       "api"
+      ],
+      "catalog": "",
+      "formerly": []
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "my_list/admin/base",
+   "fn": "Helper.handle",
+   "op": "my_list",
+   "args": [
+    {
+     "op": "my_list",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "version": 1,
+    "account": "alice",
+    "copies": [],
+    "groups": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "my_list/invited/base",
+   "fn": "Helper.handle",
+   "op": "my_list",
+   "args": [
+    {
+     "op": "my_list",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "my_list/stranger/base",
+   "fn": "Helper.handle",
+   "op": "my_list",
+   "args": [
+    {
+     "op": "my_list",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "revoke/anon/base",
+   "fn": "Helper.handle",
+   "op": "revoke",
+   "args": [
+    {
+     "op": "revoke"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "revoke/member/base",
+   "fn": "Helper.handle",
+   "op": "revoke",
+   "args": [
+    {
+     "op": "revoke",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "revoke/admin/base",
+   "fn": "Helper.handle",
+   "op": "revoke",
+   "args": [
+    {
+     "op": "revoke",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "that's the last admin; make someone else admin first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "revoke/invited/base",
+   "fn": "Helper.handle",
+   "op": "revoke",
+   "args": [
+    {
+     "op": "revoke",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "revoke/stranger/base",
+   "fn": "Helper.handle",
+   "op": "revoke",
+   "args": [
+    {
+     "op": "revoke",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "set_role/anon/base",
+   "fn": "Helper.handle",
+   "op": "set_role",
+   "args": [
+    {
+     "op": "set_role",
+     "new_role": "admin"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "set_role/member/base",
+   "fn": "Helper.handle",
+   "op": "set_role",
+   "args": [
+    {
+     "op": "set_role",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "new_role": "admin"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "set_role/admin/base",
+   "fn": "Helper.handle",
+   "op": "set_role",
+   "args": [
+    {
+     "op": "set_role",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "new_role": "admin"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "set_role/admin/new_role=\"member\"",
+   "fn": "Helper.handle",
+   "op": "set_role",
+   "args": [
+    {
+     "op": "set_role",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "new_role": "member"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "that's the last admin; make someone else admin first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "set_role/admin/new_role=\"x\"",
+   "fn": "Helper.handle",
+   "op": "set_role",
+   "args": [
+    {
+     "op": "set_role",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "new_role": "x"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "role must be one of admin, member"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "set_role/invited/base",
+   "fn": "Helper.handle",
+   "op": "set_role",
+   "args": [
+    {
+     "op": "set_role",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "new_role": "admin"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "set_role/stranger/base",
+   "fn": "Helper.handle",
+   "op": "set_role",
+   "args": [
+    {
+     "op": "set_role",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "new_role": "admin"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "admins only"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "status/anon/base",
+   "fn": "Helper.handle",
+   "op": "status",
+   "args": [
+    {
+     "op": "status"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "not on this machine's user list"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "status/member/base",
+   "fn": "Helper.handle",
+   "op": "status",
+   "args": [
+    {
+     "op": "status",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "login": "pat@example.com",
+    "account": "pat",
+    "role": "member",
+    "status": "active",
+    "dashboard": "tinyguy.example.com",
+    "repos": [
+     "example-org/api",
+     "example-org/web"
+    ],
+    "steps": {
+     "account": false,
+     "git": false,
+     "github": false,
+     "claude": false
+    }
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "status/admin/base",
+   "fn": "Helper.handle",
+   "op": "status",
+   "args": [
+    {
+     "op": "status",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "login": "alice@example.com",
+    "account": "alice",
+    "role": "admin",
+    "status": "active",
+    "dashboard": "tinyguy.example.com",
+    "repos": [
+     "example-org/api",
+     "example-org/web"
+    ],
+    "steps": {
+     "account": false,
+     "git": false,
+     "github": false,
+     "claude": false
+    }
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "status/invited/base",
+   "fn": "Helper.handle",
+   "op": "status",
+   "args": [
+    {
+     "op": "status",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "login": "sam@example.com",
+    "account": "sam",
+    "role": "member",
+    "status": "invited",
+    "dashboard": "tinyguy.example.com",
+    "repos": [
+     "example-org/api",
+     "example-org/web"
+    ],
+    "steps": {
+     "account": false,
+     "git": false,
+     "github": false,
+     "claude": false
+    }
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "status/stranger/base",
+   "fn": "Helper.handle",
+   "op": "status",
+   "args": [
+    {
+     "op": "status",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "not on this machine's user list"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "welcome/anon/base",
+   "fn": "Helper.handle",
+   "op": "welcome",
+   "args": [
+    {
+     "op": "welcome",
+     "code": "wrong"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "there's no open invite for this login"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "welcome/member/base",
+   "fn": "Helper.handle",
+   "op": "welcome",
+   "args": [
+    {
+     "op": "welcome",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "code": "wrong"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "there's no open invite for this login"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "welcome/admin/base",
+   "fn": "Helper.handle",
+   "op": "welcome",
+   "args": [
+    {
+     "op": "welcome",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "code": "wrong"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "there's no open invite for this login"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "welcome/invited/base",
+   "fn": "Helper.handle",
+   "op": "welcome",
+   "args": [
+    {
+     "op": "welcome",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "code": "wrong"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "there's no open invite for this login"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "welcome/stranger/base",
+   "fn": "Helper.handle",
+   "op": "welcome",
+   "args": [
+    {
+     "op": "welcome",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "code": "wrong"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "UsersError",
+    "message": "there's no open invite for this login"
+   },
+   "files_changed": {}
+  }
+ ]
+}

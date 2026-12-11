@@ -1,8 +1,6 @@
 package projects
 
-// The functions other sections call (PORT.md, "Cross-section API"). Until this section is
-// ported they are stubs returning helper.NotPorted; the owner replaces each body, keeping
-// its signature (a change is reported, not made).
+// The functions other sections call (PORT.md, "Cross-section API").
 
 import (
 	"github.com/treehousetim/tinyguy/internal/helper"
@@ -12,5 +10,17 @@ import (
 // CatalogAdmin is _catalog_admin: the admin asking (on the user list, as an admin, with an
 // account); refused otherwise.
 func CatalogAdmin(h *helper.Helper, req helper.Request) (*users.User, error) {
-	return nil, helper.NotPorted("projects.CatalogAdmin")
+	actor, err := h.Admin(req)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := h.Registry()
+	if err != nil {
+		return nil, err
+	}
+	u := reg.ByLogin(actor)
+	if u == nil || u.Status != "active" || !u.IsAdmin() {
+		return nil, helper.Refused("admins only")
+	}
+	return u, nil
 }

@@ -1,0 +1,3483 @@
+{
+ "module": "tinyguy.pluginstore",
+ "notes": "Git-backed cases use local file:// sources made by Source in record.py (fixed commit dates; commits shown as <COMMIT:label>); TRUSTED_OWNERS includes the account running the recorder except where a case says otherwise. Results that are folders are listing()s: [rel, kind, mode or link target]. Not covered: fetch over https (network), MAX_CACHE and MAX_TAGS limits (need very large sources), git timeouts.",
+ "cases": [
+  {
+   "name": "constants",
+   "fn": "constants",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "COMMIT_RE": "[0-9a-f]{40}(?:[0-9a-f]{24})?",
+    "MAX_FILES": 5000,
+    "MAX_FILE": 10485760,
+    "MAX_TOTAL": 52428800,
+    "MAX_DEPTH": 12,
+    "NAME_PART_RE": "[A-Za-z0-9_+-][A-Za-z0-9._+-]{0,99}|\\.[A-Za-z0-9_][A-Za-z0-9._+-]{0,98}",
+    "GIT_TIMEOUT": 300,
+    "FETCH_TIMEOUT": 120,
+    "MAX_TAGS": 2000,
+    "MAX_CACHE": 104857600
+   }
+  },
+  {
+   "name": "git_env",
+   "fn": "pluginstore.git_env",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "PATH": "/usr/local/bin:/usr/bin:/bin",
+    "HOME": "/nonexistent",
+    "LANG": "C.UTF-8",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_ASKPASS": "/bin/false",
+    "SSH_ASKPASS": "/bin/false",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_ALLOW_PROTOCOL": "https:file",
+    "GIT_PROTOCOL_FROM_USER": "0"
+   }
+  },
+  {
+   "name": "cache_dir 'https://github.com/treehousetim/tinyguy-plugins'",
+   "fn": "pluginstore.cache_dir",
+   "args": [
+    "https://github.com/treehousetim/tinyguy-plugins",
+    "/var/lib/tinyguy/plugin-sources"
+   ],
+   "kwargs": {},
+   "result": "/var/lib/tinyguy/plugin-sources/09f64e272397e683"
+  },
+  {
+   "name": "cache_dir 'file:///srv/plugins'",
+   "fn": "pluginstore.cache_dir",
+   "args": [
+    "file:///srv/plugins",
+    "/var/lib/tinyguy/plugin-sources"
+   ],
+   "kwargs": {},
+   "result": "/var/lib/tinyguy/plugin-sources/e73f094da2e77377"
+  },
+  {
+   "name": "cache_dir ''",
+   "fn": "pluginstore.cache_dir",
+   "args": [
+    "",
+    "/var/lib/tinyguy/plugin-sources"
+   ],
+   "kwargs": {},
+   "result": "/var/lib/tinyguy/plugin-sources/e3b0c44298fc1c14"
+  },
+  {
+   "name": "check_file_source: missing folder",
+   "fn": "pluginstore.check_file_source",
+   "args": [
+    "file://<TMP>/store-6/missing"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "file://<TMP>/store-6/missing: <TMP>/store-6/missing doesn't exist"
+   }
+  },
+  {
+   "name": "check_file_source: a folder others may write",
+   "fn": "pluginstore.check_file_source",
+   "args": [
+    "file://<TMP>/store-6/open"
+   ],
+   "kwargs": {},
+   "setup": {
+    "mode": "0o777"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "file://<TMP>/store-6/open: <TMP>/store-6/open must belong to root and be writable by no one else"
+   }
+  },
+  {
+   "name": "check_file_source: group-writable folder",
+   "fn": "pluginstore.check_file_source",
+   "args": [
+    "file://<TMP>/store-6/gw"
+   ],
+   "kwargs": {},
+   "setup": {
+    "mode": "0o775"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "file://<TMP>/store-6/gw: <TMP>/store-6/gw must belong to root and be writable by no one else"
+   }
+  },
+  {
+   "name": "check_file_source: private folder",
+   "fn": "pluginstore.check_file_source",
+   "args": [
+    "file://<TMP>/store-6/ok"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check_file_source: through a link of an owner's",
+   "fn": "pluginstore.check_file_source",
+   "args": [
+    "file://<TMP>/store-6/link"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "check_file_source: a folder root doesn't own",
+   "fn": "pluginstore.check_file_source",
+   "args": [
+    "file://<TMP>/notroot-7"
+   ],
+   "kwargs": {},
+   "setup": {
+    "TRUSTED_OWNERS": [
+     0
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "file://<TMP>/notroot-7: <FOLDER> must belong to root and be writable by no one else"
+   },
+   "note": "the folder named is the first on the way root doesn't own: machine-dependent above <TMP>; the recorder runs in a per-user temp folder; <FOLDER> stands for it"
+  },
+  {
+   "name": "fetch refused 'ssh://git@example.com/x'",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "ssh://git@example.com/x",
+    "/nonexistent/cache"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'ssh://git@example.com/x' isn't a plugin source address"
+   }
+  },
+  {
+   "name": "fetch refused 'https://example.com/a/../b'",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "https://example.com/a/../b",
+    "/nonexistent/cache"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'https://example.com/a/../b' isn't a plugin source address"
+   }
+  },
+  {
+   "name": "fetch refused 'file:///a/../b'",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "file:///a/../b",
+    "/nonexistent/cache"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'file:///a/../b' isn't a plugin source address"
+   }
+  },
+  {
+   "name": "fetch refused ''",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "",
+    "/nonexistent/cache"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'' isn't a plugin source address"
+   }
+  },
+  {
+   "name": "fetch refused 'ext::sh -c x'",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "ext::sh -c x",
+    "/nonexistent/cache"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'ext::sh -c x' isn't a plugin source address"
+   }
+  },
+  {
+   "name": "fetch refused '--upload-pack=x'",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "--upload-pack=x",
+    "/nonexistent/cache"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'--upload-pack=x' isn't a plugin source address"
+   }
+  },
+  {
+   "name": "fetch refused 'https://example.com/x y'",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "https://example.com/x y",
+    "/nonexistent/cache"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'https://example.com/x y' isn't a plugin source address"
+   }
+  },
+  {
+   "name": "fetch: a file:// source (clone, then the cache's listing)",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "file://<TMP>/git-8/src",
+    "<TMP>/git-8/cache"
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": {
+    "repo": "<TMP>/git-8/cache/<HASH16>",
+    "is_cache_dir": true,
+    "cache_mode": "0o700"
+   }
+  },
+  {
+   "name": "fetch: again (fetch only)",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "file://<TMP>/git-8/src",
+    "<TMP>/git-8/cache"
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": "<TMP>/git-8/cache/<HASH16>"
+  },
+  {
+   "name": "head",
+   "fn": "pluginstore.head",
+   "args": [
+    "<the fetched cache>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": "<COMMIT:src:hello@1.1.0>"
+  },
+  {
+   "name": "tags (annotated followed)",
+   "fn": "pluginstore.tags",
+   "args": [
+    "<the fetched cache>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": {
+    "hello/v1.0.0": "<COMMIT:src:hello@1.0.0>",
+    "hello/v1.1.0": "<COMMIT:src:hello@1.1.0>",
+    "hello/v1.2.0": "<COMMIT:src:hello@1.1.0>",
+    "other": "<COMMIT:src:hello@1.1.0>"
+   }
+  },
+  {
+   "name": "read_file catalog.toml limit=262144 commit=c1",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "<COMMIT:src:hello@1.0.0>",
+    "catalog.toml",
+    262144
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": "[[plugin]]\nid = \"hello\"\nname = \"Hello\"\ndescription = \"A plugin for the tests.\"\npath = \"hello\"\n"
+  },
+  {
+   "name": "read_file hello/plugin.toml limit=262144 commit=c1",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "<COMMIT:src:hello@1.0.0>",
+    "hello/plugin.toml",
+    262144
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+  },
+  {
+   "name": "read_file hello limit=262144 commit=c1",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "<COMMIT:src:hello@1.0.0>",
+    "hello",
+    262144
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "hello isn't a file"
+   }
+  },
+  {
+   "name": "read_file missing.toml limit=262144 commit=c1",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "<COMMIT:src:hello@1.0.0>",
+    "missing.toml",
+    262144
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "git cat-file: fatal: path 'missing.toml' does not exist in '<COMMIT:src:hello@1.0.0>'"
+   }
+  },
+  {
+   "name": "read_file catalog.toml limit=10 commit=c1",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "<COMMIT:src:hello@1.0.0>",
+    "catalog.toml",
+    10
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "catalog.toml is larger than 0 KB"
+   }
+  },
+  {
+   "name": "read_file ../x limit=1024 commit=c1",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "<COMMIT:src:hello@1.0.0>",
+    "../x",
+    1024
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "bad commit or path"
+   }
+  },
+  {
+   "name": "read_file catalog.toml limit=1024 commit=abc",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "abc",
+    "catalog.toml",
+    1024
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "bad commit or path"
+   }
+  },
+  {
+   "name": "read_file catalog.toml limit=1024 commit=0000000000000000000000000000000000000000",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "0000000000000000000000000000000000000000",
+    "catalog.toml",
+    1024
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "git cat-file: fatal: path 'catalog.toml' does not exist in '0000000000000000000000000000000000000000'"
+   }
+  },
+  {
+   "name": "read_file /etc/passwd limit=1024 commit=c1",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "<COMMIT:src:hello@1.0.0>",
+    "/etc/passwd",
+    1024
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "bad commit or path"
+   }
+  },
+  {
+   "name": "read_file hello/plugin.toml limit=1024 commit=c1",
+   "fn": "pluginstore.read_file",
+   "args": [
+    "<the fetched cache>",
+    "<COMMIT:src:hello@1.0.0>",
+    "hello/plugin.toml",
+    1024
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+  },
+  {
+   "name": "pin: first sight",
+   "fn": "pluginstore.pin",
+   "args": [
+    {
+     "pins": {}
+    },
+    "u",
+    "hello",
+    "1.0.0",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "result": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    {
+     "u": {
+      "hello@1.0.0": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    }
+   ]
+  },
+  {
+   "name": "pin: again with another commit",
+   "fn": "pluginstore.pin",
+   "args": [
+    {
+     "pins": {
+      "u": {
+       "hello@1.0.0": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     }
+    },
+    "u",
+    "hello",
+    "1.0.0",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   ],
+   "kwargs": {},
+   "result": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    {
+     "u": {
+      "hello@1.0.0": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    }
+   ]
+  },
+  {
+   "name": "pinned_path: first sight",
+   "fn": "pluginstore.pinned_path",
+   "args": [
+    {
+     "paths": {}
+    },
+    "u",
+    "hello",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": [
+    "hello",
+    {
+     "u": {
+      "hello": "hello"
+     }
+    }
+   ]
+  },
+  {
+   "name": "pinned_path: again with another folder",
+   "fn": "pluginstore.pinned_path",
+   "args": [
+    {
+     "paths": {
+      "u": {
+       "hello": "hello"
+      }
+     }
+    },
+    "u",
+    "hello",
+    "moved"
+   ],
+   "kwargs": {},
+   "result": [
+    "hello",
+    {
+     "u": {
+      "hello": "hello"
+     }
+    }
+   ]
+  },
+  {
+   "name": "scan: first look (pins recorded)",
+   "fn": "pluginstore.scan",
+   "args": [
+    "file://<TMP>/git-8/src",
+    "<the fetched cache>",
+    {
+     "installed": {},
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    },
+    [
+     0,
+     18,
+     0
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": {
+    "scan": {
+     "url": "file://<TMP>/git-8/src",
+     "error": "",
+     "plugins": [
+      {
+       "id": "hello",
+       "name": "Hello",
+       "description": "A plugin for the tests.",
+       "path": "hello",
+       "path_moved": false,
+       "pinned_path": "hello",
+       "versions": [
+        {
+         "version": "1.2.0",
+         "tag": "hello/v1.2.0",
+         "commit": "<COMMIT:src:hello@1.1.0>",
+         "moved": false,
+         "compatible": false,
+         "error": "its plugin.toml says version 1.1.0, its tag 1.2.0",
+         "manifest": null
+        },
+        {
+         "version": "1.1.0",
+         "tag": "hello/v1.1.0",
+         "commit": "<COMMIT:src:hello@1.1.0>",
+         "moved": false,
+         "compatible": true,
+         "error": "",
+         "manifest": {
+          "id": "hello",
+          "name": "Hello",
+          "version": "1.1.0",
+          "description": "A plugin for the tests.",
+          "license": "MIT",
+          "homepage": "https://example.com/hello",
+          "requires": "0.18.0",
+          "plugin_api": 1,
+          "points": [
+           "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+           "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+           "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+           "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+           "Has settings for admins: \"Greeting\", \"Shout\"."
+          ],
+          "commands": [
+           "tg-hello",
+           "tg-hi"
+          ],
+          "admin_actions": [
+           "reset"
+          ],
+          "panels": [
+           {
+            "location": "agent-terminal",
+            "label": "Hello",
+            "page": "panel/index.html",
+            "badge": "badge"
+           }
+          ],
+          "files": {
+           "serve": false,
+           "google_fonts": false
+          },
+          "settings": [
+           {
+            "key": "greeting",
+            "type": "text",
+            "default": "hi",
+            "label": "Greeting",
+            "choices": []
+           },
+           {
+            "key": "loud",
+            "type": "bool",
+            "default": false,
+            "label": "Shout",
+            "choices": []
+           }
+          ]
+         }
+        },
+        {
+         "version": "1.0.0",
+         "tag": "hello/v1.0.0",
+         "commit": "<COMMIT:src:hello@1.0.0>",
+         "moved": false,
+         "compatible": true,
+         "error": "",
+         "manifest": {
+          "id": "hello",
+          "name": "Hello",
+          "version": "1.0.0",
+          "description": "A plugin for the tests.",
+          "license": "MIT",
+          "homepage": "https://example.com/hello",
+          "requires": "0.18.0",
+          "plugin_api": 1,
+          "points": [
+           "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+           "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+           "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+           "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+           "Has settings for admins: \"Greeting\", \"Shout\"."
+          ],
+          "commands": [
+           "tg-hello",
+           "tg-hi"
+          ],
+          "admin_actions": [
+           "reset"
+          ],
+          "panels": [
+           {
+            "location": "agent-terminal",
+            "label": "Hello",
+            "page": "panel/index.html",
+            "badge": "badge"
+           }
+          ],
+          "files": {
+           "serve": false,
+           "google_fonts": false
+          },
+          "settings": [
+           {
+            "key": "greeting",
+            "type": "text",
+            "default": "hi",
+            "label": "Greeting",
+            "choices": []
+           },
+           {
+            "key": "loud",
+            "type": "bool",
+            "default": false,
+            "label": "Shout",
+            "choices": []
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "state": {
+     "installed": {},
+     "settings": {},
+     "pending": {},
+     "pins": {
+      "file://<TMP>/git-8/src": {
+       "hello@1.0.0": "<COMMIT:src:hello@1.0.0>",
+       "hello@1.1.0": "<COMMIT:src:hello@1.1.0>",
+       "hello@1.2.0": "<COMMIT:src:hello@1.1.0>"
+      }
+     },
+     "paths": {
+      "file://<TMP>/git-8/src": {
+       "hello": "hello"
+      }
+     },
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    }
+   }
+  },
+  {
+   "name": "scan: an old Tiny Guy (nothing compatible)",
+   "fn": "pluginstore.scan",
+   "args": [
+    "file://<TMP>/git-8/src",
+    "<the fetched cache>",
+    {
+     "installed": {},
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    },
+    [
+     0,
+     17,
+     0
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": {
+    "url": "file://<TMP>/git-8/src",
+    "error": "",
+    "plugins": [
+     {
+      "id": "hello",
+      "name": "Hello",
+      "description": "A plugin for the tests.",
+      "path": "hello",
+      "path_moved": false,
+      "pinned_path": "hello",
+      "versions": [
+       {
+        "version": "1.2.0",
+        "tag": "hello/v1.2.0",
+        "commit": "<COMMIT:src:hello@1.1.0>",
+        "moved": false,
+        "compatible": false,
+        "error": "its plugin.toml says version 1.1.0, its tag 1.2.0",
+        "manifest": null
+       },
+       {
+        "version": "1.1.0",
+        "tag": "hello/v1.1.0",
+        "commit": "<COMMIT:src:hello@1.1.0>",
+        "moved": false,
+        "compatible": false,
+        "error": "",
+        "manifest": {
+         "id": "hello",
+         "name": "Hello",
+         "version": "1.1.0",
+         "description": "A plugin for the tests.",
+         "license": "MIT",
+         "homepage": "https://example.com/hello",
+         "requires": "0.18.0",
+         "plugin_api": 1,
+         "points": [
+          "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+          "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+          "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+          "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+          "Has settings for admins: \"Greeting\", \"Shout\"."
+         ],
+         "commands": [
+          "tg-hello",
+          "tg-hi"
+         ],
+         "admin_actions": [
+          "reset"
+         ],
+         "panels": [
+          {
+           "location": "agent-terminal",
+           "label": "Hello",
+           "page": "panel/index.html",
+           "badge": "badge"
+          }
+         ],
+         "files": {
+          "serve": false,
+          "google_fonts": false
+         },
+         "settings": [
+          {
+           "key": "greeting",
+           "type": "text",
+           "default": "hi",
+           "label": "Greeting",
+           "choices": []
+          },
+          {
+           "key": "loud",
+           "type": "bool",
+           "default": false,
+           "label": "Shout",
+           "choices": []
+          }
+         ]
+        }
+       },
+       {
+        "version": "1.0.0",
+        "tag": "hello/v1.0.0",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "moved": false,
+        "compatible": false,
+        "error": "",
+        "manifest": {
+         "id": "hello",
+         "name": "Hello",
+         "version": "1.0.0",
+         "description": "A plugin for the tests.",
+         "license": "MIT",
+         "homepage": "https://example.com/hello",
+         "requires": "0.18.0",
+         "plugin_api": 1,
+         "points": [
+          "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+          "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+          "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+          "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+          "Has settings for admins: \"Greeting\", \"Shout\"."
+         ],
+         "commands": [
+          "tg-hello",
+          "tg-hi"
+         ],
+         "admin_actions": [
+          "reset"
+         ],
+         "panels": [
+          {
+           "location": "agent-terminal",
+           "label": "Hello",
+           "page": "panel/index.html",
+           "badge": "badge"
+          }
+         ],
+         "files": {
+          "serve": false,
+          "google_fonts": false
+         },
+         "settings": [
+          {
+           "key": "greeting",
+           "type": "text",
+           "default": "hi",
+           "label": "Greeting",
+           "choices": []
+          },
+          {
+           "key": "loud",
+           "type": "bool",
+           "default": false,
+           "label": "Shout",
+           "choices": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan: a moved tag",
+   "fn": "pluginstore.scan",
+   "args": [
+    "file://<TMP>/git-8/src",
+    "<the fetched cache>",
+    {
+     "pins": {
+      "<url>": {
+       "hello@1.0.0": "ffffffffffffffffffffffffffffffffffffffff"
+      }
+     }
+    },
+    [
+     0,
+     18,
+     0
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": {
+    "url": "file://<TMP>/git-8/src",
+    "error": "",
+    "plugins": [
+     {
+      "id": "hello",
+      "name": "Hello",
+      "description": "A plugin for the tests.",
+      "path": "hello",
+      "path_moved": false,
+      "pinned_path": "hello",
+      "versions": [
+       {
+        "version": "1.2.0",
+        "tag": "hello/v1.2.0",
+        "commit": "<COMMIT:src:hello@1.1.0>",
+        "moved": false,
+        "compatible": false,
+        "error": "its plugin.toml says version 1.1.0, its tag 1.2.0",
+        "manifest": null
+       },
+       {
+        "version": "1.1.0",
+        "tag": "hello/v1.1.0",
+        "commit": "<COMMIT:src:hello@1.1.0>",
+        "moved": false,
+        "compatible": true,
+        "error": "",
+        "manifest": {
+         "id": "hello",
+         "name": "Hello",
+         "version": "1.1.0",
+         "description": "A plugin for the tests.",
+         "license": "MIT",
+         "homepage": "https://example.com/hello",
+         "requires": "0.18.0",
+         "plugin_api": 1,
+         "points": [
+          "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+          "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+          "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+          "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+          "Has settings for admins: \"Greeting\", \"Shout\"."
+         ],
+         "commands": [
+          "tg-hello",
+          "tg-hi"
+         ],
+         "admin_actions": [
+          "reset"
+         ],
+         "panels": [
+          {
+           "location": "agent-terminal",
+           "label": "Hello",
+           "page": "panel/index.html",
+           "badge": "badge"
+          }
+         ],
+         "files": {
+          "serve": false,
+          "google_fonts": false
+         },
+         "settings": [
+          {
+           "key": "greeting",
+           "type": "text",
+           "default": "hi",
+           "label": "Greeting",
+           "choices": []
+          },
+          {
+           "key": "loud",
+           "type": "bool",
+           "default": false,
+           "label": "Shout",
+           "choices": []
+          }
+         ]
+        }
+       },
+       {
+        "version": "1.0.0",
+        "tag": "hello/v1.0.0",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "moved": true,
+        "compatible": true,
+        "error": "",
+        "manifest": {
+         "id": "hello",
+         "name": "Hello",
+         "version": "1.0.0",
+         "description": "A plugin for the tests.",
+         "license": "MIT",
+         "homepage": "https://example.com/hello",
+         "requires": "0.18.0",
+         "plugin_api": 1,
+         "points": [
+          "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+          "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+          "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+          "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+          "Has settings for admins: \"Greeting\", \"Shout\"."
+         ],
+         "commands": [
+          "tg-hello",
+          "tg-hi"
+         ],
+         "admin_actions": [
+          "reset"
+         ],
+         "panels": [
+          {
+           "location": "agent-terminal",
+           "label": "Hello",
+           "page": "panel/index.html",
+           "badge": "badge"
+          }
+         ],
+         "files": {
+          "serve": false,
+          "google_fonts": false
+         },
+         "settings": [
+          {
+           "key": "greeting",
+           "type": "text",
+           "default": "hi",
+           "label": "Greeting",
+           "choices": []
+          },
+          {
+           "key": "loud",
+           "type": "bool",
+           "default": false,
+           "label": "Shout",
+           "choices": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan: a plugin whose folder moved",
+   "fn": "pluginstore.scan",
+   "args": [
+    "file://<TMP>/git-8/src",
+    "<the fetched cache>",
+    {
+     "paths": {
+      "<url>": {
+       "hello": "old-hello"
+      }
+     }
+    },
+    [
+     0,
+     18,
+     0
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": {
+    "url": "file://<TMP>/git-8/src",
+    "error": "",
+    "plugins": [
+     {
+      "id": "hello",
+      "name": "Hello",
+      "description": "A plugin for the tests.",
+      "path": "hello",
+      "path_moved": true,
+      "pinned_path": "old-hello",
+      "versions": [
+       {
+        "version": "1.2.0",
+        "tag": "hello/v1.2.0",
+        "commit": "<COMMIT:src:hello@1.1.0>",
+        "moved": true,
+        "compatible": false,
+        "error": "its plugin.toml says version 1.1.0, its tag 1.2.0",
+        "manifest": null
+       },
+       {
+        "version": "1.1.0",
+        "tag": "hello/v1.1.0",
+        "commit": "<COMMIT:src:hello@1.1.0>",
+        "moved": true,
+        "compatible": true,
+        "error": "",
+        "manifest": {
+         "id": "hello",
+         "name": "Hello",
+         "version": "1.1.0",
+         "description": "A plugin for the tests.",
+         "license": "MIT",
+         "homepage": "https://example.com/hello",
+         "requires": "0.18.0",
+         "plugin_api": 1,
+         "points": [
+          "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+          "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+          "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+          "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+          "Has settings for admins: \"Greeting\", \"Shout\"."
+         ],
+         "commands": [
+          "tg-hello",
+          "tg-hi"
+         ],
+         "admin_actions": [
+          "reset"
+         ],
+         "panels": [
+          {
+           "location": "agent-terminal",
+           "label": "Hello",
+           "page": "panel/index.html",
+           "badge": "badge"
+          }
+         ],
+         "files": {
+          "serve": false,
+          "google_fonts": false
+         },
+         "settings": [
+          {
+           "key": "greeting",
+           "type": "text",
+           "default": "hi",
+           "label": "Greeting",
+           "choices": []
+          },
+          {
+           "key": "loud",
+           "type": "bool",
+           "default": false,
+           "label": "Shout",
+           "choices": []
+          }
+         ]
+        }
+       },
+       {
+        "version": "1.0.0",
+        "tag": "hello/v1.0.0",
+        "commit": "<COMMIT:src:hello@1.0.0>",
+        "moved": true,
+        "compatible": true,
+        "error": "",
+        "manifest": {
+         "id": "hello",
+         "name": "Hello",
+         "version": "1.0.0",
+         "description": "A plugin for the tests.",
+         "license": "MIT",
+         "homepage": "https://example.com/hello",
+         "requires": "0.18.0",
+         "plugin_api": 1,
+         "points": [
+          "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+          "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+          "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+          "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+          "Has settings for admins: \"Greeting\", \"Shout\"."
+         ],
+         "commands": [
+          "tg-hello",
+          "tg-hi"
+         ],
+         "admin_actions": [
+          "reset"
+         ],
+         "panels": [
+          {
+           "location": "agent-terminal",
+           "label": "Hello",
+           "page": "panel/index.html",
+           "badge": "badge"
+          }
+         ],
+         "files": {
+          "serve": false,
+          "google_fonts": false
+         },
+         "settings": [
+          {
+           "key": "greeting",
+           "type": "text",
+           "default": "hi",
+           "label": "Greeting",
+           "choices": []
+          },
+          {
+           "key": "loud",
+           "type": "bool",
+           "default": false,
+           "label": "Shout",
+           "choices": []
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "newest: of the first scan",
+   "fn": "pluginstore.newest",
+   "args": [
+    {
+     "plugin": "the first scan's hello"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": {
+    "version": "1.1.0",
+    "tag": "hello/v1.1.0",
+    "commit": "<COMMIT:src:hello@1.1.0>",
+    "moved": false,
+    "compatible": true,
+    "error": "",
+    "manifest": {
+     "id": "hello",
+     "name": "Hello",
+     "version": "1.1.0",
+     "description": "A plugin for the tests.",
+     "license": "MIT",
+     "homepage": "https://example.com/hello",
+     "requires": "0.18.0",
+     "plugin_api": 1,
+     "points": [
+      "Adds the commands tg-hello, tg-hi for everyone (in /opt/tinyguy/bin, at the end of people's PATH). They run as the person who runs them.",
+      "Adds the skill tinyguy-hello and the command /hello to each turned-on coding agent, in each person's home folder, written as the person.",
+      "Shows the panel \"Hello\" beside each agent terminal: a page in a sandboxed frame.",
+      "Runs its handler (the program handle) as the person using a panel, with what the panel sends, for at most 20 seconds. Actions for admins only: reset.",
+      "Has settings for admins: \"Greeting\", \"Shout\"."
+     ],
+     "commands": [
+      "tg-hello",
+      "tg-hi"
+     ],
+     "admin_actions": [
+      "reset"
+     ],
+     "panels": [
+      {
+       "location": "agent-terminal",
+       "label": "Hello",
+       "page": "panel/index.html",
+       "badge": "badge"
+      }
+     ],
+     "files": {
+      "serve": false,
+      "google_fonts": false
+     },
+     "settings": [
+      {
+       "key": "greeting",
+       "type": "text",
+       "default": "hi",
+       "label": "Greeting",
+       "choices": []
+      },
+      {
+       "key": "loud",
+       "type": "bool",
+       "default": false,
+       "label": "Shout",
+       "choices": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "newest: none",
+   "fn": "pluginstore.newest",
+   "args": [
+    {
+     "versions": []
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "newest: moved first",
+   "fn": "pluginstore.newest",
+   "args": [
+    {
+     "versions": [
+      {
+       "version": "2.0.0",
+       "compatible": true,
+       "moved": true,
+       "error": ""
+      },
+      {
+       "version": "1.0.0",
+       "compatible": true,
+       "moved": false,
+       "error": ""
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "version": "1.0.0",
+    "compatible": true,
+    "moved": false,
+    "error": ""
+   }
+  },
+  {
+   "name": "newest: incompatible",
+   "fn": "pluginstore.newest",
+   "args": [
+    {
+     "versions": [
+      {
+       "version": "1.0.0",
+       "compatible": false,
+       "moved": false,
+       "error": ""
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "newest: error",
+   "fn": "pluginstore.newest",
+   "args": [
+    {
+     "versions": [
+      {
+       "version": "1.0.0",
+       "compatible": true,
+       "moved": false,
+       "error": "x"
+      }
+     ]
+    }
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "scan: versions with errors (tag says 1.0.0, 2.0.0 id other, 3.0.0 bad TOML)",
+   "fn": "pluginstore.scan",
+   "args": [
+    "file://<TMP>/git2-9/bad",
+    "<the fetched cache>",
+    {
+     "installed": {},
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    },
+    [
+     0,
+     18,
+     0
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "2.0.0",
+     "3.0.0"
+    ],
+    "extra_tags": [
+     "hello/vx",
+     "hello/v1.0"
+    ]
+   },
+   "result": {
+    "url": "file://<TMP>/git2-9/bad",
+    "error": "",
+    "plugins": [
+     {
+      "id": "hello",
+      "name": "Hello",
+      "description": "A plugin for the tests.",
+      "path": "hello",
+      "path_moved": false,
+      "pinned_path": "hello",
+      "versions": [
+       {
+        "version": "3.0.0",
+        "tag": "hello/v3.0.0",
+        "commit": "<COMMIT:bad:hello@3.0.0/invalid TOML>",
+        "moved": false,
+        "compatible": false,
+        "error": "plugin.toml isn't valid TOML: Invalid value (at line 1, column 6)",
+        "manifest": null
+       },
+       {
+        "version": "2.0.0",
+        "tag": "hello/v2.0.0",
+        "commit": "<COMMIT:bad:hello@2.0.0/says id other>",
+        "moved": false,
+        "compatible": false,
+        "error": "plugin.toml says id = 'other'; the catalog says 'hello'",
+        "manifest": null
+       },
+       {
+        "version": "1.0.0",
+        "tag": "hello/v1.0.0",
+        "commit": "<COMMIT:bad:hello@1.0.0/says 1.0.1>",
+        "moved": false,
+        "compatible": false,
+        "error": "its plugin.toml says version 1.0.1, its tag 1.0.0",
+        "manifest": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "scan: a bad catalog",
+   "fn": "pluginstore.scan",
+   "args": [
+    "file://<TMP>/git3-10/nocat",
+    "<the fetched cache>",
+    {
+     "installed": {},
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    },
+    [
+     0,
+     18,
+     0
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0"
+    ],
+    "catalog": "[[plugin]]\\nid = 1\\n"
+   },
+   "result": {
+    "url": "file://<TMP>/git3-10/nocat",
+    "error": "catalog.toml: catalog.toml [[plugin]] #1: missing name, description, path",
+    "plugins": []
+   }
+  },
+  {
+   "name": "head: a source with no commits",
+   "fn": "pluginstore.head",
+   "args": [
+    "<the fetched cache>"
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "an empty git repository"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "git rev-parse: ?"
+   }
+  },
+  {
+   "name": "scan: a source with no commits",
+   "fn": "pluginstore.scan",
+   "args": [
+    "file://<TMP>/.../empty",
+    "<the fetched cache>",
+    {
+     "installed": {},
+     "settings": {},
+     "pending": {},
+     "pins": {},
+     "paths": {},
+     "agent_paths": {},
+     "commands": {},
+     "blocked": {}
+    },
+    [
+     0,
+     18,
+     0
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "an empty git repository"
+   },
+   "result": {
+    "url": "file://<TMP>/git4-11/empty",
+    "error": "catalog.toml: git rev-parse: ?",
+    "plugins": []
+   }
+  },
+  {
+   "name": "fetch: not a git repository",
+   "fn": "pluginstore.fetch",
+   "args": [
+    "file://<TMP>/git4-11",
+    "<TMP>/git4-11/cache2"
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a folder that isn't a git repository"
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "git clone: and the repository exists."
+   }
+  },
+  {
+   "name": "install_version 1.0.0",
+   "fn": "pluginstore.install_version",
+   "args": [
+    "<the fetched cache>",
+    {
+     "id": "hello",
+     "name": "Hello",
+     "description": "A plugin for the tests.",
+     "path": "hello"
+    },
+    "1.0.0",
+    "<COMMIT:src:hello@1.0.0>",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": {
+    "manifest_id": "hello",
+    "version": "1.0.0",
+    "dir": "<TMP>/git-8/opt/hello/1.0.0",
+    "listing": [
+     [
+      "hello",
+      "dir",
+      "0o755"
+     ],
+     [
+      "hello/1.0.0",
+      "dir",
+      "0o755"
+     ],
+     [
+      "hello/1.0.0/agent",
+      "dir",
+      "0o755"
+     ],
+     [
+      "hello/1.0.0/agent/hello.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "hello/1.0.0/agent/skill.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "hello/1.0.0/bin",
+      "dir",
+      "0o755"
+     ],
+     [
+      "hello/1.0.0/bin/tg-hello",
+      "file",
+      "0o755"
+     ],
+     [
+      "hello/1.0.0/bin/tg-hi",
+      "file",
+      "0o755"
+     ],
+     [
+      "hello/1.0.0/handle",
+      "file",
+      "0o755"
+     ],
+     [
+      "hello/1.0.0/panel",
+      "dir",
+      "0o755"
+     ],
+     [
+      "hello/1.0.0/panel/index.html",
+      "file",
+      "0o644"
+     ],
+     [
+      "hello/1.0.0/panel/panel.js",
+      "file",
+      "0o644"
+     ],
+     [
+      "hello/1.0.0/plugin.toml",
+      "file",
+      "0o644"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "install_version 1.0.0 again (replaced)",
+   "fn": "pluginstore.install_version",
+   "args": [
+    "<the fetched cache>",
+    {
+     "id": "hello",
+     "name": "Hello",
+     "description": "A plugin for the tests.",
+     "path": "hello"
+    },
+    "1.0.0",
+    "<COMMIT:src:hello@1.0.0>",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "result": [
+    [
+     "hello",
+     "dir",
+     "0o755"
+    ],
+    [
+     "hello/1.0.0",
+     "dir",
+     "0o755"
+    ],
+    [
+     "hello/1.0.0/agent",
+     "dir",
+     "0o755"
+    ],
+    [
+     "hello/1.0.0/agent/hello.md",
+     "file",
+     "0o644"
+    ],
+    [
+     "hello/1.0.0/agent/skill.md",
+     "file",
+     "0o644"
+    ],
+    [
+     "hello/1.0.0/bin",
+     "dir",
+     "0o755"
+    ],
+    [
+     "hello/1.0.0/bin/tg-hello",
+     "file",
+     "0o755"
+    ],
+    [
+     "hello/1.0.0/bin/tg-hi",
+     "file",
+     "0o755"
+    ],
+    [
+     "hello/1.0.0/handle",
+     "file",
+     "0o755"
+    ],
+    [
+     "hello/1.0.0/panel",
+     "dir",
+     "0o755"
+    ],
+    [
+     "hello/1.0.0/panel/index.html",
+     "file",
+     "0o644"
+    ],
+    [
+     "hello/1.0.0/panel/panel.js",
+     "file",
+     "0o644"
+    ],
+    [
+     "hello/1.0.0/plugin.toml",
+     "file",
+     "0o644"
+    ]
+   ]
+  },
+  {
+   "name": "install_version: tag says 1.1.0, asked 1.0.0",
+   "fn": "pluginstore.install_version",
+   "args": [
+    "<the fetched cache>",
+    {
+     "id": "hello",
+     "name": "Hello",
+     "description": "A plugin for the tests.",
+     "path": "hello"
+    },
+    "1.0.0",
+    "<COMMIT:src:hello@1.1.0>",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "source": "a git repository (file://<TMP>/...) with catalog.toml (CATALOG) and hello/ (the manifest built from BASE_M and SOURCE_FILES), tagged hello/v<version>",
+    "releases": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "extra_tags": [
+     "hello/v1.2.0 (annotated, at 1.1.0's commit)",
+     "other (at 1.1.0's commit)"
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "its plugin.toml says version 1.1.0, its tag 1.0.0"
+   }
+  },
+  {
+   "name": "archive: bad commit",
+   "fn": "pluginstore.archive",
+   "args": [
+    "<the fetched cache>",
+    "xyz",
+    "hello",
+    "<TMP>/git-8/opt/z"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "bad commit or path"
+   }
+  },
+  {
+   "name": "archive: bad path",
+   "fn": "pluginstore.archive",
+   "args": [
+    "<the fetched cache>",
+    "<COMMIT:src:hello@1.0.0>",
+    "../x",
+    "<TMP>/git-8/opt/z"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "bad commit or path"
+   }
+  },
+  {
+   "name": "archive: unknown commit",
+   "fn": "pluginstore.archive",
+   "args": [
+    "<the fetched cache>",
+    "0000000000000000000000000000000000000000",
+    "hello",
+    "<TMP>/git-8/opt/zz"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "ReadError",
+    "message": "empty file"
+   }
+  },
+  {
+   "name": "set_current 1.0.0",
+   "fn": "pluginstore.set_current",
+   "args": [
+    "hello",
+    "1.0.0",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "installed": [
+     "1.0.0"
+    ]
+   },
+   "result": [
+    [
+     "1.0.0",
+     "dir",
+     "0o755"
+    ],
+    [
+     "1.0.0/agent",
+     "dir",
+     "0o755"
+    ],
+    [
+     "1.0.0/agent/hello.md",
+     "file",
+     "0o644"
+    ],
+    [
+     "1.0.0/agent/skill.md",
+     "file",
+     "0o644"
+    ],
+    [
+     "1.0.0/bin",
+     "dir",
+     "0o755"
+    ],
+    [
+     "1.0.0/bin/tg-hello",
+     "file",
+     "0o755"
+    ],
+    [
+     "1.0.0/bin/tg-hi",
+     "file",
+     "0o755"
+    ],
+    [
+     "1.0.0/handle",
+     "file",
+     "0o755"
+    ],
+    [
+     "1.0.0/panel",
+     "dir",
+     "0o755"
+    ],
+    [
+     "1.0.0/panel/index.html",
+     "file",
+     "0o644"
+    ],
+    [
+     "1.0.0/panel/panel.js",
+     "file",
+     "0o644"
+    ],
+    [
+     "1.0.0/plugin.toml",
+     "file",
+     "0o644"
+    ],
+    [
+     "current",
+     "link",
+     "1.0.0"
+    ]
+   ]
+  },
+  {
+   "name": "set_current: not installed",
+   "fn": "pluginstore.set_current",
+   "args": [
+    "hello",
+    "9.9.9",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "installed": [
+     "1.0.0"
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "hello 9.9.9 isn't installed"
+   }
+  },
+  {
+   "name": "set_current: bad version",
+   "fn": "pluginstore.set_current",
+   "args": [
+    "hello",
+    "x",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "no such plugin version"
+   }
+  },
+  {
+   "name": "current_version",
+   "fn": "pluginstore.current_version",
+   "args": [
+    "hello",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "current": "-> 1.0.0"
+   },
+   "result": "1.0.0"
+  },
+  {
+   "name": "current_version: none",
+   "fn": "pluginstore.current_version",
+   "args": [
+    "nope",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "current_version: a link that isn't a version",
+   "fn": "pluginstore.current_version",
+   "args": [
+    "odd",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "current": "-> ../elsewhere"
+   },
+   "result": ""
+  },
+  {
+   "name": "current_version: bad id",
+   "fn": "pluginstore.current_version",
+   "args": [
+    "Bad",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "no such plugin version"
+   }
+  },
+  {
+   "name": "remove_version: the current one stays",
+   "fn": "pluginstore.remove_version",
+   "args": [
+    "hello",
+    "1.0.0",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "installed": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "current": "1.0.0"
+   },
+   "result": [
+    "1.0.0",
+    "1.1.0",
+    "current"
+   ]
+  },
+  {
+   "name": "remove_version: another goes",
+   "fn": "pluginstore.remove_version",
+   "args": [
+    "hello",
+    "1.1.0",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "installed": [
+     "1.0.0",
+     "1.1.0"
+    ],
+    "current": "1.0.0"
+   },
+   "result": [
+    "1.0.0",
+    "current"
+   ]
+  },
+  {
+   "name": "remove_version: empty version does nothing",
+   "fn": "pluginstore.remove_version",
+   "args": [
+    "hello",
+    "",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "result": [
+    "1.0.0",
+    "current"
+   ]
+  },
+  {
+   "name": "remove_version: bad version",
+   "fn": "pluginstore.remove_version",
+   "args": [
+    "hello",
+    "../x",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "no such plugin version"
+   }
+  },
+  {
+   "name": "remove_all",
+   "fn": "pluginstore.remove_all",
+   "args": [
+    "hello",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "setup": {
+    "plugins": [
+     "hello",
+     "odd"
+    ]
+   },
+   "result": [
+    "odd",
+    "zz"
+   ]
+  },
+  {
+   "name": "remove_all: bad id",
+   "fn": "pluginstore.remove_all",
+   "args": [
+    "../x",
+    "<TMP>/git-8/opt"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "no such plugin version"
+   }
+  },
+  {
+   "name": "check_tree: good",
+   "fn": "pluginstore.check_tree",
+   "args": [
+    "<TMP>/tree-12/good",
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "tree": [
+     [
+      "agent",
+      "dir",
+      "0o755"
+     ],
+     [
+      "agent/hello.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "agent/skill.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "bin",
+      "dir",
+      "0o755"
+     ],
+     [
+      "bin/tg-hello",
+      "file",
+      "0o755"
+     ],
+     [
+      "bin/tg-hi",
+      "file",
+      "0o755"
+     ],
+     [
+      "handle",
+      "file",
+      "0o755"
+     ],
+     [
+      "panel",
+      "dir",
+      "0o755"
+     ],
+     [
+      "panel/index.html",
+      "file",
+      "0o644"
+     ],
+     [
+      "panel/panel.js",
+      "file",
+      "0o644"
+     ]
+    ]
+   },
+   "result": null
+  },
+  {
+   "name": "check_tree: noexec",
+   "fn": "pluginstore.check_tree",
+   "args": [
+    "<TMP>/tree-12/noexec",
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "tree": [
+     [
+      "agent",
+      "dir",
+      "0o755"
+     ],
+     [
+      "agent/hello.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "agent/skill.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "bin",
+      "dir",
+      "0o755"
+     ],
+     [
+      "bin/tg-hello",
+      "file",
+      "0o755"
+     ],
+     [
+      "bin/tg-hi",
+      "file",
+      "0o644"
+     ],
+     [
+      "handle",
+      "file",
+      "0o755"
+     ],
+     [
+      "panel",
+      "dir",
+      "0o755"
+     ],
+     [
+      "panel/index.html",
+      "file",
+      "0o644"
+     ],
+     [
+      "panel/panel.js",
+      "file",
+      "0o644"
+     ]
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "bin/tg-hi must be executable (git's mode 755)"
+   }
+  },
+  {
+   "name": "check_tree: missing",
+   "fn": "pluginstore.check_tree",
+   "args": [
+    "<TMP>/tree-12/missing",
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "tree": [
+     [
+      "agent",
+      "dir",
+      "0o755"
+     ],
+     [
+      "agent/hello.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "agent/skill.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "bin",
+      "dir",
+      "0o755"
+     ],
+     [
+      "bin/tg-hello",
+      "file",
+      "0o755"
+     ],
+     [
+      "bin/tg-hi",
+      "file",
+      "0o755"
+     ],
+     [
+      "handle",
+      "file",
+      "0o755"
+     ],
+     [
+      "panel",
+      "dir",
+      "0o755"
+     ],
+     [
+      "panel/panel.js",
+      "file",
+      "0o644"
+     ]
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "the manifest names panel/index.html, which isn't in the plugin"
+   }
+  },
+  {
+   "name": "check_tree: linked",
+   "fn": "pluginstore.check_tree",
+   "args": [
+    "<TMP>/tree-12/linked",
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "tree": [
+     [
+      "agent",
+      "dir",
+      "0o755"
+     ],
+     [
+      "agent/hello.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "agent/skill.md",
+      "link",
+      "hello.md"
+     ],
+     [
+      "bin",
+      "dir",
+      "0o755"
+     ],
+     [
+      "bin/tg-hello",
+      "file",
+      "0o755"
+     ],
+     [
+      "bin/tg-hi",
+      "file",
+      "0o755"
+     ],
+     [
+      "handle",
+      "file",
+      "0o755"
+     ],
+     [
+      "panel",
+      "dir",
+      "0o755"
+     ],
+     [
+      "panel/index.html",
+      "file",
+      "0o644"
+     ],
+     [
+      "panel/panel.js",
+      "file",
+      "0o644"
+     ]
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "agent/skill.md isn't a plain file"
+   }
+  },
+  {
+   "name": "check_tree: dirhandle",
+   "fn": "pluginstore.check_tree",
+   "args": [
+    "<TMP>/tree-12/dirhandle",
+    {
+     "manifest_text": "id = \"hello\"\nname = \"Hello\"\nversion = \"1.0.0\"\ndescription = \"A plugin for the tests.\"\nlicense = \"MIT\"\nhomepage = \"https://example.com/hello\"\n\n[requires]\ntinyguy = \">=0.18.0\"\nplugin_api = 1\n\n[commands]\nnames = [\"tg-hello\", \"tg-hi\"]\n\n[[agent_files]]\nkind = \"skill\"\nname = \"tinyguy-hello\"\ndescription = \"Say hello to the other agents.\"\nbody = \"agent/skill.md\"\n\n[[agent_files]]\nkind = \"command\"\nname = \"hello\"\ndescription = \"Say \\\"hello\\\" to an agent\"\nargument_hint = \"<agent>\"\nallowed_commands = [\"tg-hello\"]\nbody = \"agent/hello.md\"\n\n[[panels]]\nlocation = \"agent-terminal\"\nlabel = \"Hello\"\npage = \"panel/index.html\"\nbadge_action = \"badge\"\n\n[handle]\nadmin_actions = [\"reset\"]\n\n[settings]\n\n[settings.greeting]\ntype = \"text\"\ndefault = \"hi\"\nlabel = \"Greeting\"\n\n[settings.loud]\ntype = \"bool\"\ndefault = false\nlabel = \"Shout\"\n"
+    }
+   ],
+   "kwargs": {},
+   "setup": {
+    "tree": [
+     [
+      "agent",
+      "dir",
+      "0o755"
+     ],
+     [
+      "agent/hello.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "agent/skill.md",
+      "file",
+      "0o644"
+     ],
+     [
+      "bin",
+      "dir",
+      "0o755"
+     ],
+     [
+      "bin/tg-hello",
+      "file",
+      "0o755"
+     ],
+     [
+      "bin/tg-hi",
+      "file",
+      "0o755"
+     ],
+     [
+      "handle",
+      "dir",
+      "0o755"
+     ],
+     [
+      "panel",
+      "dir",
+      "0o755"
+     ],
+     [
+      "panel/index.html",
+      "file",
+      "0o644"
+     ],
+     [
+      "panel/panel.js",
+      "file",
+      "0o644"
+     ]
+    ]
+   },
+   "error": {
+    "type": "PluginError",
+    "message": "handle isn't a plain file"
+   }
+  },
+  {
+   "name": "extract: plain files and folders",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/",
+       "kind": "dir"
+      },
+      {
+       "name": "p/bin/",
+       "kind": "dir"
+      },
+      {
+       "name": "p/bin/x",
+       "kind": "file",
+       "data": "#!/bin/sh\n",
+       "mode": "0o775"
+      },
+      {
+       "name": "p/a.txt",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o666"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "result": {
+    "written": [
+     "bin/x",
+     "a.txt"
+    ],
+    "listing": [
+     [
+      "a.txt",
+      "file",
+      "0o644"
+     ],
+     [
+      "bin",
+      "dir",
+      "0o755"
+     ],
+     [
+      "bin/x",
+      "file",
+      "0o755"
+     ]
+    ]
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: files without their folders",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/a/b/c.txt",
+       "kind": "file",
+       "data": "c",
+       "mode": "0o644"
+      },
+      {
+       "name": "p/d",
+       "kind": "file",
+       "data": "d",
+       "mode": "0o700"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "result": {
+    "written": [
+     "a/b/c.txt",
+     "d"
+    ],
+    "listing": [
+     [
+      "a",
+      "dir",
+      "0o755"
+     ],
+     [
+      "a/b",
+      "dir",
+      "0o755"
+     ],
+     [
+      "a/b/c.txt",
+      "file",
+      "0o644"
+     ],
+     [
+      "d",
+      "file",
+      "0o755"
+     ]
+    ]
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: hidden names allowed",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/.well",
+       "kind": "file",
+       "data": "w",
+       "mode": "0o644"
+      },
+      {
+       "name": "p/_x+y-z.1",
+       "kind": "file",
+       "data": "y",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "result": {
+    "written": [
+     ".well",
+     "_x+y-z.1"
+    ],
+    "listing": [
+     [
+      ".well",
+      "file",
+      "0o644"
+     ],
+     [
+      "_x+y-z.1",
+      "file",
+      "0o644"
+     ]
+    ]
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a symbolic link",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/",
+       "kind": "dir"
+      },
+      {
+       "name": "p/l",
+       "kind": "sym",
+       "linkname": "/etc/passwd"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "p/l: only plain files and folders may be in a plugin (no links or other special files)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a hard link",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/a",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      },
+      {
+       "name": "p/l",
+       "kind": "link",
+       "linkname": "p/a"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "p/l: only plain files and folders may be in a plugin (no links or other special files)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a device",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/dev",
+       "kind": "dev"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "p/dev: only plain files and folders may be in a plugin (no links or other special files)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a fifo",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/f",
+       "kind": "fifo"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "p/f: only plain files and folders may be in a plugin (no links or other special files)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: outside the path",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "q/a",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "the archive holds 'q/a', outside p/"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a prefix that isn't the folder",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "pp/a",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "the archive holds 'pp/a', outside p/"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a .. part",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/../x",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'p/../x': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a . part",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/./x",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'p/./x': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: an empty part",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p//x",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'p//x': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a name with a space",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/a b",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'p/a b': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a name with a colon",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/a:b",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'p/a:b': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a name of a lone dot-dash",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/.-x",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'p/.-x': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: too deep",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/d/d/d/d/d/d/d/d/d/d/d/d/d",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'p/d/d/d/d/d/d/d/d/d/d/d/d/d': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: deep enough",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/d/d/d/d/d/d/d/d/d/d/d/d",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "result": {
+    "written": [
+     "d/d/d/d/d/d/d/d/d/d/d/d"
+    ],
+    "listing": [
+     [
+      "d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d/d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d/d/d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d/d/d/d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d/d/d/d/d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d/d/d/d/d/d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d/d/d/d/d/d/d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d/d/d/d/d/d/d/d/d",
+      "dir",
+      "0o755"
+     ],
+     [
+      "d/d/d/d/d/d/d/d/d/d/d/d",
+      "file",
+      "0o644"
+     ]
+    ]
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a file too large",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/big",
+       "kind": "file",
+       "data": {
+        "repeat": "x",
+        "size": 10485761
+       },
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "the plugin has too many or too large files"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: a file and a folder of the same name",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/a",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      },
+      {
+       "name": "p/a/b",
+       "kind": "file",
+       "data": "b",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "a is both a file and a folder"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: the same file twice",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/a",
+       "kind": "file",
+       "data": "a",
+       "mode": "0o644"
+      },
+      {
+       "name": "p/a",
+       "kind": "file",
+       "data": "b",
+       "mode": "0o644"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "FileExistsError",
+    "message": "[Errno 17] File exists: '<TMP>/x-32/out/a'"
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: only the folder itself",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p",
+       "kind": "dir"
+      }
+     ]
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "result": {
+    "written": [],
+    "listing": []
+   },
+   "note": "the result's listing is of the new folder"
+  },
+  {
+   "name": "extract: too many files",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": "5001 empty files p/f0 .. p/f5000"
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "the plugin has too many or too large files"
+   }
+  },
+  {
+   "name": "extract: too many bytes in all",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": "six files p/f0 .. p/f5 of 9 MB each (x)"
+    },
+    "p",
+    "<new folder>"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "the plugin has too many or too large files"
+   }
+  },
+  {
+   "name": "extract: the folder exists already",
+   "fn": "pluginstore.extract",
+   "args": [
+    {
+     "tar": [
+      {
+       "name": "p/a",
+       "kind": "file",
+       "data": "a"
+      }
+     ]
+    },
+    "p",
+    "<TMP>/x-36/out"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "FileExistsError",
+    "message": "[Errno 17] File exists: '<TMP>/x-36/out'"
+   }
+  },
+  {
+   "name": "_member_rel 'hello/a'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/a",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "_member_rel 'hello'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "_member_rel 'hello/'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "_member_rel 'other/a'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "other/a",
+    "hello"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "the archive holds 'other/a', outside hello/"
+   }
+  },
+  {
+   "name": "_member_rel 'hello/../a'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/../a",
+    "hello"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'hello/../a': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   }
+  },
+  {
+   "name": "_member_rel 'hello/a/.git'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/a/.git",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": "a/.git"
+  },
+  {
+   "name": "_member_rel 'hello/a/a/a/a/a/a/a/a/a/a/a/a/a'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/a/a/a/a/a/a/a/a/a/a/a/a/a",
+    "hello"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'hello/a/a/a/a/a/a/a/a/a/a/a/a/a': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   }
+  },
+  {
+   "name": "_member_rel 'hello/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "_member_rel 'hello/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' (2)",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "hello"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'hello/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   }
+  },
+  {
+   "name": "_member_rel 'hello/.a'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/.a",
+    "hello"
+   ],
+   "kwargs": {},
+   "result": ".a"
+  },
+  {
+   "name": "_member_rel 'hello/..a'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/..a",
+    "hello"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'hello/..a': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   }
+  },
+  {
+   "name": "_member_rel 'hello/ü'",
+   "fn": "pluginstore._member_rel",
+   "args": [
+    "hello/ü",
+    "hello"
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "PluginError",
+    "message": "'hello/ü': a file name in a plugin is letters, digits, . _ + - (no . or .. parts)"
+   }
+  }
+ ]
+}

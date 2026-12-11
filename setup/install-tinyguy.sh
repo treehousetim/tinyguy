@@ -7,8 +7,9 @@
 #
 # What it does, in order (each step checks first, so running it again is safe):
 #   1. checks this is Debian 13 and that it runs as root;
-#   2. installs git, curl and sudo, and creates the machine account (tinyguy);
-#   3. clones the repository into /home/tinyguy/tinyguy, at its newest release;
+#   2. installs git, curl, sudo and Go, and creates the machine account (tinyguy);
+#   3. clones the repository into /home/tinyguy/tinyguy, at its newest release, and builds
+#      Tiny Guy's program there (setup/build-tinyguy.sh: bin/tinyguy);
 #   4. writes this machine's config, /etc/tinyguy/config.toml, and the DNS provider's
 #      credentials, /etc/edge/dns.env, from your answers (or the options below), and tries
 #      the credentials against the domain's zone at the provider (providers that have a
@@ -102,8 +103,9 @@ step "1. This machine"
 ok "$PRETTY_NAME, as root"
 
 step "2. Basics and the machine account ($ACCOUNT)"
-need=(); for p in git curl ca-certificates sudo; do dpkg -s "$p" >/dev/null 2>&1 || need+=("$p"); done
-if [ ${#need[@]} = 0 ]; then ok "git, curl, sudo"
+# golang-go: Tiny Guy's program is built on the machine, from the clone (step 3).
+need=(); for p in git curl ca-certificates sudo golang-go; do dpkg -s "$p" >/dev/null 2>&1 || need+=("$p"); done
+if [ ${#need[@]} = 0 ]; then ok "git, curl, sudo, go"
 elif [ $CHECK = 1 ]; then note "would install: ${need[*]}"
 else DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${need[@]}" >/dev/null; ok "installed ${need[*]}"; fi
 if id "$ACCOUNT" >/dev/null 2>&1; then ok "account $ACCOUNT exists"
@@ -129,7 +131,7 @@ else
   if [ -z "$REF" ] && [[ $REPO_URL =~ github\.com[:/]([^/]+)/([^/.]+) ]]; then
     # The newest published release (GitHub's list: not drafts, prereleases or other tags).
     REF=$(curl -fsSL "https://api.github.com/repos/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}/releases/latest" 2>/dev/null \
-          | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name", ""))' 2>/dev/null || true)
+          | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 || true)
   elif [ -z "$REF" ]; then                  # a local or other repository: its newest version tag
     REF=$(as_acct git -C "$DEST" tag --list 'v*' --sort=-v:refname | head -1)
   fi
@@ -139,13 +141,21 @@ else
   if [ -n "$REF" ]; then as_acct git -C "$DEST" checkout --quiet "$REF" || die "no $REF in $REPO_URL"; ok "cloned $REPO_URL at $REF"
   else ok "cloned $REPO_URL (no release yet: main)"; fi
 fi
+# Tiny Guy's program (bin/tinyguy), built from the clone as the machine account; every
+# step below uses it.
+TG=$DEST/bin/tinyguy
+if [ -f "$DEST/setup/build-tinyguy.sh" ]; then
+  build_args=(); [ $CHECK = 1 ] && build_args=(--check)
+  out=$(bash "$DEST/setup/build-tinyguy.sh" "${build_args[@]}" 2>&1) || die "${out//$'\n'/; }"
+  case $out in ok\ *) ok "${out#ok }" ;; would\ *) note "$out" ;; *) ok "$out" ;; esac
+fi
 
 step "4. This machine's config"
-# The built-in DNS providers, from the registry (lib/tinyguy/dnsprovider.py): one
+# The built-in DNS providers, from the registry (internal/dnsprovider): one
 # "name<TAB>label<TAB>api|manual" line each. Empty in --check mode before the clone.
 PROVIDERS=(); PROVIDER_NAMES=()
-if [ -d "$DEST/lib/tinyguy" ]; then
-  mapfile -t PROVIDERS < <(PYTHONPATH="$DEST/lib" python3 -m tinyguy.render dns-providers)
+if [ -x "$TG" ]; then
+  mapfile -t PROVIDERS < <("$TG" render dns-providers)
   for line in "${PROVIDERS[@]}"; do PROVIDER_NAMES+=("${line%%$'\t'*}"); done
 fi
 known_provider() { local n; for n in "${PROVIDER_NAMES[@]}"; do [ "$n" = "$1" ] && return 0; done; return 1; }
@@ -194,15 +204,14 @@ else
     ok "wrote /etc/tinyguy/config.toml"
   fi
 fi
-# Try the credentials in a file against the domain's zone (python3 -m tinyguy.dns check).
+# Try the credentials in a file against the domain's zone (tinyguy dns check).
 # Sets DNS_CHECK_MSG to its answer; fails when the provider refuses them. Providers without
 # a records client can't be tried before the certificate is requested: those pass.
 DNS_CHECK_MSG=
 dns_check() {
   local rc=0
   if [ $SKIP_DNS_CHECK = 1 ]; then DNS_CHECK_MSG="DNS credentials not checked (--skip-dns-check)"; return 0; fi
-  DNS_CHECK_MSG=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$DEST/lib" \
-    python3 -m tinyguy.dns check --env-file "$1" 2>&1) || rc=$?
+  DNS_CHECK_MSG=$(TINYGUY_CONFIG=/etc/tinyguy/config.toml "$TG" dns check --env-file "$1" 2>&1) || rc=$?
   [ $rc = 0 ] || [ $rc = 3 ]
 }
 if [ -f /etc/edge/dns.env ]; then
@@ -224,7 +233,7 @@ elif [ ${#CREDS[@]} -gt 0 ]; then
 elif [ $CHECK = 0 ] && [ $YES = 0 ] && [ -r /dev/tty ] && [ -f /etc/tinyguy/config.toml ]; then
   # Ask for each variable the provider needs; typing isn't shown, and nothing is put on
   # a command line. Credentials that don't work are asked for again, up to 3 times.
-  read -ra need_vars < <(TINYGUY_CONFIG=/etc/tinyguy/config.toml PYTHONPATH="$DEST/lib" python3 -m tinyguy.render dns-env-vars)
+  read -ra need_vars < <(TINYGUY_CONFIG=/etc/tinyguy/config.toml "$TG" render dns-env-vars)
   install -d -m 755 /etc/edge
   for try in 1 2 3; do
     ( umask 077; : > /etc/edge/dns.env.new )
@@ -297,7 +306,7 @@ if [ $WROTE_CONFIG = 1 ] || { [ $CHECK = 1 ] && [ ! -f /etc/tinyguy/config.toml 
     } >> /etc/tinyguy/config.toml
     ok "coding agents: ${AGENTS_CSV:-none}"
     if [ "$AGENT_MSG" = y ]; then
-      PYTHONPATH="$DEST/lib" python3 -m tinyguy.pluginjob request messaging --actor installer | sed 's/^/  /'
+      "$TG" pluginjob request messaging --actor installer | sed 's/^/  /'
     fi
   fi
 elif [ $AGENTS_GIVEN = 1 ] || [ -n "$AGENT_MSG" ]; then
@@ -309,9 +318,9 @@ if [ $CHECK = 1 ]; then bash "$DEST/setup/base.sh" --admin "$ACCOUNT" --check 2>
 else bash "$DEST/setup/base.sh" --admin "$ACCOUNT"; fi
 # A new machine (this run wrote its config.toml): cleanup is on (Settings → Machine → Cleanup).
 # A machine upgraded from a release before it has no /var/lib/tinyguy/cleanup.json, which is off
-# (lib/tinyguy/cleanup.py). After base.sh, which installs python3.
-if [ $WROTE_CONFIG = 1 ] && [ -f "$DEST/lib/tinyguy/cleanup.py" ]; then
-  if cleanup_out=$(PYTHONPATH="$DEST/lib" python3 -m tinyguy.cleanup fresh 2>&1); then ok "$cleanup_out"
+# (internal/cleanup).
+if [ $WROTE_CONFIG = 1 ] && [ -x "$TG" ]; then
+  if cleanup_out=$("$TG" cleanup fresh 2>&1); then ok "$cleanup_out"
   else note "NOT OK: $cleanup_out"; fi
 fi
 
@@ -338,8 +347,8 @@ if [ $CHECK = 1 ]; then as_acct bash -lc "cd '$DEST' && ./install.sh --check" ||
 else as_acct bash -lc "cd '$DEST' && ./install.sh"; fi
 
 step "8. Next"
-DASH=${DASH:-$(PYTHONPATH="$DEST/lib" python3 -m tinyguy.render dashboard-host 2>/dev/null || echo "the dashboard")}
+DASH=${DASH:-$("$TG" render dashboard-host 2>/dev/null || echo "the dashboard")}
 echo "  Open https://$DASH from a device on your tailnet, signed in to Tailscale as the"
 echo "  tailnet's owner. Users → invite your own Tailscale login as an admin, then open the"
-CLAUDE_ON=$(PYTHONPATH="$DEST/lib" python3 -c 'from tinyguy import config; print("y" if config.load().agents.claude else "")' 2>/dev/null || true)
+CLAUDE_ON=$("$TG" __agent-on claude 2>/dev/null && echo y || true)
 echo "  invitation link: it sets up your account and GitHub token${CLAUDE_ON:+, and Claude}."

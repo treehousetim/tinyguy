@@ -1,0 +1,1567 @@
+{
+ "module": "tinyguy.provision",
+ "group": "github",
+ "world": "see record.py's docstring",
+ "cases": [
+  {
+   "name": "branches/anon/base",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/member/base",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "example-org/web",
+    "default": "main",
+    "branches": [
+     {
+      "name": "main",
+      "date": "2026-12-01T10:00:00Z",
+      "author": "Alice",
+      "default": true,
+      "project": "web"
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/member/repo=\"\"",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "not a repository name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/member/repo=\"other/app\"",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": "other/app"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "other/app",
+    "default": "main",
+    "branches": [
+     {
+      "name": "main",
+      "date": "2026-12-01T10:00:00Z",
+      "author": "Alice",
+      "default": true,
+      "project": ""
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/member/repo=\"Example-Org/Web\"",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": "Example-Org/Web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "Example-Org/Web",
+    "default": "main",
+    "branches": [
+     {
+      "name": "main",
+      "date": "2026-12-01T10:00:00Z",
+      "author": "Alice",
+      "default": true,
+      "project": "web"
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/member/repo=\"example-org/api\"",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": "example-org/api"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "example-org/api",
+    "default": "main",
+    "branches": [
+     {
+      "name": "main",
+      "date": "2026-12-01T10:00:00Z",
+      "author": "Alice",
+      "default": true,
+      "project": "api"
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/admin/base",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "example-org/web",
+    "default": "main",
+    "branches": [
+     {
+      "name": "main",
+      "date": "2026-12-01T10:00:00Z",
+      "author": "Alice",
+      "default": true,
+      "project": ""
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/admin/repo=\"\"",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "not a repository name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/admin/repo=\"other/app\"",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "other/app"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "other/app",
+    "default": "main",
+    "branches": [
+     {
+      "name": "main",
+      "date": "2026-12-01T10:00:00Z",
+      "author": "Alice",
+      "default": true,
+      "project": ""
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/admin/repo=\"Example-Org/Web\"",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "Example-Org/Web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "Example-Org/Web",
+    "default": "main",
+    "branches": [
+     {
+      "name": "main",
+      "date": "2026-12-01T10:00:00Z",
+      "author": "Alice",
+      "default": true,
+      "project": ""
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/admin/repo=\"example-org/api\"",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "example-org/api"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "example-org/api",
+    "default": "main",
+    "branches": [
+     {
+      "name": "main",
+      "date": "2026-12-01T10:00:00Z",
+      "author": "Alice",
+      "default": true,
+      "project": ""
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/invited/base",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "branches/stranger/base",
+   "fn": "Helper.handle",
+   "op": "branches",
+   "args": [
+    {
+     "op": "branches",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github/anon/base",
+   "fn": "Helper.handle",
+   "op": "github",
+   "args": [
+    {
+     "op": "github",
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github/member/base",
+   "fn": "Helper.handle",
+   "op": "github",
+   "args": [
+    {
+     "op": "github",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a GitHub token (they start with github_pat_)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github/member/token=\"ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C",
+   "fn": "Helper.handle",
+   "op": "github",
+   "args": [
+    {
+     "op": "github",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "token": "ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "user": "",
+    "repos": {},
+    "expires": "",
+    "shared": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github/admin/base",
+   "fn": "Helper.handle",
+   "op": "github",
+   "args": [
+    {
+     "op": "github",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a GitHub token (they start with github_pat_)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github/admin/token=\"ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C",
+   "fn": "Helper.handle",
+   "op": "github",
+   "args": [
+    {
+     "op": "github",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "token": "ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "user": "",
+    "repos": {},
+    "expires": "",
+    "shared": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github/invited/base",
+   "fn": "Helper.handle",
+   "op": "github",
+   "args": [
+    {
+     "op": "github",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github/stranger/base",
+   "fn": "Helper.handle",
+   "op": "github",
+   "args": [
+    {
+     "op": "github",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_add/anon/base",
+   "fn": "Helper.handle",
+   "op": "github_add",
+   "args": [
+    {
+     "op": "github_add",
+     "name": "web",
+     "shared": false,
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_add/member/base",
+   "fn": "Helper.handle",
+   "op": "github_add",
+   "args": [
+    {
+     "op": "github_add",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "web",
+     "shared": false,
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a GitHub token (they start with github_pat_)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_add/member/shared=true",
+   "fn": "Helper.handle",
+   "op": "github_add",
+   "args": [
+    {
+     "op": "github_add",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "web",
+     "shared": true,
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "only an admin can add, share, recheck or remove a shared GitHub token"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_add/member/token=\"ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C",
+   "fn": "Helper.handle",
+   "op": "github_add",
+   "args": [
+    {
+     "op": "github_add",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "name": "web",
+     "shared": false,
+     "token": "ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "user": "",
+    "repos": {},
+    "expires": "",
+    "shared": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_add/admin/base",
+   "fn": "Helper.handle",
+   "op": "github_add",
+   "args": [
+    {
+     "op": "github_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "web",
+     "shared": false,
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "that isn't a GitHub token (they start with github_pat_)"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_add/admin/token=\"ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C",
+   "fn": "Helper.handle",
+   "op": "github_add",
+   "args": [
+    {
+     "op": "github_add",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "name": "web",
+     "shared": false,
+     "token": "ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "user": "",
+    "repos": {},
+    "expires": "",
+    "shared": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_add/invited/base",
+   "fn": "Helper.handle",
+   "op": "github_add",
+   "args": [
+    {
+     "op": "github_add",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "name": "web",
+     "shared": false,
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_add/stranger/base",
+   "fn": "Helper.handle",
+   "op": "github_add",
+   "args": [
+    {
+     "op": "github_add",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "name": "web",
+     "shared": false,
+     "token": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_list/anon/base",
+   "fn": "Helper.handle",
+   "op": "github_list",
+   "args": [
+    {
+     "op": "github_list"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_list/member/base",
+   "fn": "Helper.handle",
+   "op": "github_list",
+   "args": [
+    {
+     "op": "github_list",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "admin": false,
+    "tokens": [],
+    "shared": [],
+    "repos": [
+     {
+      "repo": "example-org/api",
+      "using": "",
+      "shared": false,
+      "name": ""
+     },
+     {
+      "repo": "example-org/web",
+      "using": "",
+      "shared": false,
+      "name": ""
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_list/admin/base",
+   "fn": "Helper.handle",
+   "op": "github_list",
+   "args": [
+    {
+     "op": "github_list",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "admin": true,
+    "tokens": [],
+    "shared": [],
+    "repos": [
+     {
+      "repo": "example-org/api",
+      "using": "",
+      "shared": false,
+      "name": ""
+     },
+     {
+      "repo": "example-org/web",
+      "using": "",
+      "shared": false,
+      "name": ""
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_list/invited/base",
+   "fn": "Helper.handle",
+   "op": "github_list",
+   "args": [
+    {
+     "op": "github_list",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_list/stranger/base",
+   "fn": "Helper.handle",
+   "op": "github_list",
+   "args": [
+    {
+     "op": "github_list",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_recheck/anon/base",
+   "fn": "Helper.handle",
+   "op": "github_recheck",
+   "args": [
+    {
+     "op": "github_recheck",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_recheck/member/base",
+   "fn": "Helper.handle",
+   "op": "github_recheck",
+   "args": [
+    {
+     "op": "github_recheck",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "changes": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_recheck/member/shared=true",
+   "fn": "Helper.handle",
+   "op": "github_recheck",
+   "args": [
+    {
+     "op": "github_recheck",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "",
+     "shared": true
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "only an admin can add, share, recheck or remove a shared GitHub token"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_recheck/admin/base",
+   "fn": "Helper.handle",
+   "op": "github_recheck",
+   "args": [
+    {
+     "op": "github_recheck",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "changes": []
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_recheck/invited/base",
+   "fn": "Helper.handle",
+   "op": "github_recheck",
+   "args": [
+    {
+     "op": "github_recheck",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_recheck/stranger/base",
+   "fn": "Helper.handle",
+   "op": "github_recheck",
+   "args": [
+    {
+     "op": "github_recheck",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_remove/anon/base",
+   "fn": "Helper.handle",
+   "op": "github_remove",
+   "args": [
+    {
+     "op": "github_remove",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_remove/member/base",
+   "fn": "Helper.handle",
+   "op": "github_remove",
+   "args": [
+    {
+     "op": "github_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such token"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_remove/member/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "github_remove",
+   "args": [
+    {
+     "op": "github_remove",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "abcdef012345",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_remove/admin/base",
+   "fn": "Helper.handle",
+   "op": "github_remove",
+   "args": [
+    {
+     "op": "github_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such token"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_remove/admin/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "github_remove",
+   "args": [
+    {
+     "op": "github_remove",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "abcdef012345",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_remove/invited/base",
+   "fn": "Helper.handle",
+   "op": "github_remove",
+   "args": [
+    {
+     "op": "github_remove",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_remove/stranger/base",
+   "fn": "Helper.handle",
+   "op": "github_remove",
+   "args": [
+    {
+     "op": "github_remove",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_share/anon/base",
+   "fn": "Helper.handle",
+   "op": "github_share",
+   "args": [
+    {
+     "op": "github_share",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_share/member/base",
+   "fn": "Helper.handle",
+   "op": "github_share",
+   "args": [
+    {
+     "op": "github_share",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "only an admin can add, share, recheck or remove a shared GitHub token"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_share/admin/base",
+   "fn": "Helper.handle",
+   "op": "github_share",
+   "args": [
+    {
+     "op": "github_share",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "no such token"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_share/admin/id=\"abcdef012345\"",
+   "fn": "Helper.handle",
+   "op": "github_share",
+   "args": [
+    {
+     "op": "github_share",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "id": "abcdef012345",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "shared": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_share/invited/base",
+   "fn": "Helper.handle",
+   "op": "github_share",
+   "args": [
+    {
+     "op": "github_share",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "github_share/stranger/base",
+   "fn": "Helper.handle",
+   "op": "github_share",
+   "args": [
+    {
+     "op": "github_share",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "id": "",
+     "shared": false
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/anon/base",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/member/base",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "example-org/web",
+    "granted": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/member/repo=\"\"",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "not a repository name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/member/repo=\"other/app\"",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": "other/app"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "other/app",
+    "granted": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/member/repo=\"Example-Org/Web\"",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": "Example-Org/Web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "Example-Org/Web",
+    "granted": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/member/repo=\"example-org/api\"",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com",
+     "repo": "example-org/api"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "example-org/api",
+    "granted": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/admin/base",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "example-org/web",
+    "granted": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/admin/repo=\"\"",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": ""
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "not a repository name"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/admin/repo=\"other/app\"",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "other/app"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "other/app",
+    "granted": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/admin/repo=\"Example-Org/Web\"",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "Example-Org/Web"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "Example-Org/Web",
+    "granted": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/admin/repo=\"example-org/api\"",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com",
+     "repo": "example-org/api"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repo": "example-org/api",
+    "granted": false
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/invited/base",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repo_check/stranger/base",
+   "fn": "Helper.handle",
+   "op": "repo_check",
+   "args": [
+    {
+     "op": "repo_check",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com",
+     "repo": "example-org/web"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repos/anon/base",
+   "fn": "Helper.handle",
+   "op": "repos",
+   "args": [
+    {
+     "op": "repos"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repos/member/base",
+   "fn": "Helper.handle",
+   "op": "repos",
+   "args": [
+    {
+     "op": "repos",
+     "actor": "pat@example.com",
+     "role": "member",
+     "login": "pat@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repos": [
+     {
+      "repo": "example-org/web",
+      "private": true,
+      "description": "Example web app",
+      "on_list": [
+       "web"
+      ]
+     }
+    ],
+    "check": [
+     {
+      "repo": "someone/public-thing",
+      "private": false,
+      "description": "",
+      "on_list": []
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repos/admin/base",
+   "fn": "Helper.handle",
+   "op": "repos",
+   "args": [
+    {
+     "op": "repos",
+     "actor": "alice@example.com",
+     "role": "admin",
+     "login": "alice@example.com"
+    }
+   ],
+   "kwargs": {},
+   "result": {
+    "ok": true,
+    "repos": [
+     {
+      "repo": "example-org/web",
+      "private": true,
+      "description": "Example web app",
+      "on_list": []
+     }
+    ],
+    "check": [
+     {
+      "repo": "someone/public-thing",
+      "private": false,
+      "description": "",
+      "on_list": []
+     }
+    ]
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repos/invited/base",
+   "fn": "Helper.handle",
+   "op": "repos",
+   "args": [
+    {
+     "op": "repos",
+     "actor": "sam@example.com",
+     "role": "invited",
+     "login": "sam@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  },
+  {
+   "name": "repos/stranger/base",
+   "fn": "Helper.handle",
+   "op": "repos",
+   "args": [
+    {
+     "op": "repos",
+     "actor": "nobody@example.com",
+     "role": "member",
+     "login": "nobody@example.com"
+    }
+   ],
+   "kwargs": {},
+   "error": {
+    "type": "Refused",
+    "message": "finish the account step first"
+   },
+   "files_changed": {}
+  }
+ ]
+}

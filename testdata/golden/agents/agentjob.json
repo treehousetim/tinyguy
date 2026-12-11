@@ -1,0 +1,1567 @@
+{
+ "module": "tinyguy.agentjob",
+ "note": "lib/tinyguy/agentjob.py. unit_active (systemctl) is not run; running() takes a fake active.",
+ "cases": [
+  {
+   "name": "const UNIT",
+   "fn": "const:UNIT",
+   "args": [],
+   "kwargs": {},
+   "result": "tinyguy-agents-apply"
+  },
+  {
+   "name": "const OUTPUT_TAIL",
+   "fn": "const:OUTPUT_TAIL",
+   "args": [],
+   "kwargs": {},
+   "result": 8000
+  },
+  {
+   "name": "read_state missing",
+   "fn": "tinyguy.agentjob.read_state",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {}
+   },
+   "result": {}
+  },
+  {
+   "name": "read_state object",
+   "fn": "tinyguy.agentjob.read_state",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "s.json": "{\"running\": true, \"kind\": \"apply\"}"
+    }
+   },
+   "result": {
+    "running": true,
+    "kind": "apply"
+   }
+  },
+  {
+   "name": "read_state bad",
+   "fn": "tinyguy.agentjob.read_state",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "s.json": "nope"
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "read_state list",
+   "fn": "tinyguy.agentjob.read_state",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "s.json": "[1, 2]"
+    }
+   },
+   "result": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "read_state empty",
+   "fn": "tinyguy.agentjob.read_state",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "files": {
+     "s.json": ""
+    }
+   },
+   "result": {}
+  },
+  {
+   "name": "write_state",
+   "fn": "tinyguy.agentjob.write_state",
+   "args": [
+    {
+     "running": true,
+     "output": "é"
+    },
+    "<tmp>/a/s.json"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "files": {
+     "a/s.json": "{\n \"running\": true,\n \"output\": \"\\u00e9\"\n}"
+    },
+    "modes": {
+     "a/s.json": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "running running and active",
+   "fn": "tinyguy.agentjob.running",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "state": {
+     "running": true
+    },
+    "unit_active": true
+   },
+   "result": true
+  },
+  {
+   "name": "running running not active",
+   "fn": "tinyguy.agentjob.running",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "state": {
+     "running": true
+    },
+    "unit_active": false
+   },
+   "result": false
+  },
+  {
+   "name": "running not running, active",
+   "fn": "tinyguy.agentjob.running",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "state": {
+     "running": false
+    },
+    "unit_active": true
+   },
+   "result": false
+  },
+  {
+   "name": "running no state",
+   "fn": "tinyguy.agentjob.running",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "state": null,
+    "unit_active": true
+   },
+   "result": false
+  },
+  {
+   "name": "running running truthy",
+   "fn": "tinyguy.agentjob.running",
+   "args": [
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "state": {
+     "running": 1
+    },
+    "unit_active": true
+   },
+   "result": true
+  },
+  {
+   "name": "request 'migration 0002: gemini on'",
+   "fn": "tinyguy.agentjob.request",
+   "args": [
+    "migration 0002: gemini on",
+    "<tmp>/p/pending"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "files": {
+     "p/pending": "migration 0002: gemini on\n"
+    },
+    "modes": {
+     "p/pending": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "request '  padded  \\n'",
+   "fn": "tinyguy.agentjob.request",
+   "args": [
+    "  padded  \n",
+    "<tmp>/p/pending"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "files": {
+     "p/pending": "padded\n"
+    },
+    "modes": {
+     "p/pending": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "request 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "fn": "tinyguy.agentjob.request",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "<tmp>/p/pending"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "files": {
+     "p/pending": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"
+    },
+    "modes": {
+     "p/pending": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "request ''",
+   "fn": "tinyguy.agentjob.request",
+   "args": [
+    "",
+    "<tmp>/p/pending"
+   ],
+   "kwargs": {},
+   "result": null,
+   "after": {
+    "files": {
+     "p/pending": "\n"
+    },
+    "modes": {
+     "p/pending": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "start_unit starts",
+   "fn": "tinyguy.agentjob.start_unit",
+   "args": [
+    "update",
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "runner_result": [
+     0,
+     "",
+     ""
+    ],
+    "time": 1700000000
+   },
+   "result": "",
+   "calls": [
+    {
+     "cmd": [
+      "systemd-run",
+      "--quiet",
+      "--collect",
+      "--unit=tinyguy-agents-apply",
+      "--property=TimeoutStartSec=3600",
+      "--setenv=PYTHONPATH=<repo>/lib",
+      "/usr/bin/python3",
+      "-m",
+      "tinyguy.agentjob",
+      "run",
+      "--kind",
+      "update"
+     ],
+     "kwargs": {
+      "capture_output": true,
+      "check": false,
+      "text": true,
+      "timeout": 30
+     }
+    }
+   ],
+   "state": {
+    "running": true,
+    "kind": "update",
+    "started": 1700000000,
+    "finished": 0,
+    "error": "",
+    "output": ""
+   }
+  },
+  {
+   "name": "start_unit fails",
+   "fn": "tinyguy.agentjob.start_unit",
+   "args": [
+    "update",
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "runner_result": [
+     1,
+     "",
+     "Failed to start\nUnit tinyguy-agents-apply.service already exists.\n"
+    ],
+    "time": 1700000000
+   },
+   "result": "Unit tinyguy-agents-apply.service already exists.",
+   "calls": [
+    {
+     "cmd": [
+      "systemd-run",
+      "--quiet",
+      "--collect",
+      "--unit=tinyguy-agents-apply",
+      "--property=TimeoutStartSec=3600",
+      "--setenv=PYTHONPATH=<repo>/lib",
+      "/usr/bin/python3",
+      "-m",
+      "tinyguy.agentjob",
+      "run",
+      "--kind",
+      "update"
+     ],
+     "kwargs": {
+      "capture_output": true,
+      "check": false,
+      "text": true,
+      "timeout": 30
+     }
+    }
+   ],
+   "state": {
+    "running": false,
+    "kind": "update",
+    "finished": 1700000000,
+    "error": "couldn't start: Unit tinyguy-agents-apply.service already exists.",
+    "output": ""
+   }
+  },
+  {
+   "name": "start_unit fails no stderr",
+   "fn": "tinyguy.agentjob.start_unit",
+   "args": [
+    "update",
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "runner_result": [
+     1,
+     "",
+     ""
+    ],
+    "time": 1700000000
+   },
+   "result": "?",
+   "calls": [
+    {
+     "cmd": [
+      "systemd-run",
+      "--quiet",
+      "--collect",
+      "--unit=tinyguy-agents-apply",
+      "--property=TimeoutStartSec=3600",
+      "--setenv=PYTHONPATH=<repo>/lib",
+      "/usr/bin/python3",
+      "-m",
+      "tinyguy.agentjob",
+      "run",
+      "--kind",
+      "update"
+     ],
+     "kwargs": {
+      "capture_output": true,
+      "check": false,
+      "text": true,
+      "timeout": 30
+     }
+    }
+   ],
+   "state": {
+    "running": false,
+    "kind": "update",
+    "finished": 1700000000,
+    "error": "couldn't start: ?",
+    "output": ""
+   }
+  },
+  {
+   "name": "start_unit fails long",
+   "fn": "tinyguy.agentjob.start_unit",
+   "args": [
+    "update",
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "runner_result": [
+     5,
+     "",
+     "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n"
+    ],
+    "time": 1700000000
+   },
+   "result": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+   "calls": [
+    {
+     "cmd": [
+      "systemd-run",
+      "--quiet",
+      "--collect",
+      "--unit=tinyguy-agents-apply",
+      "--property=TimeoutStartSec=3600",
+      "--setenv=PYTHONPATH=<repo>/lib",
+      "/usr/bin/python3",
+      "-m",
+      "tinyguy.agentjob",
+      "run",
+      "--kind",
+      "update"
+     ],
+     "kwargs": {
+      "capture_output": true,
+      "check": false,
+      "text": true,
+      "timeout": 30
+     }
+    }
+   ],
+   "state": {
+    "running": false,
+    "kind": "update",
+    "finished": 1700000000,
+    "error": "couldn't start: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "output": ""
+   }
+  },
+  {
+   "name": "start_pending no pending",
+   "fn": "tinyguy.agentjob.start_pending",
+   "args": [
+    false,
+    "<tmp>/pending",
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "pending": null,
+    "state_running": false,
+    "unit_active": false,
+    "runner_result": [
+     0,
+     "",
+     ""
+    ]
+   },
+   "result": 0,
+   "said": [],
+   "calls": [],
+   "after": {
+    "files": {},
+    "modes": {},
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "start_pending check",
+   "fn": "tinyguy.agentjob.start_pending",
+   "args": [
+    true,
+    "<tmp>/pending",
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "pending": "migration 0002",
+    "state_running": false,
+    "unit_active": false,
+    "runner_result": [
+     0,
+     "",
+     ""
+    ]
+   },
+   "result": 0,
+   "said": [
+    "would install the turned-on agents for each person (migration 0002)"
+   ],
+   "calls": [],
+   "after": {
+    "files": {
+     "pending": "migration 0002\n"
+    },
+    "modes": {
+     "pending": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "start_pending running already",
+   "fn": "tinyguy.agentjob.start_pending",
+   "args": [
+    false,
+    "<tmp>/pending",
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "pending": "migration 0002",
+    "state_running": true,
+    "unit_active": true,
+    "runner_result": [
+     0,
+     "",
+     ""
+    ]
+   },
+   "result": 0,
+   "said": [
+    "the agents job is running already (migration 0002); it installs the turned-on agents"
+   ],
+   "calls": [],
+   "after": {
+    "files": {
+     "s.json": "{\"running\": true}"
+    },
+    "modes": {
+     "s.json": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "start_pending starts",
+   "fn": "tinyguy.agentjob.start_pending",
+   "args": [
+    false,
+    "<tmp>/pending",
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "pending": "migration 0002",
+    "state_running": false,
+    "unit_active": false,
+    "runner_result": [
+     0,
+     "",
+     ""
+    ]
+   },
+   "result": 0,
+   "said": [
+    "started installing the turned-on agents for each person (migration 0002; Settings → Agents shows it)"
+   ],
+   "calls": [
+    [
+     "systemd-run",
+     "--quiet",
+     "--collect",
+     "--unit=tinyguy-agents-apply",
+     "--property=TimeoutStartSec=3600",
+     "--setenv=PYTHONPATH=<repo>/lib",
+     "/usr/bin/python3",
+     "-m",
+     "tinyguy.agentjob",
+     "run",
+     "--kind",
+     "apply"
+    ]
+   ],
+   "after": {
+    "files": {
+     "s.json": "{\n \"running\": true,\n \"kind\": \"apply\",\n \"started\": 1700000000,\n \"finished\": 0,\n \"error\": \"\",\n \"output\": \"\"\n}"
+    },
+    "modes": {
+     "s.json": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "start_pending fails",
+   "fn": "tinyguy.agentjob.start_pending",
+   "args": [
+    false,
+    "<tmp>/pending",
+    "<tmp>/s.json"
+   ],
+   "kwargs": {},
+   "setup": {
+    "pending": "migration 0002",
+    "state_running": false,
+    "unit_active": false,
+    "runner_result": [
+     1,
+     "",
+     "boom\n"
+    ]
+   },
+   "result": 1,
+   "said": [
+    "NOT OK: the agents job didn't start: boom"
+   ],
+   "calls": [
+    [
+     "systemd-run",
+     "--quiet",
+     "--collect",
+     "--unit=tinyguy-agents-apply",
+     "--property=TimeoutStartSec=3600",
+     "--setenv=PYTHONPATH=<repo>/lib",
+     "/usr/bin/python3",
+     "-m",
+     "tinyguy.agentjob",
+     "run",
+     "--kind",
+     "apply"
+    ]
+   ],
+   "after": {
+    "files": {
+     "pending": "migration 0002\n",
+     "s.json": "{\n \"running\": false,\n \"kind\": \"apply\",\n \"finished\": 1700000000,\n \"error\": \"couldn't start: boom\",\n \"output\": \"\"\n}"
+    },
+    "modes": {
+     "pending": "0644",
+     "s.json": "0644"
+    },
+    "links": {},
+    "dirs": []
+   }
+  },
+  {
+   "name": "run defaults",
+   "fn": "tinyguy.agentjob.run",
+   "args": [],
+   "kwargs": {
+    "kind": "apply",
+    "recheck": true
+   },
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "users": [
+     {
+      "login": "pat@example.com",
+      "status": "active",
+      "unix": "pat"
+     },
+     {
+      "login": "al@example.com",
+      "status": "active",
+      "unix": "al"
+     },
+     {
+      "login": "old@example.com",
+      "status": "removed",
+      "unix": "old"
+     }
+    ],
+    "account_exists": true,
+    "ensure_person_agents_lines": [
+     "Grok Build removed",
+     "plugin files: 0 plugin(s)"
+    ],
+    "ensure_person_agents_raises": {},
+    "dry_run": false,
+    "npm_result": [
+     0,
+     "",
+     ""
+    ],
+    "npm_prefix_files": {},
+    "time": 1700000000,
+    "people_versions": "every user: {grok: 1.0.104}",
+    "fetch_latest": {
+     "claude": "2.1.0",
+     "codex": "0.174.0",
+     "grok": "1.0.104",
+     "agy": "1.5.25"
+    }
+   },
+   "result": {
+    "running": false,
+    "kind": "apply",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "",
+    "output": "Machine-wide agents (npm):\n  ok Codex CLI (off)\nPeople (2):\n  pat@example.com: Grok Build removed\n  pat@example.com: plugin files: 0 plugin(s)\n  al@example.com: Grok Build removed\n  al@example.com: plugin files: 0 plugin(s)",
+    "installed": {}
+   },
+   "state": {
+    "running": false,
+    "kind": "apply",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "",
+    "output": "Machine-wide agents (npm):\n  ok Codex CLI (off)\nPeople (2):\n  pat@example.com: Grok Build removed\n  pat@example.com: plugin files: 0 plugin(s)\n  al@example.com: Grok Build removed\n  al@example.com: plugin files: 0 plugin(s)",
+    "installed": {}
+   },
+   "versions": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "",
+       "old@example.com": "",
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "run a person fails with color",
+   "fn": "tinyguy.agentjob.run",
+   "args": [],
+   "kwargs": {
+    "kind": "apply",
+    "recheck": true
+   },
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "users": [
+     {
+      "login": "pat@example.com",
+      "status": "active",
+      "unix": "pat"
+     },
+     {
+      "login": "al@example.com",
+      "status": "active",
+      "unix": "al"
+     },
+     {
+      "login": "old@example.com",
+      "status": "removed",
+      "unix": "old"
+     }
+    ],
+    "account_exists": true,
+    "ensure_person_agents_lines": [
+     "ok"
+    ],
+    "ensure_person_agents_raises": {
+     "al@example.com": "\u001b[31mboom\u001b[0m zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    },
+    "dry_run": false,
+    "npm_result": [
+     0,
+     "",
+     ""
+    ],
+    "npm_prefix_files": {},
+    "time": 1700000000,
+    "people_versions": "every user: {grok: 1.0.104}",
+    "fetch_latest": {
+     "claude": "2.1.0",
+     "codex": "0.174.0",
+     "grok": "1.0.104",
+     "agy": "1.5.25"
+    }
+   },
+   "result": {
+    "running": false,
+    "kind": "apply",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "1 step(s) didn't work; the NOT OK lines say which",
+    "output": "Machine-wide agents (npm):\n  ok Codex CLI (off)\nPeople (2):\n  pat@example.com: ok\n  al@example.com: NOT OK: boom zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "installed": {}
+   },
+   "state": {
+    "running": false,
+    "kind": "apply",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "1 step(s) didn't work; the NOT OK lines say which",
+    "output": "Machine-wide agents (npm):\n  ok Codex CLI (off)\nPeople (2):\n  pat@example.com: ok\n  al@example.com: NOT OK: boom zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "installed": {}
+   },
+   "versions": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "al@example.com": "",
+       "old@example.com": "",
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": false,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "installed": ""
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": false,
+      "pinned": "1.0.104",
+      "chosen": "",
+      "wanted": "1.0.104",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     },
+     "agy": {
+      "label": "agy",
+      "on": false,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "",
+      "error": "",
+      "update": false,
+      "people": {},
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "run codex on, npm installs",
+   "fn": "tinyguy.agentjob.run",
+   "args": [],
+   "kwargs": {
+    "kind": "update",
+    "recheck": true
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true,
+      "grok": true,
+      "grok_version": "99.2.0",
+      "agy": true
+     }
+    },
+    "users": [
+     {
+      "login": "pat@example.com",
+      "status": "active",
+      "unix": "pat"
+     }
+    ],
+    "account_exists": true,
+    "ensure_person_agents_lines": [
+     "Grok Build 99.2.0 ready"
+    ],
+    "ensure_person_agents_raises": {},
+    "dry_run": false,
+    "npm_result": [
+     0,
+     "",
+     ""
+    ],
+    "npm_prefix_files": {
+     "lib/node_modules/@openai/codex/package.json": "{\"version\": \"0.174.0\"}"
+    },
+    "time": 1700000000,
+    "people_versions": "every user: {grok: 1.0.104}",
+    "fetch_latest": {
+     "claude": "2.1.0",
+     "codex": "0.174.0",
+     "grok": "1.0.104",
+     "agy": "1.5.25"
+    }
+   },
+   "result": {
+    "running": false,
+    "kind": "update",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "",
+    "output": "Machine-wide agents (npm):\n  ok Codex CLI 0.174.0\nPeople (1):\n  pat@example.com: Grok Build 99.2.0 ready",
+    "installed": {
+     "codex": "0.174.0",
+     "grok": "99.2.0",
+     "agy": "1.5.25"
+    }
+   },
+   "state": {
+    "running": false,
+    "kind": "update",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "",
+    "output": "Machine-wide agents (npm):\n  ok Codex CLI 0.174.0\nPeople (1):\n  pat@example.com: Grok Build 99.2.0 ready",
+    "installed": {
+     "codex": "0.174.0",
+     "grok": "99.2.0",
+     "agy": "1.5.25"
+    }
+   },
+   "versions": {
+    "checked": 1700000000,
+    "auto_update": false,
+    "agents": {
+     "claude": {
+      "label": "Claude Code",
+      "on": true,
+      "pinned": "",
+      "chosen": "",
+      "wanted": "",
+      "latest": "2.1.0",
+      "error": "",
+      "update": false,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     },
+     "codex": {
+      "label": "Codex CLI",
+      "on": true,
+      "pinned": "0.174.0",
+      "chosen": "",
+      "wanted": "0.174.0",
+      "latest": "0.174.0",
+      "error": "",
+      "update": false,
+      "installed": "0.174.0"
+     },
+     "grok": {
+      "label": "Grok Build",
+      "on": true,
+      "pinned": "1.0.104",
+      "chosen": "99.2.0",
+      "wanted": "99.2.0",
+      "latest": "1.0.104",
+      "error": "",
+      "update": false,
+      "people": {
+       "pat@example.com": "1.0.104"
+      },
+      "installed": "1.0.104"
+     },
+     "agy": {
+      "label": "agy",
+      "on": true,
+      "pinned": "1.5.25",
+      "chosen": "",
+      "wanted": "1.5.25",
+      "latest": "1.5.25",
+      "error": "",
+      "update": false,
+      "people": {
+       "pat@example.com": ""
+      },
+      "installed": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "run codex on, npm fails",
+   "fn": "tinyguy.agentjob.run",
+   "args": [],
+   "kwargs": {
+    "kind": "apply",
+    "recheck": false
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true
+     }
+    },
+    "users": [
+     {
+      "login": "pat@example.com",
+      "status": "active",
+      "unix": "pat"
+     }
+    ],
+    "account_exists": true,
+    "ensure_person_agents_lines": [],
+    "ensure_person_agents_raises": {},
+    "dry_run": false,
+    "npm_result": [
+     1,
+     "",
+     "npm ERR! x\n"
+    ],
+    "npm_prefix_files": {},
+    "time": 1700000000,
+    "people_versions": "every user: {grok: 1.0.104}",
+    "fetch_latest": {
+     "claude": "2.1.0",
+     "codex": "0.174.0",
+     "grok": "1.0.104",
+     "agy": "1.5.25"
+    }
+   },
+   "result": {
+    "running": false,
+    "kind": "apply",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "1 step(s) didn't work; the NOT OK lines say which",
+    "output": "Machine-wide agents (npm):\n  NOT OK: Codex CLI didn't install: npm ERR! x\nPeople (1):",
+    "installed": {
+     "codex": ""
+    }
+   },
+   "state": {
+    "running": false,
+    "kind": "apply",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "1 step(s) didn't work; the NOT OK lines say which",
+    "output": "Machine-wide agents (npm):\n  NOT OK: Codex CLI didn't install: npm ERR! x\nPeople (1):",
+    "installed": {
+     "codex": ""
+    }
+   },
+   "versions": null
+  },
+  {
+   "name": "run dry run",
+   "fn": "tinyguy.agentjob.run",
+   "args": [],
+   "kwargs": {
+    "kind": "auto",
+    "recheck": true
+   },
+   "setup": {
+    "config": {
+     "agents": {
+      "codex": true,
+      "agy": true
+     }
+    },
+    "users": [
+     {
+      "login": "pat@example.com",
+      "status": "active",
+      "unix": "pat"
+     }
+    ],
+    "account_exists": true,
+    "ensure_person_agents_lines": [
+     "would install"
+    ],
+    "ensure_person_agents_raises": {},
+    "dry_run": true,
+    "npm_result": [
+     0,
+     "",
+     ""
+    ],
+    "npm_prefix_files": {},
+    "time": 1700000000,
+    "people_versions": "every user: {grok: 1.0.104}",
+    "fetch_latest": {
+     "claude": "2.1.0",
+     "codex": "0.174.0",
+     "grok": "1.0.104",
+     "agy": "1.5.25"
+    }
+   },
+   "result": {
+    "running": false,
+    "kind": "auto",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "",
+    "output": "Machine-wide agents (npm):\n  installed Codex CLI 0.174.0\nPeople (1):\n  pat@example.com: would install",
+    "installed": {
+     "codex": "",
+     "agy": "1.5.25"
+    }
+   },
+   "state": {
+    "running": false,
+    "kind": "auto",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "",
+    "output": "Machine-wide agents (npm):\n  installed Codex CLI 0.174.0\nPeople (1):\n  pat@example.com: would install",
+    "installed": {
+     "codex": "",
+     "agy": "1.5.25"
+    }
+   },
+   "versions": null
+  },
+  {
+   "name": "run nobody",
+   "fn": "tinyguy.agentjob.run",
+   "args": [],
+   "kwargs": {
+    "kind": "apply",
+    "recheck": false
+   },
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "users": [],
+    "account_exists": true,
+    "ensure_person_agents_lines": [],
+    "ensure_person_agents_raises": {},
+    "dry_run": false,
+    "npm_result": [
+     0,
+     "",
+     ""
+    ],
+    "npm_prefix_files": {},
+    "time": 1700000000,
+    "people_versions": "every user: {grok: 1.0.104}",
+    "fetch_latest": {
+     "claude": "2.1.0",
+     "codex": "0.174.0",
+     "grok": "1.0.104",
+     "agy": "1.5.25"
+    }
+   },
+   "result": {
+    "running": false,
+    "kind": "apply",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "",
+    "output": "Machine-wide agents (npm):\n  ok Codex CLI (off)\nPeople (0):",
+    "installed": {}
+   },
+   "state": {
+    "running": false,
+    "kind": "apply",
+    "started": 1700000000,
+    "finished": 1700000000,
+    "error": "",
+    "output": "Machine-wide agents (npm):\n  ok Codex CLI (off)\nPeople (0):",
+    "installed": {}
+   },
+   "versions": null
+  },
+  {
+   "name": "daily up to date",
+   "fn": "tinyguy.agentjob.daily",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {}
+    },
+    "check_versions_returns": {
+     "agents": {
+      "agy": {
+       "latest": "1.5.25",
+       "update": false
+      }
+     }
+    },
+    "auto_update_agents_returns": null
+   },
+   "result": {
+    "agents": {
+     "agy": {
+      "latest": "1.5.25",
+      "update": false
+     }
+    }
+   },
+   "said": [
+    "agents: up to date"
+   ],
+   "auto_update_called": 0
+  },
+  {
+   "name": "daily newer, auto off",
+   "fn": "tinyguy.agentjob.daily",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy": true
+     }
+    },
+    "check_versions_returns": {
+     "agents": {
+      "agy": {
+       "latest": "99.0.0",
+       "update": true
+      }
+     }
+    },
+    "auto_update_agents_returns": null
+   },
+   "result": {
+    "agents": {
+     "agy": {
+      "latest": "99.0.0",
+      "update": true
+     }
+    }
+   },
+   "said": [
+    "agents: agy 99.0.0 available"
+   ],
+   "auto_update_called": 0
+  },
+  {
+   "name": "daily newer, auto on, job ok",
+   "fn": "tinyguy.agentjob.daily",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy": true,
+      "grok": true,
+      "auto_update": true
+     }
+    },
+    "check_versions_returns": {
+     "agents": {
+      "agy": {
+       "latest": "99.0.0",
+       "update": true
+      },
+      "grok": {
+       "latest": "99.2.0",
+       "update": true
+      }
+     }
+    },
+    "auto_update_agents_returns": {
+     "error": "",
+     "installed": {
+      "agy": "99.0.0",
+      "grok": "99.2.0"
+     }
+    }
+   },
+   "result": {
+    "agents": {
+     "agy": {
+      "latest": "99.0.0",
+      "update": true
+     },
+     "grok": {
+      "latest": "99.2.0",
+      "update": true
+     }
+    }
+   },
+   "said": [
+    "agents: grok 99.2.0 available, agy 99.0.0 available",
+    "agents: installed agy 99.0.0, grok 99.2.0"
+   ],
+   "auto_update_called": 1
+  },
+  {
+   "name": "daily newer, auto on, job fails",
+   "fn": "tinyguy.agentjob.daily",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy": true,
+      "auto_update": true
+     }
+    },
+    "check_versions_returns": {
+     "agents": {
+      "agy": {
+       "latest": "99.0.0",
+       "update": true
+      }
+     }
+    },
+    "auto_update_agents_returns": {
+     "error": "1 step(s) didn't work",
+     "installed": {}
+    }
+   },
+   "result": {
+    "agents": {
+     "agy": {
+      "latest": "99.0.0",
+      "update": true
+     }
+    }
+   },
+   "said": [
+    "agents: agy 99.0.0 available",
+    "agents: 1 step(s) didn't work"
+   ],
+   "auto_update_called": 1
+  },
+  {
+   "name": "daily newer, auto on, no job",
+   "fn": "tinyguy.agentjob.daily",
+   "args": [],
+   "kwargs": {},
+   "setup": {
+    "config": {
+     "agents": {
+      "agy": true,
+      "auto_update": true
+     }
+    },
+    "check_versions_returns": {
+     "agents": {
+      "agy": {
+       "latest": "99.0.0",
+       "update": true
+      }
+     }
+    },
+    "auto_update_agents_returns": null
+   },
+   "result": {
+    "agents": {
+     "agy": {
+      "latest": "99.0.0",
+      "update": true
+     }
+    }
+   },
+   "said": [
+    "agents: agy 99.0.0 available"
+   ],
+   "auto_update_called": 1
+  },
+  {
+   "name": "main status euid=1000",
+   "fn": "tinyguy.agentjob.main",
+   "args": [
+    [
+     "status"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "STATE": "{\"running\": false, \"kind\": \"apply\"}",
+    "PENDING": "upgrade\n",
+    "euid": 1000
+   },
+   "result": 0,
+   "stdout": "{\n \"running\": false,\n \"kind\": \"apply\"\n}\n",
+   "stderr": ""
+  },
+  {
+   "name": "main run euid=1000",
+   "fn": "tinyguy.agentjob.main",
+   "args": [
+    [
+     "run"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "STATE": "{\"running\": false, \"kind\": \"apply\"}",
+    "PENDING": "upgrade\n",
+    "euid": 1000
+   },
+   "result": 2,
+   "stdout": "",
+   "stderr": "agentjob run is for root (the account helper and the daily timer start it)\n"
+  },
+  {
+   "name": "main daily euid=1000",
+   "fn": "tinyguy.agentjob.main",
+   "args": [
+    [
+     "daily"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "STATE": "{\"running\": false, \"kind\": \"apply\"}",
+    "PENDING": "upgrade\n",
+    "euid": 1000
+   },
+   "result": 2,
+   "stdout": "",
+   "stderr": "agentjob daily is for root (the account helper and the daily timer start it)\n"
+  },
+  {
+   "name": "main start-pending euid=1000",
+   "fn": "tinyguy.agentjob.main",
+   "args": [
+    [
+     "start-pending"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "STATE": "{\"running\": false, \"kind\": \"apply\"}",
+    "PENDING": "upgrade\n",
+    "euid": 1000
+   },
+   "result": 2,
+   "stdout": "",
+   "stderr": "agentjob start-pending is for root (the account helper and the daily timer start it)\n"
+  },
+  {
+   "name": "main start-pending --check euid=1000",
+   "fn": "tinyguy.agentjob.main",
+   "args": [
+    [
+     "start-pending",
+     "--check"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "STATE": "{\"running\": false, \"kind\": \"apply\"}",
+    "PENDING": "upgrade\n",
+    "euid": 1000
+   },
+   "result": 0,
+   "stdout": "would install the turned-on agents for each person (upgrade)\n",
+   "stderr": ""
+  },
+  {
+   "name": "main nope euid=1000",
+   "fn": "tinyguy.agentjob.main",
+   "args": [
+    [
+     "nope"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "STATE": "{\"running\": false, \"kind\": \"apply\"}",
+    "PENDING": "upgrade\n",
+    "euid": 1000
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "stdout": "",
+   "stderr": "usage: tinyguy-agentjob [-h] [--kind {apply,update}] [--check]\n                        {run,daily,status,start-pending}\ntinyguy-agentjob: error: argument what: invalid choice: 'nope' (choose from run, daily, status, start-pending)\n"
+  },
+  {
+   "name": "main run --kind auto euid=0",
+   "fn": "tinyguy.agentjob.main",
+   "args": [
+    [
+     "run",
+     "--kind",
+     "auto"
+    ]
+   ],
+   "kwargs": {},
+   "setup": {
+    "STATE": "{\"running\": false, \"kind\": \"apply\"}",
+    "PENDING": "upgrade\n",
+    "euid": 0
+   },
+   "error": {
+    "type": "SystemExit",
+    "message": "2"
+   },
+   "stdout": "",
+   "stderr": "usage: tinyguy-agentjob [-h] [--kind {apply,update}] [--check]\n                        {run,daily,status,start-pending}\ntinyguy-agentjob: error: argument --kind: invalid choice: 'auto' (choose from apply, update)\n"
+  }
+ ]
+}

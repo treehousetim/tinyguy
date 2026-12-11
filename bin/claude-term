@@ -3,7 +3,7 @@
 # tinyguy-term.service: the admin terminal). The browser opens
 # /term/?arg=<session>&arg=<agent>; ttyd passes them here: <session> is a project, or a
 # workspace of several projects (a member's name opens its workspace), and <agent> one of
-# the coding agents turned on on this machine (lib/tinyguy/agents.py; default claude).
+# the coding agents turned on on this machine (internal/agents; default claude).
 # Attach to that session's tmux session (its agent terminal) on the agent's window,
 # making the session and the window (bin/agent-window) when they aren't there yet.
 #
@@ -40,7 +40,7 @@ fi
 if [[ $name == "~signin:"* ]]; then
   agent=${name#"~signin:"}
   [[ $agent =~ ^[a-z]{1,20}$ ]] || fail "That isn't an agent."
-  cmd=$(PYTHONPATH="$here/lib" python3 -m tinyguy.agents signin "$agent" 2>&1) || fail "$cmd"
+  cmd=$("$here/bin/tinyguy" agents signin "$agent" 2>&1) || fail "$cmd"
   export TERM=xterm-256color
   tmux has-session -t "=home" 2>/dev/null || tmux new-session -d -s home -c "$HOME" bash -l
   w="signin-$agent"
@@ -71,18 +71,9 @@ if [[ $name == "~log:"* ]]; then
   exec journalctl --user -f -n 300 -o short -u "tinyguy-serve@$name.service"
 fi
 [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]] || fail "That isn't a project name."
-found=$(PYTHONPATH="$here/lib" python3 -c '
-import sys
-from tinyguy import config, lists
-c = config.load()
-try:
-    s = lists.load_mine().session(sys.argv[1])
-except (KeyError, lists.ListError):
-    sys.exit(3)
-if not c.agents.on(sys.argv[2]):
-    sys.exit(4)
-print(s.name, s.tmux_session, "workspace" if isinstance(s, config.Workspace) else "project")
-' "$name" "$agent") || case $? in
+# "<name> <tmux session> workspace|project" from your list (cmd/tinyguy/scripts); exit 3:
+# no such copy or group, 4: the agent is off.
+found=$("$here/bin/tinyguy" __term-session "$name" "$agent") || case $? in
   4) fail "$agent isn't turned on on this machine (an admin turns it on in Settings → Agents)." ;;
   *) fail "\"$name\" isn't a project on this machine." ;;
 esac
@@ -95,7 +86,7 @@ if [ $shell = 1 ] && [ "$asked" != "$name" ] && [ -d "$HOME/projects/$asked" ]; 
 # A workspace: make its folder from your copies of its members the first time (each
 # person has their own).
 if [ ! -d "$dir" ] && [ "$kind" = workspace ] && [ $shell = 0 ]; then
-  out=$(PYTHONPATH="$here/lib" python3 -m tinyguy.render workspace "$name" 2>&1) || [ -d "$dir" ] || fail "$out"
+  out=$("$here/bin/tinyguy" render workspace "$name" 2>&1) || [ -d "$dir" ] || fail "$out"
 fi
 [ -d "$dir" ] || fail "You have no copy of $name yet: Get my copy on the dashboard."
 

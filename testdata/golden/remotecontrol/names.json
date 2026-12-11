@@ -1,0 +1,1186 @@
+{
+ "module": "tinyguy.remotecontrol",
+ "note": "Pure naming helpers: constants, default_prefix, repo_default, _cut, folder_key, session_url, rc_arg, tmux_session.",
+ "cases": [
+  {
+   "name": "constants",
+   "fn": "constants",
+   "args": [],
+   "kwargs": {},
+   "result": {
+    "AGENT": "claude",
+    "NAME_MAX": 64,
+    "SEP": " · ",
+    "TYPING_WINDOW": 20,
+    "IDLE_AFTER": 300,
+    "KEY_MAX": 200,
+    "ID_RE": "[A-Za-z0-9_-]{1,256}",
+    "BOX": "│┃|",
+    "ESC_RE": "\\x1b(?:\\[([0-9;:?]*)([@-~])|\\][^\\x07\\x1b]*(?:\\x07|\\x1b\\\\)|[@-Z\\\\-_])",
+    "RC_PART_MAX": 40
+   }
+  },
+  {
+   "name": "default_prefix 'tinyguy.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy.example.com"
+   ],
+   "kwargs": {},
+   "result": "example"
+  },
+  {
+   "name": "default_prefix 'tinyguy.dev.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy.dev.example.com"
+   ],
+   "kwargs": {},
+   "result": "dev"
+  },
+  {
+   "name": "default_prefix 'tinyguy.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy.com"
+   ],
+   "kwargs": {},
+   "result": "tinyguy"
+  },
+  {
+   "name": "default_prefix 'example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "example.com"
+   ],
+   "kwargs": {},
+   "result": "example"
+  },
+  {
+   "name": "default_prefix 'TinyGuy.Example.COM'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "TinyGuy.Example.COM"
+   ],
+   "kwargs": {},
+   "result": "example"
+  },
+  {
+   "name": "default_prefix 'dev.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "dev.example.com"
+   ],
+   "kwargs": {},
+   "result": "dev"
+  },
+  {
+   "name": "default_prefix 'tinyguy'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy"
+   ],
+   "kwargs": {},
+   "result": "tinyguy"
+  },
+  {
+   "name": "default_prefix ''",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "default_prefix '.'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "."
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "default_prefix '..'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    ".."
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "default_prefix 'tinyguy..example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy..example.com"
+   ],
+   "kwargs": {},
+   "result": "example"
+  },
+  {
+   "name": "default_prefix '.tinyguy.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    ".tinyguy.example.com"
+   ],
+   "kwargs": {},
+   "result": "example"
+  },
+  {
+   "name": "default_prefix 'tinyguy.example.com.'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy.example.com."
+   ],
+   "kwargs": {},
+   "result": "example"
+  },
+  {
+   "name": "default_prefix 'a.b.c.d.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "a.b.c.d.example.com"
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "default_prefix 'tinyguy.tinyguy.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy.tinyguy.example.com"
+   ],
+   "kwargs": {},
+   "result": "tinyguy"
+  },
+  {
+   "name": "default_prefix 'tinyguy.a.b'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy.a.b"
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "default_prefix 'tinyguy.a'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy.a"
+   ],
+   "kwargs": {},
+   "result": "tinyguy"
+  },
+  {
+   "name": "default_prefix 'localhost'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "localhost"
+   ],
+   "kwargs": {},
+   "result": "localhost"
+  },
+  {
+   "name": "default_prefix 'box.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "box.example.com"
+   ],
+   "kwargs": {},
+   "result": "box"
+  },
+  {
+   "name": "default_prefix 'tinyguy-2.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy-2.example.com"
+   ],
+   "kwargs": {},
+   "result": "tinyguy-2"
+  },
+  {
+   "name": "default_prefix 'xn--bcher-kva.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "xn--bcher-kva.example.com"
+   ],
+   "kwargs": {},
+   "result": "xn--bcher-kva"
+  },
+  {
+   "name": "default_prefix 'TINYGUY.COM'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "TINYGUY.COM"
+   ],
+   "kwargs": {},
+   "result": "tinyguy"
+  },
+  {
+   "name": "default_prefix 'tinyguy.'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "tinyguy."
+   ],
+   "kwargs": {},
+   "result": "tinyguy"
+  },
+  {
+   "name": "default_prefix '  tinyguy.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "  tinyguy.example.com"
+   ],
+   "kwargs": {},
+   "result": "  tinyguy"
+  },
+  {
+   "name": "default_prefix 'ünïcode.example.com'",
+   "fn": "remotecontrol.default_prefix",
+   "args": [
+    "ünïcode.example.com"
+   ],
+   "kwargs": {},
+   "result": "ünïcode"
+  },
+  {
+   "name": "repo_default 'Org/web'",
+   "fn": "remotecontrol.repo_default",
+   "args": [
+    "Org/web"
+   ],
+   "kwargs": {},
+   "result": "web"
+  },
+  {
+   "name": "repo_default 'acme/api'",
+   "fn": "remotecontrol.repo_default",
+   "args": [
+    "acme/api"
+   ],
+   "kwargs": {},
+   "result": "api"
+  },
+  {
+   "name": "repo_default 'web'",
+   "fn": "remotecontrol.repo_default",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "result": "web"
+  },
+  {
+   "name": "repo_default ''",
+   "fn": "remotecontrol.repo_default",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "repo_default 'a/b/c'",
+   "fn": "remotecontrol.repo_default",
+   "args": [
+    "a/b/c"
+   ],
+   "kwargs": {},
+   "result": "c"
+  },
+  {
+   "name": "repo_default 'Org/'",
+   "fn": "remotecontrol.repo_default",
+   "args": [
+    "Org/"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "repo_default '/web'",
+   "fn": "remotecontrol.repo_default",
+   "args": [
+    "/web"
+   ],
+   "kwargs": {},
+   "result": "web"
+  },
+  {
+   "name": "repo_default 'Org/web.v2'",
+   "fn": "remotecontrol.repo_default",
+   "args": [
+    "Org/web.v2"
+   ],
+   "kwargs": {},
+   "result": "web.v2"
+  },
+  {
+   "name": "repo_default 'Org/Web'",
+   "fn": "remotecontrol.repo_default",
+   "args": [
+    "Org/Web"
+   ],
+   "kwargs": {},
+   "result": "Web"
+  },
+  {
+   "name": "_cut short",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "example · web · main"
+   ],
+   "kwargs": {},
+   "result": "example · web · main"
+  },
+  {
+   "name": "_cut exact 64",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "_cut 65 chars",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "_cut empty",
+   "fn": "remotecontrol._cut",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_cut trailing space after cut",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "_cut separator at cut end",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa · b"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "_cut separator just past",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa · bcd"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa · b"
+  },
+  {
+   "name": "_cut separator one char",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ·b"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "_cut dot without space before",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa·"
+   ],
+   "kwargs": {},
+   "result": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa·"
+  },
+  {
+   "name": "_cut trailing dot word",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "word ·"
+   ],
+   "kwargs": {},
+   "result": "word"
+  },
+  {
+   "name": "_cut only separator",
+   "fn": "remotecontrol._cut",
+   "args": [
+    " · "
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_cut dot alone",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "·"
+   ],
+   "kwargs": {},
+   "result": "·"
+  },
+  {
+   "name": "_cut space dot",
+   "fn": "remotecontrol._cut",
+   "args": [
+    " ·"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_cut n=10",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "example · web · main",
+    10
+   ],
+   "kwargs": {},
+   "result": "example"
+  },
+  {
+   "name": "_cut n=9",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "example · web · main",
+    9
+   ],
+   "kwargs": {},
+   "result": "example"
+  },
+  {
+   "name": "_cut n=8",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "example · web · main",
+    8
+   ],
+   "kwargs": {},
+   "result": "example"
+  },
+  {
+   "name": "_cut n=0",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "abc",
+    0
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "_cut n=3 spaces",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "a  ·  b",
+    3
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "_cut n=5 sep",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "ab · cd",
+    5
+   ],
+   "kwargs": {},
+   "result": "ab"
+  },
+  {
+   "name": "_cut double sep",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "a · · ",
+    64
+   ],
+   "kwargs": {},
+   "result": "a ·"
+  },
+  {
+   "name": "_cut unicode",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   ],
+   "kwargs": {},
+   "result": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "name": "_cut emoji",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   ],
+   "kwargs": {},
+   "result": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+  },
+  {
+   "name": "_cut trailing spaces",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "abc   "
+   ],
+   "kwargs": {},
+   "result": "abc"
+  },
+  {
+   "name": "_cut leading spaces kept",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "   abc"
+   ],
+   "kwargs": {},
+   "result": "   abc"
+  },
+  {
+   "name": "_cut tab end",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "abc\t"
+   ],
+   "kwargs": {},
+   "result": "abc"
+  },
+  {
+   "name": "_cut negative n",
+   "fn": "remotecontrol._cut",
+   "args": [
+    "abcdef",
+    -2
+   ],
+   "kwargs": {},
+   "result": "abcd"
+  },
+  {
+   "name": "folder_key '/home/tim/projects/web.v2' len 25",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "/home/tim/projects/web.v2"
+   ],
+   "kwargs": {},
+   "result": "-home-tim-projects-web-v2"
+  },
+  {
+   "name": "folder_key '/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' len 301",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "folder_key '/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' len 200",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": "-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "folder_key '/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' len 201",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "folder_key '/home/a_b/projects/c d' len 22",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "/home/a_b/projects/c d"
+   ],
+   "kwargs": {},
+   "result": "-home-a-b-projects-c-d"
+  },
+  {
+   "name": "folder_key '' len 0",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "folder_key '/home/tim/projects/über' len 23",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "/home/tim/projects/über"
+   ],
+   "kwargs": {},
+   "result": "-home-tim-projects--ber"
+  },
+  {
+   "name": "folder_key 'C:\\\\x' len 4",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "C:\\x"
+   ],
+   "kwargs": {},
+   "result": "C--x"
+  },
+  {
+   "name": "folder_key '/home/tim/projects/web-v2' len 25",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "/home/tim/projects/web-v2"
+   ],
+   "kwargs": {},
+   "result": "-home-tim-projects-web-v2"
+  },
+  {
+   "name": "folder_key 'relative/path' len 13",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "relative/path"
+   ],
+   "kwargs": {},
+   "result": "relative-path"
+  },
+  {
+   "name": "folder_key '/home/tim/projects/a.b.c' len 24",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "/home/tim/projects/a.b.c"
+   ],
+   "kwargs": {},
+   "result": "-home-tim-projects-a-b-c"
+  },
+  {
+   "name": "folder_key '/home/tim/projects/😀' len 20",
+   "fn": "remotecontrol.folder_key",
+   "args": [
+    "/home/tim/projects/😀"
+   ],
+   "kwargs": {},
+   "result": "-home-tim-projects--"
+  },
+  {
+   "name": "session_url 'cse_01Abc' len 9",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "cse_01Abc"
+   ],
+   "kwargs": {},
+   "result": "https://claude.ai/code/session_01Abc"
+  },
+  {
+   "name": "session_url 'session_01Abc' len 13",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "session_01Abc"
+   ],
+   "kwargs": {},
+   "result": "https://claude.ai/code/session_01Abc"
+  },
+  {
+   "name": "session_url '' len 0",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url 'a/b' len 3",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "a/b"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url 'x y' len 3",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "x y"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url None",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    null
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url 5",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    5
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url 'cse_' len 4",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "cse_"
+   ],
+   "kwargs": {},
+   "result": "https://claude.ai/code/session_"
+  },
+  {
+   "name": "session_url 'cse' len 3",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "cse"
+   ],
+   "kwargs": {},
+   "result": "https://claude.ai/code/cse"
+  },
+  {
+   "name": "session_url 'CSE_01' len 6",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "CSE_01"
+   ],
+   "kwargs": {},
+   "result": "https://claude.ai/code/CSE_01"
+  },
+  {
+   "name": "session_url 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa len 256",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "result": "https://claude.ai/code/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "session_url 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa len 257",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url 'abc-DEF_123' len 11",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "abc-DEF_123"
+   ],
+   "kwargs": {},
+   "result": "https://claude.ai/code/abc-DEF_123"
+  },
+  {
+   "name": "session_url 'cse_cse_1' len 9",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "cse_cse_1"
+   ],
+   "kwargs": {},
+   "result": "https://claude.ai/code/session_cse_1"
+  },
+  {
+   "name": "session_url 'é' len 1",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "é"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url 'x\\n' len 2",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "x\n"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url '01.2' len 4",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    "01.2"
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url True",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    true
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "session_url ['cse_1']",
+   "fn": "remotecontrol.session_url",
+   "args": [
+    [
+     "cse_1"
+    ]
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "rc_arg ['--continue', '--remote-control', 'tg-a-b', '--x']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--continue",
+     "--remote-control",
+     "tg-a-b",
+     "--x"
+    ]
+   ],
+   "kwargs": {},
+   "result": "tg-a-b"
+  },
+  {
+   "name": "rc_arg ['--rc=tg-a-b']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--rc=tg-a-b"
+    ]
+   ],
+   "kwargs": {},
+   "result": "tg-a-b"
+  },
+  {
+   "name": "rc_arg ['--remote-control']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-control"
+    ]
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "rc_arg ['--remote-control', '--continue']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-control",
+     "--continue"
+    ]
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "rc_arg ['--continue']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--continue"
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "rc_arg []",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    []
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "rc_arg ['--rc', 'name']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--rc",
+     "name"
+    ]
+   ],
+   "kwargs": {},
+   "result": "name"
+  },
+  {
+   "name": "rc_arg ['--rc']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--rc"
+    ]
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "rc_arg ['--rc', '-x']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--rc",
+     "-x"
+    ]
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "rc_arg ['--remote-control=', 'x']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-control=",
+     "x"
+    ]
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "rc_arg ['--remote-control=a b']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-control=a b"
+    ]
+   ],
+   "kwargs": {},
+   "result": "a b"
+  },
+  {
+   "name": "rc_arg ['--remote-control', 'example · web · main']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-control",
+     "example · web · main"
+    ]
+   ],
+   "kwargs": {},
+   "result": "example · web · main"
+  },
+  {
+   "name": "rc_arg ['--rc', 'a', '--remote-control', 'b']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--rc",
+     "a",
+     "--remote-control",
+     "b"
+    ]
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "rc_arg ['--remote-control', 'a', '--rc', 'b']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-control",
+     "a",
+     "--rc",
+     "b"
+    ]
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "rc_arg ['--remote-controlx', 'a']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-controlx",
+     "a"
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "rc_arg ['--rcx=a']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--rcx=a"
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "rc_arg ['-rc', 'a']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "-rc",
+     "a"
+    ]
+   ],
+   "kwargs": {},
+   "result": null
+  },
+  {
+   "name": "rc_arg ['--remote-control', '']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-control",
+     ""
+    ]
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "rc_arg ['--remote-control', '-']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-control",
+     "-"
+    ]
+   ],
+   "kwargs": {},
+   "result": ""
+  },
+  {
+   "name": "rc_arg ['x', '--rc=a=b']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "x",
+     "--rc=a=b"
+    ]
+   ],
+   "kwargs": {},
+   "result": "a=b"
+  },
+  {
+   "name": "rc_arg ['--remote-control==x']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--remote-control==x"
+    ]
+   ],
+   "kwargs": {},
+   "result": "=x"
+  },
+  {
+   "name": "rc_arg ['--', '--rc', 'a']",
+   "fn": "remotecontrol.rc_arg",
+   "args": [
+    [
+     "--",
+     "--rc",
+     "a"
+    ]
+   ],
+   "kwargs": {},
+   "result": "a"
+  },
+  {
+   "name": "tmux_session 'web'",
+   "fn": "remotecontrol.tmux_session",
+   "args": [
+    "web"
+   ],
+   "kwargs": {},
+   "result": "claude-web"
+  },
+  {
+   "name": "tmux_session 'web.v2'",
+   "fn": "remotecontrol.tmux_session",
+   "args": [
+    "web.v2"
+   ],
+   "kwargs": {},
+   "result": "claude-web_v2"
+  },
+  {
+   "name": "tmux_session 'a:b'",
+   "fn": "remotecontrol.tmux_session",
+   "args": [
+    "a:b"
+   ],
+   "kwargs": {},
+   "result": "claude-a_b"
+  },
+  {
+   "name": "tmux_session 'a.b:c.d'",
+   "fn": "remotecontrol.tmux_session",
+   "args": [
+    "a.b:c.d"
+   ],
+   "kwargs": {},
+   "result": "claude-a_b_c_d"
+  },
+  {
+   "name": "tmux_session ''",
+   "fn": "remotecontrol.tmux_session",
+   "args": [
+    ""
+   ],
+   "kwargs": {},
+   "result": "claude-"
+  },
+  {
+   "name": "tmux_session '..'",
+   "fn": "remotecontrol.tmux_session",
+   "args": [
+    ".."
+   ],
+   "kwargs": {},
+   "result": "claude-__"
+  },
+  {
+   "name": "tmux_session 'claude-x'",
+   "fn": "remotecontrol.tmux_session",
+   "args": [
+    "claude-x"
+   ],
+   "kwargs": {},
+   "result": "claude-claude-x"
+  },
+  {
+   "name": "tmux_session 'ü.ü'",
+   "fn": "remotecontrol.tmux_session",
+   "args": [
+    "ü.ü"
+   ],
+   "kwargs": {},
+   "result": "claude-ü_ü"
+  }
+ ]
+}
