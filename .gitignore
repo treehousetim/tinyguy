@@ -9,3 +9,5 @@ edge/config/
 __pycache__/
 *.pyc
 .DS_Store
+# The Go binary, built into the checkout (go build -o bin/tinyguy ./cmd/tinyguy).
+/bin/tinyguy
