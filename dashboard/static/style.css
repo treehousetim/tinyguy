@@ -1247,6 +1247,10 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 /* New group (admins) */
 .group-dialog { width: min(460px, calc(100vw - 32px)); }
 .group-dialog input[type=text] { width: 100%; margin: 4px 0 10px; }
+/* Remote Control name (app.js rcNameDialog) */
+.rc-name-dialog label { margin-bottom: 12px; }
+.rc-name-dialog input[type=text] { margin: 0; }
+.rc-name-dialog .rn-hint { font-size: 12px; }
 .group-pick { display: grid; gap: 6px; max-height: 45vh; overflow: auto; margin-bottom: 10px; }
 .group-pick .check { display: flex; gap: 8px; align-items: flex-start; }
 .group-pick .check input { min-height: 0; margin: 3px 0 0; flex: none; }

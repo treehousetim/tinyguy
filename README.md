@@ -186,7 +186,9 @@ dashboard name and the rest below. The repository holds only code, so every mach
 same version. Repositories aren't in it: admins add them to the catalog (Settings → Catalog,
 kept in `/etc/tinyguy/catalog.d/`), and each person's list is in
 `/var/lib/tinyguy/lists/<account>.json`. `$TINYGUY_CONFIG` (a path) overrides the file, for
-testing.
+testing. `[remote_control]` has one key, `prefix`: the machine prefix of Remote Control
+session names (empty or left out: the default, the dashboard address without a leading
+`tinyguy` label and its suffix). Settings → Machine writes it.
 
 When the dashboard's name isn't under the dev sites' wildcard (for example dev sites at
 `*.tinyguy.example.com` and the dashboard at `tinyguy.example.com`), `dev sync` writes it its
@@ -531,6 +533,20 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
   [tinyguy-plugins/messaging](https://github.com/treehousetim/tinyguy-plugins/tree/main/messaging).
 - **Remote Control is Claude's only.** The card's Remote Control switch restarts only the
   Claude window; the other agents keep running.
+- **Remote Control session names** are `<machine prefix> · <repository prefix> · <copy name>`
+  for a copy, and `<machine prefix> · <group prefix>` for a group (at most 64 characters;
+  an empty part is left out). Defaults: the machine prefix is the dashboard address without
+  a leading `tinyguy` label and without its suffix (`tinyguy.example.com` gives `example`;
+  `tinyguy.dev.example.com` gives `dev`); the repository prefix is the repository's name
+  (`Org/web` gives `web`); the copy name is the copy's checked-out branch; the group
+  prefix is the group's name. An admin sets the machine prefix in **Settings → Machine**
+  (`prefix` under `[remote_control]` in `/etc/tinyguy/config.toml`). Each person sets the
+  repository prefix (for every copy of that repository on their list), the copy name and
+  the group prefix from the card's Remote Control **⋯** menu → **Name…**; an empty field
+  is the default. When two of one person's sessions would have the same name, each gets its
+  copy or group name added at the end. Saving a setting renames the running sessions by
+  typing `/rename` into Claude when its prompt is empty; a session whose prompt has text, or
+  whose terminal someone is using, is renamed on a later check, or at the next start.
 
 ### Groups: several copies, one Claude
 

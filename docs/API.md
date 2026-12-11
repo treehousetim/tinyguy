@@ -184,7 +184,7 @@ it. `GET /copies/{name}/rc` takes a copy's or a group's name:
 curl -s -H "$AUTH" $TG/copies/shop/rc
 ```
 ```json
-{"on": true, "state": "idle", "session_name": "tg-tim-shop", "agent": "claude",
+{"on": true, "state": "idle", "session_name": "example · shop · main", "agent": "claude",
  "started_at": 1765380000, "last_activity": 1765383600,
  "url": "https://claude.ai/code/session_01AbC…"}
 ```
@@ -203,11 +203,17 @@ curl -s -H "$AUTH" $TG/copies/shop/rc
 `state` says whether Claude runs, and how recently its screen changed. Whether the Claude app or
 claude.ai has the session open isn't known on the machine.
 
-**Session names** are `tg-<account>-<copy or group>`, at most 64 characters, so two people's
-copies of the same repository, and your own repeat copies, have different names. Claude takes
-its name when it starts: a Claude that started under an earlier release keeps the name it
-started with (`session_name` shows it) until it starts again, when Remote Control is turned
-off and on, or the machine restarts.
+**Session names** are `<machine prefix> · <repository prefix> · <copy name>` for a copy and
+`<machine prefix> · <group prefix>` for a group, at most 64 characters; an empty part is
+left out. Defaults: the machine prefix comes from the dashboard address (`tinyguy.example.com`
+gives `example`), the repository prefix is the repository's name, the copy name is the
+copy's checked-out branch, the group prefix is the group's name. An admin sets the machine
+prefix in Settings → Machine; you set the others from the card's Remote Control menu →
+**Name…**. When two of your sessions would have the same name, each gets its copy or group
+name added at the end. Claude takes the name when it starts. Saving a setting renames a
+running session by typing `/rename` into Claude when its prompt is empty; otherwise the
+session is renamed on a later check or at the next start. `session_name` is the running
+Claude's name; with none running, the name its next start gives.
 
 `GET /remote-control` lists every copy and group of yours with Remote Control on, each with
 its `name`, `kind` (`copy` or `group`) and the fields above. It lists only your own; an admin

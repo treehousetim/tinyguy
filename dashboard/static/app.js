@@ -1263,8 +1263,19 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, memb
       state, "Remote Control: Grouped"));
     return;
   }
-  box.append(el("span", { class: "rc-state" }, state,
-    `Remote Control: ${st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`));
+  const line = el("span", { class: "rc-state" }, state,
+    `Remote Control: ${st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`);
+  // The session's name in the Claude app and on claude.ai/code; a rename waiting for the
+  // agent terminal to be idle shows the name it gets.
+  if (on && copy.rc_name) {
+    line.append(" · ", trunc(el("span", { class: "rc-session", text: copy.rc_name,
+      title: "The session's name in the Claude app and on claude.ai/code" })));
+    if (copy.rc_name_next && copy.rc_name_next !== copy.rc_name) {
+      line.append(" ", el("span", { class: "muted rc-next", text: `(renaming to ${copy.rc_name_next})`,
+        title: "Renamed when nobody is typing in this Claude" }));
+    }
+  }
+  box.append(line);
   box.title = "The same Claude as the Claude tab of Agents, also in the Claude app and on claude.ai/code";
   const rc = (want, label) => async (b) => {
     working(b, true, label);
@@ -1274,10 +1285,11 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, memb
   };
   const items = on
     ? [{ text: "Turn off", title: "Turn Remote Control off", run: rc("off", "Turning off…") },
-      { text: "Restart", title: "Restarts this copy's Claude in the same conversation; its Remote Control name is set from the current branch",
-        run: rc("restart", "Restarting…") }]
+      { text: "Restart", title: "Restarts this copy's Claude in the same conversation", run: rc("restart", "Restarting…") }]
     : [{ text: "Turn on", title: claudeReady ? "Turn Remote Control on" : "Log in to Claude first (Settings)", primary: true,
       disabled: !claudeReady, run: rc("on", "Turning on…") }];
+  items.push({ text: "Name…", title: "The session's name in the Claude app and on claude.ai/code",
+    run: (b) => rcNameDialog(rcName, c.workspace ? c.label : m.name, b) });
   box.append(actionRow(`Remote Control: ${m ? m.name : c.label}`, items));
   if (copy.rc_note && st !== "active") {
     const tip = copy.rc_note.includes("Enable Remote Control?")
@@ -1285,6 +1297,69 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, memb
       : copy.rc_note;
     box.append(el("div", { class: "rc-note", text: tip }));
   }
+}
+
+// Remote Control's session name (an in-page <dialog>): <machine prefix> · <repository prefix> ·
+// <this copy>, or <machine prefix> · <group prefix> for a group. An empty field is the default
+// (its placeholder). The machine prefix is an admin's, in Settings → Machine.
+const RC_SEP = " · ", RC_NAME_MAX = 64, RC_PART_MAX = 40;
+const rcPart = (v) => v.replace(/\s+/g, " ").trim();
+async function rcNameDialog(name, shown, button) {
+  working(button, true, "Loading…");
+  const info = await api("/api/projects/rc-names/get", { name });
+  working(button, false);
+  if (!info.ok) { showError(info.error); return; }
+  const group = info.kind === "group";
+  const d = el("dialog", { class: "confirm-dialog group-dialog rc-name-dialog", "aria-labelledby": "rn-title" });
+  const field = (label, value, placeholder, hint) => {
+    const input = el("input", { type: "text", maxlength: String(RC_PART_MAX), spellcheck: "false", autocomplete: "off",
+      value: value || "", placeholder: placeholder || "" });
+    return [input, el("label", {}, el("span", { text: label }), input, hint ? el("span", { class: "muted rn-hint", text: hint }) : null)];
+  };
+  const [prefix, prefixLabel] = group
+    ? field("Group prefix", info.prefix, info.prefix_default, "Empty: the group's name.")
+    : field("Repository prefix", info.prefix, info.prefix_default,
+      `Every copy of ${info.repo} on your list uses it. Empty: the repository's name.`);
+  const [own, ownLabel] = group ? [null, null]
+    : field("This copy", info.copy_name, info.copy_default, "Empty: the checked-out branch.");
+  const machine = el("p", { class: "muted" }, "Machine prefix: ",
+    info.machine ? el("code", { text: info.machine }) : "none");
+  if (me.role === "admin") machine.append(" (", el("a", { href: "/settings#rc-names", text: "Settings → Machine" }), ")");
+  else machine.append(" (set by an admin)");
+  const preview = el("code", { class: "rn-preview" });
+  const show = () => {
+    const parts = [info.machine || "", rcPart(prefix.value) || info.prefix_default || "",
+      ...(group ? [] : [rcPart(own.value) || info.copy_default || ""])];
+    preview.textContent = parts.filter(Boolean).join(RC_SEP).slice(0, RC_NAME_MAX);
+  };
+  for (const i of [prefix, own]) if (i) i.addEventListener("input", show);
+  show();
+  const msg = el("div", { class: "msg bad", hidden: true });
+  const save = el("button", { type: "submit", class: "primary", text: "Save" });
+  const cancel = el("button", { type: "button", text: "Cancel" });
+  cancel.addEventListener("click", () => d.close());
+  const form = el("form", { method: "dialog" },
+    el("h2", { id: "rn-title", text: `Remote Control name: ${shown}` }),
+    machine, prefixLabel, ownLabel,
+    el("p", { class: "rn-full" }, el("span", { class: "muted", text: "Name: " }), preview),
+    el("p", { class: "muted", text: "When another of your sessions has the same name, the copy's or group's own name is added to both." }),
+    msg,
+    el("div", { class: "row" }, cancel, save));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    save.disabled = true; save.textContent = "Saving…";
+    const body = group ? { name, group_prefix: rcPart(prefix.value) }
+      : { name, repo_prefix: rcPart(prefix.value), copy_name: rcPart(own.value) };
+    const r = await api("/api/projects/rc-names", body);
+    if (!r.ok) { save.disabled = false; save.textContent = "Save"; msg.textContent = r.error; msg.hidden = false; return; }
+    d.close();
+    loadCopies();
+  });
+  d.append(form);
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  prefix.focus();
 }
 
 // Type-the-name confirmation (an in-page <dialog>, never a browser popup).

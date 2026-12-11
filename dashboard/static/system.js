@@ -98,7 +98,27 @@ let tgAddSystemTab = null;
       ["Config file", el("code", { text: m.config })],
     ]);
     $("#machine-config").textContent = m.config;
+    showRcPrefix(m.remote_control);
   }
+
+  // Remote Control names: the machine prefix ([remote_control] prefix); empty is the default.
+  function showRcPrefix(rc) {
+    if (!rc) return;
+    const input = $("#rc-prefix");
+    input.value = rc.prefix || "";
+    input.placeholder = rc.default || "";
+    $("#rc-prefix-help").textContent = rc.default
+      ? `Empty: ${rc.default}, from the dashboard's name.` : "Empty: no machine prefix.";
+  }
+  $("#b-rc-prefix-save").addEventListener("click", async (e) => {
+    busy(e.target, true, "Saving…");
+    const r = await api("/api/admin/rc-prefix", { prefix: $("#rc-prefix").value.replace(/\s+/g, " ").trim() });
+    busy(e.target, false);
+    if (!r.ok) { say($("#m-rc-prefix-save"), r.error, "bad"); return; }
+    showRcPrefix({ prefix: r.prefix, default: r.default });
+    say($("#m-rc-prefix-save"), r.effective ? `Saved: Remote Control names start with ${r.effective}.`
+      : "Saved: Remote Control names start with the repository or the group.", "ok");
+  });
 
   // ---------------------------------------------------------------- Upgrades
   async function upgradeState() {

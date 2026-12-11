@@ -1188,7 +1188,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # Operations that change the person's own list.
     LIST_OPS = {"project_add", "project_remove", "group_create", "group_update", "group_remove", "copy_remove",
-                "copy_keep"}
+                "copy_keep", "rc_names"}
 
     POSTS = {
         "/api/welcome/account": lambda self, b: {"op": "welcome", "login": self._login(), "code": b.get("code", "")},
@@ -1274,6 +1274,13 @@ class Handler(BaseHTTPRequestHandler):
         "/api/projects/repo-check": lambda self, b: {"op": "repo_check", "login": self._login(), "repo": b.get("repo", "")},
         "/api/projects/rc": lambda self, b: {"op": "rc", "login": self._login(), "name": b.get("name", ""),
                                              "on": b.get("on", "")},
+        # A Remote Control session's name: the repository prefix (every copy of that repository on
+        # the list), this copy's name or a group's prefix. Only the keys in the body change.
+        "/api/projects/rc-names": lambda self, b: {"op": "rc_names", "login": self._login(), "name": b.get("name", ""),
+                                                   **{k: b[k] for k in ("repo_prefix", "copy_name", "group_prefix")
+                                                      if k in b}},
+        "/api/projects/rc-names/get": lambda self, b: {"op": "rc_names_get", "login": self._login(),
+                                                       "name": b.get("name", "")},
         "/api/projects/serve": lambda self, b: {"op": "serve", "login": self._login(), "name": b.get("name", ""),
                                                 "on": b.get("on", "")},
         "/api/projects/migrate": lambda self, b: {"op": "migrate", "login": self._login(), "name": b.get("name", "")},
@@ -1289,6 +1296,7 @@ class Handler(BaseHTTPRequestHandler):
         "/api/admin/mail/test": lambda self, b: {"op": "mail_test", **self._actor()},
         "/api/admin/reboot/settings": lambda self, b: {"op": "reboot_settings", **self._actor(), "auto": b.get("auto"),
                                                        "day": b.get("day"), "time": b.get("time")},
+        "/api/admin/rc-prefix": lambda self, b: {"op": "rc_prefix", **self._actor(), "prefix": b.get("prefix", "")},
         "/api/admin/reboot/now": lambda self, b: {"op": "reboot_now", **self._actor()},
         "/api/admin/reboot/cancel": lambda self, b: {"op": "reboot_cancel", **self._actor(), "undo": bool(b.get("undo"))},
         # DNS provider: the credentials in these bodies go to the helper only; neither this

@@ -31,11 +31,8 @@ NOW = 1_000_000
 
 
 class Names(unittest.TestCase):
-    def test_session_name(self):
-        self.assertEqual(rcs.session_name("tim", "shop-2"), "tg-tim-shop-2")
-        self.assertEqual(len(rcs.session_name("tim", "x" * 100)), rcs.NAME_MAX)
-
-    def test_claude_shell_makes_the_same_name(self):
+    def test_claude_shell_falls_back_to_its_own_name(self):
+        # Without tinyguy.remotecontrol's title (no $here/lib here): tg-<account>-<name>.
         text = (ROOT / "bin" / "claude-shell").read_text()
         fn = re.search(r"^rc_args\(\) \{\n.*?^\}\n", text, re.S | re.M).group(0)
         account = subprocess.run(["id", "-un"], capture_output=True, text=True, check=True).stdout.strip()
@@ -45,7 +42,7 @@ class Names(unittest.TestCase):
                 (Path(home) / ".config" / "tinyguy" / "rc" / name).touch()
                 out = subprocess.run(["bash", "-c", fn + 'rc_args | tr "\\0" "\\n"'], capture_output=True, text=True,
                                      env={"HOME": home, "name": name, "PATH": "/usr/bin:/bin"}, check=True).stdout
-                self.assertEqual(out.splitlines(), ["--remote-control", rcs.session_name(account, name)])
+                self.assertEqual(out.splitlines(), ["--remote-control", f"tg-{account}-{name}"[:rcs.NAME_MAX]])
             out = subprocess.run(["bash", "-c", fn + "rc_args"], capture_output=True, text=True,
                                  env={"HOME": home, "name": "off", "PATH": "/usr/bin:/bin"}, check=True).stdout
             self.assertEqual(out, "")                      # no mark: no option
@@ -68,32 +65,32 @@ class Names(unittest.TestCase):
 
 class Describe(unittest.TestCase):
     def test_off(self):
-        self.assertEqual(rcs.describe("tim", "web", {"on": False}, NOW),
-                         {"on": False, "state": "off", "session_name": "tg-tim-web", "agent": "claude"})
+        self.assertEqual(rcs.describe("web", {"on": False}, NOW, "example · web · main"),
+                         {"on": False, "state": "off", "session_name": "example · web · main", "agent": "claude"})
 
     def test_offline(self):
-        self.assertEqual(rcs.describe("tim", "web", {"on": True}, NOW)["state"], "offline")
-        out = rcs.describe("tim", "web", {"on": True, "activity": NOW - 5}, NOW)     # the window, no Claude in it
+        self.assertEqual(rcs.describe("web", {"on": True}, NOW)["state"], "offline")
+        out = rcs.describe("web", {"on": True, "activity": NOW - 5}, NOW)     # the window, no Claude in it
         self.assertEqual((out["state"], out["last_activity"]), ("offline", NOW - 5))
         self.assertNotIn("started_at", out)
 
     def test_connected_and_idle(self):
         proc = {"pid": 42, "session_name": "tg-OWNx-main", "started": NOW - 900}
-        out = rcs.describe("tim", "web", {"on": True, "activity": NOW - 10, "process": proc,
+        out = rcs.describe("web", {"on": True, "activity": NOW - 10, "process": proc,
                                           "pointer": {"session_id": "cse_01X", "pid": 42}}, NOW)
         self.assertEqual(out, {"on": True, "state": "connected", "session_name": "tg-OWNx-main", "agent": "claude",
                                "started_at": NOW - 900, "last_activity": NOW - 10,
                                "url": "https://claude.ai/code/session_01X"})
-        out = rcs.describe("tim", "web", {"on": True, "activity": NOW - rcs.IDLE_AFTER, "process": proc}, NOW)
+        out = rcs.describe("web", {"on": True, "activity": NOW - rcs.IDLE_AFTER, "process": proc}, NOW)
         self.assertEqual(out["state"], "idle")
         self.assertNotIn("url", out)
 
     def test_a_pointer_from_another_claude_gives_no_address(self):
         proc = {"pid": 42, "session_name": "tg-tim-web", "started": NOW}
-        out = rcs.describe("tim", "web", {"on": True, "activity": NOW, "process": proc,
+        out = rcs.describe("web", {"on": True, "activity": NOW, "process": proc,
                                           "pointer": {"session_id": "cse_01X", "pid": 7}}, NOW)
         self.assertNotIn("url", out)
-        out = rcs.describe("tim", "web", {"on": True, "activity": NOW, "process": proc,
+        out = rcs.describe("web", {"on": True, "activity": NOW, "process": proc,
                                           "pointer": {"session_id": "cse_01X", "pid": None}}, NOW)
         self.assertEqual(out["url"], "https://claude.ai/code/session_01X")
 
@@ -164,10 +161,15 @@ class Endpoints(HelperCase):
                       "api": {"on": False}, "lib": {"on": False}, "g": {"on": True}}
         self.asked = []
 
-        def run_as(unix, fn, home, names, timeout=120):
-            self.assertEqual((unix, fn, home), ("pat", rcs.u_facts, "/home/pat"))
-            self.asked.append(names)
-            return {n: self.facts[n] for n in names}
+        def run_as(unix, fn, home, *args, timeout=120):
+            self.assertEqual((unix, home), ("pat", "/home/pat"))
+            if fn is rcs.u_sync:              # the titles: "want-<name>" stands for each one
+                sp, rename = args
+                self.assertFalse(rename)
+                return {n: {"want": f"want-{n}", "on": self.facts[n]["on"]} for n in sp}
+            self.assertIs(fn, rcs.u_facts)
+            self.asked.append(args[0])
+            return {n: self.facts[n] for n in args[0]}
         for target, name, fake in ((provision, "run_as", run_as),
                                    (provision.time, "time", lambda: NOW)):
             p = mock.patch.object(target, name, side_effect=fake)
@@ -183,8 +185,9 @@ class Endpoints(HelperCase):
                                "url": "https://claude.ai/code/session_01W"})
         self.assertEqual(self.asked, [["web"]])
         self.assertEqual(self.api("GET", "/copies/g/rc")[1]["state"], "offline")
-        self.assertEqual(self.api("GET", "/copies/lib/rc")[1],
-                         {"on": False, "state": "off", "session_name": "tg-pat-lib", "agent": "claude", "group": "g"})
+        self.assertEqual(self.api("GET", "/copies/lib/rc")[1],     # a group member: its group's name
+                         {"on": False, "state": "off", "session_name": "want-g", "agent": "claude", "group": "g"})
+        self.assertEqual(self.api("GET", "/copies/api/rc")[1]["session_name"], "want-api")
 
     def test_unknown_name(self):
         with self.assertRaises(ApiError) as e:
@@ -209,7 +212,7 @@ class Endpoints(HelperCase):
         st, out = self.api("GET", "/copies")
         by = {c["name"]: c for c in out["copies"]}
         self.assertEqual(by["web"]["remote_control"]["state"], "connected")
-        self.assertEqual(by["lib"]["remote_control"], {"on": False, "state": "off", "session_name": "tg-pat-lib",
+        self.assertEqual(by["lib"]["remote_control"], {"on": False, "state": "off", "session_name": "want-g",
                                                        "agent": "claude"})
 
     def test_read_only_op(self):

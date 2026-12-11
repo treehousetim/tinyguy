@@ -18,9 +18,10 @@ has an empty list.
 The file (version 1):
     {"version": 1,
      "copies": [{"name": "web", "repo": "Org/web", "branch": "", "label": "Web app",
-                 "origin": "catalog", "added": 1765000000}],
+                 "origin": "catalog", "added": 1765000000, "rc_name": "fix-login"}],
      "groups": [{"name": "shop", "label": "Shop", "copies": ["web", "api"],
-                 "catalog": "shop", "formerly": []}]}
+                 "catalog": "shop", "formerly": [], "rc_name": "shop"}],
+     "repo_names": {"Org/web": "web"}}
 Names (config.NAME_RE) are unique among copies and groups together (both are folders in
 ~/projects). A group holds one or more of the list's copies; a copy is in one group at most.
 origin: catalog, github (added from the person's own GitHub), list (New copy of a
@@ -30,6 +31,10 @@ removed_at (only on a copy its person removed with Remove my copy): when, in Uni
 copy stays on the list with its site stopped until cleanup deletes it, once the grace period
 has passed (lib/tinyguy/cleanup.py), or until its person selects Keep. Earlier releases read
 the file and leave the key out when they write it, which keeps the copy.
+rc_name (a copy's or group's) and repo_names (per repository, compared without regard to
+case): the parts of Remote Control session names their person set (lib/tinyguy/remotecontrol.py),
+each at most config.RC_PART_MAX characters (config.rc_part_ok); left out when they are the
+default. Earlier releases read the file and leave them out when they write it.
 
 The catalog (config.load(): catalog.d) is the repositories anyone may add. Earlier releases
 kept one shared list; import_legacy() (migration 0003, and `python3 -m tinyguy.lists
@@ -71,6 +76,8 @@ class PersonalList:
     unix: str                                  # the account whose list it is
     copies: tuple[cfg.Project, ...] = ()
     groups: tuple[cfg.Workspace, ...] = ()
+    # The repository prefixes of Remote Control session names: ((repo, prefix), ...).
+    repo_names: tuple[tuple[str, str], ...] = ()
 
     def copy(self, name: str) -> cfg.Project:
         """The copy called <name>; KeyError when there is none."""
@@ -162,15 +169,46 @@ class PersonalList:
     def without_group(self, name: str) -> "PersonalList":
         return replace(self, groups=tuple(w for w in self.groups if w.name != name))
 
+    def repo_name(self, repo: str) -> str:
+        """The repository prefix set for <repo> (compared without regard to case); "" for none."""
+        return next((v for r, v in self.repo_names if r.lower() == repo.lower()), "")
+
+    def with_repo_name(self, repo: str, value: str) -> "PersonalList":
+        """<repo>'s prefix set to <value> (whitespace runs made one space); "" removes it.
+        ListError when <repo> isn't a repository or <value> isn't a name part."""
+        if not cfg.REPO_RE.fullmatch(repo):
+            raise ListError(f"{repo!r} isn't a repository (owner/name)")
+        value = _rc_part(value)
+        kept = tuple((r, v) for r, v in self.repo_names if r.lower() != repo.lower())
+        return replace(self, repo_names=kept + (((repo, value),) if value else ()))
+
+    def with_rc_name(self, name: str, value: str) -> "PersonalList":
+        """The copy's or group's <name> rc_name set to <value> (whitespace runs made one
+        space; "" = the default). KeyError when there is no copy or group called <name>;
+        ListError when <value> isn't a name part."""
+        value = _rc_part(value)
+        if self.group(name) is not None:
+            return replace(self, groups=tuple(replace(w, rc_name=value) if w.name == name else w
+                                              for w in self.groups))
+        self.copy(name)
+        copies = tuple(replace(p, rc_name=value) if p.name == name else p for p in self.copies)
+        by_name = {p.name: p for p in copies}
+        # A group's members are the copies themselves: keep them the same.
+        groups = tuple(replace(w, members=[by_name[m.name] for m in w.members]) for w in self.groups)
+        return replace(self, copies=copies, groups=groups)
+
     # ------------------------------------------------------------ to and from JSON
     def as_dict(self) -> dict:
         """The list file's content (and the helper's `my_list` answer, with "account")."""
         return {"version": VERSION, "account": self.unix,
                 "copies": [{"name": p.name, "repo": p.repo, "branch": p.branch, "label": p.label,
                             "origin": p.origin, "added": int(p.added),
-                            **({"removed_at": int(p.removed_at)} if p.removed_at else {})} for p in self.copies],
+                            **({"removed_at": int(p.removed_at)} if p.removed_at else {}),
+                            **({"rc_name": p.rc_name} if p.rc_name else {})} for p in self.copies],
                 "groups": [{"name": w.name, "label": w.label, "copies": [m.name for m in w.members],
-                            "catalog": w.catalog, "formerly": list(w.formerly)} for w in self.groups]}
+                            "catalog": w.catalog, "formerly": list(w.formerly),
+                            **({"rc_name": w.rc_name} if w.rc_name else {})} for w in self.groups],
+                **({"repo_names": dict(self.repo_names)} if self.repo_names else {})}
 
     @classmethod
     def from_dict(cls, d: dict, unix: str = "") -> "PersonalList":
@@ -189,7 +227,10 @@ class PersonalList:
                 continue
             members = [by_name[n] for n in x.get("copies") or [] if n in by_name]
             groups.append(_group(x, members))
-        return cls(unix or str(d.get("account", "")), tuple(copies), tuple(groups))
+        rn = d.get("repo_names")
+        repo_names = tuple((r, v) for r, v in rn.items() if isinstance(r, str) and cfg.REPO_RE.fullmatch(r)
+                           and isinstance(v, str) and v and cfg.rc_part_ok(v)) if isinstance(rn, dict) else ()
+        return cls(unix or str(d.get("account", "")), tuple(copies), tuple(groups), repo_names)
 
 
 def _when(v) -> int:
@@ -197,16 +238,30 @@ def _when(v) -> int:
     return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
 
 
+def _rc_part(value) -> str:
+    """A part of a Remote Control session's name, whitespace runs made one space and the
+    ends trimmed. ListError unless config.rc_part_ok."""
+    if not cfg.rc_part_ok(value):
+        raise ListError(f"a Remote Control name part is one line of up to {cfg.RC_PART_MAX} characters")
+    return " ".join(value.split())
+
+
+def _rc_name(x: dict) -> str:
+    v = x.get("rc_name", "")
+    return v if isinstance(v, str) and cfg.rc_part_ok(v) else ""
+
+
 def _copy(x: dict) -> cfg.Project:
     return cfg.Project(str(x["name"]), str(x.get("repo", "")), str(x.get("label") or x["name"]),
                        branch=str(x.get("branch", "") or ""), origin=str(x.get("origin", "")),
-                       added=_when(x.get("added", 0)), removed_at=_when(x.get("removed_at", 0)))
+                       added=_when(x.get("added", 0)), removed_at=_when(x.get("removed_at", 0)),
+                       rc_name=_rc_name(x))
 
 
 def _group(x: dict, members: list[cfg.Project]) -> cfg.Workspace:
     return cfg.Workspace(str(x["name"]), str(x.get("label") or x["name"]), members,
                          formerly=tuple(str(n) for n in x.get("formerly") or [] if cfg.NAME_RE.fullmatch(str(n))),
-                         catalog=str(x.get("catalog", "") or ""))
+                         catalog=str(x.get("catalog", "") or ""), rc_name=_rc_name(x))
 
 
 def distinct(repos) -> list[str]:
@@ -261,6 +316,17 @@ def parse(text: str, unix: str) -> PersonalList:
     if not isinstance(raw_copies, list) or not isinstance(raw_groups, list) \
             or not all(isinstance(x, dict) and isinstance(x.get("name"), str) for x in raw_copies + raw_groups):
         raise ListError("copies and groups must be lists of {name, ...}")
+    for x in raw_copies + raw_groups:
+        if "rc_name" in x and not cfg.rc_part_ok(x["rc_name"]):
+            raise ListError(f"{x['name']}: rc_name must be one line of up to {cfg.RC_PART_MAX} characters")
+    raw_names = d.get("repo_names", {})
+    if not isinstance(raw_names, dict):
+        raise ListError("repo_names must be a table of repository: name part")
+    for r, v in raw_names.items():
+        if not cfg.REPO_RE.fullmatch(r):
+            raise ListError(f"repo_names: {r!r} isn't a repository (owner/name)")
+        if not cfg.rc_part_ok(v):
+            raise ListError(f"repo_names: {r}: must be one line of up to {cfg.RC_PART_MAX} characters")
     copies = [_copy(x) for x in raw_copies]
     by_name = {p.name: p for p in copies}
     groups = []
@@ -272,7 +338,7 @@ def parse(text: str, unix: str) -> PersonalList:
         if missing:
             raise ListError(f"group {x['name']}: {', '.join(missing)} isn't a copy on the list")
         groups.append(_group(x, [by_name[n] for n in names]))
-    lst = PersonalList(unix, tuple(copies), tuple(groups))
+    lst = PersonalList(unix, tuple(copies), tuple(groups), tuple((r, v) for r, v in raw_names.items() if v))
     check(lst)
     return lst
 
