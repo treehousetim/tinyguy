@@ -11,7 +11,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/testenv"
 )
 
@@ -236,5 +238,40 @@ func TestTheFile(t *testing.T) {
 	gone := ForgetPerson(back, "pat")
 	if len(gone) != 0 {
 		t.Error(gone)
+	}
+}
+
+// Locked takes the flock beside the file: while another process holds it (here, another
+// open of the lock file), Locked waits.
+func TestLockedWaitsForAnotherHolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "api", "tokens.json")
+	unlock, err := Locked(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	other, err := config.FileLock(filepath.Join(filepath.Dir(path), ".tokens.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan struct{})
+	go func() {
+		if unlock, err := Locked(path); err != nil {
+			t.Error(err)
+		} else {
+			unlock()
+		}
+		close(got)
+	}()
+	select {
+	case <-got:
+		t.Fatal("taken while another holds it")
+	case <-time.After(100 * time.Millisecond):
+	}
+	other.Unlock()
+	select {
+	case <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("never taken")
 	}
 }

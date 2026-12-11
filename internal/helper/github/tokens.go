@@ -56,12 +56,12 @@ var Dir = func(h *helper.Helper, u *users.User) (string, error) {
 const readWrite = "read and write"
 
 func init() {
-	helper.Register("github", helper.Changes, opGithub)
-	helper.Register("github_add", helper.Changes, opGithubAdd)
+	helper.Register("github", helper.Changes, fileLocked(opGithub))
+	helper.Register("github_add", helper.Changes, fileLocked(opGithubAdd))
 	helper.Register("github_list", helper.ReadOnly, opGithubList)
-	helper.Register("github_remove", helper.Changes, opGithubRemove)
-	helper.Register("github_share", helper.Changes, opGithubShare)
-	helper.Register("github_recheck", helper.Changes, opGithubRecheck)
+	helper.Register("github_remove", helper.Changes, fileLocked(opGithubRemove))
+	helper.Register("github_share", helper.Changes, fileLocked(opGithubShare))
+	helper.Register("github_recheck", helper.Changes, fileLocked(opGithubRecheck))
 	helper.Register("repos", helper.ReadOnly, opRepos)
 	helper.Register("repo_check", helper.ReadOnly, opRepoCheck)
 	helper.Register("branches", helper.ReadOnly, opBranches)
@@ -69,6 +69,29 @@ func init() {
 		RecheckEveryone(h)
 		return nil
 	})
+}
+
+// fileLock takes GitHubDir/.lock, an flock. Every load-change-save of shared.json or of a
+// person's tokens.json holds it: the helper's GitHub operations (which also hold the
+// change lock) and the github-recheck job, which runs in a process of its own. Neither then
+// saves over a change the other made meanwhile.
+func fileLock() (*config.Lock, error) {
+	if err := os.MkdirAll(GitHubDir, 0o750); err != nil {
+		return nil, err
+	}
+	return config.FileLock(filepath.Join(GitHubDir, ".lock"))
+}
+
+// fileLocked runs an operation holding fileLock.
+func fileLocked(fn helper.OpFunc) helper.OpFunc {
+	return func(h *helper.Helper, req helper.Request) (any, error) {
+		l, err := fileLock()
+		if err != nil {
+			return nil, err
+		}
+		defer l.Unlock()
+		return fn(h, req)
+	}
 }
 
 // $1: a token id, whose file (the person's own) this script reads as them; empty: the
@@ -526,7 +549,21 @@ func githubRecheckShared(h *helper.Helper, only, actor string, relink bool) (*py
 // the shared tokens, then everyone's. The number of tokens whose repositories changed.
 func RecheckEveryone(h *helper.Helper) int {
 	n := 0
-	if r, err := githubRecheckShared(h, "", "tinyguy", false); err != nil { // people's own tokens are still checked
+	// Each step holds fileLock while it reads, checks and writes its file, released
+	// between them so the helper's GitHub operations wait for one step at most.
+	withLock := func(fn func() error) error {
+		l, err := fileLock()
+		if err != nil {
+			return err
+		}
+		defer l.Unlock()
+		return fn()
+	}
+	var r *pyjson.Ordered
+	if err := withLock(func() (err error) {
+		r, err = githubRecheckShared(h, "", "tinyguy", false)
+		return err
+	}); err != nil { // people's own tokens are still checked
 		slog.Warn(fmt.Sprintf("recheck shared: %s", err))
 	} else {
 		c, _ := r.Get("changes")
@@ -538,7 +575,7 @@ func RecheckEveryone(h *helper.Helper) int {
 		slog.Warn(fmt.Sprintf("recheck: %s", err))
 	}
 	for _, u := range people {
-		err := func() error {
+		err := withLock(func() error {
 			meta, err := GhMeta(h, u)
 			if err != nil {
 				return err
@@ -554,7 +591,7 @@ func RecheckEveryone(h *helper.Helper) int {
 				return GhRelink(h, u, helper.Dict{}, shared)
 			}
 			return nil
-		}()
+		})
 		if err != nil { // one person's trouble doesn't stop the rest
 			slog.Warn(fmt.Sprintf("recheck %s: %s", u.Unix, err))
 		}
@@ -624,7 +661,20 @@ func opGithubList(h *helper.Helper, req helper.Request) (any, error) {
 			return nil, err
 		}
 		if tok := pystr.Strip(r.Stdout); r.Code == 0 && TokenRE.MatchString(tok) {
-			if _, err := GithubAdd(h, u, tok, "GitHub", false); err != nil {
+			// github_list is read-only, but this adds a token (tokens.json, the links): it
+			// takes the change lock and the file lock, as github_add does.
+			err := func() error {
+				helper.ChangeLock.Lock()
+				defer helper.ChangeLock.Unlock()
+				l, err := fileLock()
+				if err != nil {
+					return err
+				}
+				defer l.Unlock()
+				_, err = GithubAdd(h, u, tok, "GitHub", false)
+				return err
+			}()
+			if err != nil {
 				if _, ok := refused.As(err); !ok {
 					return nil, err
 				}

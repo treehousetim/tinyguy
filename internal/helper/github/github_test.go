@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/treehousetim/tinyguy/internal/audit"
 	"github.com/treehousetim/tinyguy/internal/config"
@@ -612,5 +613,31 @@ func TestCoverNamesEachRepositoryOnce(t *testing.T) {
 	}
 	if got := granted(res); !reflect.DeepEqual(got, []string{"O/web"}) {
 		t.Fatalf("granted: %v", got)
+	}
+}
+
+// The GitHub operations that write the token files hold GitHubDir/.lock, the lock the
+// github-recheck job (its own process) holds while it writes them: while it is held, they
+// wait.
+func TestGitHubWritesWaitForTheFileLock(t *testing.T) {
+	f := setup(t, true)
+	held, err := config.FileLock(filepath.Join(f.gdir, ".lock")) // as the recheck job holds it
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := make(chan struct{})
+	go func() {
+		fileLocked(func(*helper.Helper, helper.Request) (any, error) { close(ran); return nil, nil })(f.h, helper.Request{})
+	}()
+	select {
+	case <-ran:
+		t.Fatal("ran while the lock was held")
+	case <-time.After(100 * time.Millisecond):
+	}
+	held.Unlock()
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Fatal("never ran")
 	}
 }

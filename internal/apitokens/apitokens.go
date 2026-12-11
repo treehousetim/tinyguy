@@ -37,6 +37,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/pystr"
 	"github.com/treehousetim/tinyguy/internal/users"
@@ -76,6 +77,24 @@ var (
 // The api_token_* operations hold it instead of the helper's change lock: every API call
 // checks its token, and must not wait behind a long change.
 var Lock sync.Mutex
+
+// Locked holds Lock and the file lock beside the store (path "" = Store): .tokens.lock, an
+// flock. Every load-change-save of the file holds it, so a writer in another process never
+// saves over this one's change, nor this one over theirs. Call unlock to release both.
+func Locked(path string) (unlock func(), err error) {
+	p := storeOr(path)
+	Lock.Lock()
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		Lock.Unlock()
+		return nil, err
+	}
+	l, err := config.FileLock(filepath.Join(filepath.Dir(p), ".tokens.lock"))
+	if err != nil {
+		Lock.Unlock()
+		return nil, err
+	}
+	return func() { l.Unlock(); Lock.Unlock() }, nil
+}
 
 // Refusal is a token or Act-As refused: Code (unauthorized / forbidden / bad_request /
 // not_found / conflict / unavailable) and the message the caller is shown.

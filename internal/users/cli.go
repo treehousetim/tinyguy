@@ -104,9 +104,23 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "Changing the user list needs root (dev users runs it through sudo).")
 		return 2
 	}
+	unlock := func() {}
 	fail := func(err error) int {
 		fmt.Fprintf(stderr, "✗ %s\n", err)
 		return 1
+	}
+	if cmd != "docker" {
+		// The list is loaded again under its lock, held until it is saved: the account
+		// helper's writes wait, and this one never saves over theirs.
+		lock, err := Locked("")
+		if err != nil {
+			return fail(err)
+		}
+		defer lock.Unlock() // (a second Unlock does nothing)
+		if reg, err = Load(""); err != nil {
+			return fail(err)
+		}
+		unlock = lock.Unlock
 	}
 	switch cmd {
 	case "invite":
@@ -161,6 +175,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		if err := reg.Save(); err != nil {
 			return fail(err)
 		}
+		unlock() // the list is saved; StopPerson doesn't change it
 		audit.Line(fmt.Sprintf("revoke login=%s account=%s by=%s", u.Login, u.Unix, audit.Actor()))
 		if Hooks.StopPerson != nil {
 			for _, line := range Hooks.StopPerson(u) {

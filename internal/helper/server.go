@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -78,10 +79,35 @@ func errorKind(err error) string {
 	return fmt.Sprintf("%T", err)
 }
 
+// PanicError is an operation's panic, as an error: answered as any other failure ("the
+// helper hit an error (panic); ..."), so one request's panic never ends the helper.
+type PanicError struct{ Value any }
+
+func (e *PanicError) Error() string    { return fmt.Sprintf("panic: %v", e.Value) }
+func (e *PanicError) TypeName() string { return "panic" }
+
+// Recovered runs fn; a panic in it is logged with its stack and comes back as a
+// *PanicError (the Python's handler catches every exception of one request).
+func Recovered(fn func() (any, error)) (resp any, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			slog.Error("operation panicked", "panic", fmt.Sprint(v), "stack", string(debug.Stack()))
+			resp, err = nil, &PanicError{v}
+		}
+	}()
+	return fn()
+}
+
 // ServeConn answers one connection: the peer's uid must be allowedUID or root; one
-// request line, one answer line.
+// request line, one answer line. An operation's panic is answered as an error; the
+// helper keeps running.
 func (h *Helper) ServeConn(conn net.Conn, allowedUID int) {
 	defer conn.Close()
+	defer func() { // anything outside the operation itself: the connection ends, the helper doesn't
+		if v := recover(); v != nil {
+			slog.Error("connection panicked", "panic", fmt.Sprint(v), "stack", string(debug.Stack()))
+		}
+	}()
 	uid, err := PeerUID(conn)
 	if err != nil || (uid != allowedUID && uid != 0) {
 		slog.Warn(fmt.Sprintf("refused a connection from uid %d", uid))
@@ -101,9 +127,11 @@ func (h *Helper) ServeConn(conn net.Conn, allowedUID int) {
 		streamMu.RUnlock()
 		if isStream { // a file follows the request line, after {"ok": true, "ready": true}
 			conn.SetDeadline(time.Now().Add(600 * time.Second)) // a stalled upload ends
-			out, err := stream(h, req, r, func() error {
-				_, err := io.WriteString(conn, readyLine)
-				return err
+			out, err := Recovered(func() (any, error) {
+				return stream(h, req, r, func() error {
+					_, err := io.WriteString(conn, readyLine)
+					return err
+				})
 			})
 			var ne net.Error
 			if err != nil && (errors.As(err, &ne) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed)) {
@@ -112,7 +140,7 @@ func (h *Helper) ServeConn(conn net.Conn, allowedUID int) {
 			}
 			resp = Answer(out, err)
 		} else {
-			resp = Answer(h.Handle(req))
+			resp = Answer(Recovered(func() (any, error) { return h.Handle(req) }))
 		}
 	}
 	pyjson.WriteLine(conn, resp)

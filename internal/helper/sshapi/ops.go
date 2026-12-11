@@ -22,7 +22,7 @@ import (
 )
 
 func init() {
-	// The api_token_* operations run under the token file's own lock (apitokens.Lock), never
+	// The api_token_* operations run under the token file's own lock (apitokens.Locked), never
 	// the change lock: every API call checks its token, and must not wait behind a change
 	// that takes minutes.
 	helper.Register("api_token_check", helper.Unlocked, opAPITokenCheck)
@@ -67,8 +67,11 @@ func opAPITokenCheck(h *helper.Helper, req helper.Request) (any, error) {
 	if pystr.Truthy(req["act_as"]) {
 		actAs = pystr.Head(pystr.Str(req["act_as"]), 200)
 	}
-	apitokens.Lock.Lock()
-	defer apitokens.Lock.Unlock()
+	unlock, err := apitokens.Locked(h.APITokens)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	data, err := apitokens.Load(h.APITokens)
 	if err != nil {
 		return apiRefusal(err)
@@ -112,9 +115,12 @@ func opAPITokens(h *helper.Helper, req helper.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	apitokens.Lock.Lock()
+	unlock, err := apitokens.Locked(h.APITokens)
+	if err != nil {
+		return nil, err
+	}
 	data, err := apitokens.Load(h.APITokens)
-	apitokens.Lock.Unlock()
+	unlock()
 	if err != nil {
 		return apiRefusal(err)
 	}
@@ -135,9 +141,12 @@ func opAPITokenCreate(h *helper.Helper, req helper.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	apitokens.Lock.Lock()
+	unlock, err := apitokens.Locked(h.APITokens)
+	if err != nil {
+		return nil, err
+	}
 	token, rec, err := func() (string, *apitokens.Token, error) {
-		defer apitokens.Lock.Unlock()
+		defer unlock()
 		data, err := apitokens.Load(h.APITokens)
 		if err != nil {
 			return "", nil, err
@@ -161,9 +170,12 @@ func opAPITokenRevoke(h *helper.Helper, req helper.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	apitokens.Lock.Lock()
+	unlock, err := apitokens.Locked(h.APITokens)
+	if err != nil {
+		return nil, err
+	}
 	rec, err := func() (*apitokens.Token, error) {
-		defer apitokens.Lock.Unlock()
+		defer unlock()
 		data, err := apitokens.Load(h.APITokens)
 		if err != nil {
 			return nil, err

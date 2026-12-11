@@ -374,6 +374,11 @@ func opWelcome(h *helper.Helper, req helper.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	lock, err := users.Locked(h.RegistryPath) // held from the load until after the save
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Unlock()
 	reg, err := h.Registry()
 	if err != nil {
 		return nil, err
@@ -638,6 +643,11 @@ func opInvite(h *helper.Helper, req helper.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	lock, err := users.Locked(h.RegistryPath) // held from the load until after the save
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Unlock()
 	reg, err := h.Registry()
 	if err != nil {
 		return nil, err
@@ -690,6 +700,11 @@ func opSetRole(h *helper.Helper, req helper.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	lock, err := users.Locked(h.RegistryPath) // held from the load until after the save
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Unlock()
 	reg, err := h.Registry()
 	if err != nil {
 		return nil, err
@@ -712,6 +727,11 @@ func opRevoke(h *helper.Helper, req helper.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	lock, err := users.Locked(h.RegistryPath) // held from the load until after the save
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Unlock()
 	reg, err := h.Registry()
 	if err != nil {
 		return nil, err
@@ -725,7 +745,15 @@ func opRevoke(h *helper.Helper, req helper.Request) (any, error) {
 			return nil, err
 		}
 	}
+	lock.Unlock() // the list is saved; StopPerson doesn't change it
 	done, err := StopPerson(h, u)
+	var stopErr *StopError
+	if errors.As(err, &stopErr) {
+		// revoked on the list, and every step ran; some failed: say which, with what was done
+		audit.Log("revoke", fmt.Sprintf("login=%s account=%s: %s; %s", u.Login, u.Unix, strings.Join(done, "; "), stopErr), actor)
+		return pyjson.NewOrdered("ok", false, "error",
+			fmt.Sprintf("%s is revoked and can't get in, but %s", u.Login, stopErr), "done", done), nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -741,59 +769,82 @@ func opRevoke(h *helper.Helper, req helper.Request) (any, error) {
 // other process. Invited and welcomed again (op_welcome), the account is unlocked and its
 // user manager starts its enabled services; each site is routed again when started from
 // the dashboard. It returns what was done, one line each.
+//
+// Every step runs even when one before it fails: the account is locked and its processes
+// stopped whatever happened to the sites, tokens and keys. The steps that failed come back
+// as a *StopError, with what was done.
 func StopPerson(h *helper.Helper, u *users.User) ([]string, error) {
 	done := []string{}
-	c, err := h.Config()
-	if err != nil {
-		return nil, err
-	}
-	d, err := serveDB(h)
-	if err != nil {
-		return nil, err
-	}
-	siteMap, _ := d["sites"].(map[string]any)
-	var gone []string
-	for k, s := range siteMap {
-		if sd, ok := s.(map[string]any); ok && sd["unix"] == u.Unix {
-			gone = append(gone, k)
+	var problems []string
+	step := func(name string, fn func() error) {
+		if err := fn(); err != nil {
+			slog.Error("stopping a revoked person", "account", u.Unix, "step", name, "error", err)
+			problems = append(problems, name+": "+err.Error())
 		}
 	}
-	sort.Strings(gone)
-	if len(gone) > 0 {
+	c, cerr := h.Config()
+	if cerr != nil {
+		step("config", func() error { return cerr })
+	}
+
+	step("sites", func() error {
+		d, err := serveDB(h)
+		if err != nil {
+			return err
+		}
+		siteMap, _ := d["sites"].(map[string]any)
+		var gone []string
+		for k, s := range siteMap {
+			if sd, ok := s.(map[string]any); ok && sd["unix"] == u.Unix {
+				gone = append(gone, k)
+			}
+		}
+		sort.Strings(gone)
+		if len(gone) == 0 {
+			return nil
+		}
+		if c == nil {
+			return cerr
+		}
 		for _, k := range gone {
 			delete(siteMap, k)
 		}
 		if err := saveServeDB(h, d); err != nil {
-			return nil, err
+			return err
 		}
 		if err := writeRoutes(h, c, d); err != nil {
-			return nil, err
+			return err
 		}
 		done = append(done, "sites off: "+strings.Join(gone, ", "))
-	}
+		return nil
+	})
 
-	toks, err := tokens(h)
-	if err != nil {
-		return nil, err
-	}
-	// The tokens in their ids' order: tokens.json's own order, since _save_tokens writes it
-	// with sorted keys (a Go map keeps no order of its own).
-	ids := make([]string, 0, len(toks))
-	for id := range toks {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	var shared []map[string]any
-	for _, id := range ids {
-		t, ok := toks[id].(map[string]any)
-		if ok && pystr.Truthy(t["shared"]) && strings.EqualFold(ownerOf(t), u.Login) {
-			shared = append(shared, t)
+	step("Doppler tokens", func() error {
+		toks, err := tokens(h)
+		if err != nil {
+			return err
 		}
-	}
-	if len(shared) > 0 {
+		// The tokens in their ids' order: tokens.json's own order, since _save_tokens writes it
+		// with sorted keys (a Go map keeps no order of its own).
+		ids := make([]string, 0, len(toks))
+		for id := range toks {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		var shared []map[string]any
+		for _, id := range ids {
+			t, ok := toks[id].(map[string]any)
+			if ok && pystr.Truthy(t["shared"]) && strings.EqualFold(ownerOf(t), u.Login) {
+				shared = append(shared, t)
+			}
+		}
+		if len(shared) == 0 {
+			return nil
+		}
 		for _, t := range shared {
 			t["shared"] = false
 		}
+		var valueErr error
 		if !h.DryRun {
 			for _, t := range shared {
 				tid, okID := t["id"]
@@ -805,18 +856,21 @@ func StopPerson(h *helper.Helper, u *users.User) ([]string, error) {
 					slog.Warn(fmt.Sprintf("Doppler token %s: %s", pystr.Str(tid), "'owner_unix'"))
 				default:
 					if err := writeValue(h, pystr.Str(tid), "", false, pystr.Str(owner)); err != nil {
-						if refused.Is(err) {
-							return nil, err
+						if refused.Is(err) && valueErr == nil {
+							valueErr = err
 						}
 						slog.Warn(fmt.Sprintf("Doppler token %s: %s", pystr.Str(tid), err))
 					}
 				}
 			}
 			if err := saveTokens(h, toks); err != nil {
-				return nil, err
+				return err
+			}
+			if c == nil {
+				return cerr
 			}
 			if err := relink(h, c, toks); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		names := make([]string, len(shared))
@@ -824,51 +878,67 @@ func StopPerson(h *helper.Helper, u *users.User) ([]string, error) {
 			names[i] = pystr.Str(t["name"])
 		}
 		done = append(done, "Doppler tokens made private: "+strings.Join(names, ", "))
-	}
+		return valueErr
+	})
 
-	fps, err := forgetKeys(u.Unix, h.SSHKeysDir)
-	if err != nil {
-		return nil, err
-	}
-	if len(fps) > 0 {
-		audit.Log("ssh-key", "remove account="+u.Unix+" "+strings.Join(fps, " ")+" (revoked)", "revoke")
-		done = append(done, fmt.Sprintf("SSH keys deleted: %d", len(fps)))
-	}
+	step("SSH keys", func() error {
+		fps, err := forgetKeys(u.Unix, h.SSHKeysDir)
+		if err != nil {
+			return err
+		}
+		if len(fps) > 0 {
+			audit.Log("ssh-key", "remove account="+u.Unix+" "+strings.Join(fps, " ")+" (revoked)", "revoke")
+			done = append(done, fmt.Sprintf("SSH keys deleted: %d", len(fps)))
+		}
+		return nil
+	})
 	if problem := sshSync(h, "revoke"); problem != "" {
 		done = append(done, "SSH: "+problem)
 	}
-	tids, err := forgetAPITokens(h.APITokens, u.Unix)
-	if err != nil {
-		return nil, err
-	}
-	if len(tids) > 0 {
-		audit.Log("api-token", "revoke account="+u.Unix+" "+strings.Join(tids, " ")+" (revoked)", "revoke")
-		done = append(done, fmt.Sprintf("API tokens deleted: %d", len(tids)))
-	}
+	step("API tokens", func() error {
+		tids, err := forgetAPITokens(h.APITokens, u.Unix)
+		if err != nil {
+			return err
+		}
+		if len(tids) > 0 {
+			audit.Log("api-token", "revoke account="+u.Unix+" "+strings.Join(tids, " ")+" (revoked)", "revoke")
+			done = append(done, fmt.Sprintf("API tokens deleted: %d", len(tids)))
+		}
+		return nil
+	})
 
-	if h.DryRun || !helper.AccountExists(u.Unix) {
-		return done, nil
-	}
-	entry, err := pwd.ByName(u.Unix)
-	if err != nil {
-		return nil, err
-	}
-	for _, cmd := range [][]string{
-		{"usermod", "--lock", "--expiredate", "1", u.Unix}, // PAM refuses every later start
-		{"systemctl", "disable", "--now", "tinyguy-term@" + u.Unix + ".service"},
-		{"systemctl", "stop", "tinyguy-clone-" + u.Unix + "_*.service"},
-		{"systemctl", "stop", "tinyguy-checks-" + u.Unix + "_*.service"},
-		{"loginctl", "disable-linger", u.Unix},
-		{"systemctl", "stop", fmt.Sprintf("user@%d.service", entry.UID)},
-		{"pkill", "-KILL", "-u", u.Unix},
-	} {
-		if err := Run(cmd, false, true, 120*time.Second); err != nil {
-			return nil, err
+	if !h.DryRun && helper.AccountExists(u.Unix) {
+		cmds := [][]string{
+			{"usermod", "--lock", "--expiredate", "1", u.Unix}, // PAM refuses every later start
+			{"systemctl", "disable", "--now", "tinyguy-term@" + u.Unix + ".service"},
+			{"systemctl", "stop", "tinyguy-clone-" + u.Unix + "_*.service"},
+			{"systemctl", "stop", "tinyguy-checks-" + u.Unix + "_*.service"},
+			{"loginctl", "disable-linger", u.Unix},
+		}
+		if entry, err := pwd.ByName(u.Unix); err != nil {
+			step("user manager", func() error { return err })
+		} else {
+			cmds = append(cmds, []string{"systemctl", "stop", fmt.Sprintf("user@%d.service", entry.UID)})
+		}
+		cmds = append(cmds, []string{"pkill", "-KILL", "-u", u.Unix})
+		before := len(problems)
+		for _, cmd := range cmds {
+			step(strings.Join(cmd, " "), func() error { return Run(cmd, false, true, 120*time.Second) })
+		}
+		if len(problems) == before {
+			done = append(done, "account locked; terminal, clone and check jobs, user services and processes stopped")
 		}
 	}
-	done = append(done, "account locked; terminal, clone and check jobs, user services and processes stopped")
+	if len(problems) > 0 {
+		return done, &StopError{Problems: problems}
+	}
 	return done, nil
 }
+
+// StopError is the steps of StopPerson that failed, each "<step>: <error>".
+type StopError struct{ Problems []string }
+
+func (e *StopError) Error() string { return "some steps failed: " + strings.Join(e.Problems, "; ") }
 
 // forgetSSHKeys is stop_person's read_keys + write_keys(account, []): a revoked person's
 // key file deleted. It returns the deleted keys' fingerprints, in the order added; when
@@ -888,11 +958,14 @@ func forgetSSHKeys(account, base string) ([]string, error) {
 	return fps, nil
 }
 
-// forgetPersonTokens is stop_person's `with apitokens.LOCK:` part: every API token of a
+// forgetPersonTokens is stop_person's `with apitokens.LOCK:` part (and the file's lock): every API token of a
 // revoked person out of the store (saved only when there were some). It returns their ids.
 func forgetPersonTokens(path, account string) ([]string, error) {
-	apitokens.Lock.Lock()
-	defer apitokens.Lock.Unlock()
+	unlock, err := apitokens.Locked(path)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	data, err := apitokens.Load(path)
 	if err != nil {
 		return nil, err

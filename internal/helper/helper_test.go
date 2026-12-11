@@ -30,6 +30,18 @@ func init() {
 	Register("test_plugin", Changes, func(h *Helper, req Request) (any, error) { return nil, pluginErr{} })
 	Register("test_bad", Changes, func(h *Helper, req Request) (any, error) { return nil, &BadRequest{"n must be a number"} })
 	Register("test_crash", Changes, func(h *Helper, req Request) (any, error) { return nil, errors.New("disk on fire") })
+	Register("test_panic", Changes, func(h *Helper, req Request) (any, error) {
+		var m map[string]int
+		m["x"] = 1 // a nil map: a runtime panic
+		return Ok(), nil
+	})
+	RegisterStream("test_put_panic", func(h *Helper, req Request, body io.Reader, ready func() error) (any, error) {
+		if err := ready(); err != nil {
+			return nil, err
+		}
+		io.ReadFull(body, make([]byte, 1))
+		panic("the stream broke")
+	})
 	RegisterStream("test_put", func(h *Helper, req Request, body io.Reader, ready func() error) (any, error) {
 		n, _ := req.Int("size")
 		if err := ready(); err != nil {
@@ -174,4 +186,35 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// A panic in an operation is answered as an error ("the helper hit an error (panic)"), the
+// change lock is released, and the helper keeps answering.
+func TestPanicIsAnsweredAndTheHelperKeepsRunning(t *testing.T) {
+	h := fixture(t)
+	sock := filepath.Join(shortTemp(t), "p.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go h.ServeListener(ln, os.Getuid())
+	want := "the helper hit an error (panic); see journalctl -u tinyguy-provision"
+	for i := 0; i < 2; i++ { // the second time: ChangeLock was released
+		a, err := helperclient.Request(map[string]any{"op": "test_panic"}, sock, 5*time.Second)
+		if err != nil || a.OK(true) || a.Error() != want {
+			t.Fatal(a, err)
+		}
+	}
+	a, err := helperclient.RequestStream(map[string]any{"op": "test_put_panic"}, strings.NewReader("x"), 1, sock, 5*time.Second)
+	if err != nil || a.OK(true) || a.Error() != want {
+		t.Fatal(a, err)
+	}
+	a, err = helperclient.Request(map[string]any{"op": "test_echo", "login": "x"}, sock, 5*time.Second)
+	if err != nil || !a.OK(false) || a["login"] != "x" {
+		t.Fatal(a, err)
+	}
+	if _, err := Recovered(func() (any, error) { panic(errors.New("boom")) }); err == nil || err.Error() != "panic: boom" {
+		t.Fatal(err)
+	}
 }

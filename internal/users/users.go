@@ -34,6 +34,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/pystr"
 )
@@ -186,6 +187,18 @@ func Load(path string) (*Registry, error) {
 	return reg, nil
 }
 
+// Locked takes the lock beside the list at path ("" is File): .users.lock, an flock.
+// Every load-change-save of the list holds it from before the load until after the save
+// (the account helper's operations and `dev users`, each its own process), so one writer
+// never saves over another's change: a revoke is never undone by a write that loaded the
+// list before it. Release it with Unlock.
+func Locked(path string) (*config.Lock, error) {
+	if path == "" {
+		path = File
+	}
+	return config.FileLock(filepath.Join(filepath.Dir(path), ".users.lock"))
+}
+
 // Save writes the list at once (a file beside it, renamed), 644: the dashboard reads it;
 // nothing secret is in it.
 func (r *Registry) Save() error {
@@ -317,6 +330,12 @@ func (r *Registry) Invite(login, unix, role, adminAccount string, now int64) (*U
 		}
 	} else if u.Status == "active" {
 		return nil, "", errorf("%s is already set up (%s)", login, u.Unix)
+	} else {
+		// invited again (an open or expired invite, or revoked): the role given now
+		if !contains(Roles, role) {
+			return nil, "", errorf("role must be one of %s", strings.Join(Roles, ", "))
+		}
+		u.Role = role
 	}
 	u.Status = "invited"
 	u.InviteHash = HashCode(code)

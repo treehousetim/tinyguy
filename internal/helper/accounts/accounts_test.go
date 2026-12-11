@@ -634,6 +634,61 @@ func TestRevokeStopsWhatTheyRun(t *testing.T) {
 	}
 }
 
+// A revoke whose earlier steps fail (serve.json, the Doppler tokens, the SSH keys) still
+// locks the account and stops what it runs; the answer names the failed steps with what
+// was done.
+func TestRevokeLocksTheAccountWhenEarlierStepsFail(t *testing.T) {
+	w := newWorld(t, false, "domain = \"example.com\"\nusers = true\nadmin_account = \"tinyguy\"\n",
+		user("pat@example.com", "pat", "member", "active"), user("alice@example.com", "alice", "admin", "active"))
+	w.accounts("alice", "pat") // pat: uid 1002
+	set(t, &serveDB, func(*helper.Helper) (helper.Dict, error) { return nil, errors.New("serve.json: bad JSON") })
+	set(t, &tokens, func(*helper.Helper) (helper.Dict, error) { return nil, errors.New("tokens.json: unreadable") })
+	set(t, &forgetKeys, func(account, base string) ([]string, error) { return nil, errors.New("keys: unreadable") })
+	set(t, &sshSync, func(h *helper.Helper, actor string) string { return "" })
+	set(t, &forgetAPITokens, func(path, account string) ([]string, error) { return []string{"0123456789ab"}, nil })
+
+	r := w.must(helper.Request{"op": "revoke", "actor": "alice@example.com", "role": "admin", "login": "pat@example.com"})
+	ran := map[string]bool{}
+	for _, c := range w.cmds {
+		ran[strings.Join(c, " ")] = true
+	}
+	for _, want := range []string{"usermod --lock --expiredate 1 pat", "systemctl disable --now tinyguy-term@pat.service",
+		"loginctl disable-linger pat", "systemctl stop user@1002.service", "pkill -KILL -u pat"} {
+		if !ran[want] {
+			t.Errorf("%s not run: %v", want, w.cmds)
+		}
+	}
+	wantDone := []any{"API tokens deleted: 1",
+		"account locked; terminal, clone and check jobs, user services and processes stopped"}
+	wantErr := "pat@example.com is revoked and can't get in, but some steps failed: sites: serve.json: bad JSON; " +
+		"Doppler tokens: tokens.json: unreadable; SSH keys: keys: unreadable"
+	if r["ok"] != false || r["error"] != wantErr || !reflect.DeepEqual(r["done"], wantDone) {
+		t.Fatal(r)
+	}
+	if reg, _ := users.Load(w.h.RegistryPath); reg.ByLogin("pat@example.com").Status != "revoked" {
+		t.Fatal("saved")
+	}
+
+	// A failing lock command doesn't stop the ones after it.
+	w.cmds = nil
+	Run = func(args []string, check, capture bool, timeout time.Duration) error {
+		w.cmds = append(w.cmds, args)
+		if args[0] == "usermod" {
+			return errors.New("usermod: busy")
+		}
+		return nil
+	}
+	set(t, &serveDB, func(*helper.Helper) (helper.Dict, error) { return helper.Dict{"sites": map[string]any{}}, nil })
+	set(t, &tokens, func(*helper.Helper) (helper.Dict, error) { return helper.Dict{}, nil })
+	set(t, &forgetKeys, func(account, base string) ([]string, error) { return nil, nil })
+	done, err := StopPerson(w.h, users.NewUser("pat@example.com", "pat"))
+	var se *StopError
+	if !errors.As(err, &se) || len(se.Problems) != 1 || !strings.HasPrefix(se.Problems[0], "usermod --lock") ||
+		strings.Join(w.cmds[len(w.cmds)-1], " ") != "pkill -KILL -u pat" || len(done) != 1 {
+		t.Fatal(done, err, w.cmds)
+	}
+}
+
 func TestRevokeDryRunAndSSHProblem(t *testing.T) {
 	// test_revoking_a_person_deletes_their_tokens's helper side: the tokens go, sshd's
 	// problem is reported, nothing runs in a dry run.

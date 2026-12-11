@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSuggestAndValidate(t *testing.T) {
@@ -112,5 +113,64 @@ func TestInvitationText(t *testing.T) {
 	text := InvitationText("tinyguy.example.com", "pat@example.com", "CODE", "", 0)
 	if !strings.Contains(text, "https://tinyguy.example.com/welcome?code=CODE") || !strings.Contains(text, "until 48 hours.") {
 		t.Fatal(text)
+	}
+}
+
+// Invited again (an open invite, or after a revoke), a person gets the role this invite
+// gives, not the one they had.
+func TestInviteAgainSetsTheRole(t *testing.T) {
+	reg := &Registry{}
+	reg.Invite("pat@example.com", "", "admin", "tinyguy", 1000)
+	if u, _, err := reg.Invite("pat@example.com", "", "member", "tinyguy", 1001); err != nil || u.Role != "member" {
+		t.Fatal(u, err)
+	}
+	reg.Invite("alice@example.com", "", "admin", "tinyguy", 1000)
+	reg.Activate("alice@example.com")
+	reg.Activate("pat@example.com")
+	if _, err := reg.Revoke("pat@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if u, _, err := reg.Invite("pat@example.com", "", "admin", "tinyguy", 1002); err != nil || u.Role != "admin" || u.Status != "invited" {
+		t.Fatal(u, err)
+	}
+	if _, _, err := reg.Invite("pat@example.com", "", "owner", "tinyguy", 1003); !IsError(err) {
+		t.Fatal("an unknown role", err)
+	}
+	if reg.ByLogin("pat@example.com").Role != "admin" {
+		t.Fatal("a refused invite changes nothing")
+	}
+}
+
+// The list's lock is an flock beside it: a second holder (another process, or here
+// another open of the file) waits until the first lets go.
+func TestLockedWaitsForTheHolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "users.json")
+	first, err := Locked(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(path), ".users.lock")); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan struct{})
+	go func() {
+		second, err := Locked(path)
+		if err != nil {
+			t.Error(err)
+		} else {
+			second.Unlock()
+		}
+		close(got)
+	}()
+	select {
+	case <-got:
+		t.Fatal("taken while held")
+	case <-time.After(100 * time.Millisecond):
+	}
+	first.Unlock()
+	select {
+	case <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("never taken")
 	}
 }

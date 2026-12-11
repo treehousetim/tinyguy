@@ -372,6 +372,11 @@ func GhCoverNewRepo(h *helper.Helper, repo string) error {
 	if h.DryRun {
 		return nil
 	}
+	l, err := fileLock() // the github-recheck job writes these files too
+	if err != nil {
+		return err
+	}
+	defer l.Unlock()
 	sharedChanged, err := coverNewRepoShared(h, repo)
 	if err != nil {
 		slog.Warn(fmt.Sprintf("covering %s with the shared tokens: %s", repo, err))
@@ -394,6 +399,11 @@ func GhCoverNewRepoFor(h *helper.Helper, u *users.User, repo string) error {
 	if h.DryRun {
 		return nil
 	}
+	l, err := fileLock() // the github-recheck job writes these files too
+	if err != nil {
+		return err
+	}
+	defer l.Unlock()
 	sharedChanged, err := coverNewRepoShared(h, repo)
 	if err != nil {
 		slog.Warn(fmt.Sprintf("covering %s with the shared tokens: %s", repo, err))
