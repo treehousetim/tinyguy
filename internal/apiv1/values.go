@@ -14,8 +14,9 @@ import (
 	"github.com/treehousetim/tinyguy/internal/pystr"
 )
 
-// The helper's answers are decoded JSON (map[string]any, numbers as json.Number); these
-// are the Python's dict.get, `x or y`, int() and bool() on them.
+// The helper's answers are decoded JSON (map[string]any, numbers as json.Number; the
+// objects inside an answer are *pyjson.Ordered, in the helper's key order, and in a test's
+// fake map[string]any); these are the Python's dict.get, `x or y`, int() and bool() on them.
 
 // get is m.get(k) (nil when m is nil or k isn't there).
 func get(m map[string]any, k string) any {
@@ -81,6 +82,16 @@ type pyError struct{ kind, msg string }
 
 func (e *pyError) Error() string    { return e.msg }
 func (e *pyError) TypeName() string { return e.kind }
+
+// key is the Python's d[k] on a helper's answer: a missing key is a KeyError (the guard's
+// 500), never a quiet "" that would carry on as an empty login or name.
+func key(m map[string]any, k string) any {
+	v, ok := m[k]
+	if !ok {
+		panic(&pyError{"KeyError", pystr.Repr(k)})
+	}
+	return v
+}
 
 // pyInt is Python's int(x) of a decoded value; a value int() refuses panics with a
 // ValueError / TypeError, answered as the Python's 500 would be.
@@ -252,6 +263,35 @@ func without(m map[string]any, drop ...string) map[string]any {
 		}
 		if !skip {
 			out[k] = v
+		}
+	}
+	return out
+}
+
+// keysOf is a dict's keys in its order: an Ordered's own, a map's sorted (Go keeps none).
+func keysOf(v any) []string {
+	switch x := v.(type) {
+	case *pyjson.Ordered:
+		return x.Keys()
+	case map[string]any:
+		return sortedOrdered(x).Keys()
+	}
+	return nil
+}
+
+// withoutKeys is {k: v for k, v in d.items() if k not in drop}, keeping d's order.
+func withoutKeys(v any, drop ...string) *pyjson.Ordered {
+	m := asMap(v)
+	out := pyjson.NewOrdered()
+	for _, k := range keysOf(v) {
+		skip := false
+		for _, d := range drop {
+			if k == d {
+				skip = true
+			}
+		}
+		if !skip {
+			out.Set(k, m[k])
 		}
 	}
 	return out

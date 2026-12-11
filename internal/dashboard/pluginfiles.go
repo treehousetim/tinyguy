@@ -31,9 +31,21 @@ var PanelTypes = map[string]string{".html": "text/html; charset=utf-8", ".js": "
 var (
 	panelPathRE = regexp.MustCompile(`^/plugins/([a-z][a-z0-9-]{1,40})/([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})/(panel/[A-Za-z0-9._/-]{1,200})$`)
 	filesPathRE = regexp.MustCompile(`^/plugins/([a-z][a-z0-9-]{1,40})/([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})/files/` +
-		`([A-Za-z0-9][A-Za-z0-9._-]{0,62})/([^?#]{1,3072})$`)
+		`([A-Za-z0-9][A-Za-z0-9._-]{0,62})/([^?#]+)$`) // the path: at most filesPathMax characters (Go's regexp counts to 1000)
 	viewPathRE = regexp.MustCompile(`^/plugins/view/([a-z][a-z0-9-]{1,40})/?$`)
 )
+
+// filesPathMax is the longest path in a files address (FILES_PATH_RE's {1,3072}).
+const filesPathMax = 3072
+
+// filesMatch is FILES_PATH_RE.fullmatch(path): its groups, or nil.
+func filesMatch(path string) []string {
+	m := filesPathRE.FindStringSubmatch(path)
+	if m == nil || utf8.RuneCountInString(m[4]) > filesPathMax {
+		return nil
+	}
+	return m
+}
 
 // PanelMax is the largest panel file served.
 const PanelMax = 5 * 1024 * 1024
@@ -107,7 +119,7 @@ func unquoteStrict(s string) (string, bool) {
 // ParseFilesRequest is what a files address asks for, the path %-decoded and checked
 // (plugins.FileRel); ok false for anything else.
 func ParseFilesRequest(path string) (FilesRequest, bool) {
-	m := filesPathRE.FindStringSubmatch(path)
+	m := filesMatch(path)
 	if m == nil {
 		return FilesRequest{}, false
 	}

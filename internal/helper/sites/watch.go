@@ -148,8 +148,12 @@ func pyFloat(v any) (float64, error) {
 			return 1, nil
 		}
 		return 0, nil
-	case json.Number:
-		return x.Float64()
+	case json.Number: // json reads 1e400 as inf (float() of it too): out of range is not an error
+		f, err := strconv.ParseFloat(string(x), 64)
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
+			return 0, err
+		}
+		return f, nil
 	case float64:
 		return x, nil
 	case int:
@@ -166,7 +170,7 @@ func pyFloat(v any) (float64, error) {
 			}
 		}
 		f, err := strconv.ParseFloat(strings.ReplaceAll(s, "_", ""), 64)
-		if err != nil {
+		if err != nil && !errors.Is(err, strconv.ErrRange) { // float("1e400") is inf
 			return 0, &helper.BadRequest{Msg: "could not convert string to float: " + pystr.Repr(x)}
 		}
 		return f, nil

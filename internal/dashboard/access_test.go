@@ -235,3 +235,56 @@ func TestAPIEntryAndStatic(t *testing.T) {
 		t.Fatal("API", resp.StatusCode)
 	}
 }
+
+// tests/test_core.py MultiUserHttpTests: the parts of the /auth cases above not yet covered.
+
+func TestWatchRouteAdminsReadOnlyOnly(t *testing.T) {
+	s, _ := testServer(t)
+	const host = "tinyguy.example.com"
+	if w := auth(s, "100.64.0.1", "/term-watch/ws?u=pat&arg=~watch:home", "dashboard", host); w.Code != 204 || w.Header().Get("X-Tinyguy-User") != "pat" {
+		t.Fatal("its WebSocket too", w.Code)
+	}
+	if w := auth(s, "100.64.0.1", "/term-watch/?u=pat&arg=~watch:claude-web", "term-watch", host); w.Code != 204 || w.Header().Get("X-Tinyguy-User") != "pat" {
+		t.Fatal("the term-watch route", w.Code)
+	}
+	if auth(s, "100.64.0.1", "/term-watch/?u=pat&arg=web", "term-watch", host).Code != 403 {
+		t.Fatal("not a watch: full access")
+	}
+}
+
+func TestViewAsWithTheLiveHub(t *testing.T) {
+	s, _ := testServer(t)
+	hub := NewLiveHub(nil)
+	s.Hub = hub
+	const host = "tinyguy.example.com"
+	hub.Impersonate("alice@example.com", Impersonation{"pat@example.com", "pat", "member"})
+	w := auth(s, "100.64.0.1", "/", "dashboard", host)
+	if w.Header().Get("X-Tailnet-User") != "pat@example.com" || w.Header().Get("X-Tinyguy-User") != "pat" ||
+		w.Header().Get("X-Tinyguy-Role") != "member" || w.Header().Get("X-Tinyguy-Actor") != "alice@example.com" {
+		t.Fatal("view as", w.Header())
+	}
+	if w := auth(s, "100.64.0.1", "/admin/users", "dashboard", host); w.Header().Get("X-Tinyguy-User") != "alice" || w.Header().Get("X-Tinyguy-Actor") != "" {
+		t.Fatal("the admin's own pages stay theirs")
+	}
+	if w := auth(s, "100.64.0.2", "/", "dashboard", host); w.Header().Get("X-Tinyguy-User") != "pat" || w.Header().Get("X-Tinyguy-Actor") != "" {
+		t.Fatal("pat isn't affected", w.Header())
+	}
+	if acting, _ := hub.Presence("pat").Get("acting"); len(acting.([]string)) != 1 || acting.([]string)[0] != "alice@example.com" {
+		t.Fatal("and is told", acting)
+	}
+	hub.StopImpersonating("alice@example.com")
+	if w := auth(s, "100.64.0.1", "/", "dashboard", host); w.Header().Get("X-Tinyguy-User") != "alice" || w.Header().Get("X-Tinyguy-Actor") != "" {
+		t.Fatal("back to themselves", w.Header())
+	}
+}
+
+func TestAgentTerminal(t *testing.T) {
+	s, _ := testServer(t)
+	const host = "tinyguy.example.com"
+	// pat's account is a regular one (uid 1001 in the test passwd file): it has a terminal.
+	for _, uri := range []string{"/term/?arg=web&arg=agy", "/term/?arg=~signin:codex"} { // copy + agent; sign-in, own home
+		if w := auth(s, "100.64.0.2", uri, "term", host); w.Code != 204 || w.Header().Get("X-Tinyguy-User") != "pat" {
+			t.Fatal(uri, w.Code, w.Body.String())
+		}
+	}
+}

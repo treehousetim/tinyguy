@@ -118,19 +118,17 @@ func NewFlags(name string, stderr io.Writer) *flag.FlagSet {
 }
 
 // Choice checks a positional argument against its choices, as argparse's choices= does,
-// writing argparse's message when it isn't one.
+// writing argparse's message when it isn't one. The choices are listed bare, as Python
+// 3.12's argparse does (before 3.12 each was quoted): the goldens were recorded with 3.12+
+// and the machines run a newer python3.
 func Choice(stderr io.Writer, prog, what string, value string, choices ...string) bool {
 	for _, c := range choices {
 		if c == value {
 			return true
 		}
 	}
-	q := make([]string, len(choices))
-	for i, c := range choices {
-		q[i] = "'" + c + "'"
-	}
 	fmt.Fprintf(stderr, "%s: error: argument %s: invalid choice: '%s' (choose from %s)\n", prog, what, value,
-		strings.Join(q, ", "))
+		strings.Join(choices, ", "))
 	return false
 }
 

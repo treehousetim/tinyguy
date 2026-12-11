@@ -11,12 +11,13 @@ package helperclient
 
 import (
 	"bufio"
-	"bytes"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/treehousetim/tinyguy/internal/pyjson"
@@ -55,6 +56,41 @@ var noAnswer = []byte(`{"ok": false, "error": "no answer from the helper"}`)
 // here.
 var ErrNoHelper = errors.New("no helper socket")
 
+// ErrNotObject is an answer that is JSON but not an object (a dict in the Python); the API
+// says the answer "isn't JSON".
+var ErrNotObject = errors.New("the helper's answer isn't a JSON object")
+
+// OSError is the socket failing: its text is the Python OSError's ("timed out",
+// "[Errno 111] Connection refused"), which the API shows.
+type OSError struct {
+	Msg string
+	Err error
+}
+
+func (e *OSError) Error() string { return e.Msg }
+func (e *OSError) Unwrap() error { return e.Err }
+
+// osError is err as Python's socket module would have raised it.
+func osError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var ne net.Error
+	if errors.Is(err, os.ErrDeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+		return &OSError{"timed out", err}
+	}
+	var en syscall.Errno
+	if errors.As(err, &en) {
+		// strerror's text: Go's is the same words without the capital.
+		t := en.Error()
+		if t != "" {
+			t = strings.ToUpper(t[:1]) + t[1:]
+		}
+		return &OSError{fmt.Sprintf("[Errno %d] %s", int(en), t), err}
+	}
+	return &OSError{err.Error(), err}
+}
+
 func dial(path string, timeout time.Duration) (net.Conn, error) {
 	if path == "" {
 		path = Socket
@@ -64,28 +100,35 @@ func dial(path string, timeout time.Duration) (net.Conn, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, ErrNoHelper
 		}
-		return nil, err
+		return nil, osError(err)
 	}
 	conn.SetDeadline(time.Now().Add(timeout))
 	return conn, nil
 }
 
-func decode(line []byte) (Answer, error) {
-	if len(bytes.TrimSpace(line)) == 0 {
+// loads is json.loads(line or the no-answer object): only an empty answer is "no answer"
+// (a lone "\n" is a JSON error, as in the Python).
+func loads(line []byte, ordered bool) (any, error) {
+	if len(line) == 0 {
 		line = noAnswer
 	}
-	dec := json.NewDecoder(bytes.NewReader(line))
-	dec.UseNumber()
-	var a Answer
-	if err := dec.Decode(&a); err != nil {
-		return nil, err
-	}
-	return a, nil
+	return pyLoads(line, ordered)
 }
 
-// Request is one request, one answer. path "" is Socket; timeout 0 is 900 s. An answer
-// can be megabytes (plugin_file).
-func Request(payload any, path string, timeout time.Duration) (Answer, error) {
+func decode(line []byte) (Answer, error) {
+	v, err := loads(line, false)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, ErrNotObject
+	}
+	return Answer(m), nil
+}
+
+// exchange sends the request and reads the answer's line.
+func exchange(payload any, path string, timeout time.Duration) ([]byte, error) {
 	if timeout == 0 {
 		timeout = 900 * time.Second
 	}
@@ -95,13 +138,42 @@ func Request(payload any, path string, timeout time.Duration) (Answer, error) {
 	}
 	defer conn.Close()
 	if err := pyjson.WriteLine(conn, payload); err != nil {
-		return nil, err
+		return nil, osError(err)
 	}
 	line, err := bufio.NewReaderSize(conn, 64*1024).ReadBytes('\n')
 	if err != nil && err != io.EOF {
+		return nil, osError(err)
+	}
+	return line, nil
+}
+
+// Request is one request, one answer. path "" is Socket; timeout 0 is 900 s. An answer
+// can be megabytes (plugin_file). A bad answer is a *ValueError, the socket failing an
+// *OSError, both with the Python's text.
+func Request(payload any, path string, timeout time.Duration) (Answer, error) {
+	line, err := exchange(payload, path, timeout)
+	if err != nil {
 		return nil, err
 	}
 	return decode(line)
+}
+
+// RequestOrdered is Request with every object of the answer a *pyjson.Ordered, in the
+// helper's key order (a Python dict keeps it, and the API's answers show it).
+func RequestOrdered(payload any, path string, timeout time.Duration) (*pyjson.Ordered, error) {
+	line, err := exchange(payload, path, timeout)
+	if err != nil {
+		return nil, err
+	}
+	v, err := loads(line, true)
+	if err != nil {
+		return nil, err
+	}
+	o, ok := v.(*pyjson.Ordered)
+	if !ok {
+		return nil, ErrNotObject
+	}
+	return o, nil
 }
 
 // RequestStream is seed_put's client side: the request, then (after the helper's
@@ -118,12 +190,12 @@ func RequestStream(payload any, src io.Reader, size int64, path string, timeout 
 	}
 	defer conn.Close()
 	if err := pyjson.WriteLine(conn, payload); err != nil {
-		return nil, err
+		return nil, osError(err)
 	}
 	answers := bufio.NewReader(conn)
 	first, err := answers.ReadBytes('\n')
 	if err != nil && err != io.EOF {
-		return nil, err
+		return nil, osError(err)
 	}
 	a, err := decode(first)
 	if err != nil {
@@ -142,7 +214,7 @@ func RequestStream(payload any, src io.Reader, size int64, path string, timeout 
 		got, rerr := src.Read(buf[:n])
 		if got > 0 {
 			if _, err := conn.Write(buf[:got]); err != nil {
-				return nil, err
+				return nil, osError(err)
 			}
 			left -= int64(got)
 		}
@@ -157,7 +229,7 @@ func RequestStream(payload any, src io.Reader, size int64, path string, timeout 
 	}
 	line, err := answers.ReadBytes('\n')
 	if err != nil && err != io.EOF {
-		return nil, err
+		return nil, osError(err)
 	}
 	return decode(line)
 }

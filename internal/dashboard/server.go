@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -277,7 +278,18 @@ func (c *Ctx) JSONBody(limit int64) (map[string]any, bool) {
 	b, err := io.ReadAll(io.LimitReader(c.R.Body, n))
 	var body map[string]any
 	if err == nil {
-		err = json.Unmarshal(b, &body)
+		// Numbers stay as sent (json.Number): 7.0 reaches the helper as 7.0, as Python's
+		// json.loads gives a float its isinstance(int) checks refuse, and a big integer
+		// keeps every digit instead of becoming a float64.
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.UseNumber()
+		err = dec.Decode(&body)
+		// json.loads refuses anything after the object ("Extra data"); a Decoder stops there.
+		if err == nil {
+			if _, extra := dec.Token(); extra != io.EOF {
+				err = errors.New("extra data")
+			}
+		}
 	}
 	if err != nil || body == nil {
 		c.JSON(map[string]any{"ok": false, "error": "bad JSON"}, 400)

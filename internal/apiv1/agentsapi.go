@@ -81,8 +81,8 @@ func listAgents(c *Ctx, params map[string]string, body map[string]any) (int, any
 	out := []any{}
 	for _, x := range asList(getOr(r, "agents", []any{})) {
 		a := asMap(x)
-		out = append(out, pyjson.NewOrdered("agent", a["agent"], "installed", pystr.Truthy(a["installed"]),
-			"running", pystr.Truthy(a["running"]), "quiet_for_seconds", a["quiet_for_seconds"]))
+		out = append(out, pyjson.NewOrdered("agent", key(a, "agent"), "installed", pystr.Truthy(key(a, "installed")),
+			"running", pystr.Truthy(key(a, "running")), "quiet_for_seconds", a["quiet_for_seconds"]))
 	}
 	return 200, out, nil
 }

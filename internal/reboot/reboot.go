@@ -300,7 +300,7 @@ var TellAdmins = func(m *Machine, subject, body string) string {
 	if !mail.Configured(env) {
 		return "mail isn't set up: no email sent"
 	}
-	to := recipients(env)
+	to := mail.Recipients(env)
 	if m.DryRun {
 		m.Out("would email " + strings.Join(to, ", ") + ": " + subject)
 		return ""
@@ -310,17 +310,6 @@ var TellAdmins = func(m *Machine, subject, body string) string {
 		return "the email wasn't sent: " + err.Error()
 	}
 	return ""
-}
-
-// recipients is mail's recipients(): ALERTS_TO's addresses.
-func recipients(env map[string]string) []string {
-	out := []string{}
-	for _, a := range strings.Split(env["ALERTS_TO"], ",") {
-		if a = pystr.Strip(a); a != "" {
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 // ------------------------------------------------------------------ before a restart

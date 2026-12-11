@@ -86,8 +86,13 @@ type result struct {
 }
 
 // run runs a command, its output captured: 127 when it isn't there, 124 when it takes
-// longer than timeout.
-func run(args []string, env map[string]string, cwd string, timeout time.Duration) result {
+// longer than timeout. A variable: tests stand in for it (the Python tests patch _run).
+var run = runCommand
+
+// which is shutil.which(name, path=pathEnv) (a variable: tests answer for docker).
+var which = lookPath
+
+func runCommand(args []string, env map[string]string, cwd string, timeout time.Duration) result {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
@@ -141,7 +146,7 @@ func lookPath(name, pathEnv string) (string, error) {
 // dockerState is "yes" when the person's Docker answers, "none" when they have no Docker,
 // else why it doesn't.
 func dockerState(env map[string]string) string {
-	if _, err := lookPath("docker", env["PATH"]); err != nil {
+	if _, err := which("docker", env["PATH"]); err != nil {
 		return "none"
 	}
 	info := []string{"docker", "info", "--format", "{{.ServerVersion}}"}

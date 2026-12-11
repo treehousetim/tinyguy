@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/treehousetim/tinyguy/internal/apiv1"
 	"github.com/treehousetim/tinyguy/internal/cli"
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
@@ -20,9 +21,8 @@ import (
 //	tinyguy openapi           write spec/api-v1.openapi.json
 //	tinyguy openapi --check   exit 1 when the committed file differs
 //
-// The registry is internal/apiv1's routes, which that package hands over through Routes
-// (it sets it in its init; this package can't import it the other way round without a
-// cycle, as apiv1's tests compare their routes with this file). Each route has method,
+// The registry is internal/apiv1's ROUTES, filled by that package's init functions. Each
+// route has method,
 // path, scope, summary, mcp, body and query; a body or query field is (type, required,
 // description). The file is written byte for byte as the Python's tools/openapi.py wrote
 // it (json.dumps(..., indent=2, sort_keys=True) and a newline).
@@ -46,8 +46,29 @@ type Route struct {
 	Query   map[string]Field
 }
 
-// Routes is the API's routes (set by internal/apiv1 in its init).
-var Routes func() []Route
+// Routes is the API's routes: internal/apiv1's registry (tests: routes of their own).
+var Routes = func() []Route { return FromAPI(apiv1.Routes()) }
+
+// FromAPI is the registry's routes as this generator reads them.
+func FromAPI(rs []*apiv1.Route) []Route {
+	out := make([]Route, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, Route{Method: r.Method, Path: r.Path, Scope: r.Scope, Summary: r.Summary, MCP: r.MCP,
+			Body: fields(r.Body), Query: fields(r.Query)})
+	}
+	return out
+}
+
+func fields(fs []apiv1.Field) map[string]Field {
+	if len(fs) == 0 {
+		return nil
+	}
+	out := make(map[string]Field, len(fs))
+	for _, f := range fs {
+		out[f.Name] = Field{Type: f.Type, Required: f.Required, Description: f.Desc}
+	}
+	return out
+}
 
 // Out is the file this writes (tests: one of their own).
 var Out = filepath.Join(config.RepoRoot, "spec", "api-v1.openapi.json")
@@ -242,10 +263,6 @@ func init() {
 
 // Main is `tinyguy openapi [--check]`.
 func Main(args []string, stdout, stderr io.Writer) int {
-	if Routes == nil {
-		fmt.Fprintln(stderr, "the API's routes aren't in this program")
-		return 1
-	}
 	text, err := Render(Routes())
 	if err != nil {
 		fmt.Fprintln(stderr, err)

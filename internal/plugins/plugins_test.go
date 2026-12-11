@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/plugins"
 	"github.com/treehousetim/tinyguy/internal/plugins/plugintest"
 	"github.com/treehousetim/tinyguy/internal/testenv"
 )
 
-// ManifestTests (tests/test_plugins.py). test_config_table is config's ([plugins] in the
-// config: internal/config's tests).
+// ManifestTests (tests/test_plugins.py).
 
 func manifest() string { return plugintest.Manifest("", "") }
 
@@ -285,6 +285,20 @@ func TestStateFile(t *testing.T) {
 	if _, err := plugins.ReadState(path); err == nil {
 		t.Fatal("a part of the wrong shape")
 	}
+	// json.loads refuses anything after the value, a stray brace too.
+	for _, text := range []string{`{}}`, `{}]`, `{} {}`, `{}x`} {
+		writeFile(path, text)
+		if _, err := plugins.ReadState(path); err == nil {
+			t.Errorf("%q read as valid", text)
+		}
+		if d := plugins.ReadJSON(path); len(d) != 0 {
+			t.Errorf("%q: %v", text, d)
+		}
+	}
+	writeFile(path, "{\"installed\": {}}\n \n")
+	if _, err := plugins.ReadState(path); err != nil {
+		t.Fatal(err)
+	}
 	unlock, err := plugins.Locked(path, true)
 	if err != nil {
 		t.Fatal(err)
@@ -334,4 +348,39 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	done()
 	os.Exit(code)
+}
+
+// test_config_table: [plugins] in the machine's config reads back what PluginsTOML writes,
+// and refuses every source or id that isn't one of its strict shapes.
+func TestConfigTable(t *testing.T) {
+	p, err := config.ParsePlugins(nil)
+	if err != nil || !reflect.DeepEqual(p.Sources, []string{config.BuiltinPluginSource}) || len(p.On) != 0 {
+		t.Fatal(p, err)
+	}
+	p, err = config.ParsePlugins(map[string]any{
+		"sources": []any{"file:///srv/plugins", config.BuiltinPluginSource}, "on": []any{"messaging"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := config.LoadsTOML(config.PluginsTOML(p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := config.ParsePlugins(raw)
+	if err != nil || !reflect.DeepEqual(back, p) {
+		t.Fatal(back, p, err)
+	}
+	for _, raw := range []map[string]any{
+		{"sources": []any{"ssh://git@github.com/x/y"}}, {"sources": []any{"ext::sh -c x"}},
+		{"sources": []any{"--upload-pack=x"}}, {"sources": []any{"https://github.com/x/../y"}},
+		{"sources": []any{"file:///a/../b"}}, {"sources": "x"},
+		{"sources": []any{"https://a.com/x", "https://a.com/x"}}, {"on": []any{"Messaging"}}, {"on": "messaging"},
+		{"other": int64(1)}, {"sources": []any{"https://a.com/x y"}}, {"sources": []any{"https://a.com/x\n"}},
+	} {
+		if _, err := config.ParsePlugins(raw); err == nil {
+			t.Errorf("%v: no error", raw)
+		} else if _, ok := err.(*config.Error); !ok {
+			t.Errorf("%v: %T is not a config error", raw, err)
+		}
+	}
 }

@@ -1,17 +1,23 @@
 // API v1, your copies and their git (tests/test_api_v1_copies.py's Api): each endpoint
 // sends the helper op it should, with the person's copy name only, and removing a copy
 // answers with counts and never the work itself, also while an admin acts as the person.
-// (Its Git class tests internal/copygit, in that package.)
+// (Its Git class tests internal/copygit, in that package.) TestHelperKeyOrder asks a
+// helper over the socket, as the dashboard does, for the key order the answers keep.
 package apiv1_test
 
 import (
+	"bufio"
 	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/treehousetim/tinyguy/internal/apiv1"
 	"github.com/treehousetim/tinyguy/internal/apiv1/apiv1test"
+	"github.com/treehousetim/tinyguy/internal/helperclient"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 )
 
@@ -300,5 +306,97 @@ func TestCopiesHelperRefusal(t *testing.T) {
 	e := out["error"].(map[string]any)
 	if st != 400 || e["code"] != "refused" || !strings.Contains(e["message"].(string), "uncommitted") {
 		t.Fatal(st, out)
+	}
+}
+
+// socketHelper answers each op with its line from answers, over a Unix socket that
+// helperclient.Socket names for the test (the real Helper, not apiv1test's).
+func socketHelper(t *testing.T, answers map[string]string) {
+	t.Helper()
+	d, err := os.MkdirTemp("/tmp", "api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(d) })
+	sock := filepath.Join(d, "p.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	old := helperclient.Socket
+	helperclient.Socket = sock
+	t.Cleanup(func() { helperclient.Socket = old })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				line, _ := bufio.NewReader(c).ReadBytes('\n')
+				var p map[string]any
+				json.Unmarshal(line, &p)
+				a, ok := answers[p["op"].(string)]
+				if !ok {
+					a = `{"ok": false, "error": "no such op"}`
+				}
+				// One line, as the helper writes it.
+				c.Write([]byte(strings.NewReplacer("\n", " ", "\t", " ").Replace(a) + "\n"))
+			}()
+		}
+	}()
+}
+
+func TestHelperKeyOrder(t *testing.T) {
+	socketHelper(t, map[string]string{
+		"api_token_check": `{"ok": true, "login": "a@example.com", "account": "a", "role": "member",
+		  "token": {"id": "t1", "name": "laptop", "scopes": ["read", "control"], "expires": 0}}`,
+		"my_list":    `{"ok": true, "copies": [{"name": "app", "repo": "o/app", "label": "App"}], "groups": []}`,
+		"copies":     `{"ok": true, "copies": {"app": {"exists": true, "ref": "main", "changed": 0}}}`,
+		"copies_git": `{"ok": true, "copies": {}}`,
+		"rc_status":  `{"ok": true, "sessions": {"app": {"name": "app", "kind": "copy", "on": true, "state": "running", "url": "https://claude.ai/code/x", "error": ""}}}`,
+		"git_status": `{"ok": true, "branch": "main", "detached": false, "upstream": "origin/main", "ahead": 0, "behind": 0,
+		  "files": [{"path": "b", "status": "untracked"}], "changed": 1, "truncated": false,
+		  "unpushed": {"zeta": 2, "alpha": 1}, "stash": 0}`,
+		"copy_blockers": `{"ok": true, "exists": true, "git": true, "working": 0, "branches": {"zeta": 2, "alpha": 1}, "stash": 0, "blocked": true}`,
+	})
+	h := apiv1test.Bearer("tg_" + strings.Repeat("a", 43))
+	dump := func(v any) string { return string(pyjson.MustDumps(v, pyjson.Default)) }
+
+	st, b := apiv1.Dispatch("GET", "/api/v1/copies/app/status", h, nil)
+	if want := `{"branch": "main", "detached": false, "upstream": "origin/main", "ahead": 0, "behind": 0, ` +
+		`"files": [{"path": "b", "status": "untracked"}], "changed": 1, "truncated": false, ` +
+		`"unpushed": {"zeta": 2, "alpha": 1}, "stash": 0}`; st != 200 || dump(b) != want {
+		t.Fatalf("status: %d %s", st, dump(b))
+	}
+	st, b = apiv1.Dispatch("GET", "/api/v1/copies", h, nil)
+	if !strings.Contains(dump(b), `"remote_control": {"on": true, "state": "running", "url": "https://claude.ai/code/x", "error": ""}`) {
+		t.Fatalf("copies: %d %s", st, dump(b))
+	}
+	st, b = apiv1.Dispatch("DELETE", "/api/v1/copies/app", h, nil)
+	if st != 409 || !strings.Contains(dump(b), `"blockers": {"git": true, "working": 0, "unpushed": {"zeta": 2, "alpha": 1}, "stash": 0}`) {
+		t.Fatalf("blocked: %d %s", st, dump(b))
+	}
+}
+
+// A bad answer and an answer that isn't an object, as the Python words them.
+func TestHelperBadAnswers(t *testing.T) {
+	socketHelper(t, map[string]string{
+		"api_token_check": `{"ok": true, "login": "a@example.com", "account": "a", "role": "member",
+		  "token": {"id": "t1", "name": "laptop", "scopes": ["read"], "expires": 0}}`,
+		"git_status": `{"ok": true, "branch": "main",}`,
+		"branches":   `[1, 2]`,
+		"my_list":    `{"ok": true, "copies": [{"name": "app", "repo": "o/app"}]}`,
+	})
+	h := apiv1test.Bearer("tg_" + strings.Repeat("a", 43))
+	st, b := apiv1.Dispatch("GET", "/api/v1/copies/app/status", h, nil)
+	if msg := errMessage(t, b); st != 503 || msg != "The account helper didn't answer: Illegal trailing comma before end of object: line 1 column 30 (char 29)" {
+		t.Fatalf("%d %q", st, msg)
+	}
+	st, b = apiv1.Dispatch("GET", "/api/v1/copies/app/branches", h, nil)
+	if msg := errMessage(t, b); st != 503 || msg != "The account helper gave an answer that isn't JSON." {
+		t.Fatalf("%d %q", st, msg)
 	}
 }

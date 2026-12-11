@@ -31,7 +31,7 @@ func mine(c *Ctx) (map[string]map[string]any, []string, map[string]string, error
 	var order []string
 	for _, x := range asList(r["copies"]) {
 		cp := asMap(x)
-		n := str(cp["name"])
+		n := str(key(cp, "name"))
 		if _, seen := copies[n]; !seen {
 			order = append(order, n)
 		}
@@ -41,7 +41,7 @@ func mine(c *Ctx) (map[string]map[string]any, []string, map[string]string, error
 	for _, x := range asList(r["groups"]) {
 		g := asMap(x)
 		for _, m := range asList(g["copies"]) {
-			group[str(m)] = str(g["name"])
+			group[str(m)] = str(key(g, "name"))
 		}
 	}
 	return copies, order, group, nil
@@ -80,19 +80,19 @@ func entry(name string, item, live, git map[string]any, group string) *pyjson.Or
 
 // remoteControl is each copy's Remote Control (the helper's rc_status), without the name,
 // kind and group the copy's entry has already; empty when it can't be read, so the copies
-// are listed without it.
-func remoteControl(c *Ctx) map[string]map[string]any {
+// are listed without it. Each entry keeps the helper's key order.
+func remoteControl(c *Ctx) map[string]*pyjson.Ordered {
 	r, err := c.Helper(map[string]any{"op": "rc_status"})
 	if err != nil {
 		var ae *ApiError
 		if errors.As(err, &ae) {
-			return map[string]map[string]any{}
+			return map[string]*pyjson.Ordered{}
 		}
 		panic(err)
 	}
-	out := map[string]map[string]any{}
+	out := map[string]*pyjson.Ordered{}
 	for n, e := range asMap(r["sessions"]) {
-		out[n] = without(asMap(e), "name", "kind", "group")
+		out[n] = withoutKeys(e, "name", "kind", "group")
 	}
 	return out
 }
@@ -218,10 +218,7 @@ func copyCreate(c *Ctx, params map[string]string, body map[string]any) (int, any
 	if err != nil {
 		return 0, nil, err
 	}
-	name, ok := added["name"]
-	if !ok {
-		panic(&pyError{"KeyError", "'name'"})
-	}
+	name := key(added, "name")
 	status, out, err := c.Job("clone", map[string]any{"op": "clone", "name": name}, cloneFollow(str(name)))
 	if err != nil {
 		return 0, nil, err
@@ -233,11 +230,12 @@ func copyCreate(c *Ctx, params map[string]string, body map[string]any) (int, any
 }
 
 // blockers are the counts of what blocks removing a copy, from the helper's
-// copy_blockers: nothing of what is in it.
+// copy_blockers: nothing of what is in it. The branches keep the helper's order.
 func blockers(b map[string]any) *pyjson.Ordered {
-	unpushed := map[string]any{}
-	for k, v := range asMap(b["branches"]) {
-		unpushed[k] = pyInt(v)
+	unpushed := pyjson.NewOrdered()
+	branches := asMap(b["branches"])
+	for _, k := range keysOf(b["branches"]) {
+		unpushed.Set(k, pyInt(branches[k]))
 	}
 	var working, stash int64
 	if v := b["working"]; pystr.Truthy(v) {
@@ -247,7 +245,7 @@ func blockers(b map[string]any) *pyjson.Ordered {
 		stash = pyInt(v)
 	}
 	return pyjson.NewOrdered("git", pystr.Truthy(getOr(b, "git", true)), "working", working,
-		"unpushed", sortedOrdered(unpushed), "stash", stash)
+		"unpushed", unpushed, "stash", stash)
 }
 
 func blocked(b *pyjson.Ordered) *ApiError {
@@ -288,7 +286,7 @@ func gitStatus(c *Ctx, params map[string]string, body map[string]any) (int, any,
 	if err != nil {
 		return 0, nil, err
 	}
-	return 200, without(r, "ok"), nil
+	return 200, c.Answer(r, "ok"), nil
 }
 
 func branchesList(c *Ctx, params map[string]string, body map[string]any) (int, any, error) {
@@ -301,10 +299,7 @@ func branchesList(c *Ctx, params map[string]string, body map[string]any) (int, a
 	if !ok {
 		return 0, nil, Err(404, "not_found", "you have no copy called "+name)
 	}
-	repo, ok := item["repo"]
-	if !ok {
-		panic(&pyError{"KeyError", "'repo'"})
-	}
+	repo := key(item, "repo")
 	r, err := c.Helper(map[string]any{"op": "branches", "repo": repo})
 	if err != nil {
 		return 0, nil, err

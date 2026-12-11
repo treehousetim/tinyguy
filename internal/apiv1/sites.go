@@ -107,7 +107,7 @@ func checksGet(c *Ctx, params map[string]string, body map[string]any) (int, any,
 	if err != nil {
 		return 0, nil, err
 	}
-	return 200, without(r, "ok"), nil
+	return 200, c.Answer(r, "ok"), nil
 }
 
 func checksRun(c *Ctx, params map[string]string, body map[string]any) (int, any, error) {
@@ -128,7 +128,7 @@ func siteErrors(c *Ctx, params map[string]string, body map[string]any) (int, any
 	if err != nil {
 		return 0, nil, err
 	}
-	return 200, without(r, "ok"), nil
+	return 200, c.Answer(r, "ok"), nil
 }
 
 func rcEntry(e map[string]any) *pyjson.Ordered {

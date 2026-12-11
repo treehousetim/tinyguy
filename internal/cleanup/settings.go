@@ -26,6 +26,9 @@ const (
 	DaySeconds   = 86400
 )
 
+// Now is the time in seconds (a variable: tests fix it).
+var Now = func() int64 { return time.Now().Unix() }
+
 func envOr(k, def string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
@@ -154,7 +157,7 @@ func FreshInstall(path string) (bool, error) {
 		return false, nil
 	}
 	s := Defaults()
-	s.On, s.ChangedBy, s.ChangedAt = true, "install", time.Now().Unix()
+	s.On, s.ChangedBy, s.ChangedAt = true, "install", Now()
 	if err := WriteSettings(s, path); err != nil {
 		return false, err
 	}

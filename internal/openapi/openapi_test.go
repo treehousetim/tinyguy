@@ -10,10 +10,43 @@ import (
 )
 
 // spec/api-v1.openapi.json is what Render makes from the route registry
-// (tests/test_openapi.py). The registry is internal/apiv1's: its tests compare its routes
-// with the committed file (Render(routes) == the file). Here the routes are read back out
-// of the committed file, and rendering them again must give the file byte for byte: the
+// (tests/test_openapi.py): internal/apiv1's routes, rendered, are the committed file byte
+// for byte. The routes read back out of the committed file give the file again too: the
 // generator writes what the Python's tools/openapi.py wrote.
+
+func TestCommittedFileMatchesRegistry(t *testing.T) {
+	got, err := Render(Routes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := committed(t); got != string(b) {
+		i := 0
+		for i < len(got) && i < len(b) && got[i] == b[i] {
+			i++
+		}
+		lo := max(0, i-200)
+		t.Fatalf("run tinyguy openapi: differs at byte %d:\nregistry  %q\ncommitted %q", i,
+			got[lo:min(len(got), i+200)], string(b[lo:min(len(b), i+200)]))
+	}
+}
+
+func TestEveryRouteIsInTheFile(t *testing.T) {
+	var spec struct {
+		Paths map[string]map[string]any `json:"paths"`
+	}
+	if err := json.Unmarshal(committed(t), &spec); err != nil {
+		t.Fatal(err)
+	}
+	routes := Routes()
+	if len(routes) == 0 {
+		t.Fatal("no routes in the registry")
+	}
+	for _, r := range routes {
+		if _, ok := spec.Paths["/api/v1"+r.Path][strings.ToLower(r.Method)]; !ok {
+			t.Errorf("%s %s isn't in the file", r.Method, r.Path)
+		}
+	}
+}
 
 func committed(t *testing.T) []byte {
 	t.Helper()
@@ -191,10 +224,6 @@ func TestCommand(t *testing.T) {
 	old, oldRoutes := Out, Routes
 	t.Cleanup(func() { Out, Routes = old, oldRoutes })
 	var out, errb bytes.Buffer
-	Routes = nil
-	if rc := Main(nil, &out, &errb); rc != 1 {
-		t.Fatal("no routes")
-	}
 	routes := routesFromSpec(t, committed(t))
 	Routes = func() []Route { return routes }
 	Out = filepath.Join(t.TempDir(), "api-v1.openapi.json")

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -97,5 +98,33 @@ func TestBlocks(t *testing.T) {
 		"<blockquote><p>quoted on</p></blockquote>"
 	if got := Render(md); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// tests/test_core.py's MarkdownTests.test_render.
+func TestRender(t *testing.T) {
+	out := Render("# `.tinyguy.toml`: how\n\nText with `<x>` and **bold** and [a](/docs) and [b](javascript:alert(1)).\n\n" +
+		"## Options: settings a copy starts with\n\n| Key | |\n|---|---|\n| `a|b` | <i>no</i> |\n\n" +
+		"1. one\n   more\n2. two\n\n```toml\n[x]\na = \"<b>\"\n```\n")
+	for _, want := range []string{
+		`<h1 id="tinyguy-toml-how"><code>.tinyguy.toml</code>: how</h1>`,
+		`id="options-settings-a-copy-starts-with"`, // the dashboard links here
+		"<code>&lt;x&gt;</code>",
+		"<strong>bold</strong>",
+		`<a href="/docs">a</a>`,
+		`<td data-label="Key"><code>a|b</code></td><td>&lt;i&gt;no&lt;/i&gt;</td>`, // | inside code stays
+		"<ol><li>one more</li><li>two</li></ol>",
+		"<pre><code class=\"lang-toml\">[x]\na = \"&lt;b&gt;\"</code></pre>",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, `href="javascript`) {
+		t.Error("a javascript: link was kept")
+	}
+	cols := Render("| A `<b>` \"q\" | B |\n|---|---|\n| 1 | 2 |\n")
+	if want := `<td data-label="A &lt;b&gt; &quot;q&quot;">1</td><td data-label="B">2</td>`; !strings.Contains(cols, want) {
+		t.Errorf("the column's name, as text: %s", cols) // the column's name, as text
 	}
 }

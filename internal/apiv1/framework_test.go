@@ -386,3 +386,23 @@ func TestHelperTimeouts(t *testing.T) {
 		t.Fatal("clone and reset")
 	}
 }
+
+// A helper that answers api_token_check without the person (the Python's r["login"]) is
+// a 500 naming KeyError, never a call that goes on as an empty login.
+func TestTokenCheckWithoutTheLoginIsAnError(t *testing.T) {
+	saved := apiv1.Helper
+	t.Cleanup(func() { apiv1.Helper = saved })
+	asked := 0
+	apiv1.Helper = func(p map[string]any) (map[string]any, error) {
+		asked++
+		return map[string]any{"ok": true, "account": "pat", "role": "member",
+			"token": map[string]any{"name": "t", "scopes": []any{"read"}}}, nil
+	}
+	st, b := apiv1.Dispatch("GET", "/api/v1/me", apiv1test.Bearer("tg_"+strings.Repeat("x", 43)), nil)
+	if st != 500 || errCode(t, b) != "internal" || errMessage(t, b) != "The call hit an error (KeyError)." {
+		t.Fatalf("no login: %d %v", st, asJSON(t, b))
+	}
+	if asked != 1 {
+		t.Fatalf("asked the helper %d times", asked)
+	}
+}

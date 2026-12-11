@@ -16,8 +16,8 @@
 // `run` installs one (as root, from the account helper, the timer, or `dev upgrade`):
 //  1. note the commit the machine is on;
 //  2. fetch, and switch the checkout to the release (or fast-forward main);
-//  3. make the checkout's own bin/tinyguy (setup/binary.sh, when the checkout has it): the
-//     migrations and setup below run the release's own program;
+//  3. build the checkout's own bin/tinyguy (setup/build-tinyguy.sh, when the checkout has
+//     it): the migrations and setup below run the release's own program;
 //  4. run every migration in migrations/ not yet done on this machine, in order, each in a
 //     process of its own (`bin/tinyguy migrate run NNNN`; each is recorded in
 //     /var/lib/tinyguy/migrations.done); when one ran and a plugin is requested (migration
@@ -725,19 +725,20 @@ var runSetup = func(owner string, log func(string)) error {
 	return nil
 }
 
-// prepareBinary makes the checkout's own bin/tinyguy for the commit it is on, before
-// anything runs it (the migrations, setup): setup/binary.sh, as the machine account, when
-// the checkout has one. bin/tinyguy isn't in git, so a checkout switched to another
-// commit still has the program of the one before until this runs. How the script gets
-// the program (built here, or a release asset checked against its checksum) is the
-// script's.
+// prepareBinary builds the checkout's own bin/tinyguy for the commit it is on, before
+// anything runs it (the migrations, setup): setup/build-tinyguy.sh, when the checkout has
+// it. bin/tinyguy isn't in git, so a checkout switched to another commit still has the
+// program of the one before until this runs. It runs as root: the script builds as the
+// checkout's owner (the build cache and downloads in the owner's home, bin/tinyguy the
+// owner's), and installs the Go toolchain when there is none. A checkout without the
+// script (a release from before the Go program, when an upgrade goes back to one) needs
+// no program.
 var prepareBinary = func(owner string, log func(string)) error {
-	script := filepath.Join(config.RepoRoot, "setup", "binary.sh")
-	if _, err := os.Stat(script); err != nil {
+	script := filepath.Join(config.RepoRoot, "setup", "build-tinyguy.sh")
+	if !isRegular(script) {
 		return nil
 	}
-	cmd := []string{"sudo", "-u", owner, "-H", "bash", script}
-	rc, out, err := runCombined(cmd, config.RepoRoot)
+	rc, out, err := runCombined([]string{"bash", script}, config.RepoRoot)
 	if err != nil {
 		return err
 	}
@@ -746,9 +747,14 @@ var prepareBinary = func(owner string, log func(string)) error {
 		log(out)
 	}
 	if rc != 0 {
-		return errorf("setup/binary.sh failed:\n%s", lastLines(out, 15))
+		return errorf("setup/build-tinyguy.sh failed:\n%s", lastLines(out, 15))
 	}
 	return nil
+}
+
+func isRegular(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
 }
 
 var (

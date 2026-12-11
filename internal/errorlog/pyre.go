@@ -3,6 +3,7 @@ package errorlog
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // pyWhitespace is what Python's \s matches in a str pattern (Unicode whitespace, and the
@@ -56,4 +57,41 @@ func PyRE(pattern string) *regexp.Regexp {
 		b.WriteByte(c)
 	}
 	return regexp.MustCompile(b.String())
+}
+
+// Python's \b is Unicode-aware (a word character is a letter, a digit or _ in any script);
+// Go's \b is ASCII only, so in Go "ÉERROR" has a boundary before the E and in Python it
+// doesn't. Go's regexp has no lookarounds to say it, so the patterns that need \b use
+// these two instead of PyRE.
+
+// HasWord reports whether s holds one of words as a whole word: Python's
+// re.search(r"\bWORD\b|\bOTHER\b", s). Each word starts and ends with a word character.
+func HasWord(s string, words ...string) bool {
+	for _, w := range words {
+		for from := 0; from <= len(s)-len(w); {
+			i := strings.Index(s[from:], w)
+			if i < 0 {
+				break
+			}
+			i += from
+			if boundaryBefore(s, i) && boundaryAfter(s, i+len(w)) {
+				return true
+			}
+			_, size := utf8.DecodeRuneInString(s[i:])
+			from = i + size
+		}
+	}
+	return false
+}
+
+// SearchAtWord reports whether re, anchored with ^, matches where Python's \b holds before
+// a word character: Python's re.search(r"\b(?:" + pattern + ")", s) for a pattern that
+// starts with a word character.
+func SearchAtWord(re *regexp.Regexp, s string) bool {
+	for i, r := range s {
+		if isWordRune(r) && boundaryBefore(s, i) && re.MatchString(s[i:]) {
+			return true
+		}
+	}
+	return false
 }

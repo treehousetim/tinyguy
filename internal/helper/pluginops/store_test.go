@@ -40,6 +40,13 @@ func TestCheckListsVersions(t *testing.T) {
 		!reflect.DeepEqual(st["paths"][c.src.URL], map[string]any{"hello": "hello"}) {
 		t.Fatal(st)
 	}
+	// The caches' folder is root's alone; the folder above it keeps the usual mode.
+	if info, err := os.Stat(c.w.Cache); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatal(info, err)
+	}
+	if info, err := os.Stat(filepath.Dir(c.w.Cache)); err != nil || info.Mode().Perm()&0o055 == 0 {
+		t.Fatal(info, err)
+	}
 	r := c.mustOp("plugins_list")
 	if !reflect.DeepEqual(r["sources"], []any{c.src.URL}) || len(r["installed"].(map[string]any)) != 0 ||
 		r["index"].(map[string]any)["checked"] == nil {

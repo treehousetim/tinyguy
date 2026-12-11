@@ -85,7 +85,7 @@ func CleanupRun(h *helper.Helper, actor string, scheduled bool, at int64) (*clea
 	if at == 0 {
 		at = now()
 	}
-	report := cleanup.NewReport(time.Now().Unix(), actor, scheduled, s)
+	report := cleanup.NewReport(now(), actor, scheduled, s)
 	if scheduled && !s.On {
 		report.Off = true
 	} else {
@@ -113,7 +113,7 @@ func CleanupRun(h *helper.Helper, actor string, scheduled bool, at int64) (*clea
 			return nil, err
 		}
 	}
-	report.Finished = time.Now().Unix()
+	report.Finished = now()
 	if err := cleanup.WriteLast(report, h.CleanupLast); err != nil {
 		return nil, err
 	}

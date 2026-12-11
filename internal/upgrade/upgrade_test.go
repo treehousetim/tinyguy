@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/testenv"
 	"github.com/treehousetim/tinyguy/internal/version"
@@ -393,6 +394,48 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------- test_agents.py
+
+// `upgrade auto` (the daily timer) checks, installs the newer release (auto on), then runs
+// the agents' daily step and the plugins' daily step, each in a new process, even when the
+// upgrade failed; the failure is still the exit status. Main calls Check and Run directly,
+// so the check is seen at GitHub (DefaultOpener) and the run at its first step (geteuid,
+// which fails it as a non-root run would).
+func TestUpgradeAutoRunsTheAgentsStepAfterTheUpgrade(t *testing.T) {
+	seams(t)
+	oldCur, oldRepo, oldOpener, oldRun := currentFn, githubRepoFn, DefaultOpener, runCombined
+	t.Cleanup(func() {
+		currentFn, githubRepoFn, DefaultOpener, runCombined = oldCur, oldRepo, oldOpener, oldRun
+		os.Remove(filepath.Join(filepath.Dir(StatePath), "upgrade-releases.json"))
+	})
+	var order []string
+	currentFn = func() version.Info { return version.Info{Version: "v0.12.0", Tag: "v0.12.0"} }
+	githubRepoFn = func() (string, error) { return "o/r", nil }
+	settingsFn = func() Settings { return Settings{"release", true} }
+	DefaultOpener = func(req *http.Request) (*http.Response, error) {
+		order = append(order, "check")
+		return answer(200, `[{"tag_name": "v0.13.0"}, {"tag_name": "v0.12.0"}]`, nil), nil
+	}
+	geteuid = func() int {
+		order = append(order, "run")
+		return 1000 // not root: Run fails before it changes anything
+	}
+	runCombined = func(cmd []string, dir string) (int, string, error) {
+		order = append(order, strings.Join(cmd[1:], " "))
+		return 0, "agents: up to date\n", nil
+	}
+	var out, errb bytes.Buffer
+	if code := Main([]string{"auto"}, &out, &errb); code != 1 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if want := []string{"check", "run", "agentjob daily", "pluginjob daily"}; !reflect.DeepEqual(order, want) {
+		t.Fatal(order)
+	}
+	if !strings.Contains(errb.String(), "upgrade: upgrades run as root") {
+		t.Fatal(errb.String())
+	}
+}
+
 // ---------------------------------------------------------------- test_plugins.py UpgradeStepTests
 
 func TestPluginsRequestsRunOnlyWithARequest(t *testing.T) {
@@ -438,5 +481,47 @@ func TestMainUsage(t *testing.T) {
 	out.Reset()
 	if code := Main([]string{"status"}, &out, &errb); code != 0 || out.String() != "{\n \"running\": false,\n \"b\": 1,\n \"a\": \"\\u00e9\"\n}\n" {
 		t.Fatalf("%d %q", code, out.String())
+	}
+}
+
+// The build step after the switch: setup/build-tinyguy.sh, run as root in the checkout
+// (the script builds as the owner itself); a checkout without it (a release from before
+// the Go program) needs nothing; a failure is an *Error with the output's last lines.
+func TestPrepareBinary(t *testing.T) {
+	oldRoot, oldRun := config.RepoRoot, runCombined
+	config.RepoRoot = t.TempDir()
+	t.Cleanup(func() { config.RepoRoot, runCombined = oldRoot, oldRun })
+	var ran [][]string
+	var dirs []string
+	answer := struct {
+		rc  int
+		out string
+	}{0, "built bin/tinyguy (abc123; Go 1.27.0)\n"}
+	runCombined = func(cmd []string, dir string) (int, string, error) {
+		ran, dirs = append(ran, cmd), append(dirs, dir)
+		return answer.rc, answer.out, nil
+	}
+	var logged []string
+	log := func(s string) { logged = append(logged, s) }
+	if err := prepareBinary("tinyguy", log); err != nil || len(ran) != 0 {
+		t.Fatal(err, ran) // no script: nothing runs
+	}
+	script := filepath.Join(config.RepoRoot, "setup", "build-tinyguy.sh")
+	os.MkdirAll(filepath.Dir(script), 0o755)
+	os.WriteFile(script, []byte("#!/bin/bash\n"), 0o755)
+	if err := prepareBinary("tinyguy", log); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(ran, [][]string{{"bash", script}}) || dirs[0] != config.RepoRoot {
+		t.Fatal(ran, dirs)
+	}
+	if !reflect.DeepEqual(logged, []string{"built bin/tinyguy (abc123; Go 1.27.0)"}) {
+		t.Fatalf("%q", logged)
+	}
+	answer.rc, answer.out = 1, "NOT OK: bin/tinyguy didn't build (above)\n"
+	err := prepareBinary("tinyguy", log)
+	var ue *Error
+	if !errors.As(err, &ue) || err.Error() != "setup/build-tinyguy.sh failed:\nNOT OK: bin/tinyguy didn't build (above)" {
+		t.Fatalf("%q", err)
 	}
 }

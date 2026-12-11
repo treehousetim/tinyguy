@@ -14,8 +14,8 @@ import (
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/helperclient"
 	"github.com/treehousetim/tinyguy/internal/lists"
-	"github.com/treehousetim/tinyguy/internal/pystr"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
+	"github.com/treehousetim/tinyguy/internal/pystr"
 	"github.com/treehousetim/tinyguy/internal/sysmon"
 )
 
@@ -175,7 +175,14 @@ func BuildState(c *config.Config, l lists.PersonalList) *pyjson.Ordered {
 			}
 			d.Set("removed_at", p.RemovedAt).Set("delete_on", on).Set("delete_day", day)
 		}
-		if _, dup := projects[p.Name]; !dup {
+		// A dict: a second copy of the same name takes the first one's place.
+		if old, dup := projects[p.Name]; dup {
+			for i := range order {
+				if order[i] == old {
+					order[i] = d
+				}
+			}
+		} else {
 			order = append(order, d)
 		}
 		projects[p.Name] = d

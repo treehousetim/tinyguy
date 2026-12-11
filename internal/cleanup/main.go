@@ -36,7 +36,11 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "usage: %s [-h] {daily,fresh,status}\n%s: error: unrecognized arguments: %s\n", prog, prog, pos[1])
 		return 2
 	}
-	if !cli.Choice(stderr, prog, "what", pos[0], "daily", "fresh", "status") {
+	choices := []string{"daily", "fresh", "status"}
+	if !contains(choices, pos[0]) { // argparse: its usage line, then the error
+		fmt.Fprintf(stderr, "usage: %s [-h] {daily,fresh,status}\n", prog)
+	}
+	if !cli.Choice(stderr, prog, "what", pos[0], choices...) {
 		return 2
 	}
 	switch pos[0] {
@@ -77,4 +81,13 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, Summary(report))
 	return 0
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
 }

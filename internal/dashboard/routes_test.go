@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/treehousetim/tinyguy/internal/agentjob"
 	"github.com/treehousetim/tinyguy/internal/agents"
+	"github.com/treehousetim/tinyguy/internal/audit"
 	"github.com/treehousetim/tinyguy/internal/cleanup"
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/dnsjob"
@@ -460,9 +460,7 @@ func TestAdminRebootListsWhoIsWorking(t *testing.T) {
 func TestImpersonateAndWatch(t *testing.T) {
 	s, hub := dashServer(t)
 	var lines []string
-	old := auditLine
-	auditLine = func(text string) { lines = append(lines, text) }
-	defer func() { auditLine = old }()
+	defer audit.Capture(func(text string) { lines = append(lines, text) })()
 	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return helperclient.Answer{"ok": true} })
 	if w := postJSON(s, "/api/impersonate/start", member, map[string]any{"login": "alice@example.com"}); w.Code != 403 {
 		t.Fatal("members can't", w.Code)
@@ -613,7 +611,9 @@ func TestSeedUploadStreamsToTheHelper(t *testing.T) {
 	if w.Code != 400 || w.Body.String() != `{"error": "admins only", "ok": false}` || w.Header().Get("Connection") != "close" {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	HelperStream = func(p any, src io.Reader, size int64) (helperclient.Answer, error) { return nil, helperclient.ErrNoHelper }
+	HelperStream = func(p any, src io.Reader, size int64) (helperclient.Answer, error) {
+		return nil, helperclient.ErrNoHelper
+	}
 	if d := decode(t, post([]byte("abc"), "admin", "application/octet-stream")); d["error"] != "user management isn't running here (tinyguy-provision)" {
 		t.Fatal(d)
 	}
@@ -1019,5 +1019,261 @@ func TestRequestedPlugins(t *testing.T) {
 	index := map[string]any{"requests": []any{map[string]any{"id": "hello", "name": "Hello"}}}
 	if got := strings.Join(RequestedPlugins(index, st), ","); got != "anon,Hello" {
 		t.Fatal(got)
+	}
+}
+
+// The live-help POSTs read their bodies as do_POST does: JSON only, sized, one object.
+func TestLocalPostBodies(t *testing.T) {
+	s, _ := dashServer(t)
+	h := map[string]string{"Content-Type": "application/json"}
+	for k, v := range member {
+		h[k] = v
+	}
+	for body, want := range map[string]string{
+		`{"session": "x"} {}`: "bad JSON", // json.loads: "Extra data"
+		`[1]`:                 "bad JSON",
+		`null`:                "bad JSON",
+		`{"session": "x"}`:    "",
+	} {
+		w := do(s, "POST", "/api/watch/activity", h, []byte(body))
+		if want == "" {
+			if w.Code != 200 {
+				t.Fatal(body, w.Code, w.Body.String())
+			}
+			continue
+		}
+		if w.Code != 400 || decode(t, w)["error"] != want {
+			t.Fatal(body, w.Code, w.Body.String())
+		}
+	}
+	if w := do(s, "POST", "/api/watch/activity", member, []byte(`{}`)); w.Code != 415 {
+		t.Fatal("not JSON", w.Code)
+	}
+	if w := do(s, "POST", "/api/watch/activity", h, bytes.Repeat([]byte(" "), 32769)); w.Code != 413 {
+		t.Fatal("too large", w.Code)
+	}
+}
+
+// projects is a dict by name: a second copy of a name takes the first one's place.
+func TestStateCopyNamedTwice(t *testing.T) {
+	c, _ := config.Parse(map[string]any{"domain": "example.com"}, nil, nil)
+	l := lists.PersonalList{Unix: "alice", Copies: []config.Project{{Name: "web", Repo: "owner/web", Label: "One"},
+		{Name: "api", Repo: "owner/api", Label: "api"}, {Name: "web", Repo: "owner/web", Label: "Two"}}}
+	ps := field(BuildState(c, l), "projects").([]*pyjson.Ordered)
+	if len(ps) != 2 || field(ps[0], "label") != "Two" || field(ps[1], "name") != "api" {
+		t.Fatal(pyjson.String(ps))
+	}
+}
+
+// ------------------------------------------------ tests/test_dns.py DnsRouteTests
+
+func TestDNSRoutesMapToHelperOps(t *testing.T) {
+	s, _ := dashServer(t)
+	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return helperclient.Answer{"ok": true} })
+	body := map[string]any{"provider": "cloudflare", "values": map[string]any{"CF_API_TOKEN": "cf-token-value-0123456789"}, "role": "admin"}
+	ops := [][2]string{{"/api/admin/dns/check", "dns_check"}, {"/api/admin/dns/set", "dns_set"},
+		{"/api/admin/dns/apply", "dns_apply"}, {"/api/admin/dns/records", "dns_records"}}
+	for i, c := range ops {
+		if w := postJSON(s, c[0], admin, body); w.Code != 200 {
+			t.Fatal(c[0], w.Code, w.Body.String())
+		}
+		got := (*seen)[i]
+		if got["op"] != c[1] || got["actor"] != "alice@example.com" || got["role"] != "admin" {
+			t.Fatal(c[0], pyjson.String(got))
+		}
+	}
+	if got := pyjson.String((*seen)[1]); got != `{"actor": "alice@example.com", "op": "dns_set", "provider": "cloudflare", "role": "admin", "values": {"CF_API_TOKEN": "cf-token-value-0123456789"}}` {
+		t.Fatal(got)
+	}
+	// The role comes from the request's headers (set by Caddy), never from the body.
+	postJSON(s, "/api/admin/dns/set", member, body)
+	if got := (*seen)[len(*seen)-1]; got["role"] != "member" || got["actor"] != "pat@example.com" {
+		t.Fatal(pyjson.String(got))
+	}
+	get(s, "/api/admin/dns", admin)
+	if got := pyjson.String((*seen)[len(*seen)-1]); got != `{"actor": "alice@example.com", "op": "dns_get", "role": "admin"}` {
+		t.Fatal(got)
+	}
+	// The job is read here (the helper restarts while it runs), from dnsjob's state file.
+	if err := dnsjob.WriteState(pyjson.NewOrdered("running", true, "output", "building", "error", ""), ""); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(dnsjob.State)
+	n := len(*seen)
+	w := get(s, "/api/admin/dns/job", admin)
+	if w.Code != 200 || w.Body.String() != `{"ok": true, "running": true, "output": "building", "error": ""}` || len(*seen) != n {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := get(s, "/api/admin/dns/job", member); w.Code != 403 {
+		t.Fatal("admins only", w.Code)
+	}
+}
+
+// ------------------------------------------------ tests/test_reboot.py RouteTests
+
+func TestRebootPosts(t *testing.T) {
+	s, _ := dashServer(t)
+	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return helperclient.Answer{"ok": true} })
+	postJSON(s, "/api/admin/reboot/settings", admin, map[string]any{"auto": false, "day": "mon", "time": "05:00"})
+	postJSON(s, "/api/admin/reboot/now", admin, map[string]any{})
+	postJSON(s, "/api/admin/reboot/cancel", admin, map[string]any{"undo": 1})
+	want := []string{
+		`{"actor": "alice@example.com", "auto": false, "day": "mon", "op": "reboot_settings", "role": "admin", "time": "05:00"}`,
+		`{"actor": "alice@example.com", "op": "reboot_now", "role": "admin"}`,
+		`{"actor": "alice@example.com", "op": "reboot_cancel", "role": "admin", "undo": true}`,
+	}
+	if len(*seen) != len(want) {
+		t.Fatal(len(*seen))
+	}
+	for i, w := range want {
+		if got := pyjson.String((*seen)[i]); got != w {
+			t.Errorf("%d: %s", i, got)
+		}
+	}
+	if PathAllowed("member", "/api/admin/reboot") || !PathAllowed("member", "/api/reboot") {
+		t.Fatal("path rules")
+	}
+}
+
+// ------------------------------------------------ tests/test_system.py test_posts_map_to_helper_ops
+
+func TestSystemPostsMapToHelperOps(t *testing.T) {
+	s, _ := dashServer(t)
+	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return helperclient.Answer{"ok": true} })
+	postJSON(s, "/api/admin/upgrade/settings", admin, map[string]any{"channel": "main", "auto": true, "role": "admin"})
+	if got := pyjson.String((*seen)[0]); got != `{"actor": "alice@example.com", "auto": true, "channel": "main", "op": "upgrade_settings", "role": "admin"}` {
+		t.Fatal(got)
+	}
+	postJSON(s, "/api/admin/mail/test", admin, map[string]any{})
+	if (*seen)[1]["op"] != "mail_test" {
+		t.Fatal(pyjson.String((*seen)[1]))
+	}
+	// The System tabs' calls are admins' only (members load Settings without the tabs' scripts).
+	for _, path := range []string{"/admin/system", "/admin/system/", "/api/admin/system", "/api/admin/mail",
+		"/api/admin/upgrade/settings", "/ADMIN/System", "/%61dmin/system", "/api/admin/dns",
+		"/api/admin/agents", "/api/admin/plugins", "/api/admin/reboot", "/api/admin/upgrade/check"} {
+		if !PathAllowed("admin", path) || PathAllowed("member", path) || PathAllowed("invited", path) {
+			t.Error(path)
+		}
+	}
+	// Settings itself: admins and members
+	for _, path := range []string{"/settings", "/settings/"} {
+		if !PathAllowed("admin", path) || !PathAllowed("member", path) || PathAllowed("invited", path) {
+			t.Error(path)
+		}
+	}
+}
+
+// ------------------------------------------------ tests/test_ssh.py test_endpoints
+
+func TestSSHEndpoints(t *testing.T) {
+	s, _ := dashServer(t)
+	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return helperclient.Answer{"ok": true} })
+	call := func(method, path string, body any, actor, role string) (int, map[string]any) {
+		h := map[string]string{"X-Tailnet-User": "pat@example.com", "X-Tinyguy-User": "pat", "X-Tinyguy-Role": role,
+			"Content-Type": "application/json"}
+		if actor != "" {
+			h["X-Tinyguy-Actor"] = actor
+		}
+		var b []byte
+		if body != nil {
+			b = pyjson.MustDumps(body, pyjson.Default)
+		}
+		w := do(s, method, path, h, b)
+		return w.Code, decode(t, w)
+	}
+	for _, c := range []struct {
+		method, path string
+		body         any
+		role         string
+	}{{"GET", "/api/ssh/keys", nil, "member"},
+		{"POST", "/api/ssh/keys/add", map[string]any{"key": "ssh-ed25519 AAAA x"}, "member"},
+		{"POST", "/api/ssh/keys/remove", map[string]any{"id": "abc+/d"}, "member"}} {
+		if code, d := call(c.method, c.path, c.body, "", c.role); code != 200 {
+			t.Fatal(c.path, code, d)
+		}
+	}
+	// Each person's own keys: not while an admin views the page as them.
+	for _, path := range []string{"/api/ssh/keys/add", "/api/ssh/keys/remove"} {
+		code, d := call("POST", path, map[string]any{"key": "k", "id": "i"}, "alice@example.com", "member")
+		if code != 403 || d["ok"] != false {
+			t.Fatal(path, code, d)
+		}
+	}
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{{"GET", "/api/admin/ssh", nil}, {"POST", "/api/admin/ssh/settings", map[string]any{"enabled": true}},
+		{"POST", "/api/admin/ssh/remove", map[string]any{"account": "bob", "id": "x"}}} {
+		if code, d := call(c.method, c.path, c.body, "", "admin"); code != 200 {
+			t.Fatal(c.path, code, d)
+		}
+	}
+	want := []string{
+		`{"login": "pat@example.com", "op": "ssh_keys"}`,
+		`{"key": "ssh-ed25519 AAAA x", "login": "pat@example.com", "op": "ssh_key_add"}`,
+		`{"id": "abc+/d", "login": "pat@example.com", "op": "ssh_key_remove"}`,
+		`{"actor": "pat@example.com", "op": "ssh_get", "role": "admin"}`,
+		`{"actor": "pat@example.com", "enabled": true, "op": "ssh_settings", "role": "admin"}`,
+		`{"account": "bob", "actor": "pat@example.com", "id": "x", "op": "ssh_remove", "role": "admin"}`,
+	}
+	if len(*seen) != len(want) {
+		t.Fatal(len(*seen), *seen)
+	}
+	for i, w := range want {
+		if got := pyjson.String((*seen)[i]); got != w {
+			t.Errorf("%d: %s", i, got)
+		}
+	}
+}
+
+// ------------------------------------------------ tests/test_cleanup.py's dashboard parts
+
+func TestOnlyThePersonReadsWhatTheirCopyHolds(t *testing.T) {
+	s, _ := dashServer(t)
+	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return helperclient.Answer{"ok": true} })
+	for _, actor := range []string{"", "alice@example.com"} {
+		h := map[string]string{"X-Tailnet-User": "pat@example.com", "X-Tinyguy-User": "pat", "X-Tinyguy-Role": "member"}
+		if actor != "" {
+			h["X-Tinyguy-Actor"] = actor
+		}
+		want := 200
+		if actor != "" {
+			want = 403
+		}
+		if w := get(s, "/api/projects/remove-diff?name=web&kind=working&path=a.txt", h); w.Code != want {
+			t.Fatal(actor, w.Code)
+		}
+	}
+	if len(*seen) != 1 || pyjson.String((*seen)[0]) != `{"kind": "working", "login": "pat@example.com", "name": "web", "op": "copy_diff", "path": "a.txt", "ref": ""}` {
+		t.Fatal(*seen)
+	}
+}
+
+func TestDashboardStateShowsTheDate(t *testing.T) {
+	c, _ := config.Parse(map[string]any{"domain": "example.com"}, nil, nil)
+	l := lists.PersonalList{Unix: "pat", Copies: []config.Project{{Name: "web", Repo: "Org/web", Label: "web", RemovedAt: 1_800_000_000}}}
+	os.WriteFile(cleanup.SettingsFile, []byte(`{"version": 1, "on": true, "grace_days": 7}`), 0o644)
+	on := field(BuildState(c, l), "projects").([]*pyjson.Ordered)[0]
+	os.WriteFile(cleanup.SettingsFile, []byte(`{"version": 1, "on": false, "grace_days": 7}`), 0o644)
+	off := field(BuildState(c, l), "projects").([]*pyjson.Ordered)[0]
+	os.Remove(cleanup.SettingsFile)
+	due := cleanup.DeleteOn(1_800_000_000, cleanup.Settings{On: true, GraceDays: 7})
+	if field(on, "removed_at") != int64(1_800_000_000) || field(on, "delete_on") != due || field(on, "delete_day") != cleanup.Day(due) {
+		t.Fatal("on", pyjson.String(on))
+	}
+	if field(off, "delete_on") != int64(0) || field(off, "delete_day") != "" {
+		t.Fatal("off", pyjson.String(off))
+	}
+	// FromDict (the dashboard's read of my_list) keeps the mark.
+	var d map[string]any
+	dec := json.NewDecoder(bytes.NewReader(pyjson.MustDumps(l.Dict(), pyjson.Default)))
+	dec.UseNumber()
+	if err := dec.Decode(&d); err != nil {
+		t.Fatal(err)
+	}
+	cp, err := lists.FromDict(d, "").Copy("web")
+	if err != nil || cp.RemovedAt != 1_800_000_000 {
+		t.Fatal(cp, err)
 	}
 }

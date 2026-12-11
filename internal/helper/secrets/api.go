@@ -233,7 +233,7 @@ func DopplerRepoState(h *helper.Helper, c *config.Config, u *users.User, repo st
 		return nil, err
 	}
 	var using any
-	if t := gh.Map(tokens[resolve(tokens, u.Login, repo)]); t != nil {
+	if t := gh.Map(tokens[resolve(tokens, u.Login, repo)]); len(t) > 0 { // Python's `if t`: {} is none
 		using = pyjson.NewOrdered("id", t["id"], "name", t["name"], "owner", t["owner"], "shared", t["shared"],
 			"mine", strings.ToLower(gh.Str(t["owner"])) == strings.ToLower(u.Login))
 	}

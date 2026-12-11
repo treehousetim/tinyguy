@@ -46,6 +46,12 @@ func readJSON(c *Ctx, limit int64) (map[string]any, bool) {
 		dec := json.NewDecoder(strings.NewReader(string(b)))
 		dec.UseNumber()
 		err = dec.Decode(&body)
+		// json.loads refuses anything after the object ("Extra data"); a Decoder stops there.
+		if err == nil {
+			if _, extra := dec.Token(); extra != io.EOF {
+				err = errors.New("extra data")
+			}
+		}
 	}
 	if err != nil || body == nil {
 		c.JSON(map[string]any{"ok": false, "error": "bad JSON"}, 400)

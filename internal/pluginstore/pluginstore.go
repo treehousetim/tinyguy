@@ -212,7 +212,13 @@ func Fetch(url, cache string) (string, error) {
 		}
 	}
 	d := CacheDir(url, cache)
-	if err := os.MkdirAll(filepath.Dir(d), 0o700); err != nil {
+	// Only the caches' own folder is 700 (Python's mkdir(mode=0o700, parents=True) makes
+	// the folders above it with the usual mode): /var/lib/tinyguy, when it is made here,
+	// stays readable, since plugins.json in it is read by the plugin API as each person.
+	if err := os.MkdirAll(filepath.Dir(filepath.Dir(d)), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.Mkdir(filepath.Dir(d), 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", err
 	}
 	if err := os.Chmod(filepath.Dir(d), 0o700); err != nil {

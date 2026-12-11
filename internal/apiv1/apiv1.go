@@ -52,10 +52,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/treehousetim/tinyguy/internal/apitokens"
 	"github.com/treehousetim/tinyguy/internal/audit"
@@ -120,19 +123,43 @@ func Err(status int, code, message string) *ApiError {
 // ------------------------------------------------------------------ the account helper
 
 // Helper asks the account helper (provision.request, with the operation's timeout); tests
-// replace it (apiv1test.TestBackend).
+// replace it (apiv1test.TestBackend). An answer that is JSON but not an object is (nil,
+// nil): CallHelper says it "isn't JSON". The answer's objects inside it are
+// *pyjson.Ordered, in the helper's key order; its own keys' order is kept beside it (see
+// answerKeys) for the answers the API passes on whole.
 var Helper = func(payload map[string]any) (map[string]any, error) {
 	op, _ := payload["op"].(string)
 	t, ok := HelperTimeouts[op]
 	if !ok {
 		t = 900
 	}
-	a, err := helperclient.Request(payload, "", time.Duration(t)*time.Second)
+	o, err := helperclient.RequestOrdered(payload, "", time.Duration(t)*time.Second)
+	if errors.Is(err, helperclient.ErrNotObject) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any(a), nil
+	m := make(map[string]any, o.Len())
+	for _, k := range o.Keys() {
+		m[k], _ = o.Get(k)
+	}
+	answerKeys.Store(mapID(m), orderEntry{m, o.Keys()})
+	return m, nil
 }
+
+// orderEntry is an answer's keys in the helper's order; m keeps the map alive while its
+// address names it, so no other map can take that address meanwhile.
+type orderEntry struct {
+	m    map[string]any
+	keys []string
+}
+
+// answerKeys holds each real answer's key order from Helper's return until callHelper
+// takes it (a Go map keeps no order; a Python dict does, and the API's JSON shows it).
+var answerKeys sync.Map
+
+func mapID(m map[string]any) unsafe.Pointer { return reflect.ValueOf(m).UnsafePointer() }
 
 // Audit writes a record of a call made while acting as someone; tests replace it.
 var Audit = func(text string) {
@@ -142,19 +169,34 @@ var Audit = func(text string) {
 
 // CallHelper is the helper's answer; an *ApiError when it doesn't answer or refuses.
 func CallHelper(payload map[string]any) (map[string]any, error) {
+	r, _, err := callHelper(payload)
+	return r, err
+}
+
+// callHelper is CallHelper with the answer's keys in the helper's order (nil for an
+// answer from a test's fake).
+func callHelper(payload map[string]any) (map[string]any, []string, error) {
 	r, err := Helper(payload)
+	var keys []string
+	if r != nil {
+		if e, ok := answerKeys.LoadAndDelete(mapID(r)); ok {
+			keys = e.(orderEntry).keys
+		}
+	}
 	if err != nil {
 		if errors.Is(err, helperclient.ErrNoHelper) {
-			return nil, Err(503, "unavailable", "The account helper isn't running here (tinyguy-provision).")
+			return nil, nil, Err(503, "unavailable", "The account helper isn't running here (tinyguy-provision).")
 		}
 		var ae *ApiError
 		if errors.As(err, &ae) {
-			return nil, ae
+			return nil, nil, ae
 		}
-		return nil, Err(503, "unavailable", "The account helper didn't answer: "+err.Error())
+		// provision.request's OSError (a timeout: "timed out") or ValueError (a bad
+		// answer: the JSONDecodeError's text), as helperclient words them.
+		return nil, nil, Err(503, "unavailable", "The account helper didn't answer: "+err.Error())
 	}
 	if r == nil {
-		return nil, Err(503, "unavailable", "The account helper gave an answer that isn't JSON.")
+		return nil, nil, Err(503, "unavailable", "The account helper gave an answer that isn't JSON.")
 	}
 	if !pystr.Truthy(getOr(r, "ok", true)) {
 		code, _ := r["code"].(string)
@@ -165,9 +207,9 @@ func CallHelper(payload map[string]any) (map[string]any, error) {
 		if e := r["error"]; pystr.Truthy(e) {
 			msg = str(e)
 		}
-		return nil, Err(Status[code], code, msg)
+		return nil, nil, Err(Status[code], code, msg)
 	}
-	return r, nil
+	return r, keys, nil
 }
 
 // ------------------------------------------------------------------ routes
@@ -378,6 +420,55 @@ type Ctx struct {
 	Expires   int64
 	Owner     Owner // the token's person
 	token     string
+
+	// orders are the helper's key order of the last answers c.Helper gave, for Answer
+	// (a handler passes an answer on right after asking). Only the last few: the MCP
+	// server keeps one Ctx for a whole session. Guarded by ordersMu.
+	orders []orderEntry
+}
+
+var ordersMu sync.Mutex
+
+// keepOrders is how many answers' key order a Ctx remembers.
+const keepOrders = 16
+
+// Answer is a helper's answer that c.Helper gave, as JSON in the helper's key order
+// (Python passes the dict on as it came), without the drop keys. Keys the handler added,
+// and every key of an answer whose order isn't known (a test's fake), come after, sorted.
+func (c *Ctx) Answer(r map[string]any, drop ...string) *pyjson.Ordered {
+	var keys []string
+	if r != nil {
+		id := mapID(r)
+		ordersMu.Lock()
+		for _, e := range c.orders {
+			if mapID(e.m) == id {
+				keys = e.keys
+			}
+		}
+		ordersMu.Unlock()
+	}
+	dropped := func(k string) bool {
+		for _, d := range drop {
+			if k == d {
+				return true
+			}
+		}
+		return false
+	}
+	out := pyjson.NewOrdered()
+	for _, k := range keys {
+		if v, ok := r[k]; ok && !dropped(k) {
+			out.Set(k, v)
+		}
+	}
+	rest := sortedOrdered(without(r, drop...))
+	for _, k := range rest.Keys() {
+		if _, ok := out.Get(k); !ok {
+			v, _ := rest.Get(k)
+			out.Set(k, v)
+		}
+	}
+	return out
 }
 
 // Acting is whether an admin acts as this person.
@@ -415,7 +506,16 @@ func (c *Ctx) Helper(payload map[string]any) (map[string]any, error) {
 		p[k] = v
 	}
 	p["login"], p["actor"], p["role"] = c.Login, c.Login, c.Role
-	return CallHelper(p)
+	r, keys, err := callHelper(p)
+	if keys != nil {
+		ordersMu.Lock()
+		c.orders = append(c.orders, orderEntry{r, keys})
+		if len(c.orders) > keepOrders {
+			c.orders = append([]orderEntry(nil), c.orders[len(c.orders)-keepOrders:]...)
+		}
+		ordersMu.Unlock()
+	}
+	return r, err
 }
 
 func header(h http.Header, name string) string {
@@ -443,7 +543,7 @@ func check(token, actAs, what string) (*Ctx, error) {
 		return nil, err
 	}
 	t := asMap(r["token"])
-	owner := Owner{str(getOr(r, "login", "")), str(getOr(r, "account", "")), str(getOr(r, "role", ""))}
+	owner := Owner{str(key(r, "login")), str(key(r, "account")), str(key(r, "role"))}
 	var scopes []string
 	for _, s := range asList(t["scopes"]) {
 		scopes = append(scopes, str(s))
@@ -456,7 +556,7 @@ func check(token, actAs, what string) (*Ctx, error) {
 		Expires: expires, Owner: owner, token: token}
 	if a := r["acting_as"]; pystr.Truthy(a) {
 		am := asMap(a)
-		c.Login, c.Unix, c.Role, c.Actor = str(am["login"]), str(am["account"]), str(am["role"]), owner.Login
+		c.Login, c.Unix, c.Role, c.Actor = str(key(am, "login")), str(key(am, "account")), str(key(am, "role")), owner.Login
 		return c, nil
 	}
 	c.Login, c.Unix, c.Role = owner.Login, owner.Unix, owner.Role

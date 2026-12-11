@@ -12,7 +12,7 @@ import (
 
 // The migrations/NNNN-*.py shims, run the way a Python upgrader runs a migration
 // (upgrade.py's _run_migration child; tests/test_migration_process.py): each runs the
-// checkout's program, `bin/tinyguy migrate run NNNN`, after setup/binary.sh when the
+// checkout's program, `bin/tinyguy migrate run NNNN`, after setup/build-tinyguy.sh when the
 // checkout has it.
 
 // pythonChild is the Python upgrader's child, as it runs each migration file.
@@ -83,16 +83,16 @@ func TestShimFailureIsReportedByItsMessage(t *testing.T) {
 func TestShimMakesTheProgramFirst(t *testing.T) {
 	needPython(t)
 	repo := t.TempDir()
-	// setup/binary.sh makes bin/tinyguy for the commit (here: writes a script)
-	writeScript(t, filepath.Join(repo, "setup", "binary.sh"),
+	// setup/build-tinyguy.sh makes bin/tinyguy for the commit (here: writes a script)
+	writeScript(t, filepath.Join(repo, "setup", "build-tinyguy.sh"),
 		"echo \"made the program\"\nmkdir -p bin\nprintf '#!/bin/sh\\necho ran $3\\n' > bin/tinyguy\nchmod 755 bin/tinyguy\n")
 	code, out, errb := runShim(t, "0003-personal-lists", repo)
 	if code != 0 || out != "ran 0003\n" || errb != "made the program\n" {
 		t.Errorf("%d %q %q", code, out, errb)
 	}
-	writeScript(t, filepath.Join(repo, "setup", "binary.sh"), "echo \"building\"\necho \"no Go toolchain\"\nexit 3\n")
+	writeScript(t, filepath.Join(repo, "setup", "build-tinyguy.sh"), "echo \"building\"\necho \"NOT OK: no Go toolchain (go)\" >&2\nexit 1\n")
 	code, _, errb = runShim(t, "0003-personal-lists", repo)
-	if code != 1 || !strings.HasSuffix(errb, "setup/binary.sh failed: no Go toolchain\n") {
+	if code != 1 || !strings.HasSuffix(errb, "setup/build-tinyguy.sh failed: NOT OK: no Go toolchain (go)\n") {
 		t.Errorf("%d %q", code, errb)
 	}
 }

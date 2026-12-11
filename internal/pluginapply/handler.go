@@ -1,11 +1,9 @@
 package pluginapply
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -177,10 +175,8 @@ func CallHandler(unix, pid, pdir string, payload any, o CallOpts) (map[string]an
 	if rc != 0 {
 		return nil, plugins.Errorf("the %s plugin's handler failed (exit %d)", pid, rc)
 	}
-	dec := json.NewDecoder(bytes.NewReader(out))
-	dec.UseNumber()
-	var answer any
-	if dec.Decode(&answer) != nil || dec.More() {
+	answer, ok := plugins.Loads(out)
+	if !ok {
 		return nil, plugins.Errorf("the %s plugin's handler didn't answer with JSON", pid)
 	}
 	m, ok := answer.(map[string]any)

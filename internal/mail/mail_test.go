@@ -380,3 +380,28 @@ func TestMainArguments(t *testing.T) {
 	eq(t, Main([]string{"test", "x@example.com"}, &out, &errb), 1)
 	eq(t, errb.String(), "✗ mail isn't set up on this machine (dev mail setup)\n")
 }
+
+// ---------------------------------------------------------------- the config's mail_domain
+// (test_core's MailTests.test_config_mail_domain and test_config_names_the_sending_domain)
+
+func TestConfigMailDomain(t *testing.T) {
+	c, err := config.Parse(map[string]any{"domain": "example.com", "mail_domain": "example.org"}, nil, nil)
+	if err != nil || c.MailDomain != "example.org" {
+		t.Fatal(c, err)
+	}
+	c, err = config.Parse(map[string]any{"domain": "example.com"}, nil, nil)
+	if err != nil || c.MailDomain != "" {
+		t.Fatal(c, err)
+	}
+	if _, err := config.Parse(map[string]any{"domain": "example.com", "mail_domain": "not a domain"}, nil, nil); !config.IsError(err) {
+		t.Fatal("accepted a mail_domain that isn't a domain", err)
+	}
+}
+
+func TestConfigNamesTheSendingDomain(t *testing.T) {
+	c, err := config.Parse(map[string]any{"domain": "tinyguy.example.com", "dashboard_host": "tinyguy.example.com",
+		"users": true, "admin_account": "tinyguy", "mail_domain": "example.com"}, nil, nil)
+	if err != nil || c.MailDomain != "example.com" {
+		t.Fatal(c, err)
+	}
+}

@@ -395,3 +395,110 @@ func TestMainImportsEveryPackage(t *testing.T) {
 		t.Errorf("cmd/tinyguy/main.go doesn't import: %s", strings.Join(missing, ", "))
 	}
 }
+
+// The edge Caddyfile takes its certificate's DNS line from the file `dev sync` writes for
+// this machine's [dns] provider (render's tls-dns.caddy), never a provider of its own
+// (test_core's test_tls_snippet: the Caddyfile part).
+func TestCaddyfileImportsTheDNSSnippet(t *testing.T) {
+	text := read(t, "edge/Caddyfile")
+	if strings.Contains(text, "dns digitalocean") {
+		t.Error("edge/Caddyfile names a DNS provider itself")
+	}
+	if !strings.Contains(text, "\t\timport /etc/edge-gen/tls-dns.caddy\n") {
+		t.Error("edge/Caddyfile doesn't import /etc/edge-gen/tls-dns.caddy")
+	}
+}
+
+// setup/build-tinyguy.sh in a throwaway checkout (a one-file program, the same go line as
+// go.mod): it builds bin/tinyguy, then finds it up to date for the same commit, rebuilds
+// after a new commit, and with local changes says it would build again (--check) without
+// building. It runs as the checkout's owner here, the way install.sh runs it.
+func TestBuildScript(t *testing.T) {
+	for _, tool := range []string{"bash", "git", "go"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("no %s", tool)
+		}
+	}
+	goLine := regexp.MustCompile(`(?m)^go [0-9.]+$`).FindString(read(t, "go.mod"))
+	d := t.TempDir()
+	files := map[string]string{
+		"go.mod":                 "module example.com/tg\n\n" + goLine + "\n",
+		"cmd/tinyguy/main.go":    "package main\n\nfunc main() { println(\"hi\") }\n",
+		".gitignore":             "/bin/tinyguy\n/bin/.tinyguy.new\n",
+		"setup/build-tinyguy.sh": read(t, "setup/build-tinyguy.sh"),
+		"bin/.keep":              "",
+	}
+	for rel, text := range files {
+		p := filepath.Join(d, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", d, "-c", "user.name=t", "-c", "user.email=t@example.com",
+			"-c", "commit.gpgsign=false"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q")
+	git("add", "-A")
+	git("commit", "-q", "-m", "one")
+	build := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("bash", append([]string{filepath.Join(d, "setup", "build-tinyguy.sh")}, args...)...)
+		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOFLAGS=")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("build-tinyguy.sh %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	head := git("rev-parse", "HEAD")
+	if out := build("--check"); out != "would build bin/tinyguy ("+head[:12]+")" {
+		t.Errorf("--check before a build: %q", out)
+	}
+	if out := build(); !strings.HasPrefix(out, "built bin/tinyguy ("+head[:12]+"; Go ") {
+		t.Errorf("first build: %q", out)
+	}
+	if fi, err := os.Stat(filepath.Join(d, "bin", "tinyguy")); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Fatalf("bin/tinyguy: %v %v", fi, err)
+	}
+	if _, err := os.Stat(filepath.Join(d, "bin", ".tinyguy.new")); !os.IsNotExist(err) {
+		t.Error("the build's temporary file is left")
+	}
+	want := "ok bin/tinyguy is built from " + head[:12]
+	if out := build(); out != want {
+		t.Errorf("second run: %q, want %q", out, want)
+	}
+	if out := build("--check"); out != want {
+		t.Errorf("--check when up to date: %q", out)
+	}
+	// local changes: --check says so and builds nothing
+	if err := os.WriteFile(filepath.Join(d, "cmd", "tinyguy", "main.go"),
+		[]byte("package main\n\nfunc main() { println(\"bye\") }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := build("--check"); out != "would build bin/tinyguy again ("+head[:12]+", with local changes)" {
+		t.Errorf("--check with local changes: %q", out)
+	}
+	// a new commit: built again
+	git("commit", "-q", "-am", "two")
+	head2 := git("rev-parse", "HEAD")
+	if out := build(); !strings.HasPrefix(out, "built bin/tinyguy ("+head2[:12]+"; Go ") {
+		t.Errorf("after a commit: %q", out)
+	}
+	if out := build(); out != "ok bin/tinyguy is built from "+head2[:12] {
+		t.Errorf("after the rebuild: %q", out)
+	}
+	cmd := exec.Command("bash", filepath.Join(d, "setup", "build-tinyguy.sh"), "--nope")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {
+		t.Errorf("an unknown option: %v %q", err, out)
+	}
+}

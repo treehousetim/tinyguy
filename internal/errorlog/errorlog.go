@@ -195,7 +195,8 @@ var (
 	fpmAccessRE = PyRE(`^\S+ -\s+\S* ?\d{2}/[A-Z][a-z]{2}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4} "`)
 	fpmLevel    = map[string]string{"WARNING": "warning", "ERROR": "error", "ALERT": "fatal", "EMERG": "fatal"}
 	// A pool's child killed: on a signal, or after request_terminate_timeout ("..., terminating").
-	fpmKilledRE = PyRE(`\bchild \d+ exited on signal \d+|\bchild \d+, script .*, terminating$`)
+	// \bchild ... in Python: the \b is SearchAtWord's (Go's \b is ASCII only)
+	fpmKilledRE = PyRE(`^(?:child \d+ exited on signal \d+|child \d+, script .*, terminating$)`)
 	// A slowlog entry (request_slowlog_timeout): a header, the script, then its PHP frames.
 	//   [08-Dec-2026 20:52:14]  [pool www] pid 7
 	//   script_filename = /var/www/html/slow.php
@@ -256,7 +257,7 @@ func phpFPM(lines []stamped) []*Entry {
 		if fpm != nil && inner == nil { // the FPM master's own WARNING / ERROR / ALERT / EMERG
 			msg := pystr.Strip(fpm[2])
 			level := fpmLevel[fpm[1]]
-			if fpmKilledRE.MatchString(msg) {
+			if SearchAtWord(fpmKilledRE, msg) {
 				level = "fatal"
 			}
 			out = append(out, newEntry(msg, level, t))
@@ -623,8 +624,6 @@ func pyTruthy(v any) bool {
 }
 
 var (
-	plainRE      = regexp.MustCompile(`\bERROR\b|\bFATAL\b|\bCRITICAL\b|Exception`)
-	plainFatalRE = regexp.MustCompile(`\bFATAL\b|\bCRITICAL\b`)
 	plainTraceRE = PyRE(`^(\s|#\d+ |\[stacktrace\]|Stack trace:|Caused by:|"\}|\.\.\. \d+ more)`)
 )
 
@@ -667,9 +666,10 @@ func plain(lines []stamped) []*Entry {
 			}
 			continue
 		}
-		if plainRE.MatchString(line) {
+		// Python: \bERROR\b|\bFATAL\b|\bCRITICAL\b|Exception, with Unicode \b (HasWord)
+		if HasWord(line, "ERROR", "FATAL", "CRITICAL") || strings.Contains(line, "Exception") {
 			level := "error"
-			if plainFatalRE.MatchString(line) {
+			if HasWord(line, "FATAL", "CRITICAL") {
 				level = "fatal"
 			}
 			cur = newEntry(pystr.Strip(WithoutTime(line)), level, or(stamp, When(head40(line))))

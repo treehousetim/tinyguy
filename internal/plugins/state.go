@@ -1,8 +1,10 @@
 package plugins
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -132,12 +134,7 @@ func ReadState(path string) (StateFile, error) {
 	if err != nil {
 		return nil, Errorf("%s can't be read (%s); plugins can't be changed until it is fixed", path, strerror(err))
 	}
-	dec := json.NewDecoder(strings.NewReader(string(b)))
-	dec.UseNumber()
-	var v any
-	if dec.Decode(&v) != nil || dec.More() {
-		v = nil
-	}
+	v, _ := Loads(b)
 	d, ok := v.(map[string]any)
 	if ok {
 		for _, k := range Parts {
@@ -205,13 +202,27 @@ func ReadJSON(path string) map[string]any {
 	if err != nil {
 		return map[string]any{}
 	}
-	dec := json.NewDecoder(strings.NewReader(string(b)))
-	dec.UseNumber()
-	var d map[string]any
-	if dec.Decode(&d) != nil || d == nil {
-		return map[string]any{}
+	v, _ := Loads(b)
+	if d, ok := v.(map[string]any); ok {
+		return d
 	}
-	return d
+	return map[string]any{}
+}
+
+// Loads is json.loads(b): one JSON value (numbers as json.Number) with nothing but white
+// space after it; ok false otherwise. (A Decoder alone stops after the first value, and
+// its More() misses a stray "}" or "]" after it.)
+func Loads(b []byte) (v any, ok bool) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if dec.Decode(&v) != nil {
+		return nil, false
+	}
+	var extra any
+	if dec.Decode(&extra) != io.EOF {
+		return nil, false
+	}
+	return v, true
 }
 
 // Locked holds the plugins lock (.plugins.lock beside plugins.json; path "" = State): one

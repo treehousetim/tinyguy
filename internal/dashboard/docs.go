@@ -9,6 +9,7 @@ import (
 
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/markdown"
+	"github.com/treehousetim/tinyguy/internal/pystr"
 )
 
 // DocHead is the /docs pages' head and header: the stylesheet, the ☰ menu (nav.js) and the
@@ -30,10 +31,9 @@ func DocsDir() string { return filepath.Join(config.RepoRoot, "docs") }
 // docTitle is a Markdown file's first "# " heading (without backticks), or its name.
 func docTitle(f string) string {
 	b, _ := os.ReadFile(f)
-	for _, line := range strings.Split(string(b), "\n") {
-		line = strings.TrimSuffix(line, "\r")
+	for _, line := range pystr.SplitLines(string(b), false) {
 		if strings.HasPrefix(line, "# ") {
-			return strings.TrimSpace(strings.ReplaceAll(line[2:], "`", ""))
+			return pystr.Strip(strings.ReplaceAll(line[2:], "`", ""))
 		}
 	}
 	return strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))

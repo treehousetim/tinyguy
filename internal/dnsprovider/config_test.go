@@ -85,6 +85,28 @@ func TestBuiltinAndCustom(t *testing.T) {
 	eq(t, dnsOf(t, map[string]any{"provider": "manual", "caddy_module": "example.com/dns/x", "caddy_dns": "x"}).Provider, "manual")
 }
 
+// test_core's DnsProviderTests.test_errors: every one of these [dns] tables is refused.
+func TestErrors(t *testing.T) {
+	for _, table := range []any{
+		"cloudflare",
+		map[string]any{"provider": "bind9"},
+		map[string]any{"provider": "digitalocean", "token": "x"},
+		map[string]any{"provider": "manual"},
+		map[string]any{"caddy_module": "github.com/caddy-dns/porkbun"},
+		map[string]any{"caddy_dns": "porkbun {env.X}"},
+		map[string]any{"provider": "cloudflare", "caddy_module": "github.com/caddy-dns/x", "caddy_dns": "x"},
+		map[string]any{"caddy_module": "github.com/caddy-dns/x; rm -rf /", "caddy_dns": "x"},
+		map[string]any{"caddy_module": "github.com/caddy-dns/x", "caddy_dns": "x {env.A"},
+		map[string]any{"caddy_module": "github.com/caddy-dns/x", "caddy_dns": "x }\n}"},
+		map[string]any{"caddy_module": "github.com/caddy-dns/x", "caddy_dns": "{env.A}"},
+	} {
+		_, err := config.Parse(map[string]any{"domain": "example.com", "dns": table}, nil, nil)
+		if !config.IsError(err) {
+			t.Errorf("accepted %#v (%v)", table, err)
+		}
+	}
+}
+
 func TestRegistry(t *testing.T) {
 	if len(Providers) < 6 {
 		t.Fatal(len(Providers))

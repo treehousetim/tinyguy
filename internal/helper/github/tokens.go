@@ -877,7 +877,7 @@ func opGithubShare(h *helper.Helper, req helper.Request) (any, error) {
 		return nil, err
 	}
 	t := Map(gs[tid])
-	if t == nil {
+	if len(t) == 0 { // gs.get(tid) or meta.get(tid): an empty entry counts as none
 		t = Map(meta[tid])
 	}
 	word := "unshare"

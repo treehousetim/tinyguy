@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -121,6 +122,10 @@ func toInt(v any) int {
 		}
 		if f, err := x.Float64(); err == nil {
 			return int(f)
+		}
+	case string: // int("20") in the Python
+		if n, err := strconv.Atoi(strings.TrimSpace(x)); err == nil {
+			return n
 		}
 	case float64:
 		return int(x)

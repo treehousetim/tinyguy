@@ -1034,6 +1034,12 @@ func TestWatch(t *testing.T) {
 	if _, err := quietSeconds(helper.Request{"quiet": "soon"}); err == nil {
 		t.Fatal("not a number")
 	}
+	// int(float("1e400") + 0.999): inf, an OverflowError (not a parse error)
+	for _, q := range []any{"1e400", json.Number("1e400"), json.Number("-1e400")} {
+		if _, err := quietSeconds(helper.Request{"quiet": q}); err == nil || !strings.Contains(err.Error(), "infinity") {
+			t.Fatal(q, err)
+		}
+	}
 	f.asRes = person.Result{Code: 1, Stderr: "can't find session: web\n"}
 	_, err = f.handle(admin("op", "watch_keys", "session", "web", "data", "x"))
 	refusedWith(t, err, "couldn't type into that session: can't find session: web")

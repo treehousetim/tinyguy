@@ -135,7 +135,7 @@ func (c *Ctx) runJob(j *job, payload map[string]any, follow Follow) {
 		if o := r["output"]; pystr.Truthy(o) {
 			tail = pystr.Tail(str(o), Tail)
 		}
-		state, result = "done", r
+		state, result = "done", c.Answer(r) // the helper's answer, in its key order
 		if follow == nil {
 			return
 		}

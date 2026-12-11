@@ -478,7 +478,9 @@ func digits(s string) (int64, bool) {
 }
 
 // SortKernels sorts kernel releases oldest first.
-func SortKernels(ks []string) { sort.SliceStable(ks, func(i, j int) bool { return VersionLess(ks[i], ks[j]) }) }
+func SortKernels(ks []string) {
+	sort.SliceStable(ks, func(i, j int) bool { return VersionLess(ks[i], ks[j]) })
+}
 
 // HealthFacts is what needs attention: failed units, a restart for a newer kernel, the clock.
 func HealthFacts(kernelRelease string, kernels []string, ntp bool) *pyjson.Ordered {

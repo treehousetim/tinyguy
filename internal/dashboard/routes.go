@@ -148,8 +148,8 @@ func pyInt(s string) (int64, error) {
 	return strconv.ParseInt(strings.ReplaceAll(pystr.Strip(s), "_", ""), 10, 64)
 }
 
-func (c *Ctx) role() string  { return c.Header("X-Tinyguy-Role") }
-func (c *Ctx) admin() bool   { return c.role() == "admin" }
+func (c *Ctx) role() string   { return c.Header("X-Tinyguy-Role") }
+func (c *Ctx) admin() bool    { return c.role() == "admin" }
 func (c *Ctx) person() string { return c.Header("X-Tinyguy-User") }
 
 func adminsOnly(c *Ctx) bool {
@@ -274,7 +274,7 @@ func (r *Routes) getRoutes() {
 		switch {
 		case viewPathRE.MatchString(c.Path): // one panel, the whole window (plugin-view.js)
 			c.ServeStatic("/plugin-view.html")
-		case filesPathRE.MatchString(c.Path):
+		case filesMatch(c.Path) != nil:
 			copyFile(c)
 		default:
 			pluginFile(c)
@@ -288,8 +288,8 @@ func (r *Routes) getRoutes() {
 		return map[string]any{"op": "agents_session", "login": c.Login(), "name": q1(c, "name")}
 	})
 	r.mine("/api/projects/repos", "repos")
-	r.mine("/api/catalog", "catalog")                 // the catalog, for Add repository (anyone signed in)
-	r.adminOp("/api/admin/catalog", "catalog_admin") // Settings → Catalog: every entry, removed ones too
+	r.mine("/api/catalog", "catalog")                                    // the catalog, for Add repository (anyone signed in)
+	r.adminOp("/api/admin/catalog", "catalog_admin")                     // Settings → Catalog: every entry, removed ones too
 	r.helperGet("/api/admin/catalog/give", func(c *Ctx) map[string]any { // Give…'s dialog: the people, and what of it each has
 		return with(c.Actor(), "op", "give_people", "repo", q1(c, "repo"), "group", q1(c, "group"))
 	})
@@ -369,7 +369,7 @@ func (r *Routes) getRoutes() {
 		}
 		c.Helper(map[string]any{"op": "api_tokens", "login": c.Login()})
 	})
-	r.mine("/api/ssh/keys", "ssh_keys")      // Settings → Personal → SSH keys
+	r.mine("/api/ssh/keys", "ssh_keys")    // Settings → Personal → SSH keys
 	r.adminOp("/api/admin/ssh", "ssh_get") // Settings → Machine → SSH for people
 	for path, op := range map[string]string{"/api/projects/recipe": "recipe", "/api/projects/branches": "branches"} {
 		op := op
