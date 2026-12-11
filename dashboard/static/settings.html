@@ -224,6 +224,19 @@
         then run <code>dev upgrade</code>. The web server then requests a certificate for the new names, and
         <code>dev dns --apply</code> (or <b>Create records</b> below) creates their DNS records.</p>
 
+      <h3 id="rc-names">Remote Control names</h3>
+      <p class="muted">Each Remote Control session's name in the Claude app and on claude.ai/code starts with this,
+        then the repository and the copy, or the group (each person sets those on the copy's or group's card). Saving
+        renames the running sessions, each when nobody is typing in it.</p>
+      <form class="form sys-settings" id="f-rc-prefix" autocomplete="off">
+        <div class="form row">
+          <label>Remote Control names start with <input type="text" id="rc-prefix" maxlength="40" spellcheck="false"></label>
+        </div>
+        <p class="muted dns-help" id="rc-prefix-help"></p>
+        <div class="dns-actions"><button type="button" class="primary" id="b-rc-prefix-save">Save</button></div>
+        <div class="msg" id="m-rc-prefix-save" hidden></div>
+      </form>
+
       <h3>Kernel and restarts</h3>
       <dl class="facts" id="reboot-facts"><dt>Loading…</dt><dd></dd></dl>
       <div class="msg" id="m-reboot" hidden></div>

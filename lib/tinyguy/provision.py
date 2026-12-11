@@ -34,8 +34,8 @@ Operations
   upgrade_start {actor, role, to?}             -> install the newest release (or `to`) in the background (admins)
   upgrade_settings {actor, role, channel, auto} -> [upgrade] in the config: "release" or "main", and
                                                   whether the daily check installs new releases (admins)
-  system_get    {actor, role}                  -> the machine's domain, dashboard name, tailnet name and
-                                                  config file (admins)
+  system_get    {actor, role}                  -> the machine's domain, dashboard name, tailnet name, config
+                                                  file and Remote Control name prefix (admins)
   reboot_get    {actor, role}                  -> kernels, whether a restart is needed, the watchdog and
                                                   panic settings, GRUB, the checks, the schedule, the
                                                   results, who has a terminal attached (admins)
@@ -184,7 +184,9 @@ Their list and the catalog (any active person; each uses their *own* GitHub logi
   cleanup_run   {actor, role} | {scheduled}    -> delete marked copies past their grace period, leftovers
                                                   and removed catalog entries no copy is left of (admins'
                                                   Run cleanup now; scheduled: tinyguy-cleanup.timer, as root)
-  copies        {login}                        -> their copy of each one on their list: branch, changes
+  copies        {login}                        -> their copy of each one on their list: branch, changes; with
+                                                  Remote Control on, its session's name (running sessions
+                                                  whose name should change are renamed, as them)
   clone         {login, name}                  -> gh repo clone into their ~/projects/<name>
                                                   (then Remote Control for it, if they're logged in to Claude)
   rc            {login, name, on}              -> Remote Control for their copy on / off / (on=restart) restart
@@ -192,6 +194,17 @@ Their list and the catalog (any active person; each uses their *own* GitHub logi
                                                   on, state, session name, when its Claude started, the last
                                                   screen change, the claude.ai address when Claude Code's
                                                   files show it (lib/tinyguy/remotecontrol.py)
+  rc_names      {login, name, repo_prefix?, copy_name?, group_prefix?} -> the parts of a Remote Control
+                                                  session's name they set: for a copy outside a group, the
+                                                  prefix of its repository's copies and its own name; for a
+                                                  group, its prefix (None or "" = the default); then each
+                                                  running session whose name changes is renamed, as them
+  rc_names_get  {login, name}                  -> those parts, their defaults, the machine prefix, the name
+                                                  the session gets and the one it has, read as them
+  rc_prefix     {actor, role, prefix}          -> [remote_control] prefix in the config, the first part of
+                                                  every session's name ("" = the default, from the
+                                                  dashboard's address); then everyone's running sessions are
+                                                  renamed (admins)
   serve         {login, name, on}              -> their copy's dev site on / off / restart (ports, route, service)
   site_log      {login, name, lines?}          -> the last `lines` (200; 1-5000) of its site's log, read as them
                                                   (journalctl --user, as the copy's Logs terminal)
@@ -727,7 +740,7 @@ class Helper:
                      # helper's own (at most CALL_SLOTS at once)
                      "plugin_call", "plugin_file", "ssh_keys", "ssh_get", "site_log",
                      # read the person's tmux windows, as them
-                     "agent_list", "agent_screen", "rc_status"}
+                     "agent_list", "agent_screen", "rc_status", "rc_names_get"}
     # Operations that change only what is their own (a copy's data, the seed folders), for
     # minutes at a time: they don't hold the change lock (op_reset takes it to start a copy).
     # cleanup_run runs for minutes: it takes the change lock for each copy it deletes.
@@ -2146,7 +2159,7 @@ systemd-run --user --quiet --unit="$u" --description="Tiny Guy agent terminals (
             if req.get("label"):
                 label = clean_label(req["label"]) or w.label
                 slug = self.group_slug(label)
-                new = lists.free_name(lists.PersonalList(u.unix, lst.copies, lst.without_group(w.name).groups), slug,
+                new = lists.free_name(lst.without_group(w.name), slug,
                                       self._on_disk(u, slug, keep=w.name))
                 if new != w.name:
                     formerly = [x for x in [w.name, *formerly] if x != new][:5]
@@ -2168,7 +2181,7 @@ systemd-run --user --quiet --unit="$u" --description="Tiny Guy agent terminals (
                     raise Refused("a group keeps at least one copy: use Ungroup instead")
                 projects.remove(remove)
             box[0] = lst.with_group(cfg.Workspace(name, label, [lst.copy(n) for n in projects], formerly=tuple(formerly),
-                                                  catalog=w.catalog), old_name=w.name)
+                                                  catalog=w.catalog, rc_name=w.rc_name), old_name=w.name)
         if remove and not self.dry_run:          # their copy of it moves back out of the group's folder
             as_user(u.unix, ["bash", "-c", 'g="$HOME/projects/$1" l="$HOME/projects/$2"; '
                              '[ -d "$g/$2" ] && [ -L "$l" ] || exit 0; rm "$l" && mv "$g/$2" "$l"',
@@ -2338,7 +2351,8 @@ systemd-run --user --quiet --unit="$u" --description="Tiny Guy agent terminals (
             except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
                 tailnet = ""
         return {"ok": True, "domain": c.domain, "dashboard": c.dashboard_fqdn, "tailnet": tailnet,
-                "config": str(self.dns_config)}
+                "config": str(self.dns_config),
+                "remote_control": {"prefix": c.remote_control.prefix, "default": rcs.default_prefix(c.dashboard_fqdn)}}
 
     def op_mail_status(self, req: dict) -> dict:
         """What `dev mail status` reports, without the key and without asking DNS or the journal."""
@@ -3686,8 +3700,28 @@ done
                     if st:
                         cp["clone"] = st
             self._error_counts(u, out, facts)
+            if any(cp.get("rc", "off") != "off" for cp in out.values()):
+                self._rc_names_into(u, lst, c, out)
         return {"ok": True, "account": u.unix, "copies": out, "claude": self.claude_ready(u),
                 "access": self.gh_access(u)}
+
+    def _rc_names_into(self, u: usr.User, lst: lists.PersonalList, c: cfg.Config, out: dict) -> None:
+        """Each copy's or group's entry with Remote Control on: "rc_name", the name its session
+        has (the running one's, else the one it starts with), and "rc_name_next" while the
+        running session still has another one. Running sessions are renamed here when it is safe
+        (remotecontrol.u_sync, as the person). A failure leaves the entries without names."""
+        try:
+            sync = self._rc_sync(u, lst, c, rename=True)
+        except Exception as e:      # noqa: BLE001 - the copies are shown without the names
+            log.warning("Remote Control names for %s: %s", u.unix, e)
+            return
+        for n, s in sync.items():
+            cp = out.get(n)
+            if cp is None or not isinstance(s, dict) or not s.get("on") or not s.get("want"):
+                continue
+            cp["rc_name"] = s.get("now") or s["want"]
+            if s.get("pending") or (s.get("now") and s["now"] != s["want"]):
+                cp["rc_name_next"] = s["want"]
 
     def _error_counts(self, u: usr.User, out: dict, facts: dict) -> None:
         """Each running (or failed) copy whose repository declares [errors]: how many errors
@@ -3842,9 +3876,11 @@ esac
     def op_rc_status(self, req: dict) -> dict:
         """Remote Control of each copy and group on their list, or of the one called name
         (remotecontrol.describe), read as them. A copy in a group carries the group's name:
-        the group's Claude is that copy's."""
+        the group's Claude is that copy's. The session name is the running Claude's, else the
+        one it gets (remotecontrol.u_sync, which renames nothing here: op_copies does)."""
         u = self._active(req)
-        lst = self._list(u)
+        c = self.config()
+        lst = self._list(u, c)
         kinds = {p.name: "copy" for p in lst.copies}
         kinds.update({w.name: "group" for w in lst.groups})
         name = str(req.get("name", "") or "")
@@ -3852,15 +3888,172 @@ esac
             return {"ok": False, "code": "not_found", "error": f"you have no copy or group called {name}"}
         names = [name] if name else list(kinds)
         facts = {} if self.dry_run or not names else run_as(u.unix, rcs.u_facts, str(self._home(u)), names, timeout=30)
+        try:
+            sync = {} if not names else self._rc_sync(u, lst, c, rename=False)
+        except Exception as e:      # noqa: BLE001 - described without the name it gets
+            log.warning("Remote Control names for %s: %s", u.unix, e)
+            sync = {}
         now = int(time.time())
         out = {}
         for n in names:
-            e = {"name": n, "kind": kinds[n], **rcs.describe(u.unix, n, facts.get(n) or {}, now)}
             g = lst.workspace_of(n) if kinds[n] == "copy" else None
+            want = (sync.get(g.name if g is not None else n) or {}).get("want") or ""
+            e = {"name": n, "kind": kinds[n], **rcs.describe(n, facts.get(n) or {}, now, want)}
             if g is not None:
                 e["group"] = g.name
             out[n] = e
         return {"ok": True, "account": u.unix, "sessions": out}
+
+    # Remote Control session names (lib/tinyguy/remotecontrol.py): <machine prefix> · <repository
+    # prefix> · <copy name> for a copy outside a group, <machine prefix> · <group prefix> for a
+    # group. The person sets the last two on their list; an admin sets the machine prefix.
+    RC_PARTS = {"repo_prefix": "the repository prefix", "copy_name": "this copy's name",
+                "group_prefix": "the group prefix", "prefix": "the machine prefix"}
+
+    @classmethod
+    def _rc_part(cls, req: dict, key: str) -> str:
+        """req[key], a part of a session's name: None or "" is the default (""); else one line of
+        up to RC_PART_MAX characters, whitespace runs made one space, the ends trimmed."""
+        value = req.get(key)
+        if value is None:
+            return ""
+        if not cfg.rc_part_ok(value) or any(0xD800 <= ord(ch) <= 0xDFFF for ch in value):
+            raise Refused(f"{cls.RC_PARTS[key]} must be one line of up to {cfg.RC_PART_MAX} characters")
+        return " ".join(value.split())
+
+    def _rc_sync(self, u: usr.User, lst: lists.PersonalList, c: cfg.Config, rename: bool) -> dict:
+        """remotecontrol.u_sync as the person, for every session on their list: {name: {want,
+        branch?, now?, pending?, on}}; rename: running sessions whose name differs are renamed
+        when it is safe. {} in a dry run."""
+        spec = rcs.spec(lst, rcs.machine_prefix(c))
+        if self.dry_run or not spec:
+            return {}
+        out = run_as(u.unix, rcs.u_sync, str(self._home(u)), spec, bool(rename), timeout=60)
+        return out if isinstance(out, dict) else {}
+
+    @staticmethod
+    def _rc_target(lst: lists.PersonalList, name: str) -> str:
+        """"copy" or "group": what <name> is on their list, for naming its session."""
+        if lst.group(name) is not None:
+            return "group"
+        w = lst.workspace_of(name)
+        if w is not None:
+            raise Refused(f"{name} is in the group {w.label}: its Remote Control session is the group's")
+        if not any(p.name == name for p in lst.copies):
+            raise Refused(f"you have no copy or group called {name}")
+        return "copy"
+
+    def _rc_info(self, lst: lists.PersonalList, c: cfg.Config, name: str, s: dict) -> dict:
+        """The parts of <name>'s session name, their defaults and, from u_sync's entry <s>, the
+        name it gets (and has)."""
+        kind = self._rc_target(lst, name)
+        info: dict = {"name": name, "kind": kind, "machine": rcs.machine_prefix(c)}
+        if kind == "copy":
+            p = lst.copy(name)
+            info.update(repo=p.repo, prefix=lst.repo_name(p.repo), prefix_default=rcs.repo_default(p.repo),
+                        copy_name=p.rc_name, copy_default=s.get("branch") or name)
+        else:
+            w = lst.group(name)
+            info.update(prefix=w.rc_name, prefix_default=w.label)
+        info["title"] = s.get("want", "")
+        if s.get("now"):
+            info["now"] = s["now"]
+        if s.get("pending"):
+            info["pending"] = True
+        info["on"] = bool(s.get("on"))
+        return info
+
+    def op_rc_names_get(self, req: dict) -> dict:
+        u = self._active(req)
+        name = str(req.get("name", "") or "")
+        c = self.config()
+        lst = self._list(u, c)
+        self._rc_target(lst, name)
+        return {"ok": True, **self._rc_info(lst, c, name, self._rc_sync(u, lst, c, rename=False).get(name) or {})}
+
+    def op_rc_names(self, req: dict) -> dict:
+        """The parts of a session's name the person sets, on their list. A copy outside a group:
+        repo_prefix (for every copy of its repository on their list) and copy_name; a group:
+        group_prefix. A key left out stays as it is; None or "" is the default. Then their running
+        sessions are renamed, as them."""
+        u = self._active(req)
+        name = str(req.get("name", "") or "")
+        vals = {k: self._rc_part(req, k) for k in ("repo_prefix", "copy_name", "group_prefix") if k in req}
+        c = self.config()
+        with self._changing_list(u) as box:
+            lst = box[0]
+            kind = self._rc_target(lst, name)
+            wrong = sorted(set(vals) - ({"repo_prefix", "copy_name"} if kind == "copy" else {"group_prefix"}))
+            if wrong:
+                raise Refused(f"a {kind} has no {' or '.join(self.RC_PARTS[k] for k in wrong)}")
+            if "repo_prefix" in vals:
+                lst = lst.with_repo_name(lst.copy(name).repo, vals["repo_prefix"])
+            if "copy_name" in vals:
+                lst = lst.with_rc_name(name, vals["copy_name"])
+            if "group_prefix" in vals:
+                lst = lst.with_rc_name(name, vals["group_prefix"])
+            box[0] = lst
+        audit("rc", f"names {name} " + " ".join(f"{k}={v!r}" for k, v in vals.items()) + f" account={u.unix}",
+              u.login)
+        try:
+            s = self._rc_sync(u, lst, c, rename=True).get(name) or {}
+        except (AsUserError, Refused, KeyError) as e:   # saved; renamed on the copies list's next look
+            log.warning("Remote Control names for %s: %s", u.unix, e)
+            s = {}
+        return {"ok": True, **self._rc_info(lst, c, name, s)}
+
+    @_config_writer
+    def _save_rc_prefix(self, prefix: str) -> tuple[str, bool]:
+        """[remote_control] prefix in the machine's config, the previous file kept as
+        config.toml.bak. A file without the table gets none for the default. (the old prefix,
+        whether the file changed)"""
+        import tomllib
+        if not self.dns_config.is_file():
+            raise Refused(f"this machine has no {self.dns_config}; run install.sh once first")
+        old_conf = self.dns_config.read_text()
+        try:
+            raw = tomllib.loads(old_conf)
+            old = cfg.parse_remote_control(raw.get("remote_control"))
+            if "remote_control" not in raw and not prefix:
+                new_conf = old_conf
+            else:
+                new_conf = cfg.replace_table(old_conf, "remote_control",
+                                             cfg.remote_control_toml(cfg.RemoteControlConfig(prefix)))
+            if cfg.parse_remote_control(tomllib.loads(new_conf).get("remote_control")).prefix != prefix:
+                raise cfg.ConfigError("the prefix didn't read back as written")
+        except (cfg.ConfigError, tomllib.TOMLDecodeError) as e:
+            raise Refused(f"{self.dns_config}: {e}") from None
+        if self.dns_writes and new_conf != old_conf:
+            self._write_root_file(self.dns_config.with_name(self.dns_config.name + ".bak"), old_conf, 0o600)
+            self._write_root_file(self.dns_config, new_conf, 0o644)
+        return old.prefix, new_conf != old_conf
+
+    def op_rc_prefix(self, req: dict) -> dict:
+        """The machine prefix of every Remote Control session's name (Settings → Machine); then
+        each active person's running sessions are renamed, as them. One person's failure doesn't
+        stop the rest: "failed" counts them."""
+        actor = self._admin(req)
+        prefix = self._rc_part(req, "prefix")
+        old, changed = self._save_rc_prefix(prefix)
+        audit("rc", f"prefix {prefix!r} (was {old!r})", actor)
+        c = self.config()
+        renamed = pending = failed = 0
+        if changed and not self.dry_run:
+            for x in self._people():
+                try:
+                    sync = self._rc_sync(x, self._list(x, c), c, rename=True)
+                except Exception as e:      # noqa: BLE001 - one person's trouble doesn't stop the rest
+                    log.warning("Remote Control names for %s: %s", x.unix, e)
+                    failed += 1
+                    continue
+                for s in sync.values():
+                    if isinstance(s, dict) and s.get("on") and s.get("pending"):
+                        pending += 1
+                    elif isinstance(s, dict) and s.get("on") and s.get("now") and s.get("now") == s.get("want"):
+                        renamed += 1
+        default = rcs.default_prefix(c.dashboard_fqdn)
+        return {"ok": True, "prefix": c.remote_control.prefix, "default": default, "effective": rcs.machine_prefix(c),
+                "renamed": renamed, "pending": pending, "failed": failed}
 
     # Get my copy runs as its own background job (a transient systemd unit, as the
     # person), so it survives a closed tab, a reload, and a restart of this helper. It

@@ -53,14 +53,16 @@ printf '\033]0;%s · %s\007' "$agent" "$name"
 want_shell=0
 trap 'want_shell=1' INT
 # Remote Control: on while ~/.config/tinyguy/rc/<name> exists
-# (the dashboard's switch). Named tg-<account>-<copy or group>, at most 64 characters
-# (lib/tinyguy/remotecontrol.py session_name makes the same one), so each person's
-# copies have names of their own in the Claude app: tg-tim-shop, tg-ana-shop-2. The
-# name is given when Claude starts; a running Claude keeps the name it started with.
+# (the dashboard's switch). Named "<machine> · <repository> · <copy>" or, for a group,
+# "<machine> · <group>" (lib/tinyguy/remotecontrol.py titles, from your list and the
+# machine's config; at most 64 characters), read each time Claude starts. A running
+# Claude is renamed with /rename when those settings change (remotecontrol.u_sync). When
+# the name can't be worked out: tg-<account>-<copy or group>.
 rc_args() {
   [ -f "$HOME/.config/tinyguy/rc/$name" ] || return 0
   local n
-  n="tg-$(id -un)-$name"
+  n=$(PYTHONPATH="$here/lib" python3 -m tinyguy.remotecontrol title "$name" 2>/dev/null)
+  [ -n "$n" ] || n="tg-$(id -un)-$name"
   printf '%s\0' --remote-control "${n:0:64}"
 }
 while true; do

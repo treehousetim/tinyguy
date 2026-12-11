@@ -206,6 +206,18 @@ files it had written there. Keep or delete them as you like; Antigravity CLI rea
 **Remote Control** (the Claude app, claude.ai/code) is Claude's only; switching it on or
 off restarts only the Claude window.
 
+A Remote Control session's name is `<machine prefix> · <repository prefix> · <copy name>`
+(a group's: `<machine prefix> · <group prefix>`), at most 64 characters, an empty part left
+out. The machine prefix defaults to the dashboard address without a leading `tinyguy` label
+and its suffix (`tinyguy.example.com` gives `example`); an admin sets it in **Settings →
+Machine** (`[remote_control] prefix` in `/etc/tinyguy/config.toml`). The repository prefix
+(default: the repository's name) applies to every copy of that repository on your list; the
+copy name defaults to the copy's checked-out branch. Set them from the card's Remote Control
+**⋯** menu → **Name…**; an empty field is the default. When two of your sessions would have
+the same name, each gets its copy or group name added at the end. Saving a setting renames
+the running sessions by typing `/rename` into Claude when its prompt is empty; otherwise the
+session is renamed on a later check, or at its next start.
+
 **Plugins' panels.** A turned-on plugin can add a button to the agent tab row (its panel
 opens beside the terminal, the whole screen on a phone; a number on the button counts what
 waits for you, such as unanswered asks) or under a copy's agent buttons. **Messages between
@@ -436,7 +448,8 @@ Every change is logged with who made it: `journalctl -t tinyguy-users`.
 ## Groups
 
 A **group** is a set of your copies worked on together by **one Claude**, with one Remote
-Control name (`tg-<account>-<group>`). Groups are on each person's own list: making, renaming or
+Control name (`<machine prefix> · <group prefix>`; the group prefix is the group's name unless
+you set one from the card's Remote Control menu → **Name…**). Groups are on each person's own list: making, renaming or
 ungrouping one moves only your own copies.
 
 - **Make one** on the dashboard: **New group** (beside Add repository), then a name and two or

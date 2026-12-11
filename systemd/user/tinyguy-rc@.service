@@ -6,9 +6,10 @@
 # filled in there); instance = the project's name = ~/projects/<name>.
 #
 # Remote Control is on for a copy while ~/.config/tinyguy/rc/<name> exists (the root
-# helper sets it); bin/claude-shell then adds --remote-control "tg-<account>-<name>" (at most 64
-# characters) each time it starts Claude. Whoever starts
-# the tmux session first (this, or opening the terminal), the setting is the same.
+# helper sets it); bin/claude-shell then adds --remote-control "<session name>" each time it
+# starts Claude: "<machine> · <repository> · <copy>", at most 64 characters
+# (lib/tinyguy/remotecontrol.py titles). Whoever starts the tmux session first (this, or
+# opening the terminal), the setting is the same.
 [Unit]
 Description=Claude (with Remote Control) in ~/projects/%i
 After=default.target

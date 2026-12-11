@@ -114,7 +114,8 @@ def _rc_entry(e: dict) -> dict:
        summary="A copy's or group's Remote Control: on; state (connected: Claude runs with Remote Control and "
                "its screen changed in the last 5 minutes; idle: it runs and its screen hasn't changed for "
                "longer; offline: on, with no such Claude running; off); session_name, the name the Claude app "
-               "shows; agent; started_at and last_activity (seconds since 1970); url, the session on claude.ai, "
+               "shows (the running Claude's; with none running, the name its next start gets: the machine "
+               "prefix, then the repository prefix and the copy's name, or the group prefix); agent; started_at and last_activity (seconds since 1970); url, the session on claude.ai, "
                "when Claude Code's files show it; group, for a copy in a group (the group's Claude is its Claude)")
 def rc_get(ctx, params, body):
     r = ctx.helper({"op": "rc_status", "name": params["name"]})

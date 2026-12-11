@@ -81,3 +81,10 @@ dashboard_host = "tinyguy.example.com"
 # auto = true
 # day = "any"
 # time = "04:00"
+
+# Remote Control session names start with this prefix, then the repository prefix and the
+# copy's name (or a group's prefix), joined by " · ". Empty or without the table: the
+# first label of the dashboard's address, after a leading "tinyguy" label when two or more
+# labels follow it ("example" for tinyguy.example.com). The Settings page's Machine tab writes this table.
+# [remote_control]
+# prefix = ""

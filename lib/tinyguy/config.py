@@ -85,6 +85,8 @@ class Project:
     added: int = 0             # on a person's list: when it was added (Unix time)
     removed_at: int = 0        # on a person's list: when its person removed it (Remove my copy); cleanup
                                # deletes it once the grace period has passed (lib/tinyguy/cleanup.py)
+    rc_name: str = ""          # on a person's list: the last part of its Remote Control session's name
+                               # ("" = the checked-out branch; lib/tinyguy/remotecontrol.py)
 
     @property
     def path(self) -> Path:
@@ -117,6 +119,7 @@ class Workspace:
     added_by: str = ""              # the shared list (load_legacy): the Tailscale login that made it
     formerly: tuple[str, ...] = ()  # earlier names (the folder is renamed on the person's next sync)
     catalog: str = ""               # the catalog group it came from ("" = none): its hand-written files
+    rc_name: str = ""               # its Remote Control session's name after the machine prefix ("" = the label)
 
     @property
     def path(self) -> Path:
@@ -275,6 +278,8 @@ class Config:
     plugins: PluginsConfig = field(default_factory=lambda: PluginsConfig())
     # [reboot]: when the machine restarts by itself into a newer kernel (lib/tinyguy/reboot.py).
     reboot: "RebootConfig" = field(default_factory=lambda: RebootConfig())
+    # [remote_control]: how Remote Control sessions are named (lib/tinyguy/remotecontrol.py).
+    remote_control: "RemoteControlConfig" = field(default_factory=lambda: RemoteControlConfig())
 
     @property
     def dashboard_fqdn(self) -> str:
@@ -648,6 +653,46 @@ def reboot_toml(r: RebootConfig) -> str:
     return f'auto = {"true" if r.auto else "false"}\nday = "{r.day}"\ntime = "{r.time}"\n'
 
 
+@dataclass(frozen=True)
+class RemoteControlConfig:
+    """The [remote_control] table: prefix, the first part of every Remote Control session's
+    name on this machine ("" = the default, remotecontrol.default_prefix: the part of the
+    dashboard's address that tells this machine apart, such as "example" for
+    tinyguy.example.com). Only the Settings page's Machine tab writes it (the root helper's
+    rc_prefix)."""
+    prefix: str = ""
+
+
+RC_PART_MAX = 40        # the longest part of a Remote Control session's name that may be set
+
+
+def rc_part_ok(value) -> bool:
+    """A part of a Remote Control session's name: one line of up to RC_PART_MAX characters,
+    no control characters ("" = the default)."""
+    return (isinstance(value, str) and len(value) <= RC_PART_MAX
+            and not any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in value))
+
+
+def parse_remote_control(raw) -> RemoteControlConfig:
+    """[remote_control]: prefix (a string of up to RC_PART_MAX characters)."""
+    if raw is None:
+        return RemoteControlConfig()
+    if not isinstance(raw, dict):
+        raise ConfigError("remote_control must be a table: [remote_control]")
+    unknown = sorted(set(raw) - {"prefix"})
+    if unknown:
+        raise ConfigError(f"[remote_control]: unknown key(s) {', '.join(unknown)} (known: prefix)")
+    prefix = raw.get("prefix", "")
+    if not rc_part_ok(prefix):
+        raise ConfigError(f"[remote_control] prefix must be one line of up to {RC_PART_MAX} characters")
+    return RemoteControlConfig(" ".join(prefix.split()))
+
+
+def remote_control_toml(r: RemoteControlConfig) -> str:
+    """The [remote_control] table's lines for <r>."""
+    return f"prefix = {toml_string(r.prefix)}\n"
+
+
 def parse_upgrade(up) -> dict:
     """[upgrade]: channel ("release" or "main") and auto (true or false)."""
     if not isinstance(up, dict) or set(up) - {"channel", "auto"}:
@@ -809,12 +854,13 @@ def parse(raw: dict, catalog: list[dict] | None = None, catalog_groups: list[dic
                                                w.added_by, w.source))
     return Config(domain, tuple(entries.values()), tuple(groups.values()), dashboard_host, admin_account,
                   mail_domain, parse_dns(raw.get("dns")), parse_agents(raw.get("agents")),
-                  parse_plugins(raw.get("plugins")), parse_reboot(raw.get("reboot")))
+                  parse_plugins(raw.get("plugins")), parse_reboot(raw.get("reboot")),
+                  parse_remote_control(raw.get("remote_control")))
 
 
 # ------------------------------------------------------------------ rewriting one table
-# The root helper changes [dns], [upgrade], [agents], [plugins] and [reboot] in /etc/tinyguy/config.toml
-# (the Settings page's DNS, Upgrades, Agents, Plugins and Machine tabs). Everything else in the file stays as it was written, comments included.
+# The root helper changes [dns], [upgrade], [agents], [plugins], [reboot] and [remote_control] in
+# /etc/tinyguy/config.toml (the Settings page's DNS, Upgrades, Agents, Plugins and Machine tabs). Everything else in the file stays as it was written, comments included.
 
 _HEADER_RE = re.compile(r"^\s*\[\s*([A-Za-z0-9_.\"' -]+?)\s*\]\s*(#.*)?$")
 _ARRAY_HEADER_RE = re.compile(r"^\s*\[\[")
