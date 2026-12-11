@@ -54,8 +54,8 @@ func composeServices(copy string, r Recipe) ComposeInfo {
 		text = "{}"
 	}
 	var data struct {
-		Services OMap[json.RawMessage]     `json:"services"`
-		Networks map[string]map[string]any `json:"networks"`
+		Services OMap[json.RawMessage] `json:"services"`
+		Networks OMap[json.RawMessage] `json:"networks"`
 	}
 	if json.Unmarshal([]byte(text), &data) != nil {
 		return empty
@@ -82,19 +82,16 @@ func composeServices(copy string, r Recipe) ComposeInfo {
 		}
 		out.Services.Set(name, Service{Container: s.ContainerName, Targets: targets})
 	}
-	var nets []string
-	for k, n := range data.Networks {
+	for _, k := range data.Networks.Keys { // in the file's order, as the Python's dict
+		var n map[string]any
+		json.Unmarshal(data.Networks.M[k], &n)
 		if len(n) > 0 && truthy(n["external"]) {
 			name, _ := n["name"].(string)
 			if name == "" {
 				name = k
 			}
-			nets = append(nets, name)
+			out.ExternalNetworks = append(out.ExternalNetworks, name)
 		}
-	}
-	sort.Strings(nets) // a Go map has no order; Python's is the file's
-	if nets != nil {
-		out.ExternalNetworks = nets
 	}
 	return out
 }

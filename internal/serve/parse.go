@@ -287,7 +287,6 @@ func script(d string, names ...string) string {
 
 var (
 	continuedRE  = pyre(`\\\n\s*`)
-	dopplerWord  = regexp.MustCompile(`\bdoppler\b`)
 	dopplerRefIn = pyre(`(?:--project|-p)[ =]+([A-Za-z0-9_.-]+)\s+(?:--?[A-Za-z-]+(?:[ =][^\s-]\S*)?\s+)*?` +
 		`(?:--config|-c)[ =]+([A-Za-z0-9_.-]+)`)
 )
@@ -297,7 +296,7 @@ var (
 func DopplerRefs(text string) []string {
 	refs := []string{}
 	for _, line := range pystr.SplitLines(continuedRE.ReplaceAllString(text, " "), false) {
-		if !dopplerWord.MatchString(line) {
+		if !errorlog.HasWord(line, "doppler") { // Python's \bdoppler\b; Go's \b is ASCII only
 			continue
 		}
 		for _, m := range dopplerRefIn.FindAllStringSubmatch(line, -1) {

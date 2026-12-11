@@ -200,8 +200,8 @@ func recordDopplerNames(home, copyName string, r Recipe, env map[string]string) 
 			return
 		}
 		var names any
-		if json.Unmarshal(res.Stdout, &names) != nil {
-			return
+		if json.Unmarshal(res.Stdout, &names) != nil || names == nil {
+			return // JSON null: Python's names is None, so the file is kept as it was
 		}
 		switch x := names.(type) {
 		case []any:

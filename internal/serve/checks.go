@@ -285,9 +285,16 @@ func siteAnswers(port int, path string) bool {
 	if p == "" {
 		p = "/"
 	}
-	req, err := http.NewRequest("GET", "http://"+addr+p, nil)
+	req, err := http.NewRequest("GET", "http://"+addr+"/", nil)
 	if err != nil {
 		return false
+	}
+	// The health path goes out as written, as http.client sends it (it's checked to be one
+	// word starting with /); parsing it as a URL would refuse or re-encode some paths.
+	if strings.HasPrefix(p, "//") {
+		req.URL.Path = p // an Opaque starting with // would go out with the scheme in front
+	} else {
+		req.URL.Opaque = p
 	}
 	req.Host = addr
 	req.Header.Set("User-Agent", "tinyguy-check")

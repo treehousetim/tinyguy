@@ -181,35 +181,35 @@ func (s ErrorSource) MarshalJSON() ([]byte, error) {
 // Recipe is one repository's [serve] table (docs/REPO-CONFIG.md); Source says where it
 // came from. The JSON is the Python dataclass's asdict(), in its field order.
 type Recipe struct {
-	Kind         string           `json:"kind"`          // command | compose | scripts | none (not served)
-	Source       string           `json:"source"`        // for people: the file, or why it isn't served
-	Dir          string           `json:"dir"`           // where the commands run, inside the copy
-	Up           string           `json:"up"`            // compose/scripts: start, detached
-	Down         string           `json:"down"`          // compose/scripts: stop
-	Prepare      string           `json:"prepare"`       // run first when prepare_when says so
-	PrepareWhen  string           `json:"prepare_when"`  // always | images | never | missing:<path>
-	Command      string           `json:"command"`       // command: the dev server, in the foreground, on $PORT
-	Migrate      string           `json:"migrate"`       // compose/scripts: run after up (and from the Migrate button)
-	Seed         string           `json:"seed"`          // once per copy (no seed marker yet): after migrate, or before command
-	Reset        string           `json:"reset"`         // on request only (Reset data): the data back to just after seed
-	ComposeFiles []string         `json:"compose_files"` // relative to the copy
-	ProjectName  string           `json:"project_name"`  // rule 2: the name its up script hard-codes; in the file: accepted, not used
-	SiteService  string           `json:"site_service"`  // compose/scripts: the service serving the site
-	ProxyHost    bool             `json:"proxy_host"`    // send Host: 127.0.0.1:<port> (dev servers that check Host)
-	Needs        []string         `json:"needs"`         // docker, doppler, node
-	Doppler      []string         `json:"doppler"`       // "project/config" it reads
-	Notes        []string         `json:"notes"`
-	Health       string           `json:"health"` // a path on the site that answers 2xx/3xx when it's working
-	Static       string           `json:"static"` // serve this folder (inside dir) as plain files, after prepare
-	Env          *OMap[string]    `json:"env"`     // [env]: fixed settings, ${NAME} expanded
-	Secrets      *OMap[string]    `json:"secrets"` // [secrets]: NAME -> description (values: on the host)
-	Links        [][]string       `json:"links"`   // [[path, description], ...] from [links]
-	Checks       []Check          `json:"checks"`  // [checks.NAME], in the file's order (parse_checks)
-	SeedFiles    [][]string       `json:"seed_files"` // [[file name, description], ...] from [seed_files]
-	Errors       []ErrorSource    `json:"errors"`     // [errors]
-	Implied      []string         `json:"implied"`    // keys worked out, not written (left out of ToTOML)
-	Ignored      []string         `json:"ignored"`    // x- names in the file (other hosts' settings), dotted
-	Error        string           `json:"error"`      // why the file is refused ("" when it isn't)
+	Kind         string        `json:"kind"`          // command | compose | scripts | none (not served)
+	Source       string        `json:"source"`        // for people: the file, or why it isn't served
+	Dir          string        `json:"dir"`           // where the commands run, inside the copy
+	Up           string        `json:"up"`            // compose/scripts: start, detached
+	Down         string        `json:"down"`          // compose/scripts: stop
+	Prepare      string        `json:"prepare"`       // run first when prepare_when says so
+	PrepareWhen  string        `json:"prepare_when"`  // always | images | never | missing:<path>
+	Command      string        `json:"command"`       // command: the dev server, in the foreground, on $PORT
+	Migrate      string        `json:"migrate"`       // compose/scripts: run after up (and from the Migrate button)
+	Seed         string        `json:"seed"`          // once per copy (no seed marker yet): after migrate, or before command
+	Reset        string        `json:"reset"`         // on request only (Reset data): the data back to just after seed
+	ComposeFiles []string      `json:"compose_files"` // relative to the copy
+	ProjectName  string        `json:"project_name"`  // rule 2: the name its up script hard-codes; in the file: accepted, not used
+	SiteService  string        `json:"site_service"`  // compose/scripts: the service serving the site
+	ProxyHost    bool          `json:"proxy_host"`    // send Host: 127.0.0.1:<port> (dev servers that check Host)
+	Needs        []string      `json:"needs"`         // docker, doppler, node
+	Doppler      []string      `json:"doppler"`       // "project/config" it reads
+	Notes        []string      `json:"notes"`
+	Health       string        `json:"health"`     // a path on the site that answers 2xx/3xx when it's working
+	Static       string        `json:"static"`     // serve this folder (inside dir) as plain files, after prepare
+	Env          *OMap[string] `json:"env"`        // [env]: fixed settings, ${NAME} expanded
+	Secrets      *OMap[string] `json:"secrets"`    // [secrets]: NAME -> description (values: on the host)
+	Links        [][]string    `json:"links"`      // [[path, description], ...] from [links]
+	Checks       []Check       `json:"checks"`     // [checks.NAME], in the file's order (parse_checks)
+	SeedFiles    [][]string    `json:"seed_files"` // [[file name, description], ...] from [seed_files]
+	Errors       []ErrorSource `json:"errors"`     // [errors]
+	Implied      []string      `json:"implied"`    // keys worked out, not written (left out of ToTOML)
+	Ignored      []string      `json:"ignored"`    // x- names in the file (other hosts' settings), dotted
+	Error        string        `json:"error"`      // why the file is refused ("" when it isn't)
 }
 
 // newRecipe is Recipe(kind, source) with the dataclass's defaults.

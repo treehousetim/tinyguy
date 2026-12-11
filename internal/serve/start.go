@@ -14,9 +14,9 @@ import (
 	"github.com/treehousetim/tinyguy/internal/pystr"
 )
 
-// CheckNeeds is _check_needs: the copy's Docker, Node and Doppler are there. A variable:
+// CheckTools is _check_needs: the copy's Docker, Node and Doppler are there. A variable:
 // tests replace it.
-var CheckNeeds = checkNeeds
+var CheckTools = checkNeeds
 
 func checkNeeds(r Recipe, env map[string]string) error {
 	if has(r.Needs, "docker") {
@@ -153,7 +153,7 @@ func start(home, copyName string) error {
 			return exitf("%s", missingSeedMessage(r, m))
 		}
 	}
-	if err := CheckNeeds(r, env); err != nil {
+	if err := CheckTools(r, env); err != nil {
 		return err
 	}
 	work := filepath.Join(copy, r.Dir)

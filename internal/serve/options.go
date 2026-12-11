@@ -59,8 +59,8 @@ var deniedPrefixes = []string{"NODE_", "NPM_CONFIG_", "YARN_", "PNPM_", "GIT_", 
 	"ALL_", "NO_PROXY", "FTP_", "GODEBUG"}
 var deniedSuffixes = []string{"_OPTIONS", "_OPTS", "_PRELOAD", "_PATH", "_HOOK", "_HOOKS",
 	// where a program fetches code or trusts certificates: a value pointing these
-	// elsewhere intercepts tokens or loads other code
-	"_PROXY", "_CA_BUNDLE", "_INDEX_URL", "_REGISTRY"}
+					// elsewhere intercepts tokens or loads other code
+					"_PROXY", "_CA_BUNDLE", "_INDEX_URL", "_REGISTRY"}
 var allowedOptions = setOf("NODE_ENV") // a NODE_ name that only selects a mode
 
 func setOf(xs ...string) map[string]bool {
