@@ -109,8 +109,9 @@ step "Packages"
 # a copy's containers write into it (internal/helper/sites, serve); sbsigntool: sbverify,
 # a kernel's signature checked before a restart with Secure Boot on (internal/reboot);
 # golang-go: builds bin/tinyguy (setup/build-tinyguy.sh); python3: plugins' programs (the
-# plugin API, lib/tinyguy/pluginapi.py)
-PKGS=(sudo curl ca-certificates gpg git golang-go openssh-server tmux iw python3 unattended-upgrades smartmontools fwupd ufw msmtp-mta bsd-mailx dnsutils uidmap slirp4netns acl sbsigntool
+# plugin API, lib/tinyguy/pluginapi.py); jq: JSON from other programs in this script and
+# install.sh (fwupdmgr, tailscale, Caddy's log)
+PKGS=(sudo curl ca-certificates gpg git golang-go openssh-server tmux iw python3 jq unattended-upgrades smartmontools fwupd ufw msmtp-mta bsd-mailx dnsutils uidmap slirp4netns acl sbsigntool
       cups cups-client cups-ipp-utils cups-filters avahi-daemon avahi-utils sane-utils sane-airscan)   # printers and scanners (docs/PRINTERS.md)
 missing=(); for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
 if [ ${#missing[@]} = 0 ]; then ok "base packages"
@@ -378,13 +379,9 @@ elif [ $CHECK = 0 ]; then echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$AH/.b
 # ------------------------------------------------------------------ 6
 step "Firmware"
 fwupdmgr refresh --force >/dev/null 2>&1 || true
-pending=$(fwupdmgr get-updates --no-unreported-check --json 2>/dev/null | python3 -c '
-import json, sys
-try: d = json.load(sys.stdin)
-except ValueError: sys.exit()
-for x in d.get("Devices", []):
-    rel = [r.get("Version") for r in x.get("Releases", [])] or ["?"]
-    print(x.get("Name"), x.get("Version"), "->", rel[0])' || true)
+# Nothing (or not JSON) from fwupdmgr means nothing pending.
+pending=$(fwupdmgr get-updates --no-unreported-check --json 2>/dev/null \
+  | jq -r '.Devices[]? | "\(.Name) \(.Version) -> \([.Releases[]?.Version][0] // "?")"' 2>/dev/null || true)
 if [ -z "$pending" ]; then ok "no firmware updates pending"
 elif [ $FIRMWARE = 1 ] && [ $CHECK = 0 ]; then
   fwupdmgr update -y --no-reboot-check --no-unreported-check >/dev/null 2>&1 && did "installed firmware updates (apply at next cold boot):" && printf '      %s\n' "$pending"

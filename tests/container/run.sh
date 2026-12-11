@@ -77,9 +77,7 @@ echo "==> restarts: what the timer's service and the check after a restart would
 TG=/home/tinyguy/tinyguy/bin/tinyguy
 docker exec "$NAME" "$TG" reboot scheduled --dry-run
 docker exec "$NAME" "$TG" reboot boot-check --dry-run
-docker exec "$NAME" "$TG" reboot status | python3 -c '
-import json, sys
-s = json.load(sys.stdin)
-print("running", s["running"], "| checks:", "; ".join(s["checks"]) or "all pass", "| schedule:", s["on_calendar"])
-assert s["checks"], "a machine without GRUB must refuse restarts"'
+status=$(docker exec "$NAME" "$TG" reboot status)
+jq -r '"running \(.running) | checks: \(.checks | join("; ") | if . == "" then "all pass" else . end) | schedule: \(.on_calendar)"' <<<"$status"
+jq -e '.checks | length > 0' <<<"$status" >/dev/null || { echo "FAILED: a machine without GRUB must refuse restarts"; exit 1; }
 echo "==> done"

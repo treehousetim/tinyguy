@@ -6,17 +6,20 @@ switches the checkout, then runs each NNNN-*.py's run(ctx) with python3 (in a pr
 own, or, in releases before 0.18.0, in the upgrader's own process). So run(ctx) runs the
 program of the release just checked out and returns its note.
 
-bin/tinyguy isn't in git: setup/binary.sh makes it for the commit the checkout is on (the
-Go upgrader runs that script before any migration; a Python upgrader doesn't know it, so
-this file runs it first, as the checkout's owner, the machine account). Without the
-script, the program must be there already.
+bin/tinyguy isn't in git: setup/build-tinyguy.sh builds it for the commit the checkout is
+on (the Go upgrader runs that script before any migration; a Python upgrader doesn't know
+it, so this file runs it first). It runs as root, as the Go upgrader runs it: the script
+builds as the checkout's owner (the build cache and downloads in the owner's home,
+bin/tinyguy the owner's), and as root it installs the Go toolchain when there is none,
+which a machine upgrading from a Python release doesn't have yet. Once bin/tinyguy is built
+from the checkout's commit, the script answers "ok" and builds nothing, so the next
+migrations don't build again. Without the script, the program must be there already.
 
 This file's name doesn't start with four digits: upgraders don't take it for a migration.
 """
 from __future__ import annotations
 
 import os
-import pwd
 import subprocess
 from pathlib import Path
 
@@ -31,20 +34,16 @@ def _last(text: str, default: str) -> str:
 
 
 def prepare(repo: Path, log) -> None:
-    """setup/binary.sh, as the checkout's owner, when the checkout has it."""
-    script = repo / "setup" / "binary.sh"
+    """setup/build-tinyguy.sh, as root, when the checkout has it."""
+    script = repo / "setup" / "build-tinyguy.sh"
     if not script.is_file():
         return
-    cmd = ["bash", str(script)]
-    owner = pwd.getpwuid(repo.stat().st_uid).pw_name
-    if os.geteuid() == 0 and owner != "root":
-        cmd = ["sudo", "-u", owner, "-H", *cmd]
-    r = subprocess.run(cmd, cwd=str(repo), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                       timeout=TIMEOUT, check=False)
+    r = subprocess.run(["bash", str(script)], cwd=str(repo), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       text=True, timeout=TIMEOUT, check=False)
     for line in r.stdout.strip().splitlines():
         log(line)
     if r.returncode:
-        raise RuntimeError(f"setup/binary.sh failed: {_last(r.stdout, f'exit status {r.returncode}')}")
+        raise RuntimeError(f"setup/build-tinyguy.sh failed: {_last(r.stdout, f'exit status {r.returncode}')}")
 
 
 def run(mid: str, ctx) -> str:

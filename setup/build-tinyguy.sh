@@ -42,7 +42,9 @@ if [ "$me" != "$owner" ] && [ "$(id -u)" != 0 ]; then
   die "the checkout $REPO is $owner's: run $0 as $owner or root"
 fi
 # git refuses a checkout another account owns (safe.directory) unless told this one is fine.
-git_() { git -c safe.directory="$REPO" -C "$REPO" "$@"; }
+# --no-optional-locks: `git status` run as root doesn't rewrite the owner's .git/index (that
+# would leave the index root's).
+git_() { git --no-optional-locks -c safe.directory="$REPO" -C "$REPO" "$@"; }
 
 # The commit bin/tinyguy was built from, and whether that build had local changes.
 built_from() {

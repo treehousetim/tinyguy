@@ -79,7 +79,10 @@ fi
 command -v tailscale >/dev/null || die "Tailscale isn't installed."
 IP4=$(tailscale ip -4 2>/dev/null | head -1); IP6=$(tailscale ip -6 2>/dev/null | head -1)
 [ -n "$IP4" ] && [ -n "$IP6" ] || die "Tailscale isn't up (no tailnet address)."
-FQDN=$(tailscale status --json --peers=false | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
+# jq reads the JSON the scripts get from other programs (tailscale, the plugins' state,
+# Caddy's log); setup/base.sh installs it.
+command -v jq >/dev/null || die "jq is needed: sudo apt install jq"
+FQDN=$(tailscale status --json --peers=false | jq -r '.Self.DNSName | rtrimstr(".")')
 ok "tailnet: $IP4  $IP6  $FQDN"
 command -v docker >/dev/null && docker compose version >/dev/null 2>&1 || die "Docker with the compose plugin is needed."
 id -nG | tr ' ' '\n' | grep -qx docker || note "you're not in the docker group; using sudo for docker"
@@ -301,7 +304,7 @@ done
 # an admin in Settings → Plugins once its source has been checked: check now, so the
 # offer is there straight after an install or an upgrade, including one run by an older
 # release's upgrader (which doesn't do this itself). With [upgrade] auto = true it is installed.
-if [ $CHECK = 0 ] && sudo python3 -c 'import json,sys; sys.exit(0 if json.load(open("/var/lib/tinyguy/plugins.json")).get("pending") else 1)' 2>/dev/null; then
+if [ $CHECK = 0 ] && sudo jq -e '.pending | . != null and . != false and . != [] and . != {} and . != ""' /var/lib/tinyguy/plugins.json >/dev/null 2>&1; then
   if sudo "$TG" pluginjob requests 2>&1 | sed 's/^/  /'; then :
   else note "couldn't check the plugin sources for the requested plugins: Settings → Plugins → Check now"; fi
 fi
@@ -337,7 +340,7 @@ if [ $CHECK = 0 ]; then
   else
     note "NOT OK: the edge Caddy isn't running. Its last error:"
     "${DOCKER[@]}" compose -f "$REPO/edge/compose.yml" logs --no-log-prefix caddy 2>&1 | grep '"level":"error"' | tail -1 \
-      | python3 -c 'import json,sys; [print("    " + json.loads(l).get("error", json.loads(l).get("msg", ""))[-400:]) for l in sys.stdin]' 2>/dev/null || true
+      | jq -r '"    " + ((.error // .msg // "") | .[-400:])' 2>/dev/null || true
   fi
   sudo systemctl enable --now tinyguy-dashboard.service tinyguy-term.service >/dev/null 2>&1
   sudo systemctl enable --now tinyguy-github-recheck.timer >/dev/null 2>&1 && ok "daily GitHub token recheck scheduled"
@@ -393,7 +396,7 @@ done
 [ $fails = 0 ] && ok "only tailnet addresses listen on 443 and 8800"
 if [ $CHECK = 0 ] && [ $fails = 1 ]; then   # most failures trace back to the certificate: show Caddy's last word on it
   last=$("${DOCKER[@]}" compose -f "$REPO/edge/compose.yml" logs --no-log-prefix caddy 2>&1 | grep -E '"level":"error"' | tail -1 \
-    | python3 -c 'import json,sys; [print(json.loads(l).get("error", json.loads(l).get("msg", ""))[-400:]) for l in sys.stdin]' 2>/dev/null || true)
+    | jq -r '(.error // .msg // "") | .[-400:]' 2>/dev/null || true)
   [ -n "$last" ] && note "the edge Caddy's last error: $last"
 fi
 

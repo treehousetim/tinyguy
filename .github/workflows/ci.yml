@@ -21,6 +21,12 @@ jobs:
         run: |
           go vet ./...
           GOOS=linux go vet ./...
+          # the container tests' program (built only for them: tests/container/ssh.sh, plugins.sh)
+          GOOS=linux go vet -tags containertest ./tests/container/tgtest
+      # go test runs the dashboard's JavaScript in node (internal/dashboard: termbar_test.go,
+      # jsui_test.go) and skips those tests without it: here they must run, so no node fails.
+      - name: node is installed (the runner's own)
+        run: node --version
       - name: "Unit tests (Linux, so the /proc system-monitor tests run too)"
         run: go test ./...
       - name: The program builds for the machines (Linux, amd64 and arm64)
@@ -39,6 +45,8 @@ jobs:
           python-version: "3.13"   # Debian 13's Python
       - name: The Python that stays (the plugin API, the migrations' first steps) compiles
         run: python3 -m py_compile lib/tinyguy/*.py migrations/*.py
+      - name: Plugin API v1 (stays Python), reading the files Tiny Guy writes
+        run: python3 -m unittest tests.test_pluginapi -v
       - name: The dashboard's JavaScript, in node
         run: python3 -m unittest tests.test_termbar tests.test_sshguide -v
   shell:

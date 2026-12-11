@@ -109,7 +109,7 @@ x 'stat -c "%U:%G %a" /etc/tinyguy/ssh /etc/tinyguy/ssh/pat' | tr '\n' ' '; echo
 x 'test ! -e /etc/ssh/sshd_config.d/30-tinyguy-people.conf' && pass "no people file while the switch is off"
 no_ pat pat "SSH for people is off"
 r=$(helper ssh_key_add sam@example.com "{\"key\": \"$(x 'cat /keys/pat.pub')\"}")
-grep -q "another person's account" <<<"$r" && pass "sam can't add pat's key: $(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["error"])' "$r")" \
+grep -q "another person's account" <<<"$r" && pass "sam can't add pat's key: $(jq -r .error <<<"$r")" \
   || fail "sam added pat's key: $r"
 r=$(helper ssh_key_add sam@example.com "{\"key\": \"command=\\\"/bin/sh\\\" $(x 'cat /keys/sam-own.pub')\"}")
 grep -q "Options in front of the key" <<<"$r" && pass "options refused" || fail "options: $r"

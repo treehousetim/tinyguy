@@ -309,9 +309,22 @@ then base.sh and install.sh. So:
   (internal/migrations). Releases after the first run migrations through the Go upgrader,
   which runs each in its own process from the new checkout's binary.
 - The binary must exist in the new checkout before its migrations run, which is before
-  install.sh. How it gets there (built on the machine with a Go toolchain base.sh installs, or a
-  release asset per architecture fetched and checked against a checksum) is an open decision
-  for Tim; the integration and migrations units report their proposal rather than choosing.
+  install.sh. How it gets there is Tim's decision, not made yet. The two options:
+  - Proposed, and what go-port does now: built on the machine. setup/build-tinyguy.sh builds
+    bin/tinyguy from the checkout with Debian's golang-go (setup/base.sh installs it; the
+    script installs it itself when run as root without one). When golang-go is older than the
+    Go that go.mod names, GOTOOLCHAIN fetches that version, checked against sum.golang.org as
+    the modules in go.sum are. The Go upgrader runs the script after switching the checkout;
+    for the Python upgrader that installs the first Go release, migrations/_program.py runs it
+    before the first migration. Why: nothing to publish or sign per release, the program is
+    built from the exact commit the upgrade checked out (`go version -m` records it, so an
+    up-to-date build is skipped), and any architecture Debian ships works. Cost: a Go
+    toolchain and module cache on every machine, a build during each upgrade, and fetches
+    from proxy.golang.org.
+  - The alternative: a release asset per architecture, built by CI, fetched by the upgrader
+    and checked against a checksum published with the release. No toolchain on the machine,
+    but a release pipeline, a trust path for the checksum, and a fallback for an architecture
+    without an asset.
 - A failed upgrade goes back to the previous release, which may be the Python one: every file
   format stays readable by it (section 4's JSON rules, the config rules in AGENTS.md).
 
