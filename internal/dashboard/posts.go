@@ -143,13 +143,20 @@ func posts() map[string]postMake {
 		"/api/projects/clone":      mine("clone", "name"),
 		"/api/projects/repo-check": mine("repo_check", "repo"),
 		"/api/projects/rc":         mine("rc", "name", "on"),
-		"/api/projects/serve":      mine("serve", "name", "on"),
-		"/api/projects/migrate":    mine("migrate", "name"),
-		"/api/projects/checks":     mine("checks_run", "name", "action", "check"),
-		"/api/projects/reset":      mine("reset", "name"),
-		"/api/admin/seed/remove":   admin("seed_remove", "repo", "name"),
-		"/api/admin/upgrade":       admin("upgrade_start", "to"),
-		"/api/admin/upgrade/check": admin("upgrade_check"),
+		// A Remote Control session's name: the repository prefix (every copy of that repository
+		// on the list), this copy's name or a group's prefix. Only the keys in the body change.
+		"/api/projects/rc-names": func(c *Ctx, b map[string]any) map[string]any {
+			return present(map[string]any{"op": "rc_names", "login": c.Login(), "name": bs(b, "name")}, b,
+				"repo_prefix", "copy_name", "group_prefix")
+		},
+		"/api/projects/rc-names/get": mine("rc_names_get", "name"),
+		"/api/projects/serve":        mine("serve", "name", "on"),
+		"/api/projects/migrate":      mine("migrate", "name"),
+		"/api/projects/checks":       mine("checks_run", "name", "action", "check"),
+		"/api/projects/reset":        mine("reset", "name"),
+		"/api/admin/seed/remove":     admin("seed_remove", "repo", "name"),
+		"/api/admin/upgrade":         admin("upgrade_start", "to"),
+		"/api/admin/upgrade/check":   admin("upgrade_check"),
 		"/api/admin/upgrade/settings": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "upgrade_settings", "channel", bnil(b, "channel"), "auto", bnil(b, "auto"))
 		},
@@ -157,6 +164,7 @@ func posts() map[string]postMake {
 		"/api/admin/reboot/settings": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "reboot_settings", "auto", bnil(b, "auto"), "day", bnil(b, "day"), "time", bnil(b, "time"))
 		},
+		"/api/admin/rc-prefix":  admin("rc_prefix", "prefix"),
 		"/api/admin/reboot/now": admin("reboot_now"),
 		"/api/admin/reboot/cancel": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "reboot_cancel", "undo", bbool(b, "undo"))

@@ -13,6 +13,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/audit"
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/helper"
+	"github.com/treehousetim/tinyguy/internal/helper/github"
 	"github.com/treehousetim/tinyguy/internal/person"
 	"github.com/treehousetim/tinyguy/internal/pwd"
 	"github.com/treehousetim/tinyguy/internal/pystr"
@@ -122,7 +123,7 @@ func GhAccess(h *helper.Helper, u *users.User) (repos []string, known bool, err 
 		if err != nil {
 			return nil, false, err
 		}
-		if tok := pystr.Strip(r.Stdout); r.Code == 0 && tokenRE.MatchString(tok) {
+		if tok := pystr.Strip(r.Stdout); r.Code == 0 && github.TokenRE.MatchString(tok) {
 			if _, err := GitHub.Add(h, u, tok, "GitHub", false); err != nil && !refused.Is(err) {
 				return nil, false, err
 			}

@@ -26,7 +26,7 @@ func sample(unix string) PersonalList {
 	solo := P("solo", "Other/solo", "solo")
 	solo.Origin = "github"
 	copies := []config.Project{web, api, web2, solo}
-	return PersonalList{unix, copies, []config.Workspace{{Name: "shop", Label: "Shop", Members: []config.Project{api, web2}, Catalog: "shop"}}}
+	return PersonalList{unix, copies, []config.Workspace{{Name: "shop", Label: "Shop", Members: []config.Project{api, web2}, Catalog: "shop"}}, nil}
 }
 
 func names(ps []config.Project) []string {
@@ -118,21 +118,21 @@ func TestTheRules(t *testing.T) {
 	dir := t.TempDir()
 	l := sample("a")
 	broken := map[string]PersonalList{
-		"a name used twice":        {"a", append(append([]config.Project{}, l.Copies...), P("web", "O/x", "x")), nil},
-		"a group named as a copy":  {"a", l.Copies, []config.Workspace{{Name: "web", Label: "W", Members: l.Copies[:1]}}},
-		"a copy in two groups":     {"a", l.Copies, append(append([]config.Workspace{}, l.Groups...), config.Workspace{Name: "g2", Label: "G", Members: l.Copies[1:2]})},
-		"an empty group":           {"a", l.Copies, []config.Workspace{{Name: "g", Label: "G"}}},
-		"a member not on the list": {"a", l.Copies[:1], []config.Workspace{{Name: "g", Label: "G", Members: []config.Project{P("x", "O/x", "x")}}}},
-		"a bad name":               {"a", []config.Project{P("../x", "O/x", "x")}, nil},
-		"a bad repository":         {"a", []config.Project{P("x", "nope", "x")}, nil},
-		"a bad branch":             {"a", []config.Project{{Name: "x", Repo: "O/x", Label: "x", Branch: "a..b"}}, nil},
+		"a name used twice":        {"a", append(append([]config.Project{}, l.Copies...), P("web", "O/x", "x")), nil, nil},
+		"a group named as a copy":  {"a", l.Copies, []config.Workspace{{Name: "web", Label: "W", Members: l.Copies[:1]}}, nil},
+		"a copy in two groups":     {"a", l.Copies, append(append([]config.Workspace{}, l.Groups...), config.Workspace{Name: "g2", Label: "G", Members: l.Copies[1:2]}), nil},
+		"an empty group":           {"a", l.Copies, []config.Workspace{{Name: "g", Label: "G"}}, nil},
+		"a member not on the list": {"a", l.Copies[:1], []config.Workspace{{Name: "g", Label: "G", Members: []config.Project{P("x", "O/x", "x")}}}, nil},
+		"a bad name":               {"a", []config.Project{P("../x", "O/x", "x")}, nil, nil},
+		"a bad repository":         {"a", []config.Project{P("x", "nope", "x")}, nil, nil},
+		"a bad branch":             {"a", []config.Project{{Name: "x", Repo: "O/x", Label: "x", Branch: "a..b"}}, nil, nil},
 	}
 	for why, bad := range broken {
 		if _, err := Save(bad, dir); !IsError(err) {
 			t.Error(why, err)
 		}
 	}
-	one := PersonalList{"a", l.Copies[:1], []config.Workspace{{Name: "g", Label: "G", Members: l.Copies[:1]}}}
+	one := PersonalList{"a", l.Copies[:1], []config.Workspace{{Name: "g", Label: "G", Members: l.Copies[:1]}}, nil}
 	if _, err := Save(one, dir); err != nil {
 		t.Fatal("a group of one copy is fine", err)
 	}
@@ -187,7 +187,7 @@ func TestDictRoundTripAndFromDict(t *testing.T) {
 func TestReposInUse(t *testing.T) {
 	dir := t.TempDir()
 	Save(sample("alice"), dir)
-	Save(PersonalList{"bob", []config.Project{P("x", "Bob/thing", "x")}, nil}, dir)
+	Save(PersonalList{"bob", []config.Project{P("x", "Bob/thing", "x")}, nil, nil}, dir)
 	os.WriteFile(filepath.Join(dir, "broken.json"), []byte("{}"), 0o644)
 	c, err := config.Parse(map[string]any{"domain": "example.com", "project": []map[string]any{{"name": "w", "repo": "ORG/WEB"},
 		{"name": "c", "repo": "Cat/only"}}}, nil, nil)

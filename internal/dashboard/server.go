@@ -208,7 +208,7 @@ var HelperTimeouts = map[string]time.Duration{"reset": 2*time.Hour + time.Minute
 
 // ListOps change the person's own list (their next /api/state is built anew).
 var ListOps = map[string]bool{"project_add": true, "project_remove": true, "group_create": true, "group_update": true,
-	"group_remove": true, "copy_remove": true, "copy_keep": true}
+	"group_remove": true, "copy_remove": true, "copy_keep": true, "rc_names": true}
 
 // HelperRequest asks the account helper (a variable: tests replace it).
 var HelperRequest = func(payload map[string]any, socket string, timeout time.Duration) (helperclient.Answer, error) {

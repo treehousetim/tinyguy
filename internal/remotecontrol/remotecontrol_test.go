@@ -43,7 +43,9 @@ func TestSessionName(t *testing.T) {
 	}
 }
 
-func TestClaudeShellMakesTheSameName(t *testing.T) {
+// Without `tinyguy remotecontrol title` (no $here/bin/tinyguy here), bin/claude-shell
+// falls back to tg-<account>-<name>.
+func TestClaudeShellFallsBackToItsOwnName(t *testing.T) {
 	text, err := os.ReadFile(filepath.Join(config.RepoRoot, "bin", "claude-shell"))
 	if err != nil {
 		t.Skip("no bin/claude-shell")
@@ -112,25 +114,25 @@ func TestRCArg(t *testing.T) {
 }
 
 func TestDescribe(t *testing.T) {
-	if got := jsonOf(t, DescribeFacts("tim", "web", Facts{}, now)); !reflect.DeepEqual(got,
-		map[string]any{"on": false, "state": "off", "session_name": "tg-tim-web", "agent": "claude"}) {
+	if got := jsonOf(t, DescribeFacts("web", Facts{}, now, "example · web · main")); !reflect.DeepEqual(got,
+		map[string]any{"on": false, "state": "off", "session_name": "example · web · main", "agent": "claude"}) {
 		t.Fatal(got)
 	}
-	if got := jsonOf(t, DescribeFacts("tim", "web", Facts{On: true}, now)); got["state"] != "offline" {
+	if got := jsonOf(t, DescribeFacts("web", Facts{On: true}, now, "")); got["state"] != "offline" {
 		t.Fatal(got)
 	}
-	got := jsonOf(t, DescribeFacts("tim", "web", Facts{On: true, Activity: i64(now - 5)}, now)) // the window, no Claude in it
+	got := jsonOf(t, DescribeFacts("web", Facts{On: true, Activity: i64(now - 5)}, now, "")) // the window, no Claude in it
 	if got["state"] != "offline" || got["last_activity"] != float64(now-5) || got["started_at"] != nil {
 		t.Fatal(got)
 	}
 	proc := &Process{PID: 42, SessionName: "tg-acme-main", Started: i64(now - 900)}
-	out := DescribeFacts("tim", "web", Facts{On: true, Activity: i64(now - 10), Process: proc,
-		Pointer: &Pointer{SessionID: "cse_01X", PID: i64(42)}}, now)
+	out := DescribeFacts("web", Facts{On: true, Activity: i64(now - 10), Process: proc,
+		Pointer: &Pointer{SessionID: "cse_01X", PID: i64(42)}}, now, "")
 	if b, _ := json.Marshal(out); string(b) != `{"on":true,"state":"connected","session_name":"tg-acme-main","agent":"claude",`+
 		`"started_at":999100,"last_activity":999990,"url":"https://claude.ai/code/session_01X"}` {
 		t.Fatal(string(b))
 	}
-	got = jsonOf(t, DescribeFacts("tim", "web", Facts{On: true, Activity: i64(now - IdleAfter), Process: proc}, now))
+	got = jsonOf(t, DescribeFacts("web", Facts{On: true, Activity: i64(now - IdleAfter), Process: proc}, now, ""))
 	if got["state"] != "idle" || got["url"] != nil {
 		t.Fatal(got)
 	}
@@ -138,12 +140,12 @@ func TestDescribe(t *testing.T) {
 
 func TestAPointerFromAnotherClaudeGivesNoAddress(t *testing.T) {
 	proc := &Process{PID: 42, SessionName: "tg-tim-web", Started: i64(now)}
-	if got := jsonOf(t, DescribeFacts("tim", "web", Facts{On: true, Activity: i64(now), Process: proc,
-		Pointer: &Pointer{SessionID: "cse_01X", PID: i64(7)}}, now)); got["url"] != nil {
+	if got := jsonOf(t, DescribeFacts("web", Facts{On: true, Activity: i64(now), Process: proc,
+		Pointer: &Pointer{SessionID: "cse_01X", PID: i64(7)}}, now, "")); got["url"] != nil {
 		t.Fatal(got)
 	}
-	if got := jsonOf(t, DescribeFacts("tim", "web", Facts{On: true, Activity: i64(now), Process: proc,
-		Pointer: &Pointer{SessionID: "cse_01X"}}, now)); got["url"] != "https://claude.ai/code/session_01X" {
+	if got := jsonOf(t, DescribeFacts("web", Facts{On: true, Activity: i64(now), Process: proc,
+		Pointer: &Pointer{SessionID: "cse_01X"}}, now, "")); got["url"] != "https://claude.ai/code/session_01X" {
 		t.Fatal(got)
 	}
 }

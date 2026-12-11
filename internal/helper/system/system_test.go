@@ -179,8 +179,22 @@ func TestSystemGet(t *testing.T) {
 		t.Fatal(err)
 	}
 	if pyjson.String(r) != pyjson.String(pyjson.NewOrdered("ok", true, "domain", "example.com", "dashboard", "tinyguy.example.com",
-		"tailnet", "", "config", path)) {
+		"tailnet", "", "config", path, "remote_control", pyjson.NewOrdered("prefix", "", "default", "example"))) {
 		t.Fatal(pyjson.String(r))
+	}
+}
+
+// test_rcnames_ops.py Prefix.test_system_get: Settings -> Machine reads the saved
+// Remote Control prefix and the one used when none is saved.
+func TestSystemGetRemoteControlPrefix(t *testing.T) {
+	h, _, _ := setup(t, CONF+"\n[remote_control]\nprefix = \"lab\"\n", nil)
+	r, err := h.Handle(req(admin, "op", "system_get"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, _ := r.(*pyjson.Ordered).Get("remote_control")
+	if got := pyjson.String(rc); got != `{"prefix": "lab", "default": "example"}` {
+		t.Fatal(got)
 	}
 }
 

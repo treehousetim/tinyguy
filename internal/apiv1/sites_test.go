@@ -265,6 +265,26 @@ func TestRemoteControlStatus(t *testing.T) {
 	}
 }
 
+// The helper's own order (its copies, then its groups), as the real answer's
+// *pyjson.Ordered objects carry it, not by name.
+func TestRemoteControlListKeepsTheHelpersOrder(t *testing.T) {
+	s := newSitesAPI(t)
+	s.tb.SetFake(func(p map[string]any) map[string]any {
+		return map[string]any{"ok": true, "sessions": pyjson.NewOrdered(
+			"web", map[string]any{"name": "web", "kind": "copy", "on": true, "state": "idle"},
+			"api", map[string]any{"name": "api", "kind": "copy", "on": true, "state": "offline"},
+			"g", map[string]any{"name": "g", "kind": "group", "on": true, "state": "connected"})}
+	})
+	st, out := s.call(t, "GET", "/remote-control", nil)
+	var names []any
+	for _, e := range out["sessions"].([]any) {
+		names = append(names, e.(map[string]any)["name"])
+	}
+	if st != 200 || !reflect.DeepEqual(names, []any{"web", "api", "g"}) {
+		t.Fatal(st, out)
+	}
+}
+
 func TestSitesHelperRefusalPassesThrough(t *testing.T) {
 	s := newSitesAPI(t)
 	s.refuse = "no project called app"

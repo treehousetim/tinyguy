@@ -5,14 +5,26 @@ package remotecontrol
 // Remote Control is on for a copy or group while ~/.config/tinyguy/rc/<name> exists; the
 // copy's agent terminal (tmux session claude-<name>) then runs Claude in its "claude"
 // window with `--remote-control <session name>` (bin/claude-shell;
-// systemd/user/tinyguy-rc@.service starts it). What is read, as the person (UFacts, through
-// the account helper's run-as):
+// systemd/user/tinyguy-rc@.service starts it).
+//
+// The session's name (title) is `<machine prefix> · <repository prefix> · <copy name>` for
+// a copy outside a group and `<machine prefix> · <group prefix>` for a group; empty parts
+// are left out, and it is cut to NameMax characters. The machine prefix is [remote_control]
+// prefix in the machine's config (default: DefaultPrefix of the dashboard's address); the
+// repository prefix, the copy name and the group prefix are on the person's list
+// (lists.PersonalList RepoNames, RCName), and default to the repository's name, the copy's
+// checked-out branch and the group's label. When two of a person's sessions would have the
+// same title, each gets ` · <its copy or group name>` added. A running Claude is renamed by
+// typing `/rename <title>` into its window (USync), only while nobody is typing there.
+//
+// What is read, as the person (UFacts, through the account helper's run-as):
 //
 //   - the mark;
 //   - the "claude" window of the tmux session: when its screen last changed, and its pane's
 //     process;
 //   - under that pane, the Claude process started with --remote-control: its session name
-//     (from its command line) and when it started (/proc);
+//     (the title USync last typed into that same process, else its command line's) and when
+//     it started (/proc);
 //   - Claude Code's bridge-pointer.json for the folder (~/.claude/projects/<folder key>/),
 //     which holds the Remote Control session's id while that Claude runs: the session's
 //     address on claude.ai. The file is Claude Code's own; when it isn't there or doesn't
@@ -49,6 +61,11 @@ const (
 	IdleAfter = 300
 	// KeyMax: Claude Code hashes longer folder keys; those aren't worked out here.
 	KeyMax = 200
+	// Sep is between the parts of a session name.
+	Sep = " · "
+	// TypingWindow is the seconds since a terminal attached to the session was last used:
+	// no renaming within it.
+	TypingWindow = 20
 )
 
 var idRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
@@ -62,10 +79,20 @@ func init() {
 		}
 		return UFacts(home, names), nil
 	})
+	person.Register("remotecontrol.u_sync", func(a []json.RawMessage) (any, error) {
+		var home string
+		var sp map[string]SpecEntry
+		var rename bool
+		if err := person.Args(a, &home, &sp, &rename); err != nil {
+			return nil, err
+		}
+		return USync(home, sp, rename), nil
+	})
 }
 
-// SessionName is the name Remote Control shows in the Claude app: tg-<account>-<copy or
-// group>, at most NameMax characters. bin/claude-shell makes the same one.
+// SessionName is the name bin/claude-shell falls back to when it can't work the title out
+// (`tinyguy remotecontrol title` fails): tg-<account>-<copy or group>, at most NameMax
+// characters.
 func SessionName(account, name string) string {
 	s := []rune("tg-" + account + "-" + name)
 	if len(s) > NameMax {
@@ -164,10 +191,10 @@ type Facts struct {
 // runs in the agent terminal: it is starting, restarting, or stopped); connected (that
 // Claude runs and its screen changed in the last IdleAfter seconds); idle (it runs, and its
 // screen hasn't changed for longer). Times are seconds since 1970. session_name is the
-// running Claude's; with none running, the one the next start gives.
-func Describe(account, name string, facts map[string]any, now int64) *pyjson.Ordered {
+// running Claude's; with none running, want (Titles: the one the next start gives).
+func Describe(name string, facts map[string]any, now int64, want string) *pyjson.Ordered {
 	on := pystr.Truthy(facts["on"])
-	out := pyjson.NewOrdered("on", on, "state", "off", "session_name", SessionName(account, name), "agent", Agent)
+	out := pyjson.NewOrdered("on", on, "state", "off", "session_name", want, "agent", Agent)
 	if !on {
 		return out
 	}
@@ -206,13 +233,13 @@ func Describe(account, name string, facts map[string]any, now int64) *pyjson.Ord
 
 // DescribeFacts is Describe of a UFacts entry as it is before it crosses the run-as
 // boundary.
-func DescribeFacts(account, name string, facts Facts, now int64) *pyjson.Ordered {
+func DescribeFacts(name string, facts Facts, now int64, want string) *pyjson.Ordered {
 	b, _ := json.Marshal(facts)
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
 	var m map[string]any
 	_ = dec.Decode(&m)
-	return Describe(account, name, m, now)
+	return Describe(name, m, now, want)
 }
 
 // asInt is a decoded JSON value as an integer when it is one (Python's isinstance(x, int);
@@ -335,7 +362,9 @@ var Tmux = func(args ...string) (int, string, error) {
 	return 0, out.String(), nil
 }
 
-// rcProcess is the process under a pane started with --remote-control.
+// RCProcess is the process under a pane started with --remote-control (tests replace it).
+var RCProcess = rcProcess
+
 func rcProcess(panePID int, procs map[int]ProcInfo, boot, tick int64) *Process {
 	children := map[int][]int{}
 	for pid, p := range procs {
@@ -437,6 +466,7 @@ func UFacts(home string, names []string) map[string]*Facts {
 		procs = Procs()
 	}
 	boot, tick := BootTime(), ClockTick
+	typed := readTyped(home)
 	for _, n := range names {
 		w, ok := windows[TmuxSession(n)]
 		if !out[n].On || !ok {
@@ -445,7 +475,10 @@ func UFacts(home string, names []string) map[string]*Facts {
 		act := w.activity
 		out[n].Activity = &act
 		if len(procs) > 0 {
-			if proc := rcProcess(w.pane, procs, boot, tick); proc != nil {
+			if proc := RCProcess(w.pane, procs, boot, tick); proc != nil {
+				if title, ok := typedTitle(typed[n], proc.PID); ok {
+					proc.SessionName = title
+				}
 				out[n].Process = proc
 				out[n].Pointer = pointer(home, filepath.Join(home, "projects", n))
 			}

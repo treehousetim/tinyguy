@@ -23,6 +23,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/pystr"
 	"github.com/treehousetim/tinyguy/internal/reboot"
+	"github.com/treehousetim/tinyguy/internal/remotecontrol"
 	"github.com/treehousetim/tinyguy/internal/upgrade"
 )
 
@@ -437,5 +438,6 @@ func opSystemGet(h *helper.Helper, req helper.Request) (any, error) {
 	if !h.DryRun {
 		tailnet = tailnetName()
 	}
-	return helper.Ok("domain", c.Domain, "dashboard", c.DashboardFQDN(), "tailnet", tailnet, "config", h.ConfigPath()), nil
+	return helper.Ok("domain", c.Domain, "dashboard", c.DashboardFQDN(), "tailnet", tailnet, "config", h.ConfigPath(),
+		"remote_control", pyjson.NewOrdered("prefix", c.RemoteControl.Prefix, "default", remotecontrol.DefaultPrefix(c.DashboardFQDN()))), nil
 }

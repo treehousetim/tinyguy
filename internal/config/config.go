@@ -145,6 +145,9 @@ type Project struct {
 	// RemovedAt: on a person's list, when its person removed it (Remove my copy); cleanup
 	// deletes it once the grace period has passed (internal/cleanup).
 	RemovedAt int64
+	// RCName: on a person's list, the last part of its Remote Control session's name ("" =
+	// the checked-out branch; internal/remotecontrol).
+	RCName string
 }
 
 // Path is this account's copy (each person's is in their own home).
@@ -170,6 +173,7 @@ type Workspace struct {
 	AddedBy  string   // the shared list (LoadLegacy): the Tailscale login that made it
 	Formerly []string // earlier names (the folder is renamed on the person's next sync)
 	Catalog  string   // the catalog group it came from ("" = none): its hand-written files
+	RCName   string   // its Remote Control session's name after the machine prefix ("" = the label)
 }
 
 // Path is the group's folder in this account's ~/projects.
@@ -182,7 +186,7 @@ func (w Workspace) TmuxSession() string { return TmuxSession(w.Name) }
 // are the same).
 func (w Workspace) Equal(o Workspace) bool {
 	if w.Name != o.Name || w.Label != o.Label || w.Source != o.Source || w.AddedBy != o.AddedBy ||
-		w.Catalog != o.Catalog || len(w.Members) != len(o.Members) || len(w.Formerly) != len(o.Formerly) {
+		w.Catalog != o.Catalog || w.RCName != o.RCName || len(w.Members) != len(o.Members) || len(w.Formerly) != len(o.Formerly) {
 		return false
 	}
 	for i := range w.Members {
@@ -391,6 +395,15 @@ type RebootConfig struct {
 // DefaultReboot is a config without [reboot].
 func DefaultReboot() RebootConfig { return RebootConfig{Auto: true, Day: "any", Time: "04:00"} }
 
+// RemoteControlConfig is the [remote_control] table: Prefix, the first part of every Remote
+// Control session's name on this machine ("" = the default, remotecontrol.DefaultPrefix:
+// the part of the dashboard's address that tells this machine apart, such as "example" for
+// tinyguy.example.com). Only the Settings page's Machine tab writes it (the root helper's
+// rc_prefix).
+type RemoteControlConfig struct {
+	Prefix string
+}
+
 // Upgrade is the [upgrade] table: channel ("release" or "main") and auto.
 type Upgrade struct {
 	Channel string
@@ -424,6 +437,9 @@ type Config struct {
 	Plugins PluginsConfig
 	// Reboot: [reboot], when the machine restarts by itself into a newer kernel.
 	Reboot RebootConfig
+	// RemoteControl: [remote_control], how Remote Control sessions are named
+	// (internal/remotecontrol).
+	RemoteControl RemoteControlConfig
 	// Upgrade: [upgrade] (the Python reads it with parse_upgrade where it needs it).
 	Upgrade Upgrade
 }

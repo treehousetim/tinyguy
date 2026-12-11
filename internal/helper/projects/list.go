@@ -461,6 +461,15 @@ func opCopies(h *helper.Helper, req helper.Request) (any, error) {
 		if err := errorCounts(h, u, out, order, facts); err != nil {
 			return nil, err
 		}
+		for _, n := range out.Keys() {
+			v, _ := out.Get(n)
+			if cp, ok := v.(*pyjson.Ordered); ok {
+				if rc, has := cp.Get("rc"); has && rc != "off" {
+					rcclone.RCNamesInto(h, u, l, c, out)
+					break
+				}
+			}
+		}
 	}
 	repos, known, err := rcclone.GhAccess(h, u)
 	if err != nil {

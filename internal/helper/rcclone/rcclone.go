@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -107,9 +108,6 @@ func IsActive(unit string) (bool, error) {
 	}
 	return r.Code == 0, nil
 }
-
-// tokenRE is a GitHub token: fine-grained (github_pat_) or classic (ghp_ and the others).
-var tokenRE = regexp.MustCompile(`^(github_pat_[A-Za-z0-9_]{20,255}|gh[pousr]_[A-Za-z0-9]{20,255})$`)
 
 func lastLine(text string, limit int) string {
 	lines := pystr.SplitLines(pystr.Strip(text), false)
@@ -280,9 +278,14 @@ func contains(xs []string, x string) bool {
 
 // opRCStatus is Remote Control of each copy and group on their list, or of the one called
 // name (remotecontrol.describe), read as them. A copy in a group carries the group's
-// name: the group's Claude is that copy's.
+// name: the group's Claude is that copy's. The session name is the running Claude's, else
+// the one it gets (remotecontrol.USync, which renames nothing here: copies does).
 func opRCStatus(h *helper.Helper, req helper.Request) (any, error) {
 	u, err := h.Active(req)
+	if err != nil {
+		return nil, err
+	}
+	c, err := h.Config()
 	if err != nil {
 		return nil, err
 	}
@@ -327,6 +330,13 @@ func opRCStatus(h *helper.Helper, req helper.Request) (any, error) {
 		}
 		facts = helper.DecodeDict(raw)
 	}
+	sync := map[string]*remotecontrol.SyncEntry{}
+	if len(names) > 0 {
+		if sync, err = RCSync(h, u, l, c, false); err != nil { // described without the name it gets
+			slog.Warn(fmt.Sprintf("Remote Control names for %s: %s", u.Unix, err))
+			sync = map[string]*remotecontrol.SyncEntry{}
+		}
+	}
 	now := Now()
 	out := pyjson.NewOrdered()
 	for _, n := range names {
@@ -334,16 +344,26 @@ func opRCStatus(h *helper.Helper, req helper.Request) (any, error) {
 		if f == nil {
 			f = map[string]any{}
 		}
+		var g *config.Workspace
+		if kinds[n] == "copy" {
+			g = l.WorkspaceOf(n)
+		}
+		want := ""
+		if g != nil {
+			if s := sync[g.Name]; s != nil {
+				want = s.Want
+			}
+		} else if s := sync[n]; s != nil {
+			want = s.Want
+		}
 		e := pyjson.NewOrdered("name", n, "kind", kinds[n])
-		d := Describe(u.Unix, n, f, now)
+		d := Describe(n, f, now, want)
 		for _, k := range d.Keys() {
 			v, _ := d.Get(k)
 			e.Set(k, v)
 		}
-		if kinds[n] == "copy" {
-			if g := l.WorkspaceOf(n); g != nil {
-				e.Set("group", g.Name)
-			}
+		if g != nil {
+			e.Set("group", g.Name)
 		}
 		out.Set(n, e)
 	}

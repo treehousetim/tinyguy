@@ -23,6 +23,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/pwd"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/refused"
+	"github.com/treehousetim/tinyguy/internal/remotecontrol"
 	"github.com/treehousetim/tinyguy/internal/testenv"
 	"github.com/treehousetim/tinyguy/internal/users"
 )
@@ -86,7 +87,20 @@ func setup(t *testing.T) *fx {
 		"pointer": map[string]any{"session_id": "cse_01W", "pid": 3}},
 		"api": map[string]any{"on": false}, "lib": map[string]any{"on": false}, "g": map[string]any{"on": true}}
 	person.RunAs = func(unix, fn string, args []any, timeout time.Duration) (json.RawMessage, error) {
-		if unix != "pat" || fn != "remotecontrol.u_facts" || args[0] != "/home/pat" {
+		if unix != "pat" || args[0] != "/home/pat" {
+			t.Fatalf("run as %s %s %v", unix, fn, args)
+		}
+		if fn == "remotecontrol.u_sync" { // the titles: "want-<name>" stands for each one
+			if args[2] != false {
+				t.Fatal("rc_status renames nothing")
+			}
+			out := map[string]any{}
+			for n := range args[1].(map[string]remotecontrol.SpecEntry) {
+				out[n] = map[string]any{"want": "want-" + n, "on": facts[n].(map[string]any)["on"]}
+			}
+			return json.Marshal(out)
+		}
+		if fn != "remotecontrol.u_facts" {
 			t.Fatalf("run as %s %s %v", unix, fn, args)
 		}
 		names := args[1].([]string)
@@ -187,8 +201,10 @@ func TestRCStatusOne(t *testing.T) {
 	g := f.do(helper.Request{"op": "rc_status", "login": "pat@example.com", "name": "g"})["sessions"].(map[string]any)["g"]
 	eq(t, g.(map[string]any)["state"], "offline")
 	lib := f.do(helper.Request{"op": "rc_status", "login": "pat@example.com", "name": "lib"})["sessions"].(map[string]any)["lib"]
-	eq(t, lib, map[string]any{"name": "lib", "kind": "copy", "on": false, "state": "off", "session_name": "tg-pat-lib",
-		"agent": "claude", "group": "g"})
+	eq(t, lib, map[string]any{"name": "lib", "kind": "copy", "on": false, "state": "off", "session_name": "want-g",
+		"agent": "claude", "group": "g"}, "a group member: its group's name")
+	api := f.do(helper.Request{"op": "rc_status", "login": "pat@example.com", "name": "api"})["sessions"].(map[string]any)["api"]
+	eq(t, api.(map[string]any)["session_name"], "want-api")
 }
 
 func TestRCStatusUnknownName(t *testing.T) {

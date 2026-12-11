@@ -159,12 +159,19 @@ func rcList(c *Ctx, params map[string]string, body map[string]any) (int, any, er
 		return 0, nil, err
 	}
 	sessions := asMap(r["sessions"])
-	// The helper's answer is decoded into a map, which keeps no order: by name.
-	names := make([]string, 0, len(sessions))
-	for n := range sessions {
-		names = append(names, n)
+	// In the helper's order (its copies, then its groups, as on the person's list): the
+	// answer's objects are *pyjson.Ordered. An answer without that order (a test's fake
+	// map): by name.
+	var names []string
+	if o, ok := r["sessions"].(*pyjson.Ordered); ok {
+		names = o.Keys()
+	} else {
+		names = make([]string, 0, len(sessions))
+		for n := range sessions {
+			names = append(names, n)
+		}
+		sort.Strings(names)
 	}
-	sort.Strings(names)
 	list := []any{}
 	for _, n := range names {
 		e := asMap(sessions[n])
@@ -224,7 +231,8 @@ func registerSites() {
 		Summary: "A copy's or group's Remote Control: on; state (connected: Claude runs with Remote Control and " +
 			"its screen changed in the last 5 minutes; idle: it runs and its screen hasn't changed for " +
 			"longer; offline: on, with no such Claude running; off); session_name, the name the Claude app " +
-			"shows; agent; started_at and last_activity (seconds since 1970); url, the session on claude.ai, " +
+			"shows (the running Claude's; with none running, the name its next start gets: the machine " +
+			"prefix, then the repository prefix and the copy's name, or the group prefix); agent; started_at and last_activity (seconds since 1970); url, the session on claude.ai, " +
 			"when Claude Code's files show it; group, for a copy in a group (the group's Claude is its Claude)",
 		Fn: rcGet})
 	MustAdd(Route{Method: "GET", Path: "/remote-control", Scope: "read", MCP: "list_remote_control",

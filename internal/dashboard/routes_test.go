@@ -709,10 +709,13 @@ func TestAChangeToTheListIsShownAtOnce(t *testing.T) {
 	if strings.Join(*asked, " ") != "alice@example.com bob@example.com alice@example.com" {
 		t.Fatal(*asked)
 	}
-	for _, op := range []string{"project_add", "project_remove", "group_create", "group_update", "group_remove"} {
+	for _, op := range []string{"project_add", "project_remove", "group_create", "group_update", "group_remove", "rc_names"} {
 		if !ListOps[op] {
 			t.Fatal(op)
 		}
+	}
+	if ListOps["rc_names_get"] { // test_rcnames_routes.py: reading the names changes nothing
+		t.Fatal("rc_names_get")
 	}
 }
 

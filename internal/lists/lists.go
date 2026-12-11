@@ -20,9 +20,10 @@
 //
 //	{"version": 1,
 //	 "copies": [{"name": "web", "repo": "Org/web", "branch": "", "label": "Web app",
-//	             "origin": "catalog", "added": 1765000000}],
+//	             "origin": "catalog", "added": 1765000000, "rc_name": "fix-login"}],
 //	 "groups": [{"name": "shop", "label": "Shop", "copies": ["web", "api"],
-//	             "catalog": "shop", "formerly": []}]}
+//	             "catalog": "shop", "formerly": [], "rc_name": "shop"}],
+//	 "repo_names": {"Org/web": "web"}}
 //
 // Names (config.NameRE) are unique among copies and groups together (both are folders in
 // ~/projects). A group holds one or more of the list's copies; a copy is in one group at
@@ -32,7 +33,11 @@
 // with Remove my copy): when, in Unix time. The copy stays on the list with its site
 // stopped until cleanup deletes it, once the grace period has passed (internal/cleanup),
 // or until its person selects Keep. Earlier releases read the file and leave the key out
-// when they write it, which keeps the copy.
+// when they write it, which keeps the copy. rc_name (a copy's or group's) and repo_names
+// (per repository, compared without regard to case): the parts of Remote Control session
+// names their person set (internal/remotecontrol), each at most config.RCPartMax characters
+// (config.RCPartOK); left out when they are the default. Earlier releases read the file and
+// leave them out when they write it.
 package lists
 
 import (
@@ -40,6 +45,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/treehousetim/tinyguy/internal/config"
@@ -90,12 +96,24 @@ type PersonalList struct {
 	Unix   string // the account whose list it is
 	Copies []config.Project
 	Groups []config.Workspace
+	// RepoNames: the repository prefixes of Remote Control session names, in the order
+	// they were set.
+	RepoNames []RepoName
 }
+
+// RepoName is one repository's prefix of Remote Control session names.
+type RepoName struct{ Repo, Prefix string }
 
 // Equal compares two lists (the Python's ==).
 func (l PersonalList) Equal(o PersonalList) bool {
-	if l.Unix != o.Unix || len(l.Copies) != len(o.Copies) || len(l.Groups) != len(o.Groups) {
+	if l.Unix != o.Unix || len(l.Copies) != len(o.Copies) || len(l.Groups) != len(o.Groups) ||
+		len(l.RepoNames) != len(o.RepoNames) {
 		return false
+	}
+	for i := range l.RepoNames {
+		if l.RepoNames[i] != o.RepoNames[i] {
+			return false
+		}
 	}
 	for i := range l.Copies {
 		if l.Copies[i] != o.Copies[i] {
@@ -237,7 +255,97 @@ func (l PersonalList) CopiesOf(repo string) []config.Project {
 }
 
 func (l PersonalList) clone() PersonalList {
-	return PersonalList{l.Unix, append([]config.Project(nil), l.Copies...), append([]config.Workspace(nil), l.Groups...)}
+	return PersonalList{l.Unix, append([]config.Project(nil), l.Copies...), append([]config.Workspace(nil), l.Groups...),
+		append([]RepoName(nil), l.RepoNames...)}
+}
+
+// RepoNameFor is the repository prefix set for repo (compared without regard to case); ""
+// for none.
+func (l PersonalList) RepoNameFor(repo string) string {
+	for _, x := range l.RepoNames {
+		if strings.EqualFold(x.Repo, repo) {
+			return x.Prefix
+		}
+	}
+	return ""
+}
+
+// WithRepoName is the list with repo's prefix set to value (whitespace runs made one
+// space); "" removes it. An Error when repo isn't a repository or value isn't a name part.
+func (l PersonalList) WithRepoName(repo string, value any) (PersonalList, error) {
+	if !config.RepoRE.MatchString(repo) {
+		return l, errorf("%s isn't a repository (owner/name)", pystr.Repr(repo))
+	}
+	v, err := rcPart(value)
+	if err != nil {
+		return l, err
+	}
+	out := l.clone()
+	out.RepoNames = out.RepoNames[:0]
+	for _, x := range l.RepoNames {
+		if !strings.EqualFold(x.Repo, repo) {
+			out.RepoNames = append(out.RepoNames, x)
+		}
+	}
+	if v != "" {
+		out.RepoNames = append(out.RepoNames, RepoName{repo, v})
+	}
+	return out, nil
+}
+
+// WithRCName is the list with the copy's or group's name rc_name set to value (whitespace
+// runs made one space; "" = the default). ErrNoCopy when there is no copy or group called
+// name; an Error when value isn't a name part.
+func (l PersonalList) WithRCName(name string, value any) (PersonalList, error) {
+	v, err := rcPart(value)
+	if err != nil {
+		return l, err
+	}
+	out := l.clone()
+	if l.Group(name) != nil {
+		for i := range out.Groups {
+			if out.Groups[i].Name == name {
+				out.Groups[i].RCName = v
+			}
+		}
+		return out, nil
+	}
+	if _, err := l.Copy(name); err != nil {
+		return l, err
+	}
+	for i := range out.Copies {
+		if out.Copies[i].Name == name {
+			out.Copies[i].RCName = v
+		}
+	}
+	// A group's members are the copies themselves: keep them the same.
+	for i := range out.Groups {
+		ms := append([]config.Project(nil), out.Groups[i].Members...)
+		for j := range ms {
+			if ms[j].Name == name {
+				ms[j].RCName = v
+			}
+		}
+		out.Groups[i].Members = ms
+	}
+	return out, nil
+}
+
+// rcPart is a part of a Remote Control session's name, whitespace runs made one space and
+// the ends trimmed. An Error unless config.RCPartOK.
+func rcPart(value any) (string, error) {
+	if !config.RCPartOK(value) {
+		return "", errorf("a Remote Control name part is one line of up to %d characters", config.RCPartMax)
+	}
+	return strings.Join(strings.Fields(value.(string)), " "), nil
+}
+
+// rcName is an entry's rc_name when it is one, else "".
+func rcName(x map[string]any) string {
+	if v, ok := x["rc_name"].(string); ok && config.RCPartOK(v) {
+		return v
+	}
+	return ""
 }
 
 // WithCopy is the list with p added at the end.
@@ -333,6 +441,7 @@ type copyJSON struct {
 	Origin    string `json:"origin"`
 	Added     int64  `json:"added"`
 	RemovedAt int64  `json:"removed_at,omitempty"`
+	RCName    string `json:"rc_name,omitempty"`
 }
 
 type groupJSON struct {
@@ -341,14 +450,15 @@ type groupJSON struct {
 	Copies   []string `json:"copies"`
 	Catalog  string   `json:"catalog"`
 	Formerly []string `json:"formerly"`
+	RCName   string   `json:"rc_name,omitempty"`
 }
 
 // Dict is the list file's content and the helper's `my_list` answer ("account" too):
-// {"version", "account", "copies", "groups"}.
+// {"version", "account", "copies", "groups", "repo_names"?}.
 func (l PersonalList) Dict() *pyjson.Ordered {
 	copies := make([]copyJSON, 0, len(l.Copies))
 	for _, p := range l.Copies {
-		copies = append(copies, copyJSON{p.Name, p.Repo, p.Branch, p.Label, p.Origin, p.Added, p.RemovedAt})
+		copies = append(copies, copyJSON{p.Name, p.Repo, p.Branch, p.Label, p.Origin, p.Added, p.RemovedAt, p.RCName})
 	}
 	groups := make([]groupJSON, 0, len(l.Groups))
 	for _, w := range l.Groups {
@@ -357,9 +467,18 @@ func (l PersonalList) Dict() *pyjson.Ordered {
 			names = append(names, m.Name)
 		}
 		formerly := append([]string{}, w.Formerly...)
-		groups = append(groups, groupJSON{w.Name, w.Label, names, w.Catalog, formerly})
+		groups = append(groups, groupJSON{w.Name, w.Label, names, w.Catalog, formerly, w.RCName})
 	}
-	return pyjson.NewOrdered("version", Version, "account", l.Unix, "copies", copies, "groups", groups)
+	out := pyjson.NewOrdered("version", Version, "account", l.Unix, "copies", copies, "groups", groups)
+	if len(l.RepoNames) > 0 {
+		// A Python dict: a repository spelled twice keeps its first place and last value.
+		rn := pyjson.NewOrdered()
+		for _, x := range l.RepoNames {
+			rn.Set(x.Repo, x.Prefix)
+		}
+		out.Set("repo_names", rn)
+	}
+	return out
 }
 
 func when(v any) int64 {
@@ -387,7 +506,7 @@ func copyFrom(x map[string]any) config.Project {
 	name := pystr.Str(x["name"])
 	return config.Project{Name: name, Repo: pystr.Str(getOr(x, "repo", "")), Label: strOr(x["label"], name),
 		Branch: strOr(x["branch"], ""), Origin: pystr.Str(getOr(x, "origin", "")), Added: when(getOr(x, "added", 0.0)),
-		RemovedAt: when(getOr(x, "removed_at", 0.0))}
+		RemovedAt: when(getOr(x, "removed_at", 0.0)), RCName: rcName(x)}
 }
 
 func getOr(m map[string]any, k string, def any) any {
@@ -408,7 +527,7 @@ func groupFrom(x map[string]any, members []config.Project) config.Workspace {
 		}
 	}
 	return config.Workspace{Name: name, Label: strOr(x["label"], name), Members: members, Formerly: formerly,
-		Catalog: strOr(x["catalog"], "")}
+		Catalog: strOr(x["catalog"], ""), RCName: rcName(x)}
 }
 
 // FromDict reads Dict's answer back (the dashboard reads the helper's `my_list` with it).
@@ -450,7 +569,17 @@ func FromDict(d map[string]any, unix string) PersonalList {
 	if unix == "" {
 		unix = pystr.Str(getOr(d, "account", ""))
 	}
-	return PersonalList{unix, copies, groups}
+	// The answer's repo_names, as decoded here, has lost its order: sorted, for the same
+	// list each time.
+	var repoNames []RepoName
+	if rn, ok := d["repo_names"].(map[string]any); ok {
+		for _, r := range sortedKeys(rn) {
+			if v, ok := rn[r].(string); ok && v != "" && config.RepoRE.MatchString(r) && config.RCPartOK(v) {
+				repoNames = append(repoNames, RepoName{r, v})
+			}
+		}
+	}
+	return PersonalList{unix, copies, groups, repoNames}
 }
 
 // Distinct is each repository once, compared without regard to case (the first spelling
@@ -543,6 +672,29 @@ func Parse(text, unix string) (PersonalList, error) {
 	if !valid {
 		return PersonalList{}, errorf("copies and groups must be lists of {name, ...}")
 	}
+	for _, xv := range append(append([]any{}, rawCopies...), rawGroups...) {
+		x := xv.(map[string]any)
+		if v, ok := x["rc_name"]; ok && !config.RCPartOK(v) {
+			return PersonalList{}, errorf("%s: rc_name must be one line of up to %d characters", x["name"], config.RCPartMax)
+		}
+	}
+	rawNames, ok := getOr(d, "repo_names", map[string]any{}).(map[string]any)
+	if !ok {
+		return PersonalList{}, errorf("repo_names must be a table of repository: name part")
+	}
+	var repoNames []RepoName
+	for _, r := range objectKeys(text, "repo_names", rawNames) {
+		v := rawNames[r]
+		if !config.RepoRE.MatchString(r) {
+			return PersonalList{}, errorf("repo_names: %s isn't a repository (owner/name)", pystr.Repr(r))
+		}
+		if !config.RCPartOK(v) {
+			return PersonalList{}, errorf("repo_names: %s: must be one line of up to %d characters", r, config.RCPartMax)
+		}
+		if v != "" {
+			repoNames = append(repoNames, RepoName{r, v.(string)})
+		}
+	}
 	var copies []config.Project
 	for _, x := range rawCopies {
 		copies = append(copies, copyFrom(x.(map[string]any)))
@@ -574,7 +726,7 @@ func Parse(text, unix string) (PersonalList, error) {
 		}
 		groups = append(groups, groupFrom(x, members))
 	}
-	l := PersonalList{unix, copies, groups}
+	l := PersonalList{unix, copies, groups, repoNames}
 	if err := Check(l); err != nil {
 		return PersonalList{}, err
 	}
@@ -587,4 +739,64 @@ func Dumps(l PersonalList) string {
 	d.Delete("account")
 	b := pyjson.MustDumps(d, pyjson.Options{Indent: 1})
 	return string(b) + "\n"
+}
+
+func sortedKeys(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// objectKeys is the keys of the top-level object's member field in text, in the file's
+// order (a Python dict keeps it; a key given twice keeps its first place), from m's keys;
+// sorted when the text can't be walked.
+func objectKeys(text, field string, m map[string]any) []string {
+	if len(m) == 0 {
+		return nil
+	}
+	dec := json.NewDecoder(strings.NewReader(text))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return sortedKeys(m)
+	}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return sortedKeys(m)
+		}
+		if k, _ := t.(string); k != field {
+			var skip json.RawMessage
+			if dec.Decode(&skip) != nil {
+				return sortedKeys(m)
+			}
+			continue
+		}
+		if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+			return sortedKeys(m)
+		}
+		var out []string
+		seen := map[string]bool{}
+		for dec.More() {
+			t, err := dec.Token()
+			if err != nil {
+				return sortedKeys(m)
+			}
+			k, _ := t.(string)
+			var skip json.RawMessage
+			if dec.Decode(&skip) != nil {
+				return sortedKeys(m)
+			}
+			if !seen[k] {
+				seen[k] = true
+				out = append(out, k)
+			}
+		}
+		if len(out) == len(m) {
+			return out
+		}
+		return sortedKeys(m)
+	}
+	return sortedKeys(m)
 }

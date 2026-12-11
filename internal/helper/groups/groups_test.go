@@ -175,3 +175,24 @@ func TestGroupRules(t *testing.T) {
 	f.must(helper.Request{"op": "group_remove", "login": "pat@example.com", "name": "group"})
 	eq(t, f.must(create("Two", "web", "api"))["name"], "two-2")
 }
+
+// test_rcnames_ops.py GroupUpdate.test_keeps_rc_name: editing a group keeps the
+// name part its person chose for its Remote Control session.
+func TestGroupUpdateKeepsRCName(t *testing.T) {
+	f := setup(t)
+	f.must(helper.Request{"op": "group_create", "login": "pat@example.com", "label": "Shop", "projects": []any{"web", "web-x"}})
+	l, err := f.list("pat").WithRCName("shop", "Store")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lists.Save(l, f.h.ListsDir); err != nil {
+		t.Fatal(err)
+	}
+	f.must(helper.Request{"op": "group_update", "login": "pat@example.com", "name": "shop", "label": "Shop 2", "add": "api"})
+	w := f.list("pat").Groups[0]
+	var ms []string
+	for _, m := range w.Members {
+		ms = append(ms, m.Name)
+	}
+	eq(t, []any{w.Label, w.RCName, ms}, []any{"Shop 2", "Store", []string{"web", "web-x", "api"}})
+}

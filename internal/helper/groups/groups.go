@@ -278,7 +278,7 @@ func opGroupUpdate(h *helper.Helper, req helper.Request) (any, error) {
 			if err != nil {
 				return l, err
 			}
-			others := lists.PersonalList{Unix: u.Unix, Copies: l.Copies, Groups: l.WithoutGroup(w.Name).Groups}
+			others := l.WithoutGroup(w.Name)
 			if n := lists.FreeName(others, slug, disk); n != w.Name {
 				var f []string
 				for _, x := range append([]string{w.Name}, formerly...) {
@@ -324,7 +324,7 @@ func opGroupUpdate(h *helper.Helper, req helper.Request) (any, error) {
 		if err != nil {
 			return l, err
 		}
-		return l.WithGroup(config.Workspace{Name: name, Label: label, Members: ms, Formerly: formerly, Catalog: w.Catalog}, w.Name)
+		return l.WithGroup(config.Workspace{Name: name, Label: label, Members: ms, Formerly: formerly, Catalog: w.Catalog, RCName: w.RCName}, w.Name)
 	})
 	if err != nil {
 		return nil, err

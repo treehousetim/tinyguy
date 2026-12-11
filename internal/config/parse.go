@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/treehousetim/tinyguy/internal/dnsprovider"
 	"github.com/treehousetim/tinyguy/internal/pystr"
@@ -384,6 +385,49 @@ func RebootTOML(r RebootConfig) string {
 		auto = "true"
 	}
 	return fmt.Sprintf("auto = %s\nday = \"%s\"\ntime = \"%s\"\n", auto, r.Day, r.Time)
+}
+
+// RCPartMax is the longest part of a Remote Control session's name that may be set.
+const RCPartMax = 40
+
+// RCPartOK: a part of a Remote Control session's name is one line of up to RCPartMax
+// characters, no control characters ("" = the default).
+func RCPartOK(value any) bool {
+	s, ok := value.(string)
+	if !ok || !utf8.ValidString(s) || utf8.RuneCountInString(s) > RCPartMax {
+		return false
+	}
+	for _, r := range s {
+		if r < 32 || (r >= 127 && r < 160) {
+			return false
+		}
+	}
+	return true
+}
+
+// ParseRemoteControl reads [remote_control]: prefix (a string of up to RCPartMax
+// characters), whitespace runs made one space and the ends trimmed.
+func ParseRemoteControl(raw any) (RemoteControlConfig, error) {
+	if raw == nil {
+		return RemoteControlConfig{}, nil
+	}
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return RemoteControlConfig{}, Errorf("remote_control must be a table: [remote_control]")
+	}
+	if unknown := unknownKeys(m, []string{"prefix"}); len(unknown) > 0 {
+		return RemoteControlConfig{}, Errorf("[remote_control]: unknown key(s) %s (known: prefix)", strings.Join(unknown, ", "))
+	}
+	prefix := get(m, "prefix", "")
+	if !RCPartOK(prefix) {
+		return RemoteControlConfig{}, Errorf("[remote_control] prefix must be one line of up to %d characters", RCPartMax)
+	}
+	return RemoteControlConfig{strings.Join(strings.Fields(prefix.(string)), " ")}, nil
+}
+
+// RemoteControlTOML is the [remote_control] table's lines for r.
+func RemoteControlTOML(r RemoteControlConfig) string {
+	return "prefix = " + TOMLString(r.Prefix) + "\n"
 }
 
 // ParseUpgrade reads [upgrade]: channel ("release" or "main") and auto (true or false).
@@ -790,6 +834,10 @@ func Parse(raw map[string]any, catalog, catalogGroups []map[string]any) (*Config
 	if err != nil {
 		return nil, err
 	}
+	rc, err := ParseRemoteControl(raw["remote_control"])
+	if err != nil {
+		return nil, err
+	}
 	if entries == nil {
 		entries = []CatalogEntry{}
 	}
@@ -797,5 +845,5 @@ func Parse(raw map[string]any, catalog, catalogGroups []map[string]any) (*Config
 		groups = []CatalogGroup{}
 	}
 	return &Config{Domain: domain, Catalog: entries, CatalogGroups: groups, DashboardHost: dash, AdminAccount: admin,
-		MailDomain: mail, DNS: dns, Agents: agents, Plugins: plugins, Reboot: reboot, Upgrade: up}, nil
+		MailDomain: mail, DNS: dns, Agents: agents, Plugins: plugins, Reboot: reboot, RemoteControl: rc, Upgrade: up}, nil
 }
