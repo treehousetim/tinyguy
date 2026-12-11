@@ -45,6 +45,7 @@ type world struct {
 	audits  []string
 	cmds    [][]string
 	asUser  [][]string
+	limits  []string // "set <account>" / "drop <account>": the memory limits' fakes
 	answers func(args []string) person.Result
 }
 
@@ -110,6 +111,14 @@ func newWorld(t *testing.T, dryRun bool, conf string, people ...*users.User) *wo
 		return json.RawMessage("null"), nil
 	}
 	t.Cleanup(func() { person.AsUser, Run, person.RunAs, chmod = oldAsUser, oldRun, oldRunAs, oldChmod })
+	set(t, &personLimits, func(h *helper.Helper, unix string) error {
+		w.limits = append(w.limits, "set "+unix)
+		return nil
+	})
+	set(t, &dropLimits, func(h *helper.Helper, unix string) (bool, error) {
+		w.limits = append(w.limits, "drop "+unix)
+		return true, nil
+	})
 	return w
 }
 
@@ -493,6 +502,9 @@ func TestWelcomeMakesTheAccount(t *testing.T) {
 	if reg, _ := users.Load(w.h.RegistryPath); reg.ByLogin("pat@example.com").Status != "active" {
 		t.Fatal("activated and saved")
 	}
+	if !reflect.DeepEqual(w.limits, []string{"set pat"}) {
+		t.Fatal("memory limits", w.limits)
+	}
 }
 
 func TestWelcomeRefusesAccountsItDidntMake(t *testing.T) {
@@ -624,6 +636,9 @@ func TestRevokeStopsWhatTheyRun(t *testing.T) {
 	}
 	if reg, _ := users.Load(w.h.RegistryPath); reg.ByLogin("pat@example.com").Status != "revoked" {
 		t.Fatal("saved")
+	}
+	if !reflect.DeepEqual(w.limits, []string{"drop pat"}) {
+		t.Fatal("memory limits", w.limits)
 	}
 	joined := strings.Join(w.audits, "\n")
 	for _, a := range []string{"ssh-key remove account=pat SHA256:aaa SHA256:bbb (revoked) by=revoke",

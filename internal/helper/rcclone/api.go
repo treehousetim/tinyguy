@@ -210,7 +210,8 @@ func StartClone(h *helper.Helper, u *users.User, p config.Project, needGH bool) 
 		{"XDG_RUNTIME_DIR", fmt.Sprintf("/run/user/%d", pw.UID)},
 		{"DBUS_SESSION_BUS_ADDRESS", fmt.Sprintf("unix:path=/run/user/%d/bus", pw.UID)}}
 	cmd := []string{"systemd-run", "--quiet", "--collect", "--unit=" + unit, fmt.Sprintf("--uid=%d", pw.UID),
-		fmt.Sprintf("--gid=%d", pw.GID), "--working-directory=" + home, "--property=RuntimeMaxSec=3600"}
+		fmt.Sprintf("--gid=%d", pw.GID), fmt.Sprintf("--slice=user-%d.slice", pw.UID), // inside their memory limits ([limits])
+		"--working-directory=" + home, "--property=RuntimeMaxSec=3600"}
 	for _, kv := range env {
 		cmd = append(cmd, "--setenv="+kv[0]+"="+kv[1])
 	}

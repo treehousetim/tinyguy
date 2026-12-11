@@ -42,8 +42,8 @@ func CatalogGroupTOML(g CatalogGroup) string {
 }
 
 // ------------------------------------------------------------------ rewriting one table
-// The root helper changes [dns], [upgrade], [agents], [plugins], [reboot] and
-// [remote_control] in /etc/tinyguy/config.toml (the Settings page's DNS, Upgrades, Agents, Plugins and Machine
+// The root helper changes [dns], [upgrade], [agents], [plugins], [reboot],
+// [remote_control] and [limits] in /etc/tinyguy/config.toml (the Settings page's DNS, Upgrades, Agents, Plugins and Machine
 // tabs). Everything else in the file stays as it was written, comments included.
 
 // The Python's patterns end in $, which also matches before a line's final "\n"; the

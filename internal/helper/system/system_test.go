@@ -22,6 +22,12 @@ func TestMain(m *testing.M) {
 	done := testenv.Isolate()
 	upgrade.StatePath = filepath.Join(testenv.Root, "upgrade.json")
 	reboot.TellAdmins = func(*reboot.Machine, string, string) string { return "mail isn't set up: no email sent" }
+	// 16 GiB of memory; no drop-ins or cgroups of the machine's own
+	MemInfo = filepath.Join(testenv.Root, "meminfo")
+	os.WriteFile(MemInfo, []byte("MemTotal:       16777216 kB\nMemFree:         1000 kB\n"), 0o644)
+	SystemdDir = filepath.Join(testenv.Root, "systemd")
+	CgroupUserSlice = filepath.Join(testenv.Root, "user.slice")
+	systemctl = func(args ...string) error { panic("systemctl in a test without its fake") }
 	code := m.Run()
 	done()
 	os.Exit(code)
@@ -179,7 +185,12 @@ func TestSystemGet(t *testing.T) {
 		t.Fatal(err)
 	}
 	if pyjson.String(r) != pyjson.String(pyjson.NewOrdered("ok", true, "domain", "example.com", "dashboard", "tinyguy.example.com",
-		"tailnet", "", "config", path, "remote_control", pyjson.NewOrdered("prefix", "", "default", "example"))) {
+		"tailnet", "", "config", path, "remote_control", pyjson.NewOrdered("prefix", "", "default", "example"),
+		"limits", pyjson.NewOrdered("memory_high", "", "memory_max", "", "memory_swap_max", "",
+			"defaults", pyjson.NewOrdered("memory_high", "50%", "memory_max", "65%", "memory_swap_max", "25%"),
+			"effective", pyjson.NewOrdered("memory_high", 8589934592, "memory_max", 11166285824, "memory_swap_max", 4294967296),
+			"default_bytes", pyjson.NewOrdered("memory_high", 8589934592, "memory_max", 11166285824, "memory_swap_max", 4294967296),
+			"ram_total", 17179869184, "people", []any{}))) {
 		t.Fatal(pyjson.String(r))
 	}
 }

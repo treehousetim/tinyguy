@@ -664,7 +664,7 @@ func TestCloneRunsAsItsOwnJobAsThePerson(t *testing.T) {
 	f.add("")
 	home := filepath.Join(f.root, "home-pat")
 	cmd := f.clone("web")
-	if !slices.Contains(cmd, "--uid=1002") || !slices.Contains(cmd, "--unit=tinyguy-clone-pat_web.service") {
+	if !slices.Contains(cmd, "--uid=1002") || !slices.Contains(cmd, "--slice=user-1002.slice") || !slices.Contains(cmd, "--unit=tinyguy-clone-pat_web.service") {
 		t.Fatal(cmd)
 	}
 	eq(t, cmd[len(cmd)-4:], []string{"example-org/web", "web", "", ""}) // repo, name, branch, reference

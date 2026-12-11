@@ -603,7 +603,7 @@ func TestChecksRunStartsTheSiteThenAJobAsThePerson(t *testing.T) {
 		t.Fatal(c.served)
 	}
 	job := c.job()
-	if !slices.Contains(job, "--unit=tinyguy-checks-pat_web.service") || !slices.Contains(job, "--uid=1002") {
+	if !slices.Contains(job, "--unit=tinyguy-checks-pat_web.service") || !slices.Contains(job, "--uid=1002") || !slices.Contains(job, "--slice=user-1002.slice") {
 		t.Fatal(job)
 	}
 	if !slices.Contains(job, "--property=RuntimeMaxSec="+itoa(900+1800+serve.SiteWait+600)) {

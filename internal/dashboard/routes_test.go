@@ -1109,6 +1109,19 @@ func TestDNSRoutesMapToHelperOps(t *testing.T) {
 	}
 }
 
+func TestLimitsPost(t *testing.T) {
+	s, _ := dashServer(t)
+	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return helperclient.Answer{"ok": true} })
+	postJSON(s, "/api/admin/limits", admin, map[string]any{"memory_high": "40%", "memory_max": "8G", "role": "member"})
+	if len(*seen) != 1 || pyjson.String((*seen)[0]) != `{"actor": "alice@example.com", "memory_high": "40%", "memory_max": "8G", `+
+		`"memory_swap_max": null, "op": "limits_settings", "role": "admin"}` {
+		t.Fatal(*seen)
+	}
+	if PathAllowed("member", "/api/admin/limits") {
+		t.Fatal("admins only")
+	}
+}
+
 // ------------------------------------------------ tests/test_reboot.py RouteTests
 
 func TestRebootPosts(t *testing.T) {

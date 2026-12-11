@@ -25,6 +25,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/helper/secrets"
 	"github.com/treehousetim/tinyguy/internal/helper/sites"
 	"github.com/treehousetim/tinyguy/internal/helper/sshapi"
+	"github.com/treehousetim/tinyguy/internal/helper/system"
 	"github.com/treehousetim/tinyguy/internal/mail"
 	"github.com/treehousetim/tinyguy/internal/person"
 	"github.com/treehousetim/tinyguy/internal/pwd"
@@ -100,6 +101,10 @@ var (
 	saveTokens = secrets.SaveTokens
 	writeValue = secrets.WriteValue
 	relink     = secrets.Relink
+
+	// the memory limits of a person's slice (internal/helper/system)
+	personLimits = system.ApplyPersonLimits
+	dropLimits   = system.RemovePersonLimits
 
 	sshSync         = sshapi.SSHSync
 	forgetKeys      = forgetSSHKeys
@@ -438,6 +443,10 @@ func opWelcome(h *helper.Helper, req helper.Request) (any, error) {
 		}
 		if !(1001 <= entry.UID && entry.UID <= 1299) {
 			return nil, helper.Refusedf("account %s got uid %d, outside the web terminal range (1001-1299)", u.Unix, entry.UID)
+		}
+		// before Docker and the terminal start, so everything of theirs runs inside the limits
+		if err := personLimits(h, u.Unix); err != nil {
+			return nil, err
 		}
 		notes, err := ensurePersonAgents(h, u, c)
 		if err != nil {
@@ -928,6 +937,10 @@ func StopPerson(h *helper.Helper, u *users.User) ([]string, error) {
 		if len(problems) == before {
 			done = append(done, "account locked; terminal, clone and check jobs, user services and processes stopped")
 		}
+		step("memory limits", func() error {
+			_, err := dropLimits(h, u.Unix)
+			return err
+		})
 	}
 	if len(problems) > 0 {
 		return done, &StopError{Problems: problems}

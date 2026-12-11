@@ -838,6 +838,10 @@ func Parse(raw map[string]any, catalog, catalogGroups []map[string]any) (*Config
 	if err != nil {
 		return nil, err
 	}
+	limits, err := ParseLimits(raw["limits"])
+	if err != nil {
+		return nil, err
+	}
 	if entries == nil {
 		entries = []CatalogEntry{}
 	}
@@ -845,5 +849,5 @@ func Parse(raw map[string]any, catalog, catalogGroups []map[string]any) (*Config
 		groups = []CatalogGroup{}
 	}
 	return &Config{Domain: domain, Catalog: entries, CatalogGroups: groups, DashboardHost: dash, AdminAccount: admin,
-		MailDomain: mail, DNS: dns, Agents: agents, Plugins: plugins, Reboot: reboot, RemoteControl: rc, Upgrade: up}, nil
+		MailDomain: mail, DNS: dns, Agents: agents, Plugins: plugins, Reboot: reboot, RemoteControl: rc, Limits: limits, Upgrade: up}, nil
 }

@@ -237,6 +237,24 @@
         <div class="msg" id="m-rc-prefix-save" hidden></div>
       </form>
 
+      <h3 id="memory">Memory per person</h3>
+      <p class="muted">Each person's processes, their Docker containers included, share these limits. Past the
+        slow-down point, that person's processes run slower while the kernel reclaims their memory. At the hard limit,
+        the kernel stops some of that person's processes, and nobody else's. The swap limit is the most swap one
+        person's processes may use. Each value is a percentage of this machine's memory or a size such as
+        <code>8G</code>; empty means the default shown in the field. Saving applies the limits to everyone at once.</p>
+      <form class="form sys-settings" id="f-limits" autocomplete="off">
+        <div class="form row">
+          <label>Slow-down point <input type="text" id="lim-memory_high" maxlength="16" spellcheck="false"></label>
+          <label>Hard limit <input type="text" id="lim-memory_max" maxlength="16" spellcheck="false"></label>
+          <label>Swap limit <input type="text" id="lim-memory_swap_max" maxlength="16" spellcheck="false"></label>
+        </div>
+        <p class="muted dns-help" id="lim-help"></p>
+        <dl class="facts" id="lim-use" hidden></dl>
+        <div class="dns-actions"><button type="button" class="primary" id="b-limits-save">Save</button></div>
+        <div class="msg" id="m-limits-save" hidden></div>
+      </form>
+
       <h3>Kernel and restarts</h3>
       <dl class="facts" id="reboot-facts"><dt>Loading…</dt><dd></dd></dl>
       <div class="msg" id="m-reboot" hidden></div>

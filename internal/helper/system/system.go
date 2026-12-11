@@ -438,6 +438,11 @@ func opSystemGet(h *helper.Helper, req helper.Request) (any, error) {
 	if !h.DryRun {
 		tailnet = tailnetName()
 	}
+	limits, err := limitsInfo(h, c)
+	if err != nil {
+		return nil, err
+	}
 	return helper.Ok("domain", c.Domain, "dashboard", c.DashboardFQDN(), "tailnet", tailnet, "config", h.ConfigPath(),
-		"remote_control", pyjson.NewOrdered("prefix", c.RemoteControl.Prefix, "default", remotecontrol.DefaultPrefix(c.DashboardFQDN()))), nil
+		"remote_control", pyjson.NewOrdered("prefix", c.RemoteControl.Prefix, "default", remotecontrol.DefaultPrefix(c.DashboardFQDN())),
+		"limits", limits), nil
 }

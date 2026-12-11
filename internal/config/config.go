@@ -440,6 +440,8 @@ type Config struct {
 	// RemoteControl: [remote_control], how Remote Control sessions are named
 	// (internal/remotecontrol).
 	RemoteControl RemoteControlConfig
+	// Limits: [limits], the memory each person's processes may use (internal/helper/system).
+	Limits LimitsConfig
 	// Upgrade: [upgrade] (the Python reads it with parse_upgrade where it needs it).
 	Upgrade Upgrade
 }

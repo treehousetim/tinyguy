@@ -171,7 +171,8 @@ func opChecksRun(h *helper.Helper, req helper.Request) (any, error) {
 		{"DOCKER_HOST", fmt.Sprintf("unix:///run/user/%d/docker.sock", pw.UID)},
 		{"TINYGUY_REPO", config.RepoRoot}}
 	cmd := []string{"systemd-run", "--quiet", "--collect", "--unit=" + unit, fmt.Sprintf("--uid=%d", pw.UID), fmt.Sprintf("--gid=%d", pw.GID),
-		"--working-directory=" + home, "--property=RuntimeMaxSec=" + limit}
+		// in the person's slice, inside their memory limits ([limits])
+		fmt.Sprintf("--slice=user-%d.slice", pw.UID), "--working-directory=" + home, "--property=RuntimeMaxSec=" + limit}
 	for _, kv := range env {
 		cmd = append(cmd, "--setenv="+kv[0]+"="+kv[1])
 	}

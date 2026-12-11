@@ -442,6 +442,10 @@ Every change is logged with who made it: `journalctl -t tinyguy-users`.
 - Docker: members are not in the `docker` group, because membership in it is equivalent
   to root. Each person gets their own rootless Docker when their account is created;
   `dev users docker <login>` sets it up again or repairs it.
+- Memory: each person's processes, their rootless Docker's containers included, share one
+  limit (Settings → Machine → Memory per person; `[limits]` in the README's Machine config).
+  Past the slow-down point their processes are slowed; at the hard limit the kernel stops
+  processes of that person only. CPU and disk aren't limited per person.
 - Each person's copies are separate clones in their own `~/projects`; copies do not share
   git history.
 

@@ -202,6 +202,12 @@ protections assume that, and are these:
   is kept in the dashboard), and the helper writes it to a new file in that folder and
   renames it over the old one only when all of it has arrived. One upload runs at a time.
 - **Caddy's admin interface** is a Unix socket only root can open.
+- **Memory per person.** Each person's account runs in its own systemd slice with a memory
+  limit, a slow-down point and a swap limit (`[limits]`; README, Machine config), so one
+  person's processes can't take the memory and swap the rest of the machine needs. The
+  limits are set by the root helper only (`limits_settings`, refused for anyone who isn't an
+  admin, recorded in its audit log), written as root-owned drop-ins (644) through a
+  temporary file and a rename, never through a symbolic link.
 - **Restarts: admins only.** Reboot now, canceling a restart and the `[reboot]` schedule are
   the root helper's `reboot_*` operations, refused for anyone who isn't an admin, run one at
   a time, and recorded in its audit log, as is every restart the schedule starts and every

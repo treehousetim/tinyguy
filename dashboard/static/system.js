@@ -99,6 +99,7 @@ let tgAddSystemTab = null;
     ]);
     $("#machine-config").textContent = m.config;
     showRcPrefix(m.remote_control);
+    showLimits(m.limits);
   }
 
   // Remote Control names: the machine prefix ([remote_control] prefix); empty is the default.
@@ -118,6 +119,47 @@ let tgAddSystemTab = null;
     showRcPrefix({ prefix: r.prefix, default: r.default });
     say($("#m-rc-prefix-save"), r.effective ? `Saved: Remote Control names start with ${r.effective}.`
       : "Saved: Remote Control names start with the repository or the group.", "ok");
+  });
+
+  // Memory per person ([limits]): each value a percentage of the machine's memory or a size;
+  // empty is the default.
+  const limitKeys = ["memory_high", "memory_max", "memory_swap_max"];
+  const fmtBytes = (n) => {
+    const g = n / 2 ** 30;
+    return g >= 1 ? `${Math.round(g * 10) / 10}G` : `${Math.round(n / 2 ** 20)}M`;
+  };
+  let limits = null;
+  function showLimits(l) {
+    if (!l) return;
+    limits = l;
+    for (const k of limitKeys) {
+      const input = $(`#lim-${k}`);
+      input.value = l[k] || "";
+      input.placeholder = l.default_bytes && l.default_bytes[k]
+        ? `${l.defaults[k]} (${fmtBytes(l.default_bytes[k])})` : l.defaults[k];
+    }
+    const e = l.effective || {};
+    $("#lim-help").textContent = l.ram_total
+      ? `This machine has ${fmtBytes(l.ram_total)} of memory. Each person: slowed past ${fmtBytes(e.memory_high)}, ` +
+        `stopped at ${fmtBytes(e.memory_max)}, up to ${fmtBytes(e.memory_swap_max)} of swap.`
+      : "This machine's memory size couldn't be read.";
+    const people = l.people || [];
+    const use = $("#lim-use");
+    use.hidden = !people.length;
+    facts(use, people.map((p) => [p.login, p.memory_current == null
+      ? el("span", { class: "muted", text: "nothing running" })
+      : `${fmtBytes(p.memory_current)} in use`]));
+  }
+  $("#b-limits-save").addEventListener("click", async (e) => {
+    const body = {};
+    for (const k of limitKeys) body[k] = $(`#lim-${k}`).value.trim();
+    busy(e.target, true, "Saving…");
+    const r = await api("/api/admin/limits", body);
+    busy(e.target, false);
+    if (!r.ok) { say($("#m-limits-save"), r.error, "bad"); return; }
+    if (limits) showLimits({ ...limits, ...r.limits, effective: r.effective });
+    if (r.error) { say($("#m-limits-save"), r.error, "bad"); return; }
+    say($("#m-limits-save"), `Saved: applied to ${r.accounts} ${r.accounts === 1 ? "account" : "accounts"}.`, "ok");
   });
 
   // ---------------------------------------------------------------- Upgrades

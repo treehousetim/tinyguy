@@ -164,7 +164,12 @@ func posts() map[string]postMake {
 		"/api/admin/reboot/settings": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "reboot_settings", "auto", bnil(b, "auto"), "day", bnil(b, "day"), "time", bnil(b, "time"))
 		},
-		"/api/admin/rc-prefix":  admin("rc_prefix", "prefix"),
+		"/api/admin/rc-prefix": admin("rc_prefix", "prefix"),
+		// Memory per person: each value a percentage or a size, "" or missing for the default.
+		"/api/admin/limits": func(c *Ctx, b map[string]any) map[string]any {
+			return with(c.Actor(), "op", "limits_settings", "memory_high", bnil(b, "memory_high"), "memory_max",
+				bnil(b, "memory_max"), "memory_swap_max", bnil(b, "memory_swap_max"))
+		},
 		"/api/admin/reboot/now": admin("reboot_now"),
 		"/api/admin/reboot/cancel": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "reboot_cancel", "undo", bbool(b, "undo"))

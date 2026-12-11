@@ -190,6 +190,32 @@ testing. `[remote_control]` has one key, `prefix`: the machine prefix of Remote 
 session names (empty or left out: the default, the dashboard address without a leading
 `tinyguy` label and its suffix). Settings → Machine writes it.
 
+`[limits]` sets how much memory each person's processes may use together: everything in
+their account (terminal, coding agents, sites, their rootless Docker's containers) runs in
+one systemd slice, `user-<uid>.slice`. Settings → Machine → Memory per person writes it.
+
+| Key | Default | Effect |
+|---|---|---|
+| `memory_high` | `"50%"` | Past it, that person's processes are slowed while the kernel reclaims their memory (`MemoryHigh`). |
+| `memory_max` | `"65%"` | At it, the kernel stops processes of that person only (`MemoryMax`). |
+| `memory_swap_max` | `"25%"` | The most swap that person's processes may use (`MemorySwapMax`). |
+
+Each value is a percentage of the machine's memory from 10% to 95%, or a size of at least
+512M and no more than the machine's memory (`"8G"`, `"1.5G"`, `"512M"`; K, M, G and T are
+powers of 1024). An empty value or a missing key is the default. `memory_high` may not be
+above `memory_max`. The account helper writes the limits in bytes to
+`/etc/systemd/system/user-<uid>.slice.d/50-tinyguy-limits.conf` for each person with an
+account (never root or the machine account) and applies them to the running slice with
+`systemctl set-property --runtime`, so nobody has to log out. Their web terminal
+(`tinyguy-term@<account>.service`) gets
+`/etc/systemd/system/tinyguy-term@<account>.service.d/50-tinyguy-limits.conf`, which puts
+it in the slice, and their clone and check jobs start in it. The helper writes these files
+when a person is welcomed, removes them when they are revoked, and writes everyone's when
+the setting is saved and each time the helper starts (after every install and upgrade). A
+running terminal whose file is written is restarted; a tmux server it started before stays
+outside the limits until it exits or the machine restarts. A size above the machine's
+memory is lowered to it, and `memory_high` to `memory_max` when it is above it.
+
 When the dashboard's name isn't under the dev sites' wildcard (for example dev sites at
 `*.tinyguy.example.com` and the dashboard at `tinyguy.example.com`), `dev sync` writes it its
 own HTTPS site block in `~/.local/state/tinyguy/dashboard.caddy`. Otherwise that file is

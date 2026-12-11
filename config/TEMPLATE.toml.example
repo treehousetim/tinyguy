@@ -88,3 +88,15 @@ dashboard_host = "tinyguy.example.com"
 # labels follow it ("example" for tinyguy.example.com). The Settings page's Machine tab writes this table.
 # [remote_control]
 # prefix = ""
+
+# Memory per person: each person's processes (their terminal, coding agents, sites and
+# rootless Docker's containers) share these limits. memory_high: past it, their processes
+# are slowed while the kernel reclaims their memory. memory_max: at it, the kernel stops
+# processes of that person only. memory_swap_max: the most swap their processes may use.
+# Each a percentage of the machine's memory (10% to 95%) or a size ("8G", at least 512M and
+# no more than the machine's memory). Empty or without the table: 50%, 65% and 25%.
+# memory_high may not be above memory_max. The Settings page's Machine tab writes this table.
+# [limits]
+# memory_high = ""
+# memory_max = ""
+# memory_swap_max = ""
