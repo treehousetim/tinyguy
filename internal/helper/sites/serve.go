@@ -197,6 +197,11 @@ type recipe struct {
 	ProxyHost any    `json:"proxy_host"`
 }
 
+// GrantTimeout is the longest u_grant_containers runs for Serve. Serve holds the change
+// lock, which stops every other change on the machine meanwhile; past it the step's
+// process group is killed and Serve fails (Serve again repeats the step).
+const GrantTimeout = 300 * time.Second
+
 func opServe(h *helper.Helper, req helper.Request) (any, error) {
 	u, err := h.Active(req)
 	if err != nil {
@@ -264,7 +269,7 @@ func opServe(h *helper.Helper, req helper.Request) (any, error) {
 		if !h.DryRun { // any kind: dev servers' scripts may run containers too
 			// As them, so setfacl changes only files they own. Files their containers made
 			// (owned by their subordinate IDs) keep the permissions they have.
-			if _, err := person.RunAs(u.Unix, "provision.u_grant_containers", []any{copyPath, u.Unix, pw.UID}, 600*time.Second); err != nil {
+			if _, err := person.RunAs(u.Unix, "provision.u_grant_containers", []any{copyPath, u.Unix, pw.UID}, GrantTimeout); err != nil {
 				return nil, err
 			}
 		}

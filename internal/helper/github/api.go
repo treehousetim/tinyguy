@@ -229,7 +229,9 @@ func GithubAdd(h *helper.Helper, u *users.User, token, name string, shared bool)
 	if name == "" {
 		name = "GitHub"
 	}
-	name = pystr.Head(pystr.Strip(name), 60)
+	if name = pystr.Strip(name); !ValidName(name) {
+		return nil, helper.Refused("give it a name (one line, up to 60 characters)")
+	}
 	report := pyjson.NewOrdered("ok", false, "user", "", "repos", pyjson.NewOrdered(), "expires", "", "shared", shared)
 	if h.DryRun {
 		return report.Set("ok", true), nil

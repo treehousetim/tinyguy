@@ -29,7 +29,7 @@ func init() {
 		if err := Args(a, &path); err != nil {
 			return nil, err
 		}
-		return UReadJSON(path), nil
+		return UReadJSON(path)
 	})
 	Register("provision.u_read_text", func(a []json.RawMessage) (any, error) {
 		var path string
@@ -100,24 +100,34 @@ func UKinds(paths []string) []string {
 	return out
 }
 
-// UReadJSON is a JSON file's value, or nil when it can't be read or isn't JSON.
-func UReadJSON(path string) any {
-	b, err := os.ReadFile(path)
+// UReadJSON is a JSON file's value, or nil when it can't be read or isn't JSON. A file
+// larger than MaxRead bytes is an error.
+func UReadJSON(path string) (any, error) {
+	b, err := readLimited(path, MaxRead)
 	if err != nil {
-		return nil
+		var big tooLarge
+		if errors.As(err, &big) {
+			return nil, err
+		}
+		return nil, nil
 	}
 	var v any
 	if json.Unmarshal(b, &v) != nil {
-		return nil
+		return nil, nil
 	}
-	return v
+	return v, nil
 }
 
 // UReadText is a file's text; ok false when it can't be read. Bytes that aren't UTF-8 are
-// an error (Python's read_text raises on them, and u_read_text fails).
+// an error (Python's read_text raises on them, and u_read_text fails), and so is a file
+// larger than MaxRead bytes.
 func UReadText(path string) (text string, ok bool, err error) {
-	b, rerr := os.ReadFile(path)
+	b, rerr := readLimited(path, MaxRead)
 	if rerr != nil {
+		var big tooLarge
+		if errors.As(rerr, &big) {
+			return "", false, rerr
+		}
 		return "", false, nil
 	}
 	if !utf8.Valid(b) {

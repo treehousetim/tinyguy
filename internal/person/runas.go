@@ -163,14 +163,18 @@ func runAs(unixName, fn string, args []any, timeout time.Duration) (json.RawMess
 	cmd.SysProcAttr = attr
 	cmd.Stdin = bytes.NewReader(in)
 	cmd.WaitDelay = 5 * time.Second
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	killGroup(cmd)
+	stdout, stderr := &capped{max: MaxOutput}, &capped{max: MaxOutput}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	_ = cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
 		return nil, &Error{fmt.Sprintf("%s as %s took longer than %gs", fn, unixName, timeout.Seconds())}
 	}
+	if stdout.cut {
+		return nil, &Error{fmt.Sprintf("%s as %s failed: its answer is larger than %d MB", fn, unixName, mb(MaxOutput))}
+	}
 	var res answer
-	if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
+	if err := json.Unmarshal(stdout.buf.Bytes(), &res); err != nil {
 		last := "no answer"
 		if ls := strings.Split(strings.TrimSpace(stderr.String()), "\n"); len(ls) > 0 && ls[len(ls)-1] != "" {
 			last = ls[len(ls)-1]

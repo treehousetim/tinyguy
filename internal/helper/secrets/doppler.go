@@ -378,8 +378,10 @@ func opDopplerList(h *helper.Helper, req helper.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	role := u.Role
-	if req.Str("role") == "admin" {
+	// admin: the request says so and the person is one (an admin viewing as a member, or a
+	// member's request that claims the role, sees what a member sees)
+	role := "member"
+	if gh.GhIsAdmin(req, u) {
 		role = "admin"
 	}
 	tokens, err := migrateDoppler(h, c)
@@ -474,9 +476,7 @@ func cleanRepos(h *helper.Helper, c *config.Config, u *users.User, list any, kee
 	return out, nil
 }
 
-func validName(name string) bool {
-	return gh.NameRE.MatchString(name) && pystr.Len(name) <= 60
-}
+func validName(name string) bool { return gh.ValidName(name) }
 
 func pyBool(b bool) string {
 	if b {
@@ -648,7 +648,7 @@ func opDopplerDelete(h *helper.Helper, req helper.Request) (any, error) {
 	if len(t) == 0 {
 		return nil, helper.Refused("no such token")
 	}
-	if !mineOf(t, u.Login) && req.Str("role") != "admin" {
+	if !mineOf(t, u.Login) && !gh.GhIsAdmin(req, u) {
 		return nil, helper.Refused("only its owner or an admin can delete a token")
 	}
 	id := gh.Str(t["id"])

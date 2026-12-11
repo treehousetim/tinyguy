@@ -19,7 +19,6 @@
 package person
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -39,6 +38,9 @@ type Result struct {
 	Code   int // the exit status; -1 when it was killed by a signal
 	Stdout string
 	Stderr string
+	// Truncated: its stdout or stderr was larger than MaxOutput and only the first
+	// MaxOutput bytes were kept (Stderr ends with a line saying so).
+	Truncated bool
 }
 
 // OK is Code == 0.
@@ -139,13 +141,26 @@ func asUser(unix string, args []string, o Opts) (Result, error) {
 	if o.Stdin != nil {
 		cmd.Stdin = strings.NewReader(*o.Stdin)
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	killGroup(cmd)
+	stdout, stderr := &capped{max: MaxOutput}, &capped{max: MaxOutput}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err = cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
 		return Result{}, &TimeoutError{args, o.Timeout}
 	}
-	res := Result{Args: args, Stdout: stdout.String(), Stderr: stderr.String()}
+	res := Result{Args: args, Stdout: stdout.String(), Stderr: stderr.String(), Truncated: stdout.cut || stderr.cut}
+	// The note goes last in stderr, where the callers' error messages look.
+	for _, x := range []struct {
+		what string
+		cut  bool
+	}{{"output", stdout.cut}, {"error output", stderr.cut}} {
+		if x.cut {
+			if res.Stderr = strings.TrimRight(res.Stderr, "\n"); res.Stderr != "" {
+				res.Stderr += "\n"
+			}
+			res.Stderr += fmt.Sprintf("(its %s was larger than %d MB; only the first %d MB were kept)\n", x.what, mb(MaxOutput), mb(MaxOutput))
+		}
+	}
 	var exit *exec.ExitError
 	switch {
 	case err == nil:

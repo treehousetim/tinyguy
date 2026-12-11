@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -519,4 +521,19 @@ func TestZoneForAndRelative(t *testing.T) {
 	eq(t, Relative("*.tinyguy.example.org", "example.org"), "*.tinyguy")
 	eq(t, Relative("example.org", "example.org"), "@")
 	eq(t, quote("*.dev@x/y z", "@*"), "*.dev@x%2Fy%20z")
+}
+
+func TestHTTPDoAnswerLargerThanMaxAnswer(t *testing.T) {
+	size := MaxAnswer + 1
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(bytes.Repeat([]byte(" "), size))
+	}))
+	defer srv.Close()
+	if _, _, err := HTTPDo("GET", srv.URL, nil, nil, 10*time.Second); err == nil || err.Error() != "the answer is larger than 4 MB" {
+		t.Fatal(err)
+	}
+	size = MaxAnswer
+	if status, b, err := HTTPDo("GET", srv.URL, nil, nil, 10*time.Second); err != nil || status != 200 || len(b) != MaxAnswer {
+		t.Fatal(status, len(b), err)
+	}
 }

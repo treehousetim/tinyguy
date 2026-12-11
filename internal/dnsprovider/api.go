@@ -49,6 +49,10 @@ func (e *Exit) Error() string { return e.Msg }
 // TypeName is the Python's exception class name.
 func (e *Exit) TypeName() string { return "SystemExit" }
 
+// MaxAnswer is the most bytes of a provider's answer that are read: a larger one is an
+// error (no provider's API answers anything near it).
+const MaxAnswer = 4 * 1024 * 1024
+
 // HTTPDo makes one HTTP call (tests: a fake). It returns the answer's status and body; err
 // is for no answer at all (the Python's URLError), its text the reason.
 var HTTPDo = func(method, rawURL string, header map[string]string, body []byte, timeout time.Duration) (int, []byte, error) {
@@ -72,9 +76,12 @@ var HTTPDo = func(method, rawURL string, header map[string]string, body []byte, 
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(io.LimitReader(resp.Body, MaxAnswer+1))
 	if err != nil {
 		return 0, nil, err
+	}
+	if len(b) > MaxAnswer {
+		return 0, nil, fmt.Errorf("the answer is larger than %d MB", MaxAnswer/(1024*1024))
 	}
 	return resp.StatusCode, b, nil
 }

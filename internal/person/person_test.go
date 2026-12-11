@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/treehousetim/tinyguy/internal/cli"
 	"github.com/treehousetim/tinyguy/internal/pwd"
@@ -143,5 +145,131 @@ func TestAsUserAsMyself(t *testing.T) {
 	}
 	if r.Code != 3 || !strings.HasPrefix(r.Stdout, "from stdin ") || !strings.Contains(r.Stdout, "/home "+me) {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestCappedKeepsTheFirstBytes(t *testing.T) {
+	c := &capped{max: 5}
+	for _, s := range []string{"abc", "defg", "hij"} {
+		if n, err := c.Write([]byte(s)); n != len(s) || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	if c.String() != "abcde" || !c.cut {
+		t.Fatal(c.String(), c.cut)
+	}
+}
+
+func TestReadsLargerThanMaxRead(t *testing.T) {
+	d := t.TempDir()
+	big := filepath.Join(d, "big.json")
+	b := make([]byte, MaxRead+1)
+	for i := range b {
+		b[i] = ' '
+	}
+	b[0] = '1'
+	os.WriteFile(big, b, 0o600)
+	want := big + " is larger than 8 MB"
+	if _, ok, err := UReadText(big); ok || err == nil || err.Error() != want {
+		t.Fatal(ok, err)
+	}
+	if v, err := UReadJSON(big); v != nil || err == nil || err.Error() != want {
+		t.Fatal(v, err)
+	}
+	// exactly MaxRead bytes still read
+	os.WriteFile(big, b[:MaxRead], 0o600)
+	if v, err := UReadJSON(big); err != nil || v != 1.0 {
+		t.Fatal(v, err)
+	}
+	if s, ok, err := UReadText(big); err != nil || !ok || len(s) != MaxRead {
+		t.Fatal(len(s), ok, err)
+	}
+	// through RunAs, the refusal-free error names the file and the limit
+	me := fakeAccounts(t)
+	old := RunAs
+	RunAs = Inline
+	defer func() { RunAs = old }()
+	os.WriteFile(big, b, 0o600)
+	if _, _, err := ReadText(me, big); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatal(err)
+	}
+	if _, err := ReadJSON(me, big, new(any)); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatal(err)
+	}
+	if ok, err := ReadJSON(me, filepath.Join(d, "none"), new(any)); ok || err != nil {
+		t.Fatal("a missing file is still not an error", ok, err)
+	}
+}
+
+func TestAsUserKeepsTheFirstMaxOutputBytes(t *testing.T) {
+	me := fakeAccounts(t)
+	r, err := AsUser(me, []string{"sh", "-c", fmt.Sprintf("head -c %d /dev/zero; echo oops >&2", MaxOutput+1000)}, Opts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Stdout) != MaxOutput || !r.Truncated || r.Code != 0 {
+		t.Fatal(len(r.Stdout), r.Truncated, r.Code)
+	}
+	if r.Stderr != "oops\n(its output was larger than 16 MB; only the first 16 MB were kept)\n" {
+		t.Fatalf("%q", r.Stderr)
+	}
+}
+
+func init() {
+	Register("test.flood", func(a []json.RawMessage) (any, error) {
+		os.Stdout.Write(make([]byte, MaxOutput+10)) // the child's stdout is its stderr
+		return strings.Repeat("x", MaxOutput+10), nil
+	})
+}
+
+func TestRunAsAnswerLargerThanMaxOutput(t *testing.T) {
+	me := fakeAccounts(t)
+	old := Exe
+	Exe = os.Args[0]
+	defer func() { Exe = old }()
+	_, err := RunAs(me, "test.flood", nil, 0)
+	if err == nil || err.Error() != "test.flood as "+me+" failed: its answer is larger than 16 MB" {
+		t.Fatal(err)
+	}
+}
+
+func TestTimeoutKillsTheWholeProcessGroup(t *testing.T) {
+	me := fakeAccounts(t)
+	mark := filepath.Join(t.TempDir(), "left")
+	// the shell starts a child that would write the mark after the timeout
+	_, err := AsUser(me, []string{"sh", "-c", fmt.Sprintf("(sleep 2; touch %s) & sleep 30", Quote(mark))}, Opts{Timeout: 300 * time.Millisecond})
+	if !IsTimeout(err) {
+		t.Fatal(err)
+	}
+	time.Sleep(2500 * time.Millisecond)
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("the child the command started ran on after the timeout")
+	}
+}
+
+func init() {
+	Register("test.spawn", func(a []json.RawMessage) (any, error) {
+		var mark string
+		if err := Args(a, &mark); err != nil {
+			return nil, err
+		}
+		// a program the function starts, still running when the timeout comes
+		return nil, exec.Command("sh", "-c", "sleep 2; touch "+Quote(mark)).Run()
+	})
+}
+
+func TestRunAsTimeoutKillsTheWholeProcessGroup(t *testing.T) {
+	me := fakeAccounts(t)
+	old := Exe
+	Exe = os.Args[0]
+	defer func() { Exe = old }()
+	mark := filepath.Join(t.TempDir(), "left")
+	_, err := RunAs(me, "test.spawn", []any{mark}, 300*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "took longer than 0.3s") {
+		t.Fatal(err)
+	}
+	time.Sleep(2500 * time.Millisecond)
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("the program the function started ran on after the timeout")
 	}
 }

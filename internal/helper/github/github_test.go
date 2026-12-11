@@ -287,6 +287,22 @@ func TestOnlyAdminsAddShareRecheckOrRemoveASharedToken(t *testing.T) {
 	}
 }
 
+func TestTokenNamesFollowTheNameRule(t *testing.T) {
+	f := setup(t, true)
+	for _, name := range []string{"   ", "two\nlines", "<b>x</b>", "tab\there", strings.Repeat("x", 61)} {
+		_, err := f.h.Handle(helper.Request{"op": "github_add", "login": "pat@example.com", "role": "member", "token": tokenS, "name": name})
+		if err == nil || err.Error() != "give it a name (one line, up to 60 characters)" {
+			t.Fatalf("%q: %v", name, err)
+		}
+		mustRefuse(t, err, name)
+	}
+	for _, name := range []string{"", "  laptop  ", strings.Repeat("é", 60)} { // "": GitHub
+		if a := f.call(t, helper.Request{"op": "github_add", "login": "pat@example.com", "role": "member", "token": tokenS, "name": name}); a["ok"] != true {
+			t.Fatal(name, a)
+		}
+	}
+}
+
 func TestOwnTokenFirstThenSharedThenNone(t *testing.T) {
 	meta := helper.Dict{"m1": map[string]any{"added": 5, "repos": []any{"O/web"}}}
 	shared := helper.Dict{"s1": map[string]any{"added": 1, "repos": []any{"O/web", "O/api"}},

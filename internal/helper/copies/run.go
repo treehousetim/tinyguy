@@ -129,6 +129,13 @@ func locked(fn func() error) error {
 	return fn()
 }
 
+// TeardownTimeout is the longest a copy's teardown runs. It runs holding the change lock
+// (so Keep can't unmark the copy while it is being deleted), which stops every other
+// change on the machine meanwhile. Past it, the teardown's process group is killed and the
+// copy is reported as not deleted: it stays marked, and the next cleanup run tries again
+// (each step of the teardown can be run again).
+const TeardownTimeout = 20 * time.Minute
+
 // teardown is cleanup.Teardown as the person (their systemd running first, for their units
 // and Docker), then the helper's own records of the copy (release) once it is gone.
 func teardown(h *helper.Helper, unix, name string, others []string, recheck bool) (cleanup.TeardownResult, error) {
@@ -146,7 +153,7 @@ func teardown(h *helper.Helper, unix, name string, others []string, recheck bool
 		if others == nil {
 			others = []string{}
 		}
-		raw, err := runAs(unix, "cleanup.u_teardown", []any{hm, name, others, recheck}, time.Hour)
+		raw, err := runAs(unix, "cleanup.u_teardown", []any{hm, name, others, recheck}, TeardownTimeout)
 		if err == nil {
 			err = json.Unmarshal(raw, &res)
 		}

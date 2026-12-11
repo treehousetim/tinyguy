@@ -43,6 +43,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -87,6 +88,20 @@ func secs(d time.Duration) string { return strconv.FormatFloat(d.Seconds(), 'g',
 // when it fails. source: a file:// source's folder, which git may read although root
 // doesn't own it.
 func Git(args []string, repo string, timeout time.Duration, source string) ([]byte, error) {
+	out, _, err := gitWatched(args, repo, timeout, source, "")
+	return out, err
+}
+
+// gitBin is the git program (tests: a fake).
+var gitBin = "git"
+
+// watchEvery is how often a transfer's folder is measured.
+var watchEvery = 250 * time.Millisecond
+
+// gitWatched is Git; with watch set, it measures that folder while git runs and stops git
+// (its whole process group: git starts helpers for the transfer) once the folder holds more
+// than MaxCache bytes. tooLarge: it was stopped so.
+func gitWatched(args []string, repo string, timeout time.Duration, source, watch string) (out []byte, tooLarge bool, err error) {
 	if timeout == 0 {
 		timeout = GitTimeout
 	}
@@ -104,13 +119,43 @@ func Git(args []string, repo string, timeout time.Duration, source string) ([]by
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	c := exec.CommandContext(ctx, "git", append(cmd, args...)...)
+	c := exec.CommandContext(ctx, gitBin, append(cmd, args...)...)
 	c.Env, c.Dir = GitEnv(), "/"
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
+	c.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	c.Stdout, c.Stderr = &stdout, &stderr
-	err := c.Run()
+	var big atomic.Bool
+	err = c.Start() // a failure to start is answered as a failed run ("?": no errors written)
+	if err == nil && watch != "" {
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			t := time.NewTicker(watchEvery)
+			defer t.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-t.C:
+					if CacheSize(watch) > MaxCache {
+						big.Store(true)
+						cancel()
+						return
+					}
+				}
+			}
+		}()
+	}
+	if err == nil {
+		err = c.Wait()
+	}
+	if big.Load() {
+		return nil, true, nil
+	}
 	if ctx.Err() == context.DeadlineExceeded {
-		return nil, plugins.Errorf("git %s took longer than %ss", args[0], secs(timeout))
+		return nil, false, plugins.Errorf("git %s took longer than %ss", args[0], secs(timeout))
 	}
 	if err != nil {
 		lines := pystr.SplitLines(pystr.Strip(strings.ToValidUTF8(stderr.String(), "�")), false)
@@ -118,9 +163,9 @@ func Git(args []string, repo string, timeout time.Duration, source string) ([]by
 		if len(lines) > 0 {
 			why = lines[len(lines)-1]
 		}
-		return nil, plugins.Errorf("git %s: %s", args[0], pystr.Head(why, 300))
+		return nil, false, plugins.Errorf("git %s: %s", args[0], pystr.Head(why, 300))
 	}
-	return stdout.Bytes(), nil
+	return stdout.Bytes(), false, nil
 }
 
 // gitText is Git's stdout as text (undecodable bytes replaced).
@@ -224,9 +269,17 @@ func Fetch(url, cache string) (string, error) {
 	if err := os.Chmod(filepath.Dir(d), 0o700); err != nil {
 		return "", err
 	}
+	tooLargeErr := func() error {
+		return plugins.Errorf("%s is larger than %d MB; its copy was deleted", url, MaxCache/(1024*1024))
+	}
+	// The size is checked while git runs, too: a source larger than MaxCache stops the
+	// transfer there, before it fills the disk.
 	if info, err := os.Stat(filepath.Join(d, "HEAD")); err != nil || !info.Mode().IsRegular() {
 		tmp := filepath.Join(filepath.Dir(d), "."+filepath.Base(d)+"."+tokenHex(4))
-		_, err := Git([]string{"clone", "--bare", "--quiet", "--no-tags", "--", url, tmp}, "", FetchTimeout, url)
+		_, big, err := gitWatched([]string{"clone", "--bare", "--quiet", "--no-tags", "--", url, tmp}, "", FetchTimeout, url, tmp)
+		if big {
+			err = tooLargeErr()
+		}
 		if err == nil {
 			err = os.Rename(tmp, d)
 		}
@@ -236,14 +289,19 @@ func Fetch(url, cache string) (string, error) {
 		}
 	}
 	err := func() error {
-		if _, err := Git([]string{"fetch", "--quiet", "--prune", "--prune-tags", "--force", "--no-recurse-submodules", "--", url,
-			"+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"}, d, FetchTimeout, url); err != nil {
+		_, big, err := gitWatched([]string{"fetch", "--quiet", "--prune", "--prune-tags", "--force", "--no-recurse-submodules", "--", url,
+			"+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"}, d, FetchTimeout, url, d)
+		if big {
+			os.RemoveAll(d)
+			return tooLargeErr()
+		}
+		if err != nil {
 			return err
 		}
 		if CacheSize(d) > MaxCache {
-			return plugins.Errorf("%s is larger than %d MB; its copy was deleted", url, MaxCache/(1024*1024))
+			return tooLargeErr()
 		}
-		_, err := Tags(d)
+		_, err = Tags(d)
 		return err
 	}()
 	if err != nil {

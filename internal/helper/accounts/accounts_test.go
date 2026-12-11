@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -286,11 +287,34 @@ func TestGitValidation(t *testing.T) {
 func TestGitSetsTheirIdentity(t *testing.T) {
 	w := newWorld(t, false, "", user("pat@example.com", "pat", "member", "active"))
 	w.must(helper.Request{"op": "git", "login": "pat@example.com", "name": "  Pat  ", "email": "pat@example.com"})
-	want := [][]string{{"pat", "git", "config", "--global", "user.name", "Pat"},
-		{"pat", "git", "config", "--global", "user.email", "pat@example.com"},
-		{"pat", "git", "config", "--global", "init.defaultBranch", "main"}}
+	want := [][]string{{"pat", "git", "config", "--global", "--", "user.name", "Pat"},
+		{"pat", "git", "config", "--global", "--", "user.email", "pat@example.com"},
+		{"pat", "git", "config", "--global", "--", "init.defaultBranch", "main"}}
 	if !reflect.DeepEqual(w.asUser, want) {
 		t.Fatal(w.asUser)
+	}
+	// a name or email that starts with "-" is a value after "--", never an option
+	w.asUser = nil
+	w.must(helper.Request{"op": "git", "login": "pat@example.com", "name": "--file=/tmp/x", "email": "-p@example.com"})
+	want = [][]string{{"pat", "git", "config", "--global", "--", "user.name", "--file=/tmp/x"},
+		{"pat", "git", "config", "--global", "--", "user.email", "-p@example.com"},
+		{"pat", "git", "config", "--global", "--", "init.defaultBranch", "main"}}
+	if !reflect.DeepEqual(w.asUser, want) {
+		t.Fatal(w.asUser)
+	}
+	if git, err := exec.LookPath("git"); err == nil { // and git reads it so
+		home := t.TempDir()
+		for _, c := range want {
+			cmd := exec.Command(git, c[2:]...)
+			cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM=1"}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatal(c, string(out), err)
+			}
+		}
+		b, _ := os.ReadFile(filepath.Join(home, ".gitconfig"))
+		if !strings.Contains(string(b), "name = --file=/tmp/x\n") || !strings.Contains(string(b), "email = -p@example.com\n") {
+			t.Fatal(string(b))
+		}
 	}
 	w.answers = func(args []string) person.Result {
 		return person.Result{Code: 1, Stderr: "  error: could not lock config file\n"}

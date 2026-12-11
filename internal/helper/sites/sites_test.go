@@ -48,6 +48,7 @@ func TestMain(m *testing.M) {
 type runCall struct {
 	unix, fn string
 	args     []any
+	timeout  time.Duration
 }
 
 type fixture struct {
@@ -114,7 +115,7 @@ func newFixture(t *testing.T, people [][3]string, copies [][2]string) *fixture {
 	ServeDBPath = filepath.Join(root, "serve.json")
 	person.RunAs = func(unix, fn string, args []any, timeout time.Duration) (json.RawMessage, error) {
 		f.mu.Lock()
-		f.runs = append(f.runs, runCall{unix, fn, args})
+		f.runs = append(f.runs, runCall{unix, fn, args, timeout})
 		f.mu.Unlock()
 		var v any
 		switch {
@@ -325,7 +326,7 @@ func TestServeGrantsAccessAsThePersonAndRoutesWithSignIn(t *testing.T) { // H2, 
 			routes = x
 		}
 	}
-	if grant == nil || grant.args[0] != "/home/pat/projects/web" || grant.args[2] != 1002 {
+	if grant == nil || grant.args[0] != "/home/pat/projects/web" || grant.args[2] != 1002 || grant.timeout != 300*time.Second {
 		t.Fatal("grant as the person", f.runs)
 	}
 	for _, c := range f.cmds {
@@ -1060,6 +1061,11 @@ func TestWhoMayChangePrinters(t *testing.T) {
 	jobOwner = func(string) (string, error) { return "someone", nil }
 	_, err = f.handle(helper.Request{"op": "printers", "login": "pat@x", "role": "member", "action": "cancel", "job": "P-1"})
 	refusedWith(t, err, "you can cancel only your own print jobs") // not your job
+	_, err = f.handle(helper.Request{"op": "printers", "login": "pat@x", "role": "admin", "action": "cancel", "job": "P-1"})
+	refusedWith(t, err, "you can cancel only your own print jobs") // a member, whatever the request says
+	if f.must(helper.Request{"op": "printers", "login": "alice@x", "actor": "alice@x", "role": "admin", "action": "cancel", "job": "P-1"})["ok"] != true {
+		t.Fatal("an admin cancels anyone's job")
+	}
 	jobOwner = func(string) (string, error) { return "pat", nil }
 	if f.must(helper.Request{"op": "printers", "login": "pat@x", "role": "member", "action": "cancel", "job": "P-1"})["ok"] != true {
 		t.Fatal()

@@ -28,6 +28,12 @@ var (
 	NameRE = regexp.MustCompile(`^[^\x00-\x1f<>]{1,80}$`)
 )
 
+// ValidName is a token's name rule (GitHub and Doppler tokens alike): NameRE, at most 60
+// characters.
+func ValidName(name string) bool {
+	return NameRE.MatchString(name) && pystr.Len(name) <= 60
+}
+
 // DevGroup is DEV_GROUP: everyone with an account; shared project history later.
 const DevGroup = "dev"
 

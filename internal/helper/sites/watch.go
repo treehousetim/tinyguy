@@ -14,6 +14,7 @@ import (
 
 	"github.com/treehousetim/tinyguy/internal/audit"
 	"github.com/treehousetim/tinyguy/internal/helper"
+	gh "github.com/treehousetim/tinyguy/internal/helper/github"
 	"github.com/treehousetim/tinyguy/internal/person"
 	"github.com/treehousetim/tinyguy/internal/printers"
 	"github.com/treehousetim/tinyguy/internal/pystr"
@@ -274,11 +275,11 @@ func opPrinters(h *helper.Helper, req helper.Request) (any, error) {
 	action := req.Str("action")
 	if action == "cancel" {
 		job := req.Str("job")
-		if role, ok := req.String("role"); !ok || role != "admin" {
-			me, err := h.Active(req)
-			if err != nil {
-				return nil, err
-			}
+		me, err := h.Active(req)
+		if err != nil {
+			return nil, err
+		}
+		if !gh.GhIsAdmin(req, me) { // an admin: the request says so and the person is one
 			owner, err := jobOwner(job)
 			if err != nil {
 				return nil, printErr(err)

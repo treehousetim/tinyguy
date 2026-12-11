@@ -365,6 +365,8 @@ func TestWhoCanChangeWhat(t *testing.T) {
 	for i, req := range []helper.Request{
 		{"op": "doppler_update", "login": "bob@example.com", "id": "t1", "shared": true},           // not the owner
 		{"op": "doppler_delete", "login": "bob@example.com", "role": "member", "id": "t1"},         // not the owner, not an admin
+		{"op": "doppler_delete", "login": "bob@example.com", "role": "admin", "id": "t1"},          // a member, whatever the request says
+		{"op": "doppler_delete", "login": "alice@example.com", "role": "member", "id": "t1"},       // an admin viewing as a member
 		{"op": "doppler_update", "login": "pat@example.com", "id": "t1", "repos": []any{"O/nope"}}, // only repositories on the list
 		{"op": "doppler_add", "login": "pat@example.com", "name": "x", "token": "hunter2", "repos": []any{}}} {
 		if _, err := do(req); err == nil {
@@ -379,6 +381,12 @@ func TestWhoCanChangeWhat(t *testing.T) {
 	ls, err := do(helper.Request{"op": "doppler_list", "login": "bob@example.com", "role": "member"})
 	if err != nil || len(ls["tokens"].([]any)) != 0 { // pat's private token isn't listed to bob
 		t.Fatal(ls, err)
+	}
+	for _, who := range [][2]string{{"bob@example.com", "admin"}, {"alice@example.com", "member"}} {
+		ls, err = do(helper.Request{"op": "doppler_list", "login": who[0], "role": who[1]})
+		if err != nil || len(ls["tokens"].([]any)) != 0 { // nor to a member claiming the role, nor to an admin viewing as a member
+			t.Fatal(who, ls, err)
+		}
 	}
 	ls, err = do(helper.Request{"op": "doppler_list", "login": "alice@example.com", "role": "admin"})
 	if err != nil {

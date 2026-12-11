@@ -603,7 +603,8 @@ func opGit(h *helper.Helper, req helper.Request) (any, error) {
 	}
 	if !h.DryRun {
 		for _, kv := range [][2]string{{"user.name", name}, {"user.email", email}, {"init.defaultBranch", "main"}} {
-			r, err := person.AsUser(u.Unix, []string{"git", "config", "--global", kv[0], kv[1]}, person.Opts{Timeout: 10 * time.Second})
+			// "--": a value that starts with "-" is never read as an option
+			r, err := person.AsUser(u.Unix, []string{"git", "config", "--global", "--", kv[0], kv[1]}, person.Opts{Timeout: 10 * time.Second})
 			if err != nil {
 				return nil, err
 			}
