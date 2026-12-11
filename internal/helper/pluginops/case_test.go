@@ -148,13 +148,33 @@ type pcase struct {
 
 var caseMu sync.Mutex // the cases change package variables
 
+// sourceSafeDir is a temporary folder whose parents no one else can write, as a file://
+// source must be (pluginstore.CheckFileSource): under $HOME, since /tmp is writable by
+// everyone on Linux.
+func sourceSafeDir(t *testing.T) string {
+	t.Helper()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home folder")
+	}
+	d, err := os.MkdirTemp(home, ".tg-plugins-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(d) })
+	if err := os.Chmod(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 func newCase(t *testing.T) *pcase {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git isn't installed")
 	}
 	caseMu.Lock()
 	t.Cleanup(caseMu.Unlock)
-	d := t.TempDir()
+	d := sourceSafeDir(t)
 	c := &pcase{t: t, d: d, src: plugintest.NewSource(t, d, handleScript(t)), home: filepath.Join(d, "home"),
 		conf: filepath.Join(d, "config.toml"), lists: filepath.Join(d, "lists")}
 	os.Mkdir(c.home, 0o755)
