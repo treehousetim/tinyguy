@@ -58,6 +58,7 @@ import (
 	_ "github.com/treehousetim/tinyguy/internal/pyjson"
 	_ "github.com/treehousetim/tinyguy/internal/pystr"
 	_ "github.com/treehousetim/tinyguy/internal/reboot"
+	_ "github.com/treehousetim/tinyguy/internal/scans"
 	_ "github.com/treehousetim/tinyguy/internal/refused"
 	_ "github.com/treehousetim/tinyguy/internal/remotecontrol"
 	_ "github.com/treehousetim/tinyguy/internal/render"
