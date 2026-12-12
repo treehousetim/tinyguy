@@ -10,7 +10,20 @@ import (
 
 // CgroupUserSlice is user.slice in the cgroup tree: each person's processes share
 // user-<uid>.slice in it. Its files are readable by every account.
-const CgroupUserSlice = "/sys/fs/cgroup/user.slice"
+var CgroupUserSlice = userSliceRoot("/sys/fs/cgroup", "/proc/1/cgroup")
+
+// userSliceRoot is user.slice under systemd's own place in the cgroup tree: the tree's
+// root on a machine, a folder under it when systemd runs in a container
+// ("0::/docker/<id>/init.scope" in /proc/1/cgroup).
+func userSliceRoot(fsRoot, initCgroup string) string {
+	b, _ := os.ReadFile(initCgroup)
+	for _, line := range lines(string(b)) {
+		if p, ok := strings.CutPrefix(line, "0::"); ok {
+			return filepath.Join(fsRoot, filepath.Dir(filepath.Clean("/"+p)), "user.slice")
+		}
+	}
+	return filepath.Join(fsRoot, "user.slice")
+}
 
 func sliceFile(root string, uid int, name string) string {
 	return filepath.Join(root, fmt.Sprintf("user-%d.slice", uid), name)
