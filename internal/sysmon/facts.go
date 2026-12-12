@@ -1,7 +1,8 @@
 package sysmon
 
 // Host facts: slow-changing facts about the OS, kernel and hardware, refreshed every few
-// minutes. Everything here is readable without root.
+// minutes (the software versions and packages waiting: when their files change, or
+// hourly). Everything here is readable without root.
 
 import (
 	"encoding/json"
@@ -373,6 +374,64 @@ func firstLine(args []string, pick func(string) string) string {
 	return l
 }
 
+// SoftwareEvery is the longest the software facts are kept; they are read again sooner
+// when one of SoftwareFiles (dpkg's database, apt's package lists, Claude Code's binary)
+// changes.
+const SoftwareEvery = time.Hour
+
+// SoftwareFiles are the files whose change means the software facts changed: dpkg's
+// status (a package installed, upgraded or removed), apt's lists folder (apt update), and
+// Claude Code's binary in the dashboard account's home (it updates itself). A variable:
+// tests replace it.
+var SoftwareFiles = func() []string {
+	home, _ := os.UserHomeDir()
+	return []string{"/var/lib/dpkg/status", "/var/lib/apt/lists", "/etc/apt", filepath.Join(home, ".local/bin/claude")}
+}
+
+// softwareRead reads the software facts (a variable: tests count the reads).
+var softwareRead = SoftwareFacts
+
+var (
+	swMu    sync.Mutex
+	swKey   string
+	swAt    time.Time
+	swCache *pyjson.Ordered
+)
+
+// softwareKey is each of SoftwareFiles' target, size and change time.
+func softwareKey() string {
+	var b strings.Builder
+	for _, p := range SoftwareFiles() {
+		if t, err := filepath.EvalSymlinks(p); err == nil {
+			p = t
+		}
+		b.WriteString(p)
+		if st, err := os.Stat(p); err == nil {
+			b.WriteString(" " + strconv.FormatInt(st.Size(), 10) + " " + strconv.FormatInt(st.ModTime().UnixNano(), 10))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// keptSoftwareFacts is SoftwareFacts, kept while SoftwareFiles are unchanged, up to
+// SoftwareEvery (the commands behind it, apt list among them, are the slowest facts).
+func keptSoftwareFacts() *pyjson.Ordered {
+	key := softwareKey()
+	swMu.Lock()
+	if swCache != nil && key == swKey && time.Since(swAt) < SoftwareEvery {
+		c := swCache
+		swMu.Unlock()
+		return c
+	}
+	swMu.Unlock()
+	sw := softwareRead()
+	swMu.Lock()
+	swCache, swKey, swAt = sw, key, time.Now()
+	swMu.Unlock()
+	return sw
+}
+
 // SoftwareFacts is the versions of the programs Tiny Guy uses, and the packages waiting.
 func SoftwareFacts() *pyjson.Ordered {
 	home, _ := os.UserHomeDir()
@@ -519,6 +578,9 @@ func ForgetFacts() {
 	infoMu.Lock()
 	infoCache = nil
 	infoMu.Unlock()
+	swMu.Lock()
+	swCache = nil
+	swMu.Unlock()
 }
 
 // HostFacts is the OS, the machine, the kernel, the CPU, storage, network, software and
@@ -546,7 +608,7 @@ func HostFacts() *pyjson.Ordered {
 		procs = f[3]
 	}
 	fileNr := strings.Fields(read("/proc/sys/fs/file-nr"))
-	sw := SoftwareFacts()
+	sw := keptSoftwareFacts()
 	version := osr["DEBIAN_VERSION_FULL"]
 	if version == "" {
 		version = osr["VERSION_ID"]

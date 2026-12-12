@@ -3,9 +3,11 @@ package sysmon
 // System sampler for the dashboard's visualizer.
 //
 // A background goroutine reads /proc and /sys every Interval and keeps History samples, so
-// the panel has five minutes of history the moment it opens. Slower sources (top
-// processes, Docker containers) refresh on their own cadence. Linux only (elsewhere the
-// readers find nothing); standard library only.
+// the panel has five minutes of history the moment it opens. The sources that run a
+// program (top processes: ps; Docker containers: docker stats) refresh on their own
+// cadence only while someone has asked for the panel within WatchFor; the first answer
+// after a quiet spell reads them before it is given. Linux only (elsewhere the readers
+// find nothing); standard library only.
 
 import (
 	"context"
@@ -29,6 +31,9 @@ const (
 	History     = 150 // 150 x 2 s = 5 minutes
 	ProcsEvery  = 4 * time.Second
 	DockerEvery = 10 * time.Second
+	// WatchFor is how long after the panel's last answer the top processes and the
+	// containers keep refreshing (InfoEvery: the host facts are kept as long).
+	WatchFor = InfoEvery
 )
 
 // SkipIfaces are interfaces not worth charting: virtual Docker veths and loopback.
@@ -159,7 +164,7 @@ func DiskBytes() (int64, int64) {
 			continue
 		}
 		name := f[2]
-		if !exists("/sys/block/"+name) || hasAnyPrefix(name, []string{"loop", "ram", "dm-", "zram"}) {
+		if hasAnyPrefix(name, []string{"loop", "ram", "dm-", "zram"}) || !exists("/sys/block/"+name) {
 			continue
 		}
 		r, _ := atoi(f[5])
@@ -405,21 +410,83 @@ func Containers() []Container {
 
 // Sampler keeps the history; Start runs it in the background.
 type Sampler struct {
-	mu     sync.Mutex
-	hist   map[string][]any
-	ifaces *pyjson.Ordered
-	procs  []Proc
-	docker []Container
-	temps  []Temp
+	// Top, Docker and Facts read the top processes, the containers and the host facts;
+	// Now is the clock (tests replace them).
+	Top    func(n int) []Proc
+	Docker func() []Container
+	Facts  func() *pyjson.Ordered
+	Now    func() time.Time
+
+	mu        sync.Mutex
+	hist      map[string][]any
+	ifaces    *pyjson.Ordered
+	procs     []Proc
+	docker    []Container
+	temps     []Temp
+	procsAt   time.Time // when procs was read
+	dockerAt  time.Time // when docker was read
+	watchedAt time.Time // the panel's last answer
+
+	procsMu, dockerMu sync.Mutex // one ps, one docker stats at a time
 }
 
 // NewSampler is a sampler with no history yet.
 func NewSampler() *Sampler {
-	s := &Sampler{hist: map[string][]any{}, ifaces: pyjson.NewOrdered(), procs: []Proc{}, docker: []Container{}, temps: []Temp{}}
+	s := &Sampler{Top: TopProcesses, Docker: Containers, Facts: HostFacts, Now: time.Now,
+		hist: map[string][]any{}, ifaces: pyjson.NewOrdered(), procs: []Proc{}, docker: []Container{}, temps: []Temp{}}
 	for _, k := range histKeys {
 		s.hist[k] = []any{}
 	}
 	return s
+}
+
+// watched is whether the panel was answered within WatchFor of now (lock held).
+func (s *Sampler) watchedLocked(now time.Time) bool {
+	return !s.watchedAt.IsZero() && now.Sub(s.watchedAt) <= WatchFor
+}
+
+// details is one tick's top processes and containers, each on its cadence, while the
+// panel is watched.
+func (s *Sampler) details() {
+	s.mu.Lock()
+	watched := s.watchedLocked(s.Now())
+	s.mu.Unlock()
+	if watched {
+		s.refreshProcs(ProcsEvery)
+		s.refreshDocker(DockerEvery)
+	}
+}
+
+// refreshProcs reads the top processes, unless they were read within every of now.
+func (s *Sampler) refreshProcs(every time.Duration) {
+	s.procsMu.Lock()
+	defer s.procsMu.Unlock()
+	s.mu.Lock()
+	fresh := !s.procsAt.IsZero() && s.Now().Sub(s.procsAt) < every
+	s.mu.Unlock()
+	if fresh {
+		return
+	}
+	p := s.Top(8)
+	s.mu.Lock()
+	s.procs, s.procsAt = p, s.Now()
+	s.mu.Unlock()
+}
+
+// refreshDocker reads the containers, unless they were read within every of now.
+func (s *Sampler) refreshDocker(every time.Duration) {
+	s.dockerMu.Lock()
+	defer s.dockerMu.Unlock()
+	s.mu.Lock()
+	fresh := !s.dockerAt.IsZero() && s.Now().Sub(s.dockerAt) < every
+	s.mu.Unlock()
+	if fresh {
+		return
+	}
+	d := s.Docker()
+	s.mu.Lock()
+	s.docker, s.dockerAt = d, s.Now()
+	s.mu.Unlock()
 }
 
 // Start samples every Interval, in its own goroutine, for as long as the program runs.
@@ -437,7 +504,6 @@ func (s *Sampler) run() {
 	prevCPU, prevNet := CPUTimes(), NetBytes()
 	prevRd, prevWr := DiskBytes()
 	prevT := time.Now()
-	var lastProcs, lastDocker time.Time
 	for {
 		time.Sleep(Interval)
 		func() {
@@ -517,26 +583,28 @@ func (s *Sampler) run() {
 			s.ifaces, s.temps = ifaces, temps
 			s.mu.Unlock()
 			prevCPU, prevNet, prevRd, prevWr, prevT = cpu, netb, rd, wr, now
-			if now.Sub(lastProcs) >= ProcsEvery {
-				p := TopProcesses(8)
-				s.mu.Lock()
-				s.procs = p
-				s.mu.Unlock()
-				lastProcs = now
-			}
-			if now.Sub(lastDocker) >= DockerEvery {
-				d := Containers()
-				s.mu.Lock()
-				s.docker = d
-				s.mu.Unlock()
-				lastDocker = now
-			}
+			s.details()
 		}()
 	}
 }
 
 // Snapshot is /api/system's answer: the history, the latest details and the host's facts.
 func (s *Sampler) Snapshot() any {
+	// After a quiet spell the top processes and the containers are old: read them again
+	// (alongside the host facts) before answering.
+	s.mu.Lock()
+	now := s.Now()
+	quiet := !s.watchedLocked(now)
+	s.watchedAt = now
+	s.mu.Unlock()
+	var wg sync.WaitGroup
+	if quiet {
+		wg.Add(2)
+		go func() { defer wg.Done(); s.refreshProcs(ProcsEvery) }()
+		go func() { defer wg.Done(); s.refreshDocker(DockerEvery) }()
+	}
+	info := s.Facts()
+	wg.Wait()
 	m := Meminfo()
 	du := DiskUsage("/")
 	load := LoadAvg()
@@ -565,7 +633,7 @@ func (s *Sampler) Snapshot() any {
 	data.Set("mem", pyjson.NewOrdered("total", total, "used", max(total-avail, 0), "cache", max(min(cache, avail), 0),
 		"free", m["MemFree"], "swap_total", m["SwapTotal"], "swap_used", m["SwapTotal"]-m["SwapFree"]))
 	data.Set("disk", pyjson.NewOrdered("total", du.Total, "used", du.Used, "free", du.Free))
-	data.Set("info", HostFacts())
+	data.Set("info", info)
 	return data
 }
 

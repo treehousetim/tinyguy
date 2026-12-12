@@ -4,6 +4,9 @@ import (
 	"os"
 	"sort"
 	"testing"
+	"time"
+
+	"github.com/treehousetim/tinyguy/internal/pyjson"
 )
 
 func linuxOnly(t *testing.T) {
@@ -100,5 +103,70 @@ func TestSnapshotShape(t *testing.T) {
 		if keys[i] != want[i] {
 			t.Fatal(keys)
 		}
+	}
+}
+
+// fakeSampler counts the programs it would run, on a clock the test moves.
+type fakeSampler struct {
+	*Sampler
+	now         time.Time
+	top, docker int
+	facts       int
+}
+
+func newFakeSampler() *fakeSampler {
+	f := &fakeSampler{Sampler: NewSampler(), now: time.Unix(1_000_000, 0)}
+	f.Now = func() time.Time { return f.now }
+	f.Top = func(int) []Proc { f.top++; return []Proc{{PID: int64(f.top), Name: "x"}} }
+	f.Docker = func() []Container { f.docker++; return []Container{{Name: "c"}} }
+	f.Facts = func() *pyjson.Ordered { f.facts++; return pyjson.NewOrdered() }
+	return f
+}
+
+func (f *fakeSampler) tick(d time.Duration) { f.now = f.now.Add(d); f.details() }
+
+func TestSamplerRunsProgramsOnlyWhileWatched(t *testing.T) {
+	f := newFakeSampler()
+	for i := 0; i < 100; i++ { // nobody has asked: no ps, no docker
+		f.tick(Interval)
+	}
+	if f.top != 0 || f.docker != 0 {
+		t.Fatal("ran while nobody watched", f.top, f.docker)
+	}
+	// The first answer reads both before it is given.
+	snap := f.Snapshot().(*pyjson.Ordered)
+	if f.top != 1 || f.docker != 1 {
+		t.Fatal("first answer", f.top, f.docker)
+	}
+	if p, _ := snap.Get("procs"); len(p.([]Proc)) != 1 {
+		t.Fatal("procs in the first answer", p)
+	}
+	// While watched: each on its cadence (ps every 4 s, docker every 10 s).
+	for i := 0; i < 10; i++ { // 20 s
+		f.tick(Interval)
+		f.Snapshot()
+	}
+	if f.top != 6 || f.docker != 3 {
+		t.Fatal("cadence while watched", f.top, f.docker)
+	}
+	// The answer within WatchFor doesn't read them itself.
+	f.now = f.now.Add(WatchFor - time.Second)
+	f.Snapshot()
+	if f.top != 6 || f.docker != 3 {
+		t.Fatal("answer within WatchFor", f.top, f.docker)
+	}
+	// WatchFor after the last answer: they stop.
+	f.now = f.now.Add(WatchFor + time.Second)
+	top, docker := f.top, f.docker
+	for i := 0; i < 50; i++ {
+		f.tick(Interval)
+	}
+	if f.top != top || f.docker != docker {
+		t.Fatal("ran after WatchFor", f.top-top, f.docker-docker)
+	}
+	// And the next answer reads them again.
+	f.Snapshot()
+	if f.top != top+1 || f.docker != docker+1 {
+		t.Fatal("answer after a quiet spell", f.top-top, f.docker-docker)
 	}
 }
