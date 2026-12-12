@@ -165,6 +165,7 @@ function renderUsage(u) {
   box.hidden = !u;
   if (!u) return;
   box.replaceChildren(
+    "You: ",
     el("span", { title: u.cpu_title }, "CPU ", el("b", { text: u.cpu })),
     " · ",
     el("span", { title: u.memory_title, class: u.memory_warn ? "warn" : null }, "Memory ", el("b", { text: u.memory })));
