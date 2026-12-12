@@ -207,7 +207,7 @@ func TestSettingsForAnAdminAndForAMember(t *testing.T) {
 	if strings.Join(got, " ") != want {
 		t.Fatal(got)
 	}
-	for _, part := range []string{`id="personal-card"`, `id="github"`, `id="doppler"`, `id="secrets"`, `id="git"`, `id="claude"`,
+	for _, part := range []string{`id="personal-card"`, `id="github"`, `id="doppler"`, `id="secrets"`, `id="git"`, `id="claude"`, `id="ptab-commits"`, `id="ptab-github"`, `id="ptab-secrets"`, `id="ptab-access"`,
 		`id="machine-card"`, `id="plugins-card"`, "/system.js", "/admin-plugins.js", "/personal.js", `id="catalog-card"`, "/catalog.js"} {
 		if !strings.Contains(body, part) {
 			t.Fatal("admin page without", part)
@@ -224,7 +224,7 @@ func TestSettingsForAnAdminAndForAMember(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatal(c, w.Code)
 		}
-		for _, part := range []string{`id="personal-card"`, `id="github"`, `id="doppler"`, `id="secrets"`, `id="git"`, `id="claude"`,
+		for _, part := range []string{`id="personal-card"`, `id="github"`, `id="doppler"`, `id="secrets"`, `id="git"`, `id="claude"`, `id="ptab-commits"`, `id="ptab-github"`, `id="ptab-secrets"`, `id="ptab-access"`,
 			"/github.js", "/doppler.js", "/secrets.js", "/personal.js", "/accounts.js", "/nav.js"} {
 			if !strings.Contains(body, part) {
 				t.Fatal(c, "without", part)

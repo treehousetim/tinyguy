@@ -1312,3 +1312,7 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
   .rm-status { min-width: 0; }
   .remove-dialog .row button { flex: 1 1 40%; }
 }
+/* Settings → Personal: its groups of sections as tabs (personal.js); one group shown at a time */
+.settings-personal > .ptab { display: flex; flex-direction: column; gap: 16px; }
+.settings-personal > .ptab[hidden] { display: none; }
+.settings-personal > .ptabs { margin-bottom: 0; }

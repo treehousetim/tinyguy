@@ -53,142 +53,150 @@
     <!-- /admin -->
 
     <div class="settings-personal" id="personal-card">
-      <section class="card doppler-tokens" id="github">
-        <h2>GitHub tokens</h2>
-        <p class="muted">A fine-grained token covers one owner's repositories (an organization's, or a person's own), so
-          you may need one per owner. Each token is used for the repositories it can push to: cloning, pushing, and
-          <code>gh</code> in your copies' terminals and Claude.</p>
-        <div id="gh-using-box" hidden>
-          <h3>Your copies use</h3>
-          <ul class="gh-using" id="gh-using"></ul>
-        </div>
-        <h3>Your tokens</h3>
-        <div id="gh-list"></div>
-        <div id="gh-shared" class="gh-shared" hidden>
-          <h3>Shared tokens</h3>
-          <p class="muted">Anyone without their own token for these repositories pushes with this one.</p>
-          <div id="gh-shared-list"></div>
-        </div>
-        <form class="form" id="f-gh-add" autocomplete="off">
-          <h3>Add a token</h3>
-          <details class="gh-howto" id="gh-howto" hidden>
-            <summary>Settings for a new token</summary>
-          </details>
-          <label>Name <input name="name" required maxlength="60" placeholder="personal repos" autocomplete="off"></label>
-          <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></label>
-          <label class="check gh-admin" hidden><input type="checkbox" name="shared"> Share with everyone on this server
-            (anyone with an account here can read it)</label>
-          <p class="muted gh-admin" hidden>A shared token should come from a GitHub account made for this machine: pushes made with it show on GitHub as that account.</p>
-          <button class="primary" type="submit">Check and save</button>
-        </form>
-        <div class="msg" id="gh-msg" hidden></div>
-      </section>
+      <div class="ptab" id="ptab-commits" data-label="Git and Claude">
+        <section class="card" id="git">
+          <h2>Name and email for your commits</h2>
+          <p class="muted">Git records these as the author of your commits. To keep your address private, use your
+            <a href="https://github.com/settings/emails" target="_blank" rel="noopener">GitHub noreply address</a>
+            (<code>12345+you@users.noreply.github.com</code>, shown under "Keep my email addresses private").</p>
+          <form class="form" id="f-git">
+            <label>Name <input name="name" autocomplete="name" required maxlength="80"></label>
+            <label>Email <input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+            <button class="primary" type="submit">Save</button>
+          </form>
+          <div class="msg" id="m-git" hidden></div>
+        </section>
 
-      <section class="card doppler-tokens" id="doppler">
-        <h2>Doppler tokens</h2>
-        <p class="muted"><span id="dop-intro">…</span> Add a token, apply it to the repositories it's for, and decide
-          whether it's only for your copies or shared with everyone on this server. Your own token for a repository
-          is used before a shared one. A read-only <b>service token</b> for the config is recommended (Doppler: the project →
-          the config → <b>Access</b> → <b>Generate</b>).</p>
-        <p class="muted" id="dop-using"></p>
-        <div id="dop-list"></div>
-        <form class="form" id="f-doppler-add" autocomplete="off">
-          <h3>Add a token</h3>
-          <label>Name <input name="name" required maxlength="60" placeholder="web dev" autocomplete="off"></label>
-          <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="dp.st.dev.…"></label>
-          <div class="dop-repo-list" id="dop-repos"></div>
-          <label class="check"><input type="checkbox" name="shared"> Share with everyone on this server (anyone with an
-            account here can read it)</label>
-          <button class="primary" type="submit">Check and save</button>
-        </form>
-        <div class="msg" id="dop-msg" hidden></div>
-      </section>
+        <section class="card" id="claude" hidden>
+          <h2>Claude</h2>
+          <p class="muted">Claude runs on your own Claude subscription. To log in, open your terminal, type <code>claude</code>,
+            then <code>/login</code>, and follow the link it shows.</p>
+          <div class="msg" id="m-claude" hidden></div>
+          <div class="dns-actions">
+            <a class="button" id="b-term" href="/?open=~home">Open my terminal</a>
+            <button type="button" id="b-check">Check</button>
+          </div>
+        </section>
+      </div>
 
-      <section class="card doppler-tokens" id="secrets">
-        <h2>Secrets</h2>
-        <p class="muted">Values that repositories on this server need and don't hold, named in their
-          <code>.tinyguy.toml</code> (<a href="/docs/repo-config#secrets-values-the-repository-needs-and-doesnt-hold" target="_blank" rel="noopener">[secrets]</a>).
-          Your copies of a repository use your own value, else a shared one, in their commands, terminal and
-          Claude. A value isn't shown again after it's saved. Restart a copy's site to use a change.</p>
-        <div id="sec-list"><p class="muted">Loading…</p></div>
-        <div class="msg" id="sec-msg" hidden></div>
-      </section>
+      <div class="ptab" id="ptab-github" data-label="GitHub">
+        <section class="card doppler-tokens" id="github">
+          <h2>GitHub tokens</h2>
+          <p class="muted">A fine-grained token covers one owner's repositories (an organization's, or a person's own), so
+            you may need one per owner. Each token is used for the repositories it can push to: cloning, pushing, and
+            <code>gh</code> in your copies' terminals and Claude.</p>
+          <div id="gh-using-box" hidden>
+            <h3>Your copies use</h3>
+            <ul class="gh-using" id="gh-using"></ul>
+          </div>
+          <h3>Your tokens</h3>
+          <div id="gh-list"></div>
+          <div id="gh-shared" class="gh-shared" hidden>
+            <h3>Shared tokens</h3>
+            <p class="muted">Anyone without their own token for these repositories pushes with this one.</p>
+            <div id="gh-shared-list"></div>
+          </div>
+          <form class="form" id="f-gh-add" autocomplete="off">
+            <h3>Add a token</h3>
+            <details class="gh-howto" id="gh-howto" hidden>
+              <summary>Settings for a new token</summary>
+            </details>
+            <label>Name <input name="name" required maxlength="60" placeholder="personal repos" autocomplete="off"></label>
+            <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></label>
+            <label class="check gh-admin" hidden><input type="checkbox" name="shared"> Share with everyone on this server
+              (anyone with an account here can read it)</label>
+            <p class="muted gh-admin" hidden>A shared token should come from a GitHub account made for this machine: pushes made with it show on GitHub as that account.</p>
+            <button class="primary" type="submit">Check and save</button>
+          </form>
+          <div class="msg" id="gh-msg" hidden></div>
+        </section>
+      </div>
 
-      <section class="card doppler-tokens" id="ssh-keys">
-        <h2>SSH keys</h2>
-        <p class="muted">The public keys that log in to this machine over SSH as your account,
-          <code id="ssh-account">…</code>. SSH here takes keys only, never a password. Add one key for each computer or
-          phone you log in from.</p>
-        <p id="ssh-off" hidden>SSH logins are off on this machine. An admin turns them on in
-          <a id="ssh-off-link" href="#ssh-people-head">Settings → Machine</a>. Keys you add here work once it's on.</p>
-        <h3>Your keys</h3>
-        <div id="ssh-list"><p class="muted">Loading…</p></div>
-        <form class="form" id="f-ssh-add" autocomplete="off">
-          <h3>Add a key</h3>
-          <label>Public key <textarea name="key" rows="3" required autocomplete="off" autocapitalize="off" autocorrect="off"
-            spellcheck="false" placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… you@laptop"></textarea></label>
-          <button class="primary" type="submit">Add</button>
-        </form>
-        <div class="msg" id="ssh-msg" hidden></div>
-        <div id="ssh-guide"></div>
-      </section>
+      <div class="ptab" id="ptab-secrets" data-label="Secrets">
+        <section class="card doppler-tokens" id="doppler">
+          <h2>Doppler tokens</h2>
+          <p class="muted"><span id="dop-intro">…</span> Add a token, apply it to the repositories it's for, and decide
+            whether it's only for your copies or shared with everyone on this server. Your own token for a repository
+            is used before a shared one. A read-only <b>service token</b> for the config is recommended (Doppler: the project →
+            the config → <b>Access</b> → <b>Generate</b>).</p>
+          <p class="muted" id="dop-using"></p>
+          <div id="dop-list"></div>
+          <form class="form" id="f-doppler-add" autocomplete="off">
+            <h3>Add a token</h3>
+            <label>Name <input name="name" required maxlength="60" placeholder="web dev" autocomplete="off"></label>
+            <label>Token <input name="token" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="dp.st.dev.…"></label>
+            <div class="dop-repo-list" id="dop-repos"></div>
+            <label class="check"><input type="checkbox" name="shared"> Share with everyone on this server (anyone with an
+              account here can read it)</label>
+            <button class="primary" type="submit">Check and save</button>
+          </form>
+          <div class="msg" id="dop-msg" hidden></div>
+        </section>
 
-      <section class="card doppler-tokens" id="api-tokens">
-        <h2>API tokens</h2>
-        <p class="muted">A token lets a program or a coding agent use Tiny Guy's API and MCP server as you, from a
-          device on this tailnet: <code>Authorization: Bearer tg_…</code>
-          (<a href="/docs/api" target="_blank" rel="noopener">API and MCP</a>). Each token has only the scopes you
-          choose, and stops working when it expires or you revoke it.</p>
-        <p id="api-acted" hidden></p>
-        <h3>Your tokens</h3>
-        <div id="api-list"><p class="muted">Loading…</p></div>
-        <div id="api-new" hidden></div>
-        <form class="form" id="f-api-add" autocomplete="off">
-          <h3>Make a token</h3>
-          <label>Name <input name="name" required maxlength="60" placeholder="laptop Claude Code" autocomplete="off"></label>
-          <fieldset class="api-scopes">
-            <legend>Scopes</legend>
-            <label class="check"><input type="checkbox" name="scope" value="read" checked> read: your copies, branches,
-              sites, checks, errors, logs and agents' screens</label>
-            <label class="check"><input type="checkbox" name="scope" value="control"> control: make and remove copies,
-              branches, pull, start and stop sites, run checks</label>
-            <label class="check"><input type="checkbox" name="scope" value="agents"> agents: start and stop coding
-              agents and type prompts into them</label>
-            <label class="check" id="api-scope-adm" hidden><input type="checkbox" name="scope" value="admin"> admin:
-              admin calls (none yet)</label>
-          </fieldset>
-          <label>Expires in <select name="days">
-            <option value="7">7 days</option><option value="30">30 days</option>
-            <option value="90" selected>90 days</option><option value="180">180 days</option>
-            <option value="365">1 year</option></select></label>
-          <button class="primary" type="submit">Make token</button>
-        </form>
-        <div class="msg" id="api-msg" hidden></div>
-      </section>
+        <section class="card doppler-tokens" id="secrets">
+          <h2>Secrets</h2>
+          <p class="muted">Values that repositories on this server need and don't hold, named in their
+            <code>.tinyguy.toml</code> (<a href="/docs/repo-config#secrets-values-the-repository-needs-and-doesnt-hold" target="_blank" rel="noopener">[secrets]</a>).
+            Your copies of a repository use your own value, else a shared one, in their commands, terminal and
+            Claude. A value isn't shown again after it's saved. Restart a copy's site to use a change.</p>
+          <div id="sec-list"><p class="muted">Loading…</p></div>
+          <div class="msg" id="sec-msg" hidden></div>
+        </section>
+      </div>
 
-      <section class="card" id="git">
-        <h2>Name and email for your commits</h2>
-        <p class="muted">Git records these as the author of your commits. To keep your address private, use your
-          <a href="https://github.com/settings/emails" target="_blank" rel="noopener">GitHub noreply address</a>
-          (<code>12345+you@users.noreply.github.com</code>, shown under "Keep my email addresses private").</p>
-        <form class="form" id="f-git">
-          <label>Name <input name="name" autocomplete="name" required maxlength="80"></label>
-          <label>Email <input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
-          <button class="primary" type="submit">Save</button>
-        </form>
-        <div class="msg" id="m-git" hidden></div>
-      </section>
+      <div class="ptab" id="ptab-access" data-label="SSH keys and API tokens">
+        <section class="card doppler-tokens" id="ssh-keys">
+          <h2>SSH keys</h2>
+          <p class="muted">The public keys that log in to this machine over SSH as your account,
+            <code id="ssh-account">…</code>. SSH here takes keys only, never a password. Add one key for each computer or
+            phone you log in from.</p>
+          <p id="ssh-off" hidden>SSH logins are off on this machine. An admin turns them on in
+            <a id="ssh-off-link" href="#ssh-people-head">Settings → Machine</a>. Keys you add here work once it's on.</p>
+          <h3>Your keys</h3>
+          <div id="ssh-list"><p class="muted">Loading…</p></div>
+          <form class="form" id="f-ssh-add" autocomplete="off">
+            <h3>Add a key</h3>
+            <label>Public key <textarea name="key" rows="3" required autocomplete="off" autocapitalize="off" autocorrect="off"
+              spellcheck="false" placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… you@laptop"></textarea></label>
+            <button class="primary" type="submit">Add</button>
+          </form>
+          <div class="msg" id="ssh-msg" hidden></div>
+          <div id="ssh-guide"></div>
+        </section>
 
-      <section class="card" id="claude" hidden>
-        <h2>Claude</h2>
-        <p class="muted">Claude runs on your own Claude subscription. To log in, open your terminal, type <code>claude</code>,
-          then <code>/login</code>, and follow the link it shows.</p>
-        <div class="msg" id="m-claude" hidden></div>
-        <div class="dns-actions">
-          <a class="button" id="b-term" href="/?open=~home">Open my terminal</a>
-          <button type="button" id="b-check">Check</button>
-        </div>
-      </section>
+        <section class="card doppler-tokens" id="api-tokens">
+          <h2>API tokens</h2>
+          <p class="muted">A token lets a program or a coding agent use Tiny Guy's API and MCP server as you, from a
+            device on this tailnet: <code>Authorization: Bearer tg_…</code>
+            (<a href="/docs/api" target="_blank" rel="noopener">API and MCP</a>). Each token has only the scopes you
+            choose, and stops working when it expires or you revoke it.</p>
+          <p id="api-acted" hidden></p>
+          <h3>Your tokens</h3>
+          <div id="api-list"><p class="muted">Loading…</p></div>
+          <div id="api-new" hidden></div>
+          <form class="form" id="f-api-add" autocomplete="off">
+            <h3>Make a token</h3>
+            <label>Name <input name="name" required maxlength="60" placeholder="laptop Claude Code" autocomplete="off"></label>
+            <fieldset class="api-scopes">
+              <legend>Scopes</legend>
+              <label class="check"><input type="checkbox" name="scope" value="read" checked> read: your copies, branches,
+                sites, checks, errors, logs and agents' screens</label>
+              <label class="check"><input type="checkbox" name="scope" value="control"> control: make and remove copies,
+                branches, pull, start and stop sites, run checks</label>
+              <label class="check"><input type="checkbox" name="scope" value="agents"> agents: start and stop coding
+                agents and type prompts into them</label>
+              <label class="check" id="api-scope-adm" hidden><input type="checkbox" name="scope" value="admin"> admin:
+                admin calls (none yet)</label>
+            </fieldset>
+            <label>Expires in <select name="days">
+              <option value="7">7 days</option><option value="30">30 days</option>
+              <option value="90" selected>90 days</option><option value="180">180 days</option>
+              <option value="365">1 year</option></select></label>
+            <button class="primary" type="submit">Make token</button>
+          </form>
+          <div class="msg" id="api-msg" hidden></div>
+        </section>
+      </div>
     </div>
 
     <!-- admin -->

@@ -15,8 +15,9 @@ overrides it. A person's account is always named from their Tailscale login
 | Anyone else on the tailnet | | | a refusal that names their login, so they can ask for an invite |
 
 The **Settings** page is at `/settings`. Its **Personal** tab is everyone's: GitHub tokens, Doppler
-tokens, SSH keys, the name and email for your commits, and whether Claude is logged in
-(`/settings#github`, `#doppler`, `#ssh-keys`, `#git`, `#claude` go to each). A member sees only that, without tabs. Admins also get
+tokens, SSH keys, the name and email for your commits, and whether Claude is logged in. They are in four
+groups, shown one at a time: **Git and Claude**, **GitHub**, **Secrets** (Doppler tokens and secrets) and **SSH keys and API tokens**.
+The address names the group (`/settings#github`) or a section in it (`#doppler`, `#ssh-keys`, `#git`, `#claude`). A member sees only that, without the System tabs. Admins also get
 the **Catalog** tab (the repositories anyone can add: below) and the System tabs: **Machine** (its
 names and version), **DNS and certificates**, **Upgrades**,
 **Email**, **Agents** (the coding agents besides Claude Code) and **Plugins** (docs/PLUGINS.md). Each
