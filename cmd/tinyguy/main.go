@@ -53,6 +53,7 @@ import (
 	_ "github.com/treehousetim/tinyguy/internal/pluginjob"
 	_ "github.com/treehousetim/tinyguy/internal/plugins"
 	_ "github.com/treehousetim/tinyguy/internal/pluginstore"
+	_ "github.com/treehousetim/tinyguy/internal/pprofenv"
 	_ "github.com/treehousetim/tinyguy/internal/printers"
 	_ "github.com/treehousetim/tinyguy/internal/pwd"
 	_ "github.com/treehousetim/tinyguy/internal/pyjson"

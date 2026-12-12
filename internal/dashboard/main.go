@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/treehousetim/tinyguy/internal/cli"
+	"github.com/treehousetim/tinyguy/internal/pprofenv"
 	"github.com/treehousetim/tinyguy/internal/sysmon"
 )
 
@@ -30,6 +31,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: tinyguy dashboard")
 		return 2
 	}
+	pprofenv.Start(os.Getenv(pprofenv.Env))
 	id := NewIdentity()
 	s := NewServer(id, NewAccess(id))
 	sampler := sysmon.NewSampler()

@@ -11,6 +11,7 @@ import (
 
 	"github.com/treehousetim/tinyguy/internal/cli"
 	"github.com/treehousetim/tinyguy/internal/config"
+	"github.com/treehousetim/tinyguy/internal/pprofenv"
 	"github.com/treehousetim/tinyguy/internal/pwd"
 )
 
@@ -79,6 +80,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	pprofenv.Start(os.Getenv(pprofenv.Env))
 	hooksMu.Lock()
 	steps := append([]func(*Helper){}, onStart...)
 	hooksMu.Unlock()
