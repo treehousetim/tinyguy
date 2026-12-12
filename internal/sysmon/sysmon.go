@@ -371,19 +371,37 @@ func Containers() []Container {
 		return []Container{}
 	}
 	out := output([]string{"docker", "stats", "--no-stream", "--format", "{{json .}}"}, 8*time.Second, nil)
-	// Containers started with `docker run` get random names; show their image too.
-	images := map[string]string{}
-	for _, line := range lines(output([]string{"docker", "ps", "--format", "{{.Names}}\t{{.Image}}"}, 5*time.Second, nil)) {
-		if k, v, ok := strings.Cut(line, "\t"); ok {
-			images[k] = v
-		}
-	}
-	rows := []Container{}
-	for _, line := range lines(out) {
+	return ContainerRows(out, func() string {
+		return output([]string{"docker", "ps", "--format", "{{.Names}}\t{{.Image}}"}, 5*time.Second, nil)
+	})
+}
+
+// ContainerRows is docker stats' lines as rows, busiest first. Containers started with
+// `docker run` get random names; their image is shown too, from ps (docker ps' names and
+// images), which is asked only when there is such a name.
+func ContainerRows(stats string, ps func() string) []Container {
+	var ds []map[string]any
+	random := false
+	for _, line := range lines(stats) {
 		var d map[string]any
 		if json.Unmarshal([]byte(line), &d) != nil {
 			continue
 		}
+		ds = append(ds, d)
+		if name, _ := d["Name"].(string); dockerRandomName.MatchString(name) {
+			random = true
+		}
+	}
+	images := map[string]string{}
+	if random {
+		for _, line := range lines(ps()) {
+			if k, v, ok := strings.Cut(line, "\t"); ok {
+				images[k] = v
+			}
+		}
+	}
+	rows := []Container{}
+	for _, d := range ds {
 		str := func(k, def string) string {
 			if s, ok := d[k].(string); ok {
 				return s

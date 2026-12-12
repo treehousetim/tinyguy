@@ -170,3 +170,23 @@ func TestSamplerRunsProgramsOnlyWhileWatched(t *testing.T) {
 		t.Fatal("answer after a quiet spell", f.top-top, f.docker-docker)
 	}
 }
+
+func TestContainerRowsAsksDockerPsOnlyForRandomNames(t *testing.T) {
+	asked := 0
+	ps := func() string { asked++; return "edge-caddy-1\tcaddy:2\nhappy_turing\tnginx:latest\n" }
+	compose := `{"CPUPerc":"0.50%","MemPerc":"0.33%","MemUsage":"26.02MiB / 7.65GiB","Name":"edge-caddy-1"}` + "\n" +
+		`{"CPUPerc":"1.25%","MemPerc":"1.00%","MemUsage":"1GiB / 7.65GiB","Name":"site-web-1"}` + "\n"
+	rows := ContainerRows(compose, ps)
+	if asked != 0 || len(rows) != 2 || rows[0].Name != "site-web-1" || rows[1].Name != "edge-caddy-1" ||
+		rows[0].Mem != 1<<30 || rows[1].CPU != 0.5 {
+		t.Fatal("compose names: no docker ps", asked, rows)
+	}
+	random := compose + `{"CPUPerc":"2.00%","MemPerc":"0.10%","MemUsage":"5MiB / 7.65GiB","Name":"happy_turing"}` + "\n"
+	rows = ContainerRows(random, ps)
+	if asked != 1 || len(rows) != 3 || rows[0].Name != "happy_turing (nginx:latest)" || rows[2].Name != "edge-caddy-1" {
+		t.Fatal("a random name: its image, from docker ps", asked, rows)
+	}
+	if rows := ContainerRows("", ps); asked != 1 || len(rows) != 0 || rows == nil {
+		t.Fatal("no containers", asked, rows)
+	}
+}
