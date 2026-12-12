@@ -17,10 +17,9 @@ jobs:
         run: |
           out=$(gofmt -l cmd internal tests)
           if [ -n "$out" ]; then echo "gofmt -w these:"; echo "$out"; exit 1; fi
-      - name: go vet (this machine, and Linux)
+      - name: go vet (the runner is Linux)
         run: |
           go vet ./...
-          GOOS=linux go vet ./...
           # the container tests' program (built only for them: tests/container/ssh.sh, plugins.sh)
           GOOS=linux go vet -tags containertest ./tests/container/tgtest
       # go test runs the dashboard's JavaScript in node (internal/dashboard: termbar_test.go,
@@ -31,8 +30,9 @@ jobs:
         run: go test ./...
       - name: The program builds for the machines (Linux, amd64 and arm64)
         run: |
-          for arch in amd64 arm64; do GOOS=linux GOARCH=$arch CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/tinyguy; done
-          CGO_ENABLED=0 go build -trimpath -o bin/tinyguy ./cmd/tinyguy
+          # amd64 (the runner's own) is kept for the next step; arm64 only has to build
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/tinyguy ./cmd/tinyguy
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/tinyguy
       - name: The config template and every machine config load
         run: |
           TINYGUY_CONFIG=config/TEMPLATE.toml.example bin/tinyguy render check
