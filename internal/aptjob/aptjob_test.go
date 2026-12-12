@@ -59,8 +59,9 @@ func TestRunStates(t *testing.T) {
 	fakeClock(t, 1000)
 	seen := fakeExec(t, state, nil, nil)
 	st := Run("alice@example.com", state, 0)
-	if len(*seen) != 2 || !reflect.DeepEqual((*seen)[0].args, []string{"apt-get", "update"}) ||
-		!reflect.DeepEqual((*seen)[1].args, []string{"apt-get", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o",
+	if len(*seen) != 3 || !reflect.DeepEqual((*seen)[0].args, []string{"dpkg", "--configure", "-a"}) ||
+		!reflect.DeepEqual((*seen)[1].args, []string{"apt-get", "update"}) ||
+		!reflect.DeepEqual((*seen)[2].args, []string{"apt-get", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o",
 			"Dpkg::Options::=--force-confold", "upgrade"}) {
 		t.Fatal(*seen)
 	}
@@ -73,14 +74,14 @@ func TestRunStates(t *testing.T) {
 			t.Fatal(r.state)
 		}
 	}
-	if !strings.Contains(pystr.Str((*seen)[1].state["output"]), "update line 2") {
+	if !strings.Contains(pystr.Str((*seen)[2].state["output"]), "update line 2") {
 		t.Fatal("the output is written as it comes", (*seen)[1].state)
 	}
 	d := ReadState(state)
 	if st.Running || st.Error != "" || d["running"] != false || pystr.Str(d["finished"]) != "1000" || d["error"] != "" {
 		t.Fatal(d)
 	}
-	want := "$ apt-get update\nupdate line 1\nupdate line 2\n$ apt-get -y -o Dpkg::Options::=--force-confdef -o " +
+	want := "$ dpkg --configure -a\n-a line 1\n-a line 2\n$ apt-get update\nupdate line 1\nupdate line 2\n$ apt-get -y -o Dpkg::Options::=--force-confdef -o " +
 		"Dpkg::Options::=--force-confold upgrade\nupgrade line 1\nupgrade line 2"
 	if d["output"] != want {
 		t.Fatalf("%q", d["output"])
@@ -94,7 +95,7 @@ func TestRunStopsAtTheFirstFailure(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "apt-upgrade.json")
 	seen := fakeExec(t, state, map[string]int{"update": 100}, nil)
 	st := Run("alice@example.com", state, 0)
-	if len(*seen) != 1 || st.Error != "apt-get update ended with exit status 100; the output says why" ||
+	if len(*seen) != 2 || st.Error != "apt-get update ended with exit status 100; the output says why" ||
 		ReadState(state)["error"] != st.Error || ReadState(state)["running"] != false {
 		t.Fatal(len(*seen), st.Error)
 	}
@@ -103,7 +104,7 @@ func TestRunStopsAtTheFirstFailure(t *testing.T) {
 func TestRunTimesOut(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "apt-upgrade.json")
 	fakeExec(t, state, nil, context.DeadlineExceeded)
-	if st := Run("", state, 0); st.Error != "apt-get ran longer than 30 minutes and was stopped" {
+	if st := Run("", state, 0); st.Error != "dpkg ran longer than 30 minutes and was stopped" {
 		t.Fatal(st.Error)
 	}
 	// the deadline is the job's, for every command together

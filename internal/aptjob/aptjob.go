@@ -62,6 +62,7 @@ const (
 
 // Commands are what the job runs, in order.
 var Commands = [][]string{
+	{"dpkg", "--configure", "-a"}, // finishes packages a run cut off before left half-installed
 	{"apt-get", "update"},
 	{"apt-get", "-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "upgrade"},
 }
