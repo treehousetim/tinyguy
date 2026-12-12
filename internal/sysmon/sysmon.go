@@ -458,7 +458,7 @@ func NewSampler() *Sampler {
 	return s
 }
 
-// watched is whether the panel was answered within WatchFor of now (lock held).
+// watchedLocked is whether the panel was answered within WatchFor of now (lock held).
 func (s *Sampler) watchedLocked(now time.Time) bool {
 	return !s.watchedAt.IsZero() && now.Sub(s.watchedAt) <= WatchFor
 }

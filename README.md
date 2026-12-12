@@ -429,7 +429,7 @@ password is in the password manager (docs/NEW-SERVER.md).
 
 ## Dashboard panels
 
-- **System** (`#system`): a live display of CPU, cores, memory, network, disk I/O, temperatures (°F), processes and containers. It also shows the OS, kernel, firmware, CPU mitigations and a health strip. All of it comes from `dashboard/sysmon.py`, which needs no root.
+- **System** (`#system`): a live display of CPU, cores, memory, network, disk I/O, temperatures (°F), processes and containers. It also shows the OS, kernel, firmware, CPU mitigations and a health strip. All of it comes from `internal/sysmon`, which needs no root.
 - **Filtered view:** `?<project>=1` (e.g. `?web=1`) is the same dashboard, listing only that project (or group).
 - **On a phone:** a terminal opens over the whole screen; ← (or the phone's back gesture)
   returns to the projects, and its tab stays open. While the on-screen keyboard is open, a key
