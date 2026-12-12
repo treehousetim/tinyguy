@@ -230,6 +230,8 @@ func (r *Routes) getRoutes() {
 		}
 		c.JSON(r.Sampler.Snapshot(), 200)
 	})
+	s.GET("/api/system/stream", r.systemStream)
+	s.GET("/api/projects/checks/stream", r.checksStream)
 	r.mine("/api/welcome/status", "status")
 	s.GET("/api/admin/seed", func(c *Ctx) { // Settings → Machine → Seed files (the helper's seed_list)
 		if adminsOnly(c) {

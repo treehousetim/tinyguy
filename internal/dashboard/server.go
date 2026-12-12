@@ -231,17 +231,9 @@ func (c *Ctx) Helper(payload map[string]any) {
 		name, _ := payload["name"].(string)
 		Audit(fmt.Sprintf("as=%s op=%s name=%s by=%s", c.Login(), op, name, actor))
 	}
-	timeout := 900 * time.Second
-	if t, ok := HelperTimeouts[op]; ok {
-		timeout = t
-	}
-	resp, err := HelperRequest(payload, c.S.HelperSocket, timeout)
-	if errors.Is(err, helperclient.ErrNoHelper) {
-		c.JSON(map[string]any{"ok": false, "error": "user management isn't running here (tinyguy-provision)"}, 503)
-		return
-	}
-	if err != nil {
-		c.JSON(pyjson.NewOrdered("ok", false, "error", "the account helper didn't answer: "+err.Error()), 502)
+	resp, failed, code := c.askHelper(payload)
+	if failed != nil {
+		c.JSON(failed, code)
 		return
 	}
 	if ListOps[op] && resp.OK(false) && c.S.State != nil {
@@ -256,11 +248,29 @@ func (c *Ctx) Helper(payload map[string]any) {
 			}
 		}
 	}
-	code := 200
-	if !resp.OK(true) {
-		code = 400
-	}
 	c.JSON(resp, code)
+}
+
+// askHelper sends payload to the account helper. Its answer comes with 200 when ok, 400
+// when not; without one, failed is the error answer to give instead (503 without a helper,
+// 502 when it didn't answer).
+func (c *Ctx) askHelper(payload map[string]any) (resp helperclient.Answer, failed any, code int) {
+	op, _ := payload["op"].(string)
+	timeout := 900 * time.Second
+	if t, ok := HelperTimeouts[op]; ok {
+		timeout = t
+	}
+	resp, err := HelperRequest(payload, c.S.HelperSocket, timeout)
+	if errors.Is(err, helperclient.ErrNoHelper) {
+		return nil, map[string]any{"ok": false, "error": "user management isn't running here (tinyguy-provision)"}, 503
+	}
+	if err != nil {
+		return nil, pyjson.NewOrdered("ok", false, "error", "the account helper didn't answer: "+err.Error()), 502
+	}
+	if !resp.OK(true) {
+		return resp, nil, 400
+	}
+	return resp, nil, 200
 }
 
 // JSONBody reads a JSON object body of at most limit bytes, answering the request itself
@@ -568,6 +578,9 @@ func (s *statusRecorder) WriteHeader(code int) {
 	s.code = code
 	s.ResponseWriter.WriteHeader(code)
 }
+
+// Unwrap lets http.ResponseController reach the connection (a stream flushes each event).
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 // limit lets at most n requests run at once; the rest wait.
 func limit(n int, next http.Handler) http.Handler {

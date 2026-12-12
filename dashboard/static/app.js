@@ -932,7 +932,7 @@ function renderChecksLine(box, row, m, copy) {
 
 function toggleChecks(row, name) {
   const open = checkPanels.get(name);
-  if (open) { open.remove(); checkPanels.delete(name); return; }
+  if (open) { open.remove(); checkPanels.delete(name); closeChecksStream(open); clearTimeout(open.pollTimer); return; }
   openChecks(row, name);
 }
 
@@ -948,20 +948,65 @@ async function openChecks(row, name) {
   panel.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
 }
 
+// While checks run, the panel follows /api/projects/checks/stream, which sends the
+// checks each time they change and ends once they stop; where the stream fails, the
+// panel reads /api/projects/checks every 3 s instead.
+let checksStreamBroken = !window.EventSource;
+
+function closeChecksStream(panel) {
+  if (panel.stream) { panel.stream.close(); panel.stream = null; }
+}
+
+function followChecks(panel, name) {
+  if (panel.stream) return;
+  const poll = () => {
+    if (checkPanels.get(name) !== panel) return;
+    if (document.hidden) { panel.pollTimer = setTimeout(poll, 3000); return; }
+    fillChecks(panel, name);
+  };
+  if (checksStreamBroken) { panel.pollTimer = setTimeout(poll, 3000); return; }
+  const es = new EventSource(`/api/projects/checks/stream?name=${encodeURIComponent(name)}`);
+  let fails = 0;
+  panel.stream = es;
+  es.addEventListener("checks", (e) => {
+    fails = 0;
+    if (checkPanels.get(name) !== panel) { closeChecksStream(panel); return; }
+    let r;
+    try { r = JSON.parse(e.data); } catch { return; }
+    drawChecks(panel, name, r);
+  });
+  es.addEventListener("end", () => { if (panel.stream === es) closeChecksStream(panel); });
+  es.onerror = () => {
+    if (es.readyState !== EventSource.CLOSED && ++fails < 3) return;    // EventSource reconnects
+    if (panel.stream === es) closeChecksStream(panel);
+    checksStreamBroken = true;
+    panel.pollTimer = setTimeout(poll, 3000);
+  };
+}
+
+// A hidden page closes its streams; shown again, each open panel reads its checks anew.
+document.addEventListener("visibilitychange", () => {
+  for (const [name, panel] of checkPanels) {
+    if (document.hidden) { if (panel.stream) { closeChecksStream(panel); panel.dataset.resume = "1"; } }
+    else if (panel.dataset.resume) { panel.dataset.resume = ""; fillChecks(panel, name); }
+  }
+});
+
 async function fillChecks(panel, name, note, soon = false) {
   const r = await api(`/api/projects/checks?name=${encodeURIComponent(name)}`);
+  drawChecks(panel, name, r, note, soon);
+}
+
+function drawChecks(panel, name, r, note, soon = false) {
   if (checkPanels.get(name) !== panel) return;           // closed meanwhile
   panel.replaceChildren();
-  if (!r.ok) { panel.append(el("p", { class: "msg bad", text: r.error })); return; }
+  if (!r.ok) { closeChecksStream(panel); panel.append(el("p", { class: "msg bad", text: r.error })); return; }
   // while they run (or just after Run: the job takes a moment to start), read them again
   clearTimeout(panel.pollTimer);              // one reader per panel
-  if (r.running || soon) {
-    const poll = () => {
-      if (checkPanels.get(name) !== panel) return;
-      if (document.hidden) { panel.pollTimer = setTimeout(poll, 3000); return; }
-      fillChecks(panel, name);
-    };
-    panel.pollTimer = setTimeout(poll, soon && !r.running ? 1500 : 3000);
+  if (r.running) followChecks(panel, name);
+  else {
+    closeChecksStream(panel);
+    if (soon) panel.pollTimer = setTimeout(() => { if (checkPanels.get(name) === panel) fillChecks(panel, name); }, 1500);
   }
   if (panel.dataset.running === "1" && !r.running) loadCopies();    // the copy's line: the new result
   panel.dataset.running = r.running ? "1" : "";

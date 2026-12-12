@@ -410,3 +410,24 @@ func TestAnAgentBeingInstalled(t *testing.T) {
 		})
 	}
 }
+
+// ------------------------------------------------------------------ the System panel's stream
+
+// A tick appends the newest sample to each history series, keeping `keep` samples, and
+// replaces the details; what it doesn't carry (the host facts) stays.
+func TestSysvizTickAppendsToTheHistory(t *testing.T) {
+	src := regexp.MustCompile(`(?ms)^  function applyTick\(.*?^  }\n`).FindString(readStatic(t, "sysviz.js"))
+	if src == "" {
+		t.Fatal("applyTick in sysviz.js")
+	}
+	var got any
+	runNode(t, src+`
+let d = { interval: 2, history: { t: [1, 2, 3], cpu: [10, 20, 30], cores: [[1], [2], [3]] },
+          procs: [{ pid: 1 }], info: { os: "debian" }, mem: { used: 1 } };
+d = applyTick(d, { interval: 2, keep: 3, sample: { t: 4, cpu: 40, cores: [4] }, procs: [{ pid: 2 }], mem: { used: 2 } });
+d = applyTick(d, { interval: 2, keep: 3, sample: { t: 5, cpu: 50, cores: [5] }, procs: [], mem: { used: 3 } });
+console.log(JSON.stringify(d));
+`, &got)
+	sameJSON(t, "after two ticks", got, `{"interval": 2, "history": {"t": [3, 4, 5], "cpu": [30, 40, 50], "cores": [[3], [4], [5]]},
+		"procs": [], "info": {"os": "debian"}, "mem": {"used": 3}}`)
+}

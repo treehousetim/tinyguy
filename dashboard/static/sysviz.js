@@ -1,7 +1,8 @@
 "use strict";
-// System visualizer: an expandable HUD under the header. Polls /api/system every
-// 2 s while open (the server keeps 5 minutes of history, so charts are full the
-// moment it opens) and draws everything as inline SVG.
+// System visualizer: an expandable HUD under the header. While open it follows
+// /api/system/stream (a snapshot with 5 minutes of history, so charts are full the
+// moment it opens, then each 2 s sample as it is taken), or polls /api/system every
+// 2 s where the stream fails, and draws everything as inline SVG.
 
 (() => {
   const POLL_MS = 2000;
@@ -380,14 +381,48 @@
     } catch { /* keep the last frame */ }
   }
 
+  // A tick is the newest sample of each history series and the latest details: appended
+  // to the last frame's history, which keeps `keep` samples, as the server's does.
+  function applyTick(prev, t) {
+    const { sample, keep, ...rest } = t;
+    const history = {};
+    for (const [k, v] of Object.entries(prev.history)) history[k] = [...v, sample[k]].slice(-keep);
+    return { ...prev, ...rest, history };
+  }
+
+  // The stream; after 3 errors in a row without an event (or a refused one) the page
+  // polls instead for as long as it stays open.
+  let es = null, fails = 0, streamBroken = !window.EventSource;
+  function stopStream() { if (es) { es.close(); es = null; } }
+  function startStream() {
+    stopStream();
+    es = new EventSource("/api/system/stream");
+    const ok = (f) => (e) => { fails = 0; try { f(JSON.parse(e.data)); } catch { /* keep the last frame */ } };
+    es.addEventListener("snapshot", ok((d) => render(d)));
+    es.addEventListener("info", ok((d) => { if (last) last = { ...last, info: d }; }));
+    es.addEventListener("tick", ok((d) => { if (last) render(applyTick(last, d)); }));
+    es.onerror = () => {
+      if (es.readyState !== EventSource.CLOSED && ++fails < 3) return;    // EventSource reconnects
+      stopStream(); streamBroken = true; follow();
+    };
+  }
+
+  // Follow the machine while the panel is open and the page is shown.
+  function follow() {
+    clearInterval(timer); timer = null;
+    if (panel.hidden || document.hidden) { stopStream(); return; }
+    if (!streamBroken) { if (!es) startStream(); return; }
+    poll(); timer = setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
+  }
+
   function setOpen(on) {
     panel.hidden = !on;
     toggle.setAttribute("aria-expanded", String(on));
     try { localStorage.setItem("tinyguy.sysviz", on ? "1" : "0"); } catch { /* ignore */ }
-    clearInterval(timer); timer = null;
-    if (on) { poll(); timer = setInterval(() => { if (!document.hidden) poll(); }, POLL_MS); }
+    follow();
   }
   toggle.addEventListener("click", () => setOpen(panel.hidden));
+  document.addEventListener("visibilitychange", () => { if (!panel.hidden) follow(); });
   window.addEventListener("resize", () => { if (last && !panel.hidden) render(last); });
   let start = false;
   try { start = localStorage.getItem("tinyguy.sysviz") === "1"; } catch { /* ignore */ }

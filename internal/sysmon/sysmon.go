@@ -5,9 +5,9 @@ package sysmon
 // A background goroutine reads /proc and /sys every Interval and keeps History samples, so
 // the panel has five minutes of history the moment it opens. The sources that run a
 // program (top processes: ps; Docker containers: docker stats) refresh on their own
-// cadence only while someone has asked for the panel within WatchFor; the first answer
-// after a quiet spell reads them before it is given. Linux only (elsewhere the readers
-// find nothing); standard library only.
+// cadence only while a stream is open (stream.go) or someone has asked for the panel within
+// WatchFor; the first answer after a quiet spell reads them before it is given. Linux only
+// (elsewhere the readers find nothing); standard library only.
 
 import (
 	"context"
@@ -444,23 +444,30 @@ type Sampler struct {
 	procsAt   time.Time // when procs was read
 	dockerAt  time.Time // when docker was read
 	watchedAt time.Time // the panel's last answer
+	seq       uint64    // samples taken (the stream's tick number)
+	streams   int       // open streams (Subscribe): each counts as watching
 
 	procsMu, dockerMu sync.Mutex // one ps, one docker stats at a time
+
+	subsMu sync.Mutex // the stream's subscribers; held while a tick is sent
+	subs   map[*subscriber]struct{}
 }
 
 // NewSampler is a sampler with no history yet.
 func NewSampler() *Sampler {
 	s := &Sampler{Top: TopProcesses, Docker: Containers, Facts: HostFacts, Now: time.Now,
-		hist: map[string][]any{}, ifaces: pyjson.NewOrdered(), procs: []Proc{}, docker: []Container{}, temps: []Temp{}}
+		hist: map[string][]any{}, ifaces: pyjson.NewOrdered(), procs: []Proc{}, docker: []Container{}, temps: []Temp{},
+		subs: map[*subscriber]struct{}{}}
 	for _, k := range histKeys {
 		s.hist[k] = []any{}
 	}
 	return s
 }
 
-// watchedLocked is whether the panel was answered within WatchFor of now (lock held).
+// watchedLocked is whether a stream is open or the panel was answered within WatchFor of
+// now (lock held).
 func (s *Sampler) watchedLocked(now time.Time) bool {
-	return !s.watchedAt.IsZero() && now.Sub(s.watchedAt) <= WatchFor
+	return s.streams > 0 || !s.watchedAt.IsZero() && now.Sub(s.watchedAt) <= WatchFor
 }
 
 // details is one tick's top processes and containers, each on its cadence, while the
@@ -578,6 +585,7 @@ func (s *Sampler) run() {
 			}
 			load := LoadAvg()
 			s.mu.Lock()
+			s.seq++
 			s.push("t", time.Now().Unix())
 			if len(pcts) > 0 {
 				s.push("cpu", pcts[0])
@@ -602,14 +610,21 @@ func (s *Sampler) run() {
 			s.mu.Unlock()
 			prevCPU, prevNet, prevRd, prevWr, prevT = cpu, netb, rd, wr, now
 			s.details()
+			s.broadcast()
 		}()
 	}
 }
 
 // Snapshot is /api/system's answer: the history, the latest details and the host's facts.
 func (s *Sampler) Snapshot() any {
-	// After a quiet spell the top processes and the containers are old: read them again
-	// (alongside the host facts) before answering.
+	data, _ := s.frame(s.watch(), true)
+	return data
+}
+
+// watch marks the panel watched now and returns the host facts. After a quiet spell the
+// top processes and the containers are old: they are read again, alongside the facts,
+// before it returns.
+func (s *Sampler) watch() *pyjson.Ordered {
 	s.mu.Lock()
 	now := s.Now()
 	quiet := !s.watchedLocked(now)
@@ -623,17 +638,37 @@ func (s *Sampler) Snapshot() any {
 	}
 	info := s.Facts()
 	wg.Wait()
+	return info
+}
+
+// frame is the answer with the whole history (full), or with only the newest sample under
+// "sample" (the stream's tick); info nil leaves the host facts out. seq is the number of
+// the newest sample in it.
+func (s *Sampler) frame(info *pyjson.Ordered, full bool) (data *pyjson.Ordered, seq uint64) {
 	m := Meminfo()
 	du := DiskUsage("/")
 	load := LoadAvg()
 	s.mu.Lock()
+	seq = s.seq
 	hist := pyjson.NewOrdered()
 	for _, k := range histKeys {
-		hist.Set(k, append([]any{}, s.hist[k]...))
+		if full {
+			hist.Set(k, append([]any{}, s.hist[k]...))
+		} else if h := s.hist[k]; len(h) > 0 {
+			hist.Set(k, h[len(h)-1])
+		}
 	}
-	data := pyjson.NewOrdered("interval", Interval.Seconds(), "history", hist, "ifaces", s.ifaces,
-		"temps", append([]Temp{}, s.temps...), "procs", append([]Proc{}, s.procs...),
-		"containers", append([]Container{}, s.docker...))
+	data = pyjson.NewOrdered("interval", Interval.Seconds())
+	if full {
+		data.Set("history", hist)
+	} else {
+		data.Set("sample", hist)
+		data.Set("keep", History)
+	}
+	data.Set("ifaces", s.ifaces)
+	data.Set("temps", append([]Temp{}, s.temps...))
+	data.Set("procs", append([]Proc{}, s.procs...))
+	data.Set("containers", append([]Container{}, s.docker...))
 	s.mu.Unlock()
 	total, avail := m["MemTotal"], m["MemAvailable"]
 	cache := m["Cached"] + m["Buffers"] + m["SReclaimable"] - m["Shmem"]
@@ -651,8 +686,10 @@ func (s *Sampler) Snapshot() any {
 	data.Set("mem", pyjson.NewOrdered("total", total, "used", max(total-avail, 0), "cache", max(min(cache, avail), 0),
 		"free", m["MemFree"], "swap_total", m["SwapTotal"], "swap_used", m["SwapTotal"]-m["SwapFree"]))
 	data.Set("disk", pyjson.NewOrdered("total", du.Total, "used", du.Used, "free", du.Free))
-	data.Set("info", info)
-	return data
+	if info != nil {
+		data.Set("info", info)
+	}
+	return data, seq
 }
 
 // Usage is shutil.disk_usage.
