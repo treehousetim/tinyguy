@@ -445,7 +445,10 @@ Every change is logged with who made it: `journalctl -t tinyguy-users`.
 - Memory: each person's processes, their rootless Docker's containers included, share one
   limit (Settings → Machine → Memory per person; `[limits]` in the README's Machine config).
   Past the slow-down point their processes are slowed; at the hard limit the kernel stops
-  processes of that person only. CPU and disk aren't limited per person.
+  processes of that person only. CPU and disk aren't limited per person. The dashboard's
+  header shows each person their own use: CPU as a share of one core between two updates
+  (above 100% when more than one core is busy), and memory against their slow-down point,
+  in the warning color from 80% of it.
 - Each person's copies are separate clones in their own `~/projects`; copies do not share
   git history.
 

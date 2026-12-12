@@ -66,6 +66,9 @@ h2 { font-size: 15px; margin: 0; }
 .brand svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .host { display: flex; gap: 14px; color: var(--muted); font-size: 12.5px; flex-wrap: wrap; }
 .host b { color: var(--text); font-weight: 600; }
+.usage { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.usage b { font-weight: 600; }
+.usage .warn, .usage .warn b { color: var(--warn); }
 .who { margin-left: auto; color: var(--muted); font-size: 12.5px; }
 
 .layout { flex: 1; display: flex; min-height: 0; }
@@ -341,13 +344,14 @@ body.plugin-view { background: var(--panel); }
 
 @media (max-width: 760px) {
   /* Phone: one row of ☰, the brand and the buttons (the brand's name goes below 360 px); the
-     host's numbers are in the machine monitor; the live notice gets a row of its own. */
+     host's numbers are in the machine monitor; your own use and the live notice get rows of their own. */
   .top { gap: 6px; position: relative; padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); }
   .top > * { order: 2; }
   .top > .nav-btn, .top > .brand, .top > .monitor-btn { order: 0; }
   .top > .account-buttons, .top > .account-buttons ~ .who { order: 1; }
   .top > .nav-btn { margin-right: 0; }
   .top > .host { display: none; }
+  .top > .usage { order: 3; flex: 1 1 100%; }
   .top > .live-pill { order: 3; flex: 1 1 100%; max-width: none; white-space: normal; text-align: center; padding: 3px 10px; }
   .account-buttons { gap: 6px; }
 }

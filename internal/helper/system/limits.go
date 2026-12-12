@@ -34,6 +34,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/helper"
 	"github.com/treehousetim/tinyguy/internal/pwd"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
+	"github.com/treehousetim/tinyguy/internal/sysmon"
 )
 
 func init() {
@@ -55,7 +56,7 @@ var (
 	// MemInfo is /proc/meminfo (MemTotal is the machine's memory).
 	MemInfo = "/proc/meminfo"
 	// CgroupUserSlice is user.slice in the cgroup tree (each person's memory.current).
-	CgroupUserSlice = "/sys/fs/cgroup/user.slice"
+	CgroupUserSlice = sysmon.CgroupUserSlice
 	// systemctl runs systemctl with args; an error when it fails.
 	systemctl = func(args ...string) error {
 		rc, _, stderr, err := run(60*time.Second, append([]string{"systemctl"}, args...)...)
@@ -383,15 +384,10 @@ func RemovePersonLimits(h *helper.Helper, unix string) (bool, error) {
 
 // memoryCurrent is the memory uid's slice uses now (memory.current), or nil.
 func memoryCurrent(uid int) any {
-	b, err := os.ReadFile(filepath.Join(CgroupUserSlice, fmt.Sprintf("user-%d.slice", uid), "memory.current"))
-	if err != nil {
-		return nil
+	if n, ok := sysmon.SliceMemory(CgroupUserSlice, uid); ok {
+		return n
 	}
-	n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
-	if err != nil {
-		return nil
-	}
-	return n
+	return nil
 }
 
 func limitsOrdered(l config.LimitsConfig) *pyjson.Ordered {

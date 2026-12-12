@@ -159,6 +159,17 @@ function renderHost(h) {
   for (const [k, v] of items) box.append(el("span", {}, `${k} `, el("b", { text: v })));
 }
 
+// Your own CPU and memory use (your slice): nothing when you have no slice yet.
+function renderUsage(u) {
+  const box = $("#usage");
+  box.hidden = !u;
+  if (!u) return;
+  box.replaceChildren(
+    el("span", { title: u.cpu_title }, "CPU ", el("b", { text: u.cpu })),
+    " · ",
+    el("span", { title: u.memory_title, class: u.memory_warn ? "warn" : null }, "Memory ", el("b", { text: u.memory })));
+}
+
 // A person's copy (account helper): its git state, for the copy's row.
 function copyAsGit(c) {
   if (!c || !c.exists) return { exists: false };
@@ -237,6 +248,7 @@ async function refresh() {
     const s = await r.json();
     lastState = s;
     renderHost(s.host);
+    renderUsage(s.usage);
     renderProjects(s);
     $("#updated").textContent = `updated ${new Date(s.generated * 1000).toLocaleTimeString()}`;
   } catch (e) {

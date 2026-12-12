@@ -85,9 +85,11 @@ type stateHit struct {
 }
 
 // State is /api/state for each person: built from their list (LoadList: the account
-// helper's `my_list`), and kept for StateTTL per person. It is the foundation's StateCache.
+// helper's `my_list`) and their CPU and memory use (Usage), and kept for StateTTL per
+// person. It is the foundation's StateCache.
 type State struct {
 	LoadList func(login string) (lists.PersonalList, error)
+	Usage    *Usage // "usage": the person's own slice
 
 	mu    sync.Mutex
 	cache map[[2]string]stateHit
@@ -98,7 +100,7 @@ func NewState(load func(login string) (lists.PersonalList, error)) *State {
 	if load == nil {
 		load = ListFromHelper
 	}
-	return &State{LoadList: load, cache: map[[2]string]stateHit{}}
+	return &State{LoadList: load, Usage: NewUsage(), cache: map[[2]string]stateHit{}}
 }
 
 // Get is the person's /api/state (unix: their account, login: their Tailscale login).
@@ -115,7 +117,7 @@ func (s *State) Get(unix, login string) any {
 			delete(s.cache, k)
 		}
 	}
-	value := s.build(login)
+	value := s.build(unix, login)
 	s.cache[key] = stateHit{time.Now(), value}
 	return value
 }
@@ -136,7 +138,7 @@ func stateError(msg string) *pyjson.Ordered {
 	return pyjson.NewOrdered("error", msg, "projects", []any{}, "sessions", []any{}, "host", HostInfo())
 }
 
-func (s *State) build(login string) *pyjson.Ordered {
+func (s *State) build(unix, login string) *pyjson.Ordered {
 	c, err := ConfigLoad()
 	if err != nil {
 		return stateError("config: " + err.Error())
@@ -149,7 +151,13 @@ func (s *State) build(login string) *pyjson.Ordered {
 		}
 		return stateError(err.Error())
 	}
-	return BuildState(c, l)
+	out := BuildState(c, l)
+	if s.Usage != nil {
+		if u := s.Usage.Person(c, unix); u != nil {
+			out.Set("usage", u)
+		}
+	}
+	return out
 }
 
 // BuildState is a person's copies (l: their list), and the agent terminals they're worked
