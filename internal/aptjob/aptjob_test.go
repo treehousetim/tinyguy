@@ -18,7 +18,9 @@ func TestMain(m *testing.M) {
 	State = filepath.Join(testenv.Root, "apt-upgrade.json")
 	UnitActive = func() bool { panic("systemctl in a test without its fake") }
 	Runner = func([]string, time.Duration) (CmdResult, error) { panic("systemd-run in a test without its fake") }
-	Exec = func(context.Context, []string, []string, func(string)) (int, error) { panic("apt-get in a test without its fake") }
+	Exec = func(context.Context, []string, []string, func(string)) (int, error) {
+		panic("apt-get in a test without its fake")
+	}
 	code := m.Run()
 	done()
 	os.Exit(code)
@@ -128,7 +130,9 @@ func TestOutputKeepsTheTail(t *testing.T) {
 		line("the end")
 		return 0, nil
 	}
-	t.Cleanup(func() { Exec = func(context.Context, []string, []string, func(string)) (int, error) { panic("apt-get") } })
+	t.Cleanup(func() {
+		Exec = func(context.Context, []string, []string, func(string)) (int, error) { panic("apt-get") }
+	})
 	st := Run("", state, 0)
 	if len(st.Output) > OutputTail || !strings.HasSuffix(st.Output, "the end") {
 		t.Fatal(len(st.Output))
