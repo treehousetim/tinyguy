@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/treehousetim/tinyguy/internal/agentjob"
+	"github.com/treehousetim/tinyguy/internal/aptjob"
 	"github.com/treehousetim/tinyguy/internal/audit"
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/dnsjob"
@@ -104,6 +105,9 @@ func opUpgradeStart(h *helper.Helper, req helper.Request) (any, error) {
 	}
 	if !h.DryRun && agentjob.Running(h.AgentsState, nil) {
 		return nil, helper.Refused("coding agents are being installed; upgrade after that finishes")
+	}
+	if !h.DryRun && aptjob.Running("", nil) {
+		return nil, helper.Refused("the machine's package updates are being installed; upgrade after they finish")
 	}
 	if h.DryRun {
 		return helper.Ok(), nil

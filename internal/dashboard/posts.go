@@ -171,6 +171,8 @@ func posts() map[string]postMake {
 				bnil(b, "memory_max"), "memory_swap_max", bnil(b, "memory_swap_max"))
 		},
 		"/api/admin/reboot/now": admin("reboot_now"),
+		// the machine's package updates: apt-get update and upgrade, as its own unit
+		"/api/admin/updates/install": admin("updates_install"),
 		"/api/admin/reboot/cancel": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "reboot_cancel", "undo", bbool(b, "undo"))
 		},

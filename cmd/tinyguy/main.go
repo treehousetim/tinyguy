@@ -15,6 +15,7 @@ import (
 	_ "github.com/treehousetim/tinyguy/internal/agents"
 	_ "github.com/treehousetim/tinyguy/internal/apitokens"
 	_ "github.com/treehousetim/tinyguy/internal/apiv1"
+	_ "github.com/treehousetim/tinyguy/internal/aptjob"
 	_ "github.com/treehousetim/tinyguy/internal/audit"
 	_ "github.com/treehousetim/tinyguy/internal/cleanup"
 	_ "github.com/treehousetim/tinyguy/internal/config"

@@ -17,6 +17,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/pystr"
 	"github.com/treehousetim/tinyguy/internal/reboot"
+	"github.com/treehousetim/tinyguy/internal/sysmon"
 	"github.com/treehousetim/tinyguy/internal/upgrade"
 	"github.com/treehousetim/tinyguy/internal/version"
 	"golang.org/x/sys/unix"
@@ -41,6 +42,9 @@ type Routes struct {
 
 	versionOnce sync.Once
 	version     version.Info
+
+	updatesMu       sync.Mutex
+	updatesFinished string // the last finished package-update run seen (its "finished")
 }
 
 // Test seams: what the routes read, as variables tests replace.
@@ -217,6 +221,7 @@ func (r *Routes) getRoutes() {
 		}
 		c.JSON(resp, code)
 	})
+	s.GET("/api/admin/updates/status", r.updatesStatus)
 	s.GET("/api/system", func(c *Ctx) {
 		if r.Sampler == nil {
 			c.JSON(map[string]any{"error": "sampler not running"}, 503)
@@ -480,6 +485,37 @@ func (r *Routes) watchPage(c *Ctx) { // Watch → Their screen: the latest snaps
 		since, hs = 0, 0
 	}
 	c.JSON(okWith(r.Hub.PageRead(x.Unix, since, hs, 8)), 200)
+}
+
+// ForgetFacts drops the machine monitor's kept host facts (tests replace it).
+var ForgetFacts = sysmon.ForgetFacts
+
+// updatesStatus is admins: the package updates run in progress or the last one, from the
+// helper's updates_status. When a run has finished since the last answer, the machine
+// monitor's facts are read again, so its count of updates is the one after the run.
+func (r *Routes) updatesStatus(c *Ctx) {
+	if !adminsOnly(c) {
+		return
+	}
+	resp, err := HelperRequest(with(c.Actor(), "op", "updates_status"), r.S.HelperSocket, 60*time.Second)
+	if err != nil {
+		c.JSON(map[string]any{"ok": false, "error": "the account helper didn't answer: " + err.Error()}, 502)
+		return
+	}
+	if resp.OK(false) && !pystr.Truthy(resp["running"]) && pystr.Truthy(resp["finished"]) {
+		fin := pystr.Str(resp["finished"])
+		r.updatesMu.Lock()
+		if r.updatesFinished != fin {
+			r.updatesFinished = fin
+			ForgetFacts()
+		}
+		r.updatesMu.Unlock()
+	}
+	code := 200
+	if !resp.OK(true) {
+		code = 400
+	}
+	c.JSON(resp, code)
 }
 
 // availableReleases is upgrade.json's "available" list, its objects only.

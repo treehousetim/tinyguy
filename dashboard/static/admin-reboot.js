@@ -50,7 +50,9 @@
       ...u.map((x) => el("tr", {}, el("td", {}, el("code", { text: x.name })), el("td", { class: "muted", text: x.current }),
         el("td", { text: x.version }), el("td", {}, x.security ? el("span", { class: "badge", text: "security" }) : ""))));
     return [`${u.length} package${u.length === 1 ? "" : "s"}${sec ? ` (${sec} security)` : ""}`,
-      muted(". Debian's automatic updates install them; a kernel among them is used after a restart."), t];
+      muted(". Debian's automatic updates install the security updates; Install updates installs all of them. " +
+        "A kernel among them is used after a restart."), t,
+      typeof tgUpdates !== "undefined" ? el("button", { type: "button", text: "Install updates…", onclick: () => tgUpdates.open() }) : null];
   }
 
   function show(s) {
@@ -138,5 +140,6 @@
     if (typeof tgReboot !== "undefined") tgReboot.load();
   });
   document.addEventListener("tg-reboot-changed", load);
+  document.addEventListener("tg-updates-changed", load);
   load();
 })();

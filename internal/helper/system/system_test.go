@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/treehousetim/tinyguy/internal/aptjob"
 	"github.com/treehousetim/tinyguy/internal/audit"
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/helper"
@@ -21,6 +22,7 @@ import (
 func TestMain(m *testing.M) {
 	done := testenv.Isolate()
 	upgrade.StatePath = filepath.Join(testenv.Root, "upgrade.json")
+	aptjob.State = filepath.Join(testenv.Root, "apt-upgrade.json")
 	reboot.TellAdmins = func(*reboot.Machine, string, string) string { return "mail isn't set up: no email sent" }
 	// 16 GiB of memory; no drop-ins or cgroups of the machine's own
 	MemInfo = filepath.Join(testenv.Root, "meminfo")

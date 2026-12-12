@@ -513,6 +513,14 @@ func cstr(b []byte) string {
 	return string(b)
 }
 
+// ForgetFacts drops the kept host facts, so the next HostFacts reads them again (after
+// package updates were installed, for the count of packages waiting).
+func ForgetFacts() {
+	infoMu.Lock()
+	infoCache = nil
+	infoMu.Unlock()
+}
+
 // HostFacts is the OS, the machine, the kernel, the CPU, storage, network, software and
 // health, kept InfoEvery.
 func HostFacts() *pyjson.Ordered {

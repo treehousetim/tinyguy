@@ -323,6 +323,9 @@ protections assume that, and are these:
   a draft or prerelease), whose commit is on `main`. Downloads are pinned: the Caddy
   images by digest, each DNS module and ttyd at an exact version (ttyd by checksum), and
   the apt repositories' keys by fingerprint.
+- **Package updates**: **Install updates** is for an admin on the user list (not only in the
+  request). The root helper starts `apt-get update` and `apt-get upgrade` from the apt
+  sources setup configured; the request names nothing else, and each run is in the audit log.
 - **Agent downloads.** Codex CLI is installed from npm at an exact version
   (`lib/tinyguy/agents.py`). Claude Code's installer (`https://claude.ai/install.sh`),
   Grok Build's (`https://x.ai/cli/install.sh`) and Antigravity CLI's

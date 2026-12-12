@@ -1316,3 +1316,9 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .settings-personal > .ptab { display: flex; flex-direction: column; gap: 16px; }
 .settings-personal > .ptab[hidden] { display: none; }
 .settings-personal > .ptabs { margin-bottom: 0; }
+
+/* Install updates' dialog (apt-updates.js): the package list and the run's output scroll */
+.updates-dialog { max-width: min(640px, calc(100vw - 32px)); }
+.updates-dialog .updates-list { max-height: 14em; overflow: auto; margin: 0 0 12px; }
+.updates-dialog .updates-list .badge { margin-left: 6px; }
+.updates-dialog .updates-output { max-height: 18em; overflow: auto; }

@@ -1290,3 +1290,66 @@ func TestDashboardStateShowsTheDate(t *testing.T) {
 		t.Fatal(cp, err)
 	}
 }
+
+// ------------------------------------------------ Install updates (the machine's packages)
+
+func TestUpdatesRoutes(t *testing.T) {
+	s, _ := dashServer(t)
+	answer := helperclient.Answer{"ok": true, "running": true, "finished": 0}
+	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return answer })
+	forgot := 0
+	old := ForgetFacts
+	ForgetFacts = func() { forgot++ }
+	t.Cleanup(func() { ForgetFacts = old })
+
+	if w := postJSON(s, "/api/admin/updates/install", admin, map[string]any{"role": "admin", "actor": "x"}); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if got := pyjson.String((*seen)[0]); got != `{"actor": "alice@example.com", "op": "updates_install", "role": "admin"}` {
+		t.Fatal(got)
+	}
+	if w := get(s, "/api/admin/updates/status", admin); w.Code != 200 || decode(t, w)["running"] != true {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if got := pyjson.String((*seen)[1]); got != `{"actor": "alice@example.com", "op": "updates_status", "role": "admin"}` {
+		t.Fatal(got)
+	}
+	if forgot != 0 {
+		t.Fatal("forgot the facts while it runs")
+	}
+	// Finished: the machine monitor's facts are read again, once per run.
+	answer = helperclient.Answer{"ok": true, "running": false, "finished": 200}
+	get(s, "/api/admin/updates/status", admin)
+	get(s, "/api/admin/updates/status", admin)
+	if forgot != 1 {
+		t.Fatal(forgot)
+	}
+	answer = helperclient.Answer{"ok": true, "running": false, "finished": 300}
+	get(s, "/api/admin/updates/status", admin)
+	if forgot != 2 {
+		t.Fatal(forgot)
+	}
+	// A refusal is the page's error.
+	answer = helperclient.Answer{"ok": false, "error": "admins only"}
+	if w := get(s, "/api/admin/updates/status", admin); w.Code != 400 {
+		t.Fatal(w.Code)
+	}
+	// Members: neither route; the status isn't asked of the helper for them.
+	n := len(*seen)
+	for _, path := range []string{"/api/admin/updates/install", "/api/admin/updates/status"} {
+		if PathAllowed("member", path) || PathAllowed("invited", path) || !PathAllowed("admin", path) {
+			t.Error(path)
+		}
+	}
+	if w := get(s, "/api/admin/updates/status", member); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	if len(*seen) != n {
+		t.Fatal("asked the helper for a member", (*seen)[n:])
+	}
+	// (/auth keeps members off /api/admin; behind it, the helper refuses a member's role.)
+	if w := postJSON(s, "/api/admin/updates/install", member, map[string]any{"role": "admin"}); w.Code != 400 ||
+		pyjson.String((*seen)[n]) != `{"actor": "pat@example.com", "op": "updates_install", "role": "member"}` {
+		t.Fatal(w.Code, pyjson.String((*seen)[n]))
+	}
+}

@@ -350,9 +350,24 @@ pause gives a shell instead.
 
 ## Updates and reboots
 
-Debian's updates, the security ones and new kernels included, install by themselves every
-day (unattended-upgrades). A new kernel is used only after a restart. Tiny Guy restarts
-the machine in two ways, both admins only:
+Debian's security updates install by themselves every day (unattended-upgrades). The other
+updates, from Debian and from the other apt sources (Docker, Tailscale, NodeSource, GitHub),
+install when an admin clicks **Install updates…**: beside the machine monitor's updates chip,
+or in Settings → Machine under Pending updates. The dialog lists the packages (the security
+ones marked) and what installing them restarts, then runs `apt-get update` and
+`apt-get upgrade` (keeping changed config files, 30 minutes at most) as its own systemd unit
+(`tinyguy-apt-upgrade`), so it finishes when Tailscale, the dashboard or the account helper
+restarts during it. While it runs, the dialog shows its output; after, the result, and the
+packages Debian names when it asks for a restart. It doesn't start while a Tiny Guy upgrade
+runs, and a Tiny Guy upgrade doesn't start while it runs. Each run is in the audit log.
+
+- A Docker package (`docker-*`, `containerd.io`) restarts the system Docker: sites are
+  unavailable for a few seconds. People's own Docker keeps running.
+- `tailscale` restarts Tailscale: the tailnet reconnects for a few seconds, and the dashboard
+  reconnects by itself.
+- A kernel (`linux-image-*`) is used only after a restart.
+
+Tiny Guy restarts the machine in two ways, both admins only:
 
 - **Reboot now**: Settings → Machine → **Reboot now…**, or **Reboot…** beside the
   machine monitor's "reboot needed" chip. The dialog shows the kernel the machine will
