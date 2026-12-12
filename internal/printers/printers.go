@@ -17,6 +17,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"image/color"
+	"image/jpeg"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -501,15 +504,72 @@ func Scan(device, mode string, resolution int, format string) ([]byte, error) {
 	if _, okFmt := Formats[format]; !okMode || !okRes || !okFmt {
 		return nil, fail("unsupported scan settings")
 	}
+	// A PDF is the scan as a JPEG in a one-page PDF written here: scanimage's own PDF is
+	// only a header and the raw image when the scanner sends JPEG (network scanners do).
+	sf := format
+	if format == "pdf" {
+		sf = "jpeg"
+	}
 	r, err := run([]string{"scanimage", "-d", device, "--mode", mode, "--resolution", strconv.Itoa(resolution),
-		"--format=" + format}, 180*time.Second, true)
+		"--format=" + sf}, 180*time.Second, true)
 	if err != nil {
 		return nil, err
 	}
 	if len(r.Stdout) == 0 {
 		return nil, fail("the scanner sent nothing back")
 	}
+	if format == "pdf" {
+		return JPEGToPDF(r.Stdout, resolution)
+	}
 	return r.Stdout, nil
+}
+
+// JPEGToPDF is a one-page PDF showing jpg at its size for dpi (pixels per inch): the JPEG
+// stays as it is (DCTDecode).
+func JPEGToPDF(jpg []byte, dpi int) ([]byte, error) {
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(jpg))
+	if err != nil {
+		return nil, fail("the scanner sent something that isn't a JPEG")
+	}
+	space := "/DeviceRGB"
+	switch cfg.ColorModel {
+	case color.GrayModel, color.Gray16Model:
+		space = "/DeviceGray"
+	case color.CMYKModel:
+		space = "/DeviceCMYK /Decode [1 0 1 0 1 0 1 0]" // Adobe JPEGs store CMYK inverted
+	}
+	if dpi <= 0 {
+		dpi = 300
+	}
+	w := float64(cfg.Width) * 72 / float64(dpi)
+	h := float64(cfg.Height) * 72 / float64(dpi)
+	content := fmt.Sprintf("q %.2f 0 0 %.2f 0 0 cm /Im0 Do Q\n", w, h)
+	var b bytes.Buffer
+	var offs []int
+	obj := func(body string, stream []byte) {
+		offs = append(offs, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n%s", len(offs), body)
+		if stream != nil {
+			b.WriteString("\nstream\n")
+			b.Write(stream)
+			b.WriteString("\nendstream")
+		}
+		b.WriteString("\nendobj\n")
+	}
+	b.WriteString("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+	obj("<< /Type /Catalog /Pages 2 0 R >>", nil)
+	obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", nil)
+	obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>", w, h), nil)
+	obj(fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>",
+		cfg.Width, cfg.Height, space, len(jpg)), jpg)
+	obj(fmt.Sprintf("<< /Length %d >>", len(content)), []byte(content))
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(offs)+1)
+	for _, o := range offs {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offs)+1, xref)
+	return b.Bytes(), nil
 }
 
 // ---------------------------------------------------------------- changing (root)
