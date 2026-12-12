@@ -294,3 +294,22 @@ func TestAgentTerminal(t *testing.T) {
 		}
 	}
 }
+
+// The machine's owner is asked of tailscale (a process) only while no admin is listed.
+func TestOwnerAskedOnlyBeforeAnAdmin(t *testing.T) {
+	asked := 0
+	id := &Identity{WhoisFn: func(ip string) *Whois { return table[ip] }, OwnerFn: func() string { asked++; return "alice@example.com" }}
+	id.SetOwnAddresses("100.64.0.9")
+	reg := &users.Registry{Users: []*users.User{{Login: "alice@example.com", Unix: "alice", Role: "admin", Status: "active"}}}
+	acc := &Access{Identity: id, Me: "tinyguy",
+		LoadConfig:   func() (*config.Config, error) { return config.Parse(map[string]any{"domain": "example.com"}, nil, nil) },
+		LoadRegistry: func() (*users.Registry, error) { return reg, nil }}
+	if a, _, _ := acc.Decide("100.64.0.1", "/"); !a.Allowed || a.Role != "admin" || asked != 0 {
+		t.Fatal(a, asked)
+	}
+	acc2 := &Access{Identity: id, Me: "tinyguy", LoadConfig: acc.LoadConfig,
+		LoadRegistry: func() (*users.Registry, error) { return &users.Registry{}, nil }}
+	if a, _, _ := acc2.Decide("100.64.0.1", "/"); !a.Allowed || a.Role != "admin" || asked != 1 {
+		t.Fatal("the owner, before any admin", a, asked)
+	}
+}

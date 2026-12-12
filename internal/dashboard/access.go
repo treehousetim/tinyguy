@@ -295,7 +295,13 @@ func (a *Access) Decide(ip, p string) (users.Access, *Whois, string) {
 	if !ok {
 		return users.Access{Reason: why}, who, admin
 	}
-	acc := users.Decide(who.Login, reg, a.Identity.Owner(), admin)
+	// The machine's owner counts only until an admin is listed (users.Decide); asking
+	// tailscale is a process, so it is asked only then.
+	owner := ""
+	if !reg.HasActiveAdmin() {
+		owner = a.Identity.Owner()
+	}
+	acc := users.Decide(who.Login, reg, owner, admin)
 	if acc.Allowed && !PathAllowed(acc.Role, p) {
 		acc = users.Access{Login: acc.Login, Unix: acc.Unix, Role: acc.Role, Reason: acc.Role + " may not open " + p}
 	}
