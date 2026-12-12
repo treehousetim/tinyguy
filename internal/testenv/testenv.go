@@ -26,6 +26,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/helperclient"
 	"github.com/treehousetim/tinyguy/internal/lists"
+	"github.com/treehousetim/tinyguy/internal/scans"
 	"github.com/treehousetim/tinyguy/internal/users"
 )
 
@@ -55,6 +56,7 @@ func Isolate() (done func()) {
 	set("TINYGUY_PROJECTS", &config.ProjectsDir, filepath.Join(d, "projects"))
 	set("TINYGUY_USERS_FILE", &users.File, filepath.Join(d, "users.json"))
 	set("TINYGUY_LISTS_DIR", &lists.Dir, filepath.Join(d, "lists"))
+	set("TINYGUY_SCANS", &scans.Dir, filepath.Join(d, "scans"))
 	set("TINYGUY_PROVISION_SOCKET", &helperclient.Socket, filepath.Join(d, "provision.sock"))
 	return func() { os.RemoveAll(d) }
 }

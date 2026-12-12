@@ -23,6 +23,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/pwd"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/refused"
+	"github.com/treehousetim/tinyguy/internal/scans"
 	"github.com/treehousetim/tinyguy/internal/serve"
 	"github.com/treehousetim/tinyguy/internal/testenv"
 	"github.com/treehousetim/tinyguy/internal/users"
@@ -629,8 +630,20 @@ func TestRevokeStopsWhatTheyRun(t *testing.T) {
 	set(t, &forgetKeys, func(account, base string) ([]string, error) { return []string{"SHA256:aaa", "SHA256:bbb"}, nil })
 	set(t, &sshSync, func(h *helper.Helper, actor string) string { return "" })
 	set(t, &forgetAPITokens, func(path, account string) ([]string, error) { return []string{"0123456789ab"}, nil })
+	oldScans := scans.Dir
+	scans.Dir = filepath.Join(t.TempDir(), "scans")
+	t.Cleanup(func() { scans.Dir = oldScans })
+	scans.Save("pat@example.com", "scan-20261212-101001.pdf", []byte("%PDF"))
+	scans.Save("pat@example.com", "scan-20261212-101002.png", []byte("png"))
+	scans.Save("alice@example.com", "scan-20261212-101003.pdf", []byte("%PDF"))
 
 	r := w.must(helper.Request{"op": "revoke", "actor": "alice@example.com", "role": "admin", "login": "pat@example.com"})
+	if _, err := os.Lstat(filepath.Join(scans.Dir, "pat@example.com")); !os.IsNotExist(err) {
+		t.Fatal("pat's kept scans are deleted", err)
+	}
+	if l, _ := scans.List("alice@example.com"); len(l) != 1 {
+		t.Fatal("alice's are kept", l)
+	}
 	if sites := db["sites"].(map[string]any); len(sites) != 1 || sites["web-alice"] == nil || saved != 1 || routed != 1 {
 		t.Fatal(db)
 	}
@@ -653,7 +666,7 @@ func TestRevokeStopsWhatTheyRun(t *testing.T) {
 		t.Fatal(w.cmds)
 	}
 	want := []any{"sites off: web-pat", "Doppler tokens made private: web", "SSH keys deleted: 2", "API tokens deleted: 1",
-		"account locked; terminal, clone and check jobs, user services and processes stopped"}
+		"kept scans deleted: 2", "account locked; terminal, clone and check jobs, user services and processes stopped"}
 	if r["ok"] != true || !reflect.DeepEqual(r["done"], want) ||
 		r["note"] != "pat's files are kept; their account is locked and nothing of theirs is running." {
 		t.Fatal(r)

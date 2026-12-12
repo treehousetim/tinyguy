@@ -402,7 +402,7 @@ the daily recheck covers it.
 |---|---|
 | `dev users` / `dev users list --json` | who's on the list, account, role, status |
 | `dev users role <login> admin\|member` | (the last admin can't be demoted) |
-| `dev users revoke <login>` | locks the account, ends its processes and terminal; files stay |
+| `dev users revoke <login>` | locks the account, ends its processes and terminal, deletes their kept scans; files stay |
 | Users page | the same, with a second click to confirm |
 
 Every change is logged with who made it: `journalctl -t tinyguy-users`.

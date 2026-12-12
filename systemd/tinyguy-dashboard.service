@@ -15,6 +15,9 @@ EnvironmentFile=-/etc/tinyguy/listen.env
 RuntimeDirectory=tinyguy-dashboard
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
+# Each person's last scans (internal/scans): /var/lib/tinyguy/scans, this account's, mode 700.
+StateDirectory=tinyguy/scans
+StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes

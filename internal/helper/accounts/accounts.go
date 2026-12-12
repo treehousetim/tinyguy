@@ -32,6 +32,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/pystr"
 	"github.com/treehousetim/tinyguy/internal/refused"
+	"github.com/treehousetim/tinyguy/internal/scans"
 	"github.com/treehousetim/tinyguy/internal/sshkeys"
 	"github.com/treehousetim/tinyguy/internal/users"
 )
@@ -109,6 +110,7 @@ var (
 	sshSync         = sshapi.SSHSync
 	forgetKeys      = forgetSSHKeys
 	forgetAPITokens = forgetPersonTokens
+	forgetScans     = scans.RemovePerson // their kept scans (/var/lib/tinyguy/scans/<folder>)
 
 	// mailReadyFn is mail_ready's check (the dry_run rule is mailReady's).
 	mailReadyFn = func(h *helper.Helper) bool { return mail.Configured(mail.ReadEnv(h.MailEnv)) }
@@ -773,7 +775,8 @@ func opRevoke(h *helper.Helper, req helper.Request) (any, error) {
 }
 
 // StopPerson is stop_person: a revoked person's sites come off the edge, their shared
-// Doppler tokens become private (other people's copies stop using them), and their
+// Doppler tokens become private (other people's copies stop using them), their kept scans
+// are deleted, and their
 // account is locked with everything it runs stopped: the web terminal, clone jobs,
 // lingering, their systemd user manager (Remote Control, sites, rootless Docker) and any
 // other process. Invited and welcomed again (op_welcome), the account is unlocked and its
@@ -916,6 +919,15 @@ func StopPerson(h *helper.Helper, u *users.User) ([]string, error) {
 		}
 		return nil
 	})
+	if !h.DryRun {
+		step("kept scans", func() error {
+			n, err := forgetScans(u.Login)
+			if err == nil && n > 0 {
+				done = append(done, fmt.Sprintf("kept scans deleted: %d", n))
+			}
+			return err
+		})
+	}
 
 	if !h.DryRun && helper.AccountExists(u.Unix) {
 		cmds := [][]string{

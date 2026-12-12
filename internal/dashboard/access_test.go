@@ -169,6 +169,12 @@ func TestWatchAndViewAs(t *testing.T) {
 	if w := auth(s, "100.64.0.1", "/admin/users", "dashboard", host); w.Header().Get("X-Tinyguy-User") != "alice" || w.Header().Get("X-Tinyguy-Actor") != "" {
 		t.Fatal("the admin's own pages stay theirs")
 	}
+	for _, p := range []string{"/api/scan", "/api/scans", "/api/scans?all=1", "/api/scans/scan-20261212-101010.pdf"} {
+		if w := auth(s, "100.64.0.1", p, "dashboard", host); w.Header().Get("X-Tailnet-User") != "alice@example.com" ||
+			w.Header().Get("X-Tinyguy-Actor") != "" {
+			t.Fatal("a scan and the kept scans are the admin's own", p, w.Header())
+		}
+	}
 }
 
 func TestRoutesAndSites(t *testing.T) {

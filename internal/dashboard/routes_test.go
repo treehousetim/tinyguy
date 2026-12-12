@@ -31,6 +31,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/plugins/plugintest"
 	"github.com/treehousetim/tinyguy/internal/pwd"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
+	"github.com/treehousetim/tinyguy/internal/scans"
 	"github.com/treehousetim/tinyguy/internal/testenv"
 	"github.com/treehousetim/tinyguy/internal/upgrade"
 	"github.com/treehousetim/tinyguy/internal/users"
@@ -573,6 +574,117 @@ func TestScan(t *testing.T) {
 	ScanFunc = func(device, mode string, res int, format string) ([]byte, error) { return nil, errors.New("") }
 	if w := postJSON(s, "/api/scan", member, map[string]any{}); decode(t, w)["error"] != "scan failed" {
 		t.Fatal(w.Body.String())
+	}
+}
+
+// Kept scans: each person's last 5; a member sees, downloads and deletes only their own,
+// an admin everyone's.
+func TestKeptScans(t *testing.T) {
+	s, _ := dashServer(t)
+	old, oldNow, oldDir := ScanFunc, Now, scans.Dir
+	defer func() { ScanFunc, Now, scans.Dir = old, oldNow, oldDir }()
+	scans.Dir = filepath.Join(t.TempDir(), "scans")
+	ScanFunc = func(device, mode string, res int, format string) ([]byte, error) {
+		return []byte("data-" + format), nil
+	}
+	at := time.Date(2026, 12, 12, 10, 0, 0, 0, time.Local)
+	Now = func() time.Time { return at }
+	scan := func(who map[string]string, format string) {
+		t.Helper()
+		at = at.Add(time.Minute)
+		if w := postJSON(s, "/api/scan", who, map[string]any{"format": format}); w.Code != 200 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	list := func(who map[string]string, path string) []map[string]any {
+		t.Helper()
+		w := get(s, path, who)
+		if w.Code != 200 {
+			t.Fatal(path, w.Code, w.Body.String())
+		}
+		out := []map[string]any{}
+		for _, x := range decode(t, w)["scans"].([]any) {
+			out = append(out, x.(map[string]any))
+		}
+		return out
+	}
+	if l := list(member, "/api/scans"); len(l) != 0 {
+		t.Fatal(l)
+	}
+	for i := 0; i < 6; i++ {
+		scan(member, "pdf")
+	}
+	scan(member, "jpeg")
+	scan(admin, "png")
+	mine := list(member, "/api/scans")
+	if len(mine) != 5 || mine[0]["name"] != "scan-20261212-100700.jpg" || mine[0]["format"] != "jpeg" ||
+		mine[0]["size"] != float64(len("data-jpeg")) || mine[4]["name"] != "scan-20261212-100300.pdf" || mine[0]["login"] != nil {
+		t.Fatal(mine)
+	}
+	if d := decode(t, get(s, "/api/scans", member)); d["admin"] != false {
+		t.Fatal(d)
+	}
+	if l := list(admin, "/api/scans"); len(l) != 1 || l[0]["name"] != "scan-20261212-100800.png" {
+		t.Fatal("an admin's own list is their own", l)
+	}
+
+	// download: the content type, only the person's own
+	w := get(s, "/api/scans/scan-20261212-100700.jpg", member)
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" || w.Body.String() != "data-jpeg" ||
+		w.Header().Get("Content-Disposition") != `attachment; filename="scan-20261212-100700.jpg"` {
+		t.Fatal(w.Code, w.Header(), w.Body.String())
+	}
+	if w := get(s, "/api/scans/scan-20261212-100300.pdf", member); w.Header().Get("Content-Type") != "application/pdf" {
+		t.Fatal(w.Header())
+	}
+	if w := get(s, "/api/scans/scan-20261212-100800.png", member); w.Code != 404 {
+		t.Fatal("someone else's scan, by name", w.Code)
+	}
+	for _, p := range []string{"/api/scans/..%2falice@example.com%2fscan-20261212-100800.png", "/api/scans/scan-20261212-100800.png%00",
+		"/api/scans/notes.txt", "/api/scans/", "/api/scans/a/b/c"} {
+		if w := get(s, p, admin); w.Code != 404 {
+			t.Fatal(p, w.Code)
+		}
+	}
+
+	// a member can't reach anyone else's: all=1, another person's folder, a delete with a folder
+	for _, p := range []string{"/api/scans?all=1", "/api/scans/alice@example.com/scan-20261212-100800.png",
+		"/api/scans/pat@example.com/scan-20261212-100700.jpg"} {
+		if w := get(s, p, member); w.Code != 403 {
+			t.Fatal(p, w.Code)
+		}
+	}
+	if w := postJSON(s, "/api/scans/delete", member, map[string]any{"name": "scan-20261212-100800.png", "folder": "alice@example.com"}); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	if w := postJSON(s, "/api/scans/delete", member, map[string]any{"name": "scan-20261212-100800.png"}); w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+	if w := postJSON(s, "/api/scans/delete", member, map[string]any{"name": "../alice@example.com/scan-20261212-100800.png"}); w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+
+	// an admin: everyone's, with who, their own marked; downloads and deletes anyone's
+	all := list(admin, "/api/scans?all=1")
+	if len(all) != 6 || all[0]["login"] != "alice@example.com" || all[0]["mine"] != true ||
+		all[1]["login"] != "pat@example.com" || all[1]["folder"] != "pat@example.com" || all[1]["mine"] != false {
+		t.Fatal(all)
+	}
+	w = get(s, "/api/scans/pat%40example.com/scan-20261212-100700.jpg", admin)
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" || w.Body.String() != "data-jpeg" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := get(s, "/api/scans/..%2fpat@example.com/scan-20261212-100700.jpg", admin); w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+	if w := postJSON(s, "/api/scans/delete", admin, map[string]any{"name": "scan-20261212-100700.jpg", "folder": "pat@example.com"}); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := postJSON(s, "/api/scans/delete", member, map[string]any{"name": "scan-20261212-100600.pdf"}); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if l := list(member, "/api/scans"); len(l) != 3 || l[0]["name"] != "scan-20261212-100500.pdf" {
+		t.Fatal(l)
 	}
 }
 

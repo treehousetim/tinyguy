@@ -85,6 +85,7 @@ func Install(s *Server, hub *LiveHub, state StateGetter, sampler Snapshotter) *R
 	r.getRoutes()
 	r.postRoutes()
 	r.localPosts()
+	r.scanRoutes()
 	s.POST("/api/admin/seed/upload", r.seedUpload)
 	return r
 }

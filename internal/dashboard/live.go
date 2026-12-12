@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"regexp"
@@ -17,6 +18,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/printers"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/pystr"
+	"github.com/treehousetim/tinyguy/internal/scans"
 )
 
 // SessionRE is a tmux session's name, as the watch routes take it.
@@ -299,7 +301,8 @@ func pyType(v any) string {
 // ScanFunc scans (printers.Scan; tests replace it).
 var ScanFunc = printers.Scan
 
-// scan is a scan with a scanner on the network; the file comes straight back (nothing kept).
+// scan is a scan with a scanner on the network. The file comes back as a download and is
+// kept for the person who scanned (scans.Save: their newest scans.Keep).
 func (r *Routes) scan(c *Ctx, body map[string]any) {
 	format := pystr.Str(bget(body, "format", "pdf"))
 	if !scanMu.TryLock() {
@@ -322,11 +325,10 @@ func (r *Routes) scan(c *Ctx, body map[string]any) {
 		c.JSON(map[string]any{"ok": false, "error": msg}, 400)
 		return
 	}
-	ext := format
-	if format == "jpeg" {
-		ext = "jpg"
+	name := scans.Stamp(Now(), format)
+	if err := ScanSave(c.Login(), name, data); err != nil {
+		slog.Error("keeping a scan", "login", c.Login(), "error", err)
 	}
-	name := Now().Format("scan-20060102-150405.") + ext
 	Audit(fmt.Sprintf("scan by=%s %d bytes", c.Login(), len(data)))
 	c.Send(200, data, printers.Formats[format], map[string]string{"Content-Disposition": `attachment; filename="` + name + `"`})
 }

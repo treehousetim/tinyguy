@@ -16,7 +16,12 @@ The ☰ menu at the top left of every page → **Printers** (`/printers`; admins
 | **Jobs**: what's printing and recently printed; Cancel | everyone sees them; you cancel your own, admins any |
 | **Find printers**: what's on the network, and **Add** | admins add; anyone can look |
 | **Test page**, **Make default**, **Remove** | admins |
-| **Scan**: scanner, color or gray, resolution, PDF / JPEG / PNG | everyone; the file downloads to your device; the machine keeps no copy |
+| **Scan**: scanner, color or gray, resolution, PDF / JPEG / PNG | everyone; the file downloads to your device |
+| **Recent scans**: time, format, size, **Download**, **Delete** | your own; admins see everyone's, with who scanned each |
+
+The machine keeps the last 5 scans of each person, for the person who scanned (an admin
+viewing the dashboard as someone scans as themselves). Only that person and admins can see,
+download and delete them. Revoking a person deletes their kept scans.
 
 **Add** sets up a driverless queue (`lpadmin -m everywhere`), shared on the tailnet. The
 firewall accepts connections only from the tailnet, so the queue is reachable only there.

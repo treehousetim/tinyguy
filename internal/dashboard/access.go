@@ -66,7 +66,9 @@ var AuthRoutes = map[string]bool{"dashboard": true, "term-admin": true, "term-wa
 const APIRole = "api"
 
 // RealIdentityPaths always use the admin's own identity, also while they act as someone.
-var RealIdentityPaths = []string{"/api/impersonate", "/admin", "/api/admin", "/term-admin", "/term-watch"}
+// A scan and the kept scans are the admin's own (a scan is kept for the person who made it).
+var RealIdentityPaths = []string{"/api/impersonate", "/admin", "/api/admin", "/term-admin", "/term-watch",
+	"/api/scan", "/api/scans"}
 
 // IsAPIPath reports /api/v1/... and /mcp, in the form Caddy routes on (CanonicalPath):
 // /auth and the dashboard decide this from the same text.

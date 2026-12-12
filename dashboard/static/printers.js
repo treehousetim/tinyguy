@@ -1,6 +1,7 @@
 "use strict";
 // Printers and scanners (docs/PRINTERS.md): the box's print queues and jobs, printers found
-// on the local network (admins add them), and scanning to a file you download. The
+// on the local network (admins add them), and scanning to a file you download (the last 5
+// kept for each person: Recent scans). The
 // /printers page (printers.html); uses el(), api() and busy() from accounts.js.
 (() => {
   const panel = document.getElementById("printers");
@@ -132,9 +133,46 @@
         const a = el("a", { href: URL.createObjectURL(blob), download: name });
         document.body.append(a); a.click(); a.remove();
         say(`Scanned: ${name}`, "ok");
+        loadRecent();
       } finally { busy(go, false); }
     });
-    sbox.append(el("p", { class: "muted", text: "Put the page on the glass, then Scan. The file downloads to this device; the machine keeps no copy." }), f);
+    sbox.append(el("p", { class: "muted", text: `Put the page on the glass, then Scan. The file downloads to this device. The machine keeps your last 5 scans; only you and admins can see them.` }), f, recent);
+    loadRecent();
+  }
+
+  // Recent scans: the person's last 5 kept scans; for admins, everyone's (/api/scans?all=1).
+  const recent = el("div");
+  const FORMATS = { pdf: "PDF", jpeg: "JPEG", png: "PNG" };
+  const size = (n) => n < 1024 ? `${n} bytes` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+  async function loadRecent() {
+    let r = await api("/api/scans");
+    if (r.ok && r.admin) r = await api("/api/scans?all=1");
+    if (!r.ok) { recent.replaceChildren(el("p", { class: "msg bad", text: r.error })); return; }
+    if (!r.scans.length) { recent.replaceChildren(); return; }
+    const all = !!r.admin;
+    const head = ["Time", "Format", "Size", ...(all ? ["Who"] : []), ""];
+    const t = el("table", {}, el("tr", {}, ...head.map((h) => el("th", { text: h }))));
+    for (const s of r.scans) {
+      const path = all ? `/api/scans/${encodeURIComponent(s.folder)}/${encodeURIComponent(s.name)}` : `/api/scans/${encodeURIComponent(s.name)}`;
+      const del = btn("Delete", "", async (b) => {
+        if (!b.dataset.armed) {
+          b.dataset.armed = "1"; b.textContent = "Really delete?"; b.classList.add("danger");
+          setTimeout(() => { delete b.dataset.armed; b.textContent = "Delete"; b.classList.remove("danger"); }, 4000);
+          return;
+        }
+        busy(b, true, "Deleting…");
+        const x = await api("/api/scans/delete", all ? { name: s.name, folder: s.folder } : { name: s.name });
+        busy(b, false);
+        if (!x.ok) say(x.error, "bad"); else loadRecent();
+      });
+      t.append(el("tr", {},
+        el("td", { class: "short", text: new Date(s.time * 1000).toLocaleString() }),
+        el("td", { class: "short", text: FORMATS[s.format] || s.format, "data-label": "Format" }),
+        el("td", { class: "short", text: size(s.size), "data-label": "Size" }),
+        all ? el("td", { class: "short", text: s.mine ? `${s.login} (you)` : s.login, "data-label": "Who" }) : null,
+        el("td", { class: "pr-acts" }, el("div", { class: "pr-actions" }, el("a", { href: path, download: s.name, text: "Download" }), del))));
+    }
+    recent.replaceChildren(el("h4", { text: "Recent scans" }), el("div", { class: "pr-table" }, t));
   }
 
   load();
