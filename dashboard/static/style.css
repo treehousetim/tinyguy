@@ -470,8 +470,8 @@ button.rc-switch { font-size: 12px; padding: 1px 8px; margin-left: 6px; }
 .open-claude.loading { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* Repository cards: copies as rows */
-.repo-card .copies { display: grid; gap: 8px; }
-.copy-row { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: grid; gap: 4px; }
+.repo-card .copies { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.copy-row { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .copy-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .copy-title { flex: 1 1 10em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copy-title .small-note { font-size: 12px; }
@@ -502,7 +502,8 @@ button.rc-switch { font-size: 12px; padding: 1px 8px; margin-left: 6px; }
 .repo-group > .agent-btns { margin-top: 2px; }
 
 /* Long copy names and branches: cut short, never wider than the card */
-.repo-card, .repo-card .copies, .copy-row, .copy-head, .copy-line { min-width: 0; }
+/* a grid column is never narrower than its widest unbreakable line (a long site address): keep them to the card's width */
+.repo-card, .repo-card .copies, .copy-row, .copy-row > *, .copy-head, .copy-line { min-width: 0; }
 .copy-head .card-actions { flex: 0 0 auto; margin-left: auto; }
 .copy-line code.ref { flex: 0 1 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copy-line .commit-inline { flex: 1 1 0; }
@@ -680,7 +681,7 @@ main.doc .md :target { scroll-margin-top: 12px; background: color-mix(in srgb, v
 /* a maximized repository card: the full row, its copies side by side */
 .repo-card.maximized { grid-column: 1 / -1; }
 /* full width is for reading: one copy per row, nothing cut off */
-.repo-card.maximized > .copies { grid-template-columns: 1fr; }
+.repo-card.maximized > .copies { grid-template-columns: minmax(0, 1fr); }
 .repo-card.maximized .copy-title, .repo-card.maximized .copy-line .commit-inline,
 .repo-card.maximized .copy-line code.ref { white-space: normal; overflow: visible; text-overflow: clip; max-width: none; overflow-wrap: anywhere; }
 .repo-card.maximized .copy-title { font-size: 15px; }
