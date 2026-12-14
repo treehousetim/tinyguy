@@ -109,11 +109,13 @@
     hit.addEventListener("pointerleave", hide);
   }
 
-  // Ring gauge for a 0-100 value, with the number in the middle.
-  function ring(host, value, label, sub, cls = "") {
+  // Ring gauge for a 0-100 value, with the number in the middle. host is a button that
+  // opens the ring's details (sysdetail.js): its label carries the value and what it opens.
+  function ring(host, value, label, sub, opens, cls = "") {
     host.replaceChildren();
+    host.setAttribute("aria-label", `${label} ${pct(value)}${sub ? `, ${sub}` : ""}. Show ${opens}`);
     const R = 38, C = 2 * Math.PI * R;
-    const svg = svgEl("svg", { viewBox: "0 0 100 100", class: `viz-ring ${cls}`, role: "img", "aria-label": `${label} ${pct(value)}` });
+    const svg = svgEl("svg", { viewBox: "0 0 100 100", class: `viz-ring ${cls}`, "aria-hidden": "true" });
     svg.append(svgEl("circle", { cx: 50, cy: 50, r: R, class: "track" }));
     for (let k = 0; k < 40; k++) { // tick marks around the ring
       const a = (k / 40) * 2 * Math.PI - Math.PI / 2;
@@ -124,7 +126,7 @@
     const l = svgEl("text", { x: 50, y: 67, "text-anchor": "middle", class: "ring-label" }); l.textContent = label;
     svg.append(t, l);
     host.append(svg);
-    if (sub) { const s = document.createElement("div"); s.className = "ring-sub"; s.textContent = sub; host.append(s); }
+    if (sub) { const s = document.createElement("span"); s.className = "ring-sub"; s.textContent = sub; host.append(s); }
   }
 
   // Horizontal segmented bar (memory / disk), segments separated by a 2px gap.
@@ -174,9 +176,9 @@
     tile("t-net", `↓ ${rate(h.rx.at(-1) ?? 0)}`, `↑ ${rate(h.tx.at(-1) ?? 0)} · network`, null);
     tile("t-up", uptime(d.uptime), `${d.hostname} uptime`, null);
 
-    ring($("#g-cpu"), cpuNow, "CPU", `${d.cpus} cores`);
-    ring($("#g-mem"), memPct, "MEM USED", `${bytes(d.mem.used)} of ${bytes(d.mem.total)}`);
-    ring($("#g-disk"), (100 * d.disk.used) / d.disk.total, "DISK", `${bytes(d.disk.free)} free`);
+    ring($("#g-cpu"), cpuNow, "CPU", `${d.cpus} cores`, "the busiest processes");
+    ring($("#g-mem"), memPct, "MEM USED", `${bytes(d.mem.used)} of ${bytes(d.mem.total)}`, "what uses it");
+    ring($("#g-disk"), (100 * d.disk.used) / d.disk.total, "DISK", `${bytes(d.disk.free)} free`, "the largest folders and files");
 
     lineChart($("#c-cpu"), { series: [{ name: "CPU", values: h.cpu, color: C.cpu, area: true }], max: 100, fmt: pct, ts: h.t });
     // Per-core bars (current) under the CPU chart.

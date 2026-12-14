@@ -434,6 +434,8 @@ type Sampler struct {
 	Docker func() []Container
 	Facts  func() *pyjson.Ordered
 	Now    func() time.Time
+	// Procs reads the Utilization card's CPU and memory details (ProcDetail).
+	Procs *ProcReader
 
 	mu        sync.Mutex
 	hist      map[string][]any
@@ -455,7 +457,7 @@ type Sampler struct {
 
 // NewSampler is a sampler with no history yet.
 func NewSampler() *Sampler {
-	s := &Sampler{Top: TopProcesses, Docker: Containers, Facts: HostFacts, Now: time.Now,
+	s := &Sampler{Top: TopProcesses, Docker: Containers, Facts: HostFacts, Now: time.Now, Procs: NewProcReader(),
 		hist: map[string][]any{}, ifaces: pyjson.NewOrdered(), procs: []Proc{}, docker: []Container{}, temps: []Temp{},
 		subs: map[*subscriber]struct{}{}}
 	for _, k := range histKeys {
@@ -614,6 +616,9 @@ func (s *Sampler) run() {
 		}()
 	}
 }
+
+// ProcDetail is /api/system/detail's answer (ProcReader.Detail): read only when asked.
+func (s *Sampler) ProcDetail(kind string) map[string]any { return s.Procs.Detail(kind) }
 
 // Snapshot is /api/system's answer: the history, the latest details and the host's facts.
 func (s *Sampler) Snapshot() any {

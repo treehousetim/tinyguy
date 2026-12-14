@@ -45,6 +45,8 @@ type Routes struct {
 
 	updatesMu       sync.Mutex
 	updatesFinished string // the last finished package-update run seen (its "finished")
+
+	disk diskScans // /api/system/disk's answers and running scans
 }
 
 // Test seams: what the routes read, as variables tests replace.
@@ -86,6 +88,7 @@ func Install(s *Server, hub *LiveHub, state StateGetter, sampler Snapshotter) *R
 	r.postRoutes()
 	r.localPosts()
 	r.scanRoutes()
+	r.detailRoutes()
 	s.POST("/api/admin/seed/upload", r.seedUpload)
 	return r
 }

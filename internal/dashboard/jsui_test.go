@@ -431,3 +431,43 @@ console.log(JSON.stringify(d));
 	sameJSON(t, "after two ticks", got, `{"interval": 2, "history": {"t": [3, 4, 5], "cpu": [30, 40, 50], "cores": [[3], [4], [5]]},
 		"procs": [], "info": {"os": "debian"}, "mem": {"used": 3}}`)
 }
+
+// ------------------------------------------------------------------ the Utilization rings' details
+
+// sysdetailFuncs is sysdetail.js's pure functions, for node.
+func sysdetailFuncs(t *testing.T, names ...string) string {
+	t.Helper()
+	src := readStatic(t, "sysdetail.js")
+	var out strings.Builder
+	for _, n := range names {
+		f := regexp.MustCompile(`(?ms)^  function ` + n + `\(.*?^  }\n`).FindString(src)
+		if f == "" {
+			t.Fatalf("%s in sysdetail.js", n)
+		}
+		out.WriteString(f)
+	}
+	return out.String()
+}
+
+func TestSysdetailWords(t *testing.T) {
+	var got any
+	runNode(t, sysdetailFuncs(t, "bytes", "duration", "ownerText", "diskNote", "when")+`
+const now = 1_000_000_000 * 1000;
+console.log(JSON.stringify({
+  durations: [0, 45, 61, 3600 + 5 * 60, 86400 * 2 + 3600 * 4 + 7].map(duration),
+  owners: [{ kind: "person", name: "pat" }, { kind: "container", name: "web-1" }, { kind: "service", name: "caddy" },
+           { kind: "system", name: "system" }, null].map(ownerText),
+  sizes: [512, 1536, 150 * 1024 * 1024].map(bytes),
+  whole: diskNote({ read_at: 1_000_000_000 - 30, entries: 123456, seconds: 4.2, partial: false, unreadable: 0 }, now).replace(/at [^·]*·/, "at T ·"),
+  partial: diskNote({ read_at: 1_000_000_000 - 180, entries: 2000000, seconds: 31, partial: true, stopped: "entries", unreadable: 1 }, now).replace(/at .* \(/, "at T ("),
+  late: diskNote({ read_at: 1_000_000_000, entries: 5, seconds: 60, partial: true, stopped: "time", unreadable: 3 }, now).replace(/at [^·]*·/, "at T ·"),
+}));
+`, &got)
+	sameJSON(t, "words", got, `{
+	"durations": ["0s", "45s", "1m", "1h 5m", "2d 4h"],
+	"owners": ["pat", "web-1 (container)", "caddy (service)", "system", ""],
+	"sizes": ["512 B", "1.5 KB", "150 MB"],
+	"whole": "Read at T · 123,456 entries in 4.2s",
+	"partial": "Read at T (3 min ago) · 2,000,000 entries in 31s · stopped at the entry limit, so the lists are partial · 1 folder not readable",
+	"late": "Read at T · 5 entries in 60s · stopped at the time limit, so the lists are partial · 3 folders not readable"}`)
+}

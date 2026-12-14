@@ -208,6 +208,16 @@ protections assume that, and are these:
   limits are set by the root helper only (`limits_settings`, refused for anyone who isn't an
   admin, recorded in its audit log), written as root-owned drop-ins (644) through a
   temporary file and a rename, never through a symbolic link.
+- **Disk detail: a person's own home, or the whole machine for admins.** The machine
+  monitor's Disk ring lists the largest folders and files (the root helper's `disk_top`).
+  For a member it scans their home folder as them. For an admin it scans the root file
+  system as root, in a process of its own: it lists names and sizes only, opens folders
+  only (each one relative to its parent's open descriptor, with `O_NOFOLLOW`), never opens a
+  file, never follows a symbolic link and stays on that one file system. The helper refuses
+  the whole-machine scan for anyone who isn't an admin, and the dashboard decides the scope
+  from the person's role, never from the request. A scan runs at the lowest CPU priority
+  and the idle I/O class, stops after 2,000,000 entries or 60 seconds, and its answer is
+  kept for ten minutes.
 - **Restarts: admins only.** Reboot now, canceling a restart and the `[reboot]` schedule are
   the root helper's `reboot_*` operations, refused for anyone who isn't an admin, run one at
   a time, and recorded in its audit log, as is every restart the schedule starts and every

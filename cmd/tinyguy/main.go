@@ -21,6 +21,7 @@ import (
 	_ "github.com/treehousetim/tinyguy/internal/config"
 	_ "github.com/treehousetim/tinyguy/internal/copygit"
 	_ "github.com/treehousetim/tinyguy/internal/dashboard"
+	_ "github.com/treehousetim/tinyguy/internal/diskscan"
 	_ "github.com/treehousetim/tinyguy/internal/dns"
 	_ "github.com/treehousetim/tinyguy/internal/dnsjob"
 	_ "github.com/treehousetim/tinyguy/internal/dnsprovider"

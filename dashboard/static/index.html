@@ -21,6 +21,7 @@
   <script src="reboot.js" defer></script>
   <script src="apt-updates.js" defer></script>
   <script src="sysviz.js" defer></script>
+  <script src="sysdetail.js" defer></script>
   <script src="termbar.js" defer></script>
 </head>
 <body>
@@ -50,7 +51,7 @@
       <div class="tile" id="t-up"><div class="v">–</div><div class="l"></div><div class="s"></div></div>
     </div>
     <div class="hud-grid">
-      <div class="hud-card rings"><h3>Utilization</h3><div class="ring-row"><div id="g-cpu"></div><div id="g-mem"></div><div id="g-disk"></div></div></div>
+      <div class="hud-card rings"><h3>Utilization</h3><div class="ring-row"><button type="button" class="ring-btn" id="g-cpu" aria-haspopup="dialog" aria-label="CPU: the busiest processes"></button><button type="button" class="ring-btn" id="g-mem" aria-haspopup="dialog" aria-label="Memory: what uses it"></button><button type="button" class="ring-btn" id="g-disk" aria-haspopup="dialog" aria-label="Disk: the largest folders and files"></button></div></div>
       <div class="hud-card wide"><h3>CPU · last 5 min</h3><div id="c-cpu" class="chart"></div><div id="cores" class="bars"></div></div>
       <div class="hud-card wide"><h3>Network · last 5 min <span class="key"><i class="sw-a"></i>down <i class="sw-b"></i>up</span></h3><div id="c-net" class="chart"></div><div id="ifaces"></div></div>
       <div class="hud-card"><h3>Memory</h3><div id="b-mem"></div><div id="swap" class="dim"></div></div>

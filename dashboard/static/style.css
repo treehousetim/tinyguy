@@ -274,6 +274,9 @@ body.plugin-view { background: var(--panel); }
 .ring-value { font: 600 17px var(--mono); fill: #fff; }
 .ring-label { font: 600 7.5px var(--mono); fill: var(--hud-dim); letter-spacing: .2em; }
 .ring-sub { font-size: 11.5px; color: var(--hud-dim); margin-top: -2px; }
+.ring-btn { display: block; width: 100%; padding: 4px 2px 6px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: inherit; font: inherit; cursor: pointer; }
+.ring-btn:hover { border-color: var(--hud-line); background: rgba(51,140,237,.08); }
+.ring-btn .ring-sub { display: block; }
 
 .chart { position: relative; }
 .viz-chart { display: block; width: 100%; height: auto; overflow: visible; }
@@ -1320,6 +1323,30 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 
 /* Install updates' dialog (apt-updates.js): the package list and the run's output scroll */
 .updates-dialog { max-width: min(640px, calc(100vw - 32px)); }
+
+/* The Utilization rings' details (sysdetail.js) */
+.sysdetail-dialog { width: min(900px, calc(100vw - 32px)); max-width: min(900px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
+.sysdetail-dialog h3 { margin: 16px 0 4px; font-size: 14px; }
+.sd-row > summary, .sd-head { display: grid; grid-template-columns: 4.5em 6.5em minmax(0, 1fr) minmax(0, 10em) 4em 5em 4.8em; gap: 8px; align-items: baseline; padding: 6px 4px; font-size: 13px; }
+.sd-row > summary { cursor: pointer; list-style: none; border-top: 1px solid var(--border); }
+.sd-row > summary::-webkit-details-marker { display: none; }
+.sd-row[open] > summary { background: var(--chip); }
+.sd-head { font-size: 12px; font-weight: 600; color: var(--muted); }
+.sd-row > summary > span, .sd-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-main { font-family: var(--mono); font-size: 12px; }
+.sd-pid, .sd-user, .sd-own { color: var(--muted); }
+.sd-n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sd-row dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 6px 4px 10px; font-size: 13px; }
+.sd-row dt { color: var(--muted); }
+.sd-row dd { margin: 0; overflow-wrap: anywhere; }
+.sd-cmd { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+.sd-sizes { list-style: none; margin: 0; padding: 0; }
+.sd-sizes li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 5px 4px; border-top: 1px solid var(--border); font-size: 13px; }
+.sd-path { min-width: 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .sd-row > summary, .sd-head { grid-template-columns: minmax(0, 1fr) minmax(0, 6em) 3.6em 4.6em; }
+  .sd-pid, .sd-user, .sd-el { display: none; }
+}
 .updates-dialog .updates-list { max-height: 14em; overflow: auto; margin: 0 0 12px; }
 .updates-dialog .updates-list .badge { margin-left: 6px; }
 .updates-dialog .updates-output { max-height: 18em; overflow: auto; }
