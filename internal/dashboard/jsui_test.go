@@ -471,3 +471,107 @@ console.log(JSON.stringify({
 	"partial": "Read at T (3 min ago) · 2,000,000 entries in 31s · stopped at the entry limit, so the lists are partial · 1 folder not readable",
 	"late": "Read at T · 5 entries in 60s · stopped at the time limit, so the lists are partial · 3 folders not readable"}`)
 }
+
+// Percentages keep one decimal at most; sizes are human.
+func TestSysdetailNumbers(t *testing.T) {
+	var got any
+	runNode(t, sysdetailFuncs(t, "bytes", "pct")+`
+console.log(JSON.stringify({
+  pct: [0, 0.01, 0.44, 5, 21.66, 99.96, 100, 250.4, NaN].map(pct),
+  sizes: [0, 1023, 1024 * 1024 * 5.25, 1024 ** 3 * 120, 1024 ** 4 * 2].map(bytes),
+}));
+`, &got)
+	sameJSON(t, "numbers", got, `{"pct": ["0%", "<0.1%", "0.4%", "5%", "21.7%", "100%", "100%", "250%", "–"],
+		"sizes": ["0 B", "1023 B", "5.3 MB", "120 GB", "2.0 TB"]}`)
+}
+
+// CPU and memory are added up by owner; the machine's whole is split into the largest
+// owners, the rest and what is idle or free, never more than the whole.
+func TestSysdetailOwnerParts(t *testing.T) {
+	var got any
+	runNode(t, sysdetailFuncs(t, "byOwner", "cpuParts", "memParts")+`
+const procs = [
+  { cpu: 50, rss: 10, owner: { kind: "service", name: "docker" } },
+  { cpu: 30, rss: 20, owner: { kind: "person", name: "pat" } },
+  { cpu: 25, rss: 30, owner: { kind: "service", name: "docker" } },
+  { cpu: 0, rss: 40, owner: { kind: "container", name: "web" } },
+  { cpu: 5, rss: 5 },
+];
+const round = (ps) => ps.map((p) => [p.key, p.kind, Math.round(p.value * 100) / 100]);
+const apps = [{ kind: "container", name: "db", mem: 600 }, { kind: "person", name: "pat", mem: 300 }, { kind: "service", name: "x", mem: 0 }];
+console.log(JSON.stringify({
+  owners: byOwner(procs, "cpu").map((o) => [o.kind, o.name, o.value, o.procs]),
+  cpu: round(cpuParts(procs, 4, 40)),          // listed 110% of one core = 27.5% of 4 cores; the machine used 40%
+  cpuUnknown: round(cpuParts(procs, 4, null)),
+  cpuOver: round(cpuParts(procs, 1, 50)),      // the list says more than the machine: capped at what it used
+  mem: round(memParts(apps, 1000, 950, 30)),
+  memUnknown: round(memParts(apps, 1000, null, 0)),
+  memOver: round(memParts([{ kind: "service", name: "big", mem: 2000 }], 1000, 900, 100)),
+}));
+`, &got)
+	sameJSON(t, "parts", got, `{
+	"owners": [["service", "docker", 75, 2], ["person", "pat", 30, 1], ["system", "system", 5, 1], ["container", "web", 0, 1]],
+	"cpu": [["service:docker", "service", 18.75], ["person:pat", "person", 7.5], ["system:system", "system", 1.25], ["other", "other", 12.5], ["free", "free", 60]],
+	"cpuUnknown": [["service:docker", "service", 18.75], ["person:pat", "person", 7.5], ["system:system", "system", 1.25], ["free", "free", 72.5]],
+	"cpuOver": [["service:docker", "service", 50], ["free", "free", 50]],
+	"mem": [["container:db", "container", 600], ["person:pat", "person", 300], ["other", "other", 50], ["cache", "cache", 30], ["free", "free", 20]],
+	"memUnknown": [["container:db", "container", 600], ["person:pat", "person", 300], ["other", "other", 100]],
+	"memOver": [["service:big", "service", 1000]]}`)
+}
+
+// The treemap's folders: the top folders, each with its deepest listed folders, nothing
+// counted twice; and the squarified layout fills its rectangle with areas in proportion.
+func TestSysdetailFolderTreemap(t *testing.T) {
+	var got struct {
+		Tree     any         `json:"tree"`
+		Home     any         `json:"home"`
+		Rects    [][]float64 `json:"rects"`
+		Area     float64     `json:"area"`
+		Overlaps int         `json:"overlaps"`
+		Worst    float64     `json:"worst"`
+		Empty    int         `json:"empty"`
+	}
+	runNode(t, sysdetailFuncs(t, "folderTree", "squarify")+`
+const dirs = [
+  { path: "/usr", size: 2000 }, { path: "/home", size: 1200 }, { path: "/home/pat", size: 900 },
+  { path: "/usr/lib", size: 600 }, { path: "/usr/lib/x86", size: 300 }, { path: "/usr/bin", size: 500 },
+  { path: "/home/pat/go", size: 350 }, { path: "/home/pat/.cache", size: 300 }, { path: "/var", size: 0 },
+  { path: "/usrlocal", size: 100 },
+];
+const tree = folderTree(dirs, "/", 4000);
+const home = folderTree([{ path: "/home/pat/go", size: 350 }, { path: "/home/pat", size: 900 }, { path: "/home/patty", size: 5 }], "/home/pat", 900);
+const items = [6, 6, 4, 3, 2, 2, 1].map((value) => ({ value }));
+const rs = squarify(items, 0, 0, 600, 400);
+let overlaps = 0;
+for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+  const a = rs[i], b = rs[j];
+  const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  if (ox > 1e-6 && oy > 1e-6) overlaps++;
+}
+console.log(JSON.stringify({
+  tree, home,
+  rects: rs.map((r) => [r.item.value, Math.round(r.w * r.h), +(r.x >= 0 && r.y >= 0 && r.x + r.w <= 600.0001 && r.y + r.h <= 400.0001)]),
+  area: Math.round(rs.reduce((s, r) => s + r.w * r.h, 0)),
+  overlaps,
+  worst: Math.max(...rs.map((r) => Math.max(r.w / r.h, r.h / r.w))),
+  empty: squarify([{ value: 0 }], 0, 0, 10, 10).length + squarify(items, 0, 0, 0, 10).length,
+}));
+`, &got)
+	sameJSON(t, "tree", got.Tree, `{"path": "/", "size": 4000, "rest": 700, "kids": [
+		{"path": "/usr", "size": 2000, "rest": 1200, "leaves": [{"path": "/usr/bin", "size": 500}, {"path": "/usr/lib/x86", "size": 300}]},
+		{"path": "/home", "size": 1200, "rest": 550, "leaves": [{"path": "/home/pat/go", "size": 350}, {"path": "/home/pat/.cache", "size": 300}]},
+		{"path": "/usrlocal", "size": 100, "rest": 100, "leaves": []}]}`)
+	sameJSON(t, "home", got.Home, `{"path": "/home/pat", "size": 900, "rest": 550, "kids": [
+		{"path": "/home/pat/go", "size": 350, "rest": 350, "leaves": []}]}`)
+	for _, r := range got.Rects {
+		if want := r[0] * 600 * 400 / 24; r[1] < want-1 || r[1] > want+1 || r[2] != 1 {
+			t.Errorf("rect %v: area want %v, inside the rectangle", r, want)
+		}
+	}
+	if len(got.Rects) != 7 || got.Area != 240000 || got.Overlaps != 0 || got.Empty != 0 {
+		t.Errorf("rects %d, area %v, overlaps %d, empty %d", len(got.Rects), got.Area, got.Overlaps, got.Empty)
+	}
+	if got.Worst > 3 {
+		t.Errorf("worst aspect ratio %v", got.Worst)
+	}
+}

@@ -423,6 +423,8 @@
     try { localStorage.setItem("tinyguy.sysviz", on ? "1" : "0"); } catch { /* ignore */ }
     follow();
   }
+  // The Utilization rings' details (sysdetail.js) take the machine's totals from here.
+  window.tgSysviz = { latest: () => last };
   toggle.addEventListener("click", () => setOpen(panel.hidden));
   document.addEventListener("visibilitychange", () => { if (!panel.hidden) follow(); });
   window.addEventListener("resize", () => { if (last && !panel.hidden) render(last); });
