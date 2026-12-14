@@ -10,7 +10,7 @@ import (
 
 func TestCgroupPath(t *testing.T) {
 	for _, c := range []struct{ file, want string }{
-		{"0::/user.slice/user-1001.slice/session-3.scope\n", "/user.slice/user-1001.slice/session-3.scope"},
+		{"0::/user.slice/user-4242.slice/session-3.scope\n", "/user.slice/user-4242.slice/session-3.scope"},
 		{"12:pids:/system.slice/a.service\n1:name=systemd:/system.slice/b.service\n0::/system.slice/c.service\n", "/system.slice/c.service"},
 		{"12:pids:/x\n4:memory:/system.slice/m.service\n1:name=systemd:/system.slice/s.service\n", "/system.slice/s.service"},
 		{"12:pids:/x\n4:cpu,memory:/system.slice/m.service\n", "/system.slice/m.service"},
@@ -28,7 +28,7 @@ func TestClassifyCgroup(t *testing.T) {
 	for _, c := range []struct {
 		path, base, kind, name, unit string
 	}{
-		{"/user.slice/user-1001.slice/session-3.scope", "/", "person", "1001", "/user.slice/user-1001.slice"},
+		{"/user.slice/user-4242.slice/session-3.scope", "/", "person", "4242", "/user.slice/user-4242.slice"},
 		{"/system.slice/tinyguy-term@pat.service", "/", "service", "tinyguy-term@pat", "/system.slice/tinyguy-term@pat.service"},
 		{"/system.slice/docker-" + id + ".scope", "/", "container", id[:12], "/system.slice/docker-" + id + ".scope"},
 		{"/docker/" + id, "/", "container", id[:12], "/docker/" + id},
@@ -36,7 +36,7 @@ func TestClassifyCgroup(t *testing.T) {
 		{"/user.slice/user-1002.slice/user@1002.service/app.slice/docker-" + id + ".scope", "/", "person", "1002", "/user.slice/user-1002.slice"},
 		// systemd in a container that shares the host's tree: its base comes off first
 		{"/docker/" + id + "/system.slice/caddy.service", "/docker/" + id, "service", "caddy", "/system.slice/caddy.service"},
-		{"/docker/" + id + "/user.slice/user-1001.slice/x.scope", "/docker/" + id, "person", "1001", "/user.slice/user-1001.slice"},
+		{"/docker/" + id + "/user.slice/user-4242.slice/x.scope", "/docker/" + id, "person", "4242", "/user.slice/user-4242.slice"},
 		{"/init.scope", "/", "system", "system", ""},
 		{"/", "/", "system", "system", ""},
 		{"", "/", "system", "system", ""},
@@ -93,7 +93,7 @@ func (f *fakeProc) cgroupMem(unit string, n int64) {
 
 func (f *fakeProc) reader(now *time.Time, dockerCalls *int) *ProcReader {
 	return &ProcReader{Proc: f.proc, CgroupFS: f.cgfs, Base: "/", Now: func() time.Time { return *now },
-		Users: func() map[int]string { return map[int]string{os.Getuid(): "me", 1001: "pat"} },
+		Users: func() map[int]string { return map[int]string{os.Getuid(): "me", 4242: "pat"} },
 		DockerNames: func() map[string]string {
 			*dockerCalls++
 			return map[string]string{"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef": "web-1"}
@@ -106,7 +106,7 @@ const fakeID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 func TestDetailCPURanksByUseBetweenReads(t *testing.T) {
 	f := newFakeProc(t)
 	f.add(1, "systemd", 500, 0, 100, "/init.scope", "/sbin/init\x00splash\x00")
-	f.add(200, "node", 100, 50000, 2000, "/user.slice/user-1001.slice/session-1.scope", "node\x00server.js\x00")
+	f.add(200, "node", 100, 50000, 2000, "/user.slice/user-4242.slice/session-1.scope", "node\x00server.js\x00")
 	f.add(300, "2.1.332", 10, 90000, 4000, "/system.slice/docker-"+fakeID+".scope", "claude\x00")
 	now := time.Unix(1_000_000, 0)
 	calls := 0
@@ -116,7 +116,7 @@ func TestDetailCPURanksByUseBetweenReads(t *testing.T) {
 	r.Sleep = func(d time.Duration) {
 		now = now.Add(d)
 		f.add(300, "2.1.332", 50, 90000, 4000, "/system.slice/docker-"+fakeID+".scope", "claude\x00")
-		f.add(200, "node", 100, 50000, 2000, "/user.slice/user-1001.slice/session-1.scope", "node\x00server.js\x00")
+		f.add(200, "node", 100, 50000, 2000, "/user.slice/user-4242.slice/session-1.scope", "node\x00server.js\x00")
 	}
 	d := r.Detail("cpu")
 	rows := d["procs"].([]DetailProc)
@@ -134,7 +134,7 @@ func TestDetailCPURanksByUseBetweenReads(t *testing.T) {
 		t.Errorf("%+v", rows[1])
 	}
 	// Within DetailFresh: the same answer, nothing read.
-	f.add(200, "node", 900, 50000, 2000, "/user.slice/user-1001.slice/session-1.scope", "node\x00")
+	f.add(200, "node", 900, 50000, 2000, "/user.slice/user-4242.slice/session-1.scope", "node\x00")
 	now = now.Add(time.Second)
 	if again := r.Detail("cpu"); again["procs"].([]DetailProc)[0].PID != 300 {
 		t.Error("read again within DetailFresh")
@@ -154,13 +154,13 @@ func TestDetailCPURanksByUseBetweenReads(t *testing.T) {
 func TestDetailMemoryGroupsByOwner(t *testing.T) {
 	f := newFakeProc(t)
 	pg := int64(os.Getpagesize())
-	f.add(10, "bash", 0, 0, 100, "/user.slice/user-1001.slice/session-1.scope", "bash")
-	f.add(11, "node", 0, 0, 3000, "/user.slice/user-1001.slice/user@1001.service/app.slice/x.service", "node")
+	f.add(10, "bash", 0, 0, 100, "/user.slice/user-4242.slice/session-1.scope", "bash")
+	f.add(11, "node", 0, 0, 3000, "/user.slice/user-4242.slice/user@4242.service/app.slice/x.service", "node")
 	f.add(20, "caddy", 0, 0, 100, "/system.slice/caddy.service", "caddy")
 	f.add(21, "caddy-helper", 0, 0, 50, "/system.slice/caddy.service", "caddy")
 	f.add(30, "nginx", 0, 0, 1000, "/system.slice/docker-"+fakeID+".scope", "nginx")
 	f.add(2, "kthreadd", 0, 0, 0, "/", "")
-	f.cgroupMem("user.slice/user-1001.slice", 99<<20)
+	f.cgroupMem("user.slice/user-4242.slice", 99<<20)
 	f.cgroupMem("system.slice/docker-"+fakeID+".scope", 7<<20)
 	now := time.Unix(1_000_000, 0)
 	calls := 0
