@@ -181,8 +181,8 @@ func opUSBHomeStart(h *helper.Helper, req helper.Request) (any, error) {
 			dr = &drives[i]
 		}
 	}
-	size, _ := req["size"].(float64)
-	if dr == nil || dr.Serial != req.Str("serial") || dr.Size != int64(size) {
+	size, _ := req.Int("size")
+	if dr == nil || dr.Serial != req.Str("serial") || dr.Size != size {
 		return nil, helper.Refused("that drive isn't plugged in any more (or another one took its place): look at the list again")
 	}
 	marker := usbdrive.ReadMarker()
@@ -276,10 +276,10 @@ func usbTarget(h *helper.Helper, req helper.Request) (*usbdrive.Drive, error) {
 	if err != nil {
 		return nil, helper.Refusedf("the drives can't be listed: %s", err)
 	}
-	size, _ := req["size"].(float64)
+	size, _ := req.Int("size")
 	for i := range drives {
 		dr := &drives[i]
-		if dr.Name != req.Str("device") || dr.Serial != req.Str("serial") || dr.Size != int64(size) {
+		if dr.Name != req.Str("device") || dr.Serial != req.Str("serial") || dr.Size != size {
 			continue
 		}
 		if err := usbdrive.InUse(dr); err != nil {
@@ -326,11 +326,14 @@ func opUSBDiskPartition(h *helper.Helper, req helper.Request) (any, error) {
 		if !ok {
 			return nil, helper.Refused("a partition is {size, fstype, label}")
 		}
-		size, _ := m["size"].(float64)
+		size, whole := helper.AsInt(m["size"])
+		if !whole {
+			return nil, helper.Refused("a partition's size is a whole number of bytes")
+		}
 		fstype, _ := m["fstype"].(string)
 		label, _ := m["label"].(string)
-		parts = append(parts, usbdrive.PartSpec{Size: int64(size), FSType: fstype, Label: label})
-		said = append(said, fmt.Sprintf("%d:%s:%s", int64(size), fstype, label))
+		parts = append(parts, usbdrive.PartSpec{Size: size, FSType: fstype, Label: label})
+		said = append(said, fmt.Sprintf("%d:%s:%s", size, fstype, label))
 	}
 	if err := usbdrive.CheckParts(dr, parts); err != nil {
 		return nil, helper.Refused(err.Error())

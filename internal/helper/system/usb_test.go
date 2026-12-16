@@ -43,7 +43,7 @@ func usbSetup(t *testing.T) (*helper.Helper, *[]string, *[]string) {
 }
 
 func usbStart(kv ...any) helper.Request {
-	return req(admin, append([]any{"op", "usb_home_start", "device", "sdb", "serial", "S123", "size", float64(128000000000)}, kv...)...)
+	return req(admin, append([]any{"op", "usb_home_start", "device", "sdb", "serial", "S123", "size", json.Number("128000000000")}, kv...)...)
 }
 
 func TestUSBAdminsOnly(t *testing.T) {
@@ -139,7 +139,7 @@ func jsonOf(t *testing.T, v any) string {
 }
 
 func usbDisk(op string, kv ...any) helper.Request {
-	return req(admin, append([]any{"op", op, "device", "sdb", "serial", "S123", "size", float64(128000000000)}, kv...)...)
+	return req(admin, append([]any{"op", op, "device", "sdb", "serial", "S123", "size", json.Number("128000000000")}, kv...)...)
 }
 
 func TestUSBDiskOpsActOnTheDriveThePageListed(t *testing.T) {
@@ -166,7 +166,7 @@ func TestUSBDiskOpsActOnTheDriveThePageListed(t *testing.T) {
 	if ran("wipefs") || ran("sfdisk") || ran("mkfs") {
 		t.Fatal(*cmds)
 	}
-	parts := []any{map[string]any{"size": float64(32 << 30), "fstype": "ext4", "label": "backup"}, map[string]any{"size": float64(0), "fstype": "exfat", "label": ""}}
+	parts := []any{map[string]any{"size": json.Number("34359738368"), "fstype": "ext4", "label": "backup"}, map[string]any{"size": json.Number("0"), "fstype": "exfat", "label": ""}}
 	if _, err := h.Handle(usbDisk("usb_disk_partition", "parts", parts)); err != nil {
 		t.Fatal(err)
 	}
