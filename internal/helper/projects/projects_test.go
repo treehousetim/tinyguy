@@ -81,6 +81,7 @@ type fx struct {
 	active   bool       // systemctl is-active answers yes
 	clones   [][3]string
 	fakeGive bool
+	created  []string // repositories made on GitHub: who, the name, private, the description
 }
 
 func setup(t *testing.T) *fx {
@@ -128,6 +129,10 @@ func setup(t *testing.T) *fx {
 			return name, nil
 		}
 		return "", helper.Refusedf("your GitHub access can't read %s (or it doesn't exist): Settings → GitHub tokens", repo)
+	}
+	GitHub.Create = func(h *helper.Helper, u *users.User, name, description string, private bool) (string, error) {
+		f.created = append(f.created, fmt.Sprintf("%s %s private=%t %q", u.Unix, name, private, description))
+		return u.Unix + "/" + name, nil
 	}
 	GitHub.CoverNewRepo = func(*helper.Helper, string) error { return nil }
 	GitHub.CoverNewRepoFor = func(*helper.Helper, *users.User, string) error { return nil }
@@ -931,4 +936,31 @@ func TestAStoppedCopyIsntCounted(t *testing.T) {
 	if _, ok := w.(*pyjson.Ordered).Get("errors"); ok {
 		t.Fatal("no count")
 	}
+}
+
+func TestNewRepositoryIsMadeOnGitHubAndPutOnTheirList(t *testing.T) {
+	f := setup(t)
+	r := f.must(helper.Request{"op": "project_new", "login": "pat@example.com", "repo_name": " notes ", "description": "My notes"})
+	eq(t, []any{r["name"], r["repo"], r["label"]}, []any{"notes", "pat/notes", "notes"})
+	eq(t, f.created, []string{`pat notes private=true "My notes"`})
+	p, _ := f.list("pat").Copy("notes")
+	eq(t, []any{p.Repo, p.Origin, p.Branch}, []any{"pat/notes", "github", ""})
+	if f.config().CatalogEntryFor("pat/notes", false) != nil {
+		t.Fatal("only they see it")
+	}
+	// public when asked, under the copy name asked for
+	r = f.must(helper.Request{"op": "project_new", "login": "pat@example.com", "repo_name": "site", "private": false, "name": "www"})
+	eq(t, []any{r["name"], r["repo"]}, []any{"www", "pat/site"})
+	eq(t, f.created[1], `pat site private=false ""`)
+	// refused before GitHub is asked: no name, a copy name that is taken or malformed
+	f.refuses(helper.Request{"op": "project_new", "login": "pat@example.com"}, "give the repository a name")
+	f.refuses(helper.Request{"op": "project_new", "login": "pat@example.com", "repo_name": "other", "name": "www"}, "already a copy or group called www")
+	f.refuses(helper.Request{"op": "project_new", "login": "pat@example.com", "repo_name": "other", "name": "a b"}, "letters, digits")
+	eq(t, len(f.created), 2)
+	// GitHub's refusal is theirs to read, and nothing joins the list
+	GitHub.Create = func(*helper.Helper, *users.User, string, string, bool) (string, error) {
+		return "", helper.Refused("GitHub refused to create it")
+	}
+	f.refuses(helper.Request{"op": "project_new", "login": "pat@example.com", "repo_name": "other"}, "GitHub refused")
+	eq(t, len(f.list("pat").Copies), 2)
 }

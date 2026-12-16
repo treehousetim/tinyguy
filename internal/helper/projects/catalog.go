@@ -39,6 +39,7 @@ func init() {
 	helper.Register("give_people", helper.ReadOnly, opGivePeople)
 	helper.Register("give", helper.Changes, opGive)
 	helper.Register("project_add", helper.Changes, opProjectAdd)
+	helper.Register("project_new", helper.Changes, opProjectNew)
 	helper.Register("project_remove", helper.Changes, opProjectRemove)
 	helper.Register("copies", helper.ReadOnly, opCopies)
 	helper.Register("errors", helper.ReadOnly, opErrors)
@@ -53,7 +54,8 @@ var GitHub = struct {
 	Read            func(h *helper.Helper, u *users.User, repo string) (string, error)
 	CoverNewRepo    func(h *helper.Helper, repo string) error
 	CoverNewRepoFor func(h *helper.Helper, u *users.User, repo string) error
-}{github.RepoFrom, github.DefaultName, github.GhRead, github.GhCoverNewRepo, github.GhCoverNewRepoFor}
+	Create          func(h *helper.Helper, u *users.User, name, description string, private bool) (string, error)
+}{github.RepoFrom, github.DefaultName, github.GhRead, github.GhCoverNewRepo, github.GhCoverNewRepoFor, github.GhCreate}
 
 var (
 	// StartClone is rcclone.StartClone (Give… starts each copy's clone).

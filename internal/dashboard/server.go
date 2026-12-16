@@ -208,7 +208,7 @@ func HTMLEscape(s string) string { return htmlEscape(s) }
 var HelperTimeouts = map[string]time.Duration{"reset": 2*time.Hour + time.Minute, "cleanup_run": 2*time.Hour + time.Minute}
 
 // ListOps change the person's own list (their next /api/state is built anew).
-var ListOps = map[string]bool{"project_add": true, "project_remove": true, "group_create": true, "group_update": true,
+var ListOps = map[string]bool{"project_add": true, "project_new": true, "project_remove": true, "group_create": true, "group_update": true,
 	"group_remove": true, "copy_remove": true, "copy_keep": true, "rc_names": true}
 
 // HelperRequest asks the account helper (a variable: tests replace it).

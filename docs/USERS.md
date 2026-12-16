@@ -49,12 +49,15 @@ Each person has **their own list**: the copies they work on, each `~/projects/<n
 account. The dashboard shows only your list. Someone who hasn't added anything sees "Nothing on
 your list" and **Add repository**.
 
-- **Add repository** has two sources. **Catalog** (the default): the repositories an admin
+- **Add repository** has three sources. **Catalog** (the default): the repositories an admin
   added for everyone here, each showing the names of your copies of it. **From GitHub**: the
   repositories your GitHub tokens can push to, or any repository your own GitHub access can
   read (type its address or `owner/name`); only you see a repository added from GitHub. Pick
   one, then a branch and a name if you want others than its default ones; **Add** puts the
-  copy on your list and clones it.
+  copy on your list and clones it. **New repository**: makes a repository in your own GitHub
+  account (private unless you clear **Private**), with a README as its first commit, and
+  adds your copy of it; only you see it here. Your GitHub token needs the Administration
+  permission (read and write) on all repositories, or GitHub refuses.
 - **New copy** on a repository's card adds another copy of it (a branch, say), with no
   GitHub check while the repository is in the catalog, and through your own GitHub access
   when it isn't.

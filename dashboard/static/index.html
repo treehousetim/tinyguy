@@ -82,6 +82,7 @@
         <div class="sys-tabs ap-sources" role="tablist" aria-label="Add from" id="ap-sources">
           <button type="button" role="tab" id="ap-src-catalog" aria-controls="ap-picker" aria-selected="true" data-source="catalog">Catalog</button>
           <button type="button" role="tab" id="ap-src-github" aria-controls="ap-picker" aria-selected="false" tabindex="-1" data-source="github">From GitHub</button>
+          <button type="button" role="tab" id="ap-src-new" aria-controls="ap-new" aria-selected="false" tabindex="-1" data-source="new">New repository</button>
         </div>
         <p class="muted" id="ap-intro"></p>
         <div class="picker" id="ap-picker" role="tabpanel" aria-labelledby="ap-src-catalog">
@@ -93,19 +94,26 @@
           <label class="ap-url" id="ap-url-row" hidden>Or its address on GitHub
             <input id="ap-url" placeholder="https://github.com/owner/name or owner/name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         </div>
+        <div class="ap-new" id="ap-new" role="tabpanel" aria-labelledby="ap-src-new" hidden>
+          <label>Repository name
+            <input name="repo_name" id="ap-new-name" pattern="[A-Za-z0-9._-]{1,100}" maxlength="100" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+          <label>Description (optional)
+            <input name="description" id="ap-new-desc" maxlength="350" autocomplete="off"></label>
+          <label class="check"><input type="checkbox" name="private" id="ap-new-private" checked> Private</label>
+        </div>
         <div class="row">
-          <label class="grow">Branch <input name="branch" id="ap-branch" placeholder="(its default branch)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+          <label class="grow" id="ap-branch-row">Branch <input name="branch" id="ap-branch" placeholder="(its default branch)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
                  role="combobox" aria-controls="ap-branches" aria-autocomplete="list"></label>
           <label class="grow">Name <input name="name" id="ap-name" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,62}" placeholder="(from the repository and branch)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         </div>
         <ul id="ap-branches" class="repo-list branch-list" role="listbox" aria-label="Branches" hidden></ul>
-        <p class="muted small">Adding a repository again gives you another copy of it (web-2), for example to work on
+        <p class="muted small" id="ap-copy-note">Adding a repository again gives you another copy of it (web-2), for example to work on
           two branches at the same time. Branch sets the branch the copy starts on; a branch name that doesn't exist is
           created from the default branch. You can switch branches in your copy at any time.</p>
         <p class="muted small">Each copy gets its own Claude. It also gets a dev site when the repository has a
           <code>.tinyguy.toml</code> or matches one of the built-in rules (see Documentation).</p>
         <div class="row">
-          <button type="submit" class="primary">Add</button>
+          <button type="submit" class="primary" id="ap-submit">Add</button>
           <button type="button" id="ap-cancel">Cancel</button>
         </div>
         <div class="msg" id="ap-msg" hidden></div>

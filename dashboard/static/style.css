@@ -434,6 +434,9 @@ button.danger { color: var(--bad); border-color: var(--bad); }
 .add-panel .sys-tabs { margin: 0; padding: 0; }
 .repo-opt .on-list { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .add-panel .ap-url { margin-top: 6px; }
+.add-panel .ap-new { display: grid; gap: 10px; }
+.add-panel label.check { display: flex; align-items: center; gap: 6px; justify-self: start; }
+.add-panel label.check input { padding: 0; min-height: 0; }
 
 /* Get my copy: cloning */
 button.loading { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }

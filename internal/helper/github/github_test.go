@@ -657,3 +657,53 @@ func TestGitHubWritesWaitForTheFileLock(t *testing.T) {
 		t.Fatal("never ran")
 	}
 }
+
+func TestCreateMakesARepositoryAsThePerson(t *testing.T) {
+	f := setup(t, false)
+	pat := f.user(t, "pat@example.com")
+	out, errText, code := "pat/notes\n", "", 0
+	f.as.answer = func(unix string, args []string, o person.Opts) person.Result {
+		if len(args) > 2 && args[1] == "api" {
+			return person.Result{Args: args, Stdout: out, Stderr: errText, Code: code}
+		}
+		return person.Result{Args: args}
+	}
+	repo, err := GhCreate(f.h, pat, "notes", "My notes", true)
+	if err != nil || repo != "pat/notes" {
+		t.Fatal(repo, err)
+	}
+	last := strings.Join(f.as.calls[len(f.as.calls)-1], " ")
+	for _, want := range []string{"POST user/repos", "name=notes", "private=true", "auto_init=true", "description=My notes"} {
+		if !strings.Contains(last, want) {
+			t.Fatalf("%q isn't in %q", want, last)
+		}
+	}
+	if f.as.units[len(f.as.units)-1] != "pat" {
+		t.Fatal("asked as someone else")
+	}
+	if len(f.audits) == 0 || !strings.Contains(f.audits[len(f.audits)-1], "create pat/notes private=true") {
+		t.Fatal(f.audits)
+	}
+	// GitHub's refusals, in the person's terms
+	for _, c := range []struct{ out, err, want string }{
+		{`{"message":"Repository creation failed.","errors":[{"message":"name already exists on this account"}]}`,
+			"gh: Repository creation failed. (HTTP 422)", "already has a repository called notes"},
+		{"", "gh: Resource not accessible by personal access token (HTTP 403)", "Administration"},
+		{"", "gh: Server Error (HTTP 500)", "didn't create the repository"},
+	} {
+		out, errText, code = c.out, c.err, 1
+		if _, err := GhCreate(f.h, pat, "notes", "", false); !refused.Is(err) || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("want %q, got %v", c.want, err)
+		}
+	}
+	// a name GitHub wouldn't take never reaches it
+	n := len(f.as.calls)
+	for _, bad := range []string{"", "a/b", "has space", "..", strings.Repeat("x", 101)} {
+		if _, err := GhCreate(f.h, pat, bad, "", true); !refused.Is(err) {
+			t.Fatalf("%q: %v", bad, err)
+		}
+	}
+	if len(f.as.calls) != n {
+		t.Fatal("GitHub was asked about a bad name")
+	}
+}

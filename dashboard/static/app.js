@@ -1629,7 +1629,7 @@ let repoList = [];
 let addSession = 0;    // reopening the panel abandons the previous round of checks
 let shownRepos = [];   // what the list shows right now (after the search)
 let activeIdx = -1;    // keyboard position in shownRepos
-let addSource = "catalog";   // Add repository's source: "catalog" or "github"
+let addSource = "catalog";   // Add repository's source: "catalog", "github" or "new" (made on GitHub)
 
 // The repository picker: a search box over a list of rows (name, label or description, private,
 // and the names of your copies of it). Type to filter, ↑ ↓ to move, Enter or a click to pick.
@@ -1677,6 +1677,7 @@ const addRepo = () => $("#ap-repo").value || (addSource === "github" ? repoFromT
 const entryBranch = () => (repoList.find((r) => r.repo === $("#ap-repo").value) || {}).branch || "";
 // The name the server will make: repo, or repo-branch (feature/x -> repo-feature-x).
 function suggestName() {
+  if (addSource === "new" && !addFor) { $("#ap-name").placeholder = $("#ap-new-name").value.trim() || "(the repository's name)"; return; }
   const typed = $("#ap-branch").value.trim();
   const repo = addRepo(), branch = typed === entryBranch() ? "" : typed;   // the catalog's own branch: not in the name
   $("#ap-branch").placeholder = entryBranch() ? `(${entryBranch()}, from the catalog)` : "(its default branch)";
@@ -1768,6 +1769,7 @@ function openAddPanel(repo) {
   $("h2", panel).textContent = `New copy of ${repo}`;
   $("#ap-sources").hidden = true;
   $(".picker", panel).hidden = true;
+  showNewFields(false);
   $("#ap-intro").hidden = true;
   repoList = [];
   $("#ap-repo").value = repo; $("#ap-url").value = "";
@@ -1783,7 +1785,18 @@ const INTRO = {
   catalog: "Repositories an admin added to this server's catalog. You get your own copy, cloned with your own GitHub access.",
   github: "Repositories your GitHub tokens can push to, or any repository your GitHub access can read: type its address. " +
     "Only you see repositories added from GitHub.",
+  new: "Makes a repository in your own GitHub account, with a README as its first commit, and adds your copy of it. " +
+    "Your GitHub token needs the Administration permission (read and write) on all repositories. Only you see it here.",
 };
+// New repository's fields in place of the picker and Branch (a repository made here starts on its default branch).
+function showNewFields(on) {
+  $("#ap-new").hidden = !on;
+  $("#ap-branch-row").hidden = on;
+  $("#ap-copy-note").hidden = on;
+  $("#ap-new-name").required = on;
+  $("#ap-submit").textContent = on ? "Create" : "Add";
+}
+$("#ap-new-name").addEventListener("input", suggestName);
 // Add repository's source: the catalog (from /api/catalog), or your GitHub (the repositories your
 // token was given, the public ones checked one by one as /api/projects/repo-check answers).
 async function showSource(source, focus) {
@@ -1793,14 +1806,17 @@ async function showSource(source, focus) {
     const on = t.dataset.source === source;
     t.setAttribute("aria-selected", String(on));
     t.tabIndex = on ? 0 : -1;
-    if (on) { $("#ap-picker").setAttribute("aria-labelledby", t.id); if (focus) t.focus(); }
+    if (on) { if (source !== "new") $("#ap-picker").setAttribute("aria-labelledby", t.id); if (focus) t.focus(); }
   }
+  $("#ap-picker").hidden = source === "new";
+  showNewFields(source === "new");
   $("#ap-intro").textContent = INTRO[source];
   $("#ap-filter").placeholder = source === "catalog" ? "Search the catalog…" : "Search your repositories…";
   $("#ap-url-row").hidden = source !== "github";
   repoList = []; activeIdx = -1; $("#ap-repo").value = ""; $("#ap-url").value = ""; $("#ap-filter").value = "";
   branchList = []; branchRepo = ""; $("#ap-branches").hidden = true;
   suggestName(); fillRepos();
+  if (source === "new") { say($("#ap-msg"), ""); if (!focus) $("#ap-new-name").focus(); return; }
   if (source === "catalog") {
     say($("#ap-msg"), "");
     $("#ap-list").replaceChildren(el("li", { class: "repo-empty muted", text: "Loading the catalog…" }));
@@ -1854,7 +1870,9 @@ for (const t of document.querySelectorAll("#ap-sources [role=tab]")) t.addEventL
 $("#ap-sources").addEventListener("keydown", (e) => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
   e.preventDefault();
-  showSource(addSource === "catalog" ? "github" : "catalog", true);
+  const order = ["catalog", "github", "new"], at = order.indexOf(addSource);
+  const to = e.key === "Home" ? 0 : e.key === "End" ? order.length - 1 : (at + (e.key === "ArrowRight" ? 1 : -1) + order.length) % order.length;
+  showSource(order[to], true);
 });
 $("#add-project").addEventListener("click", () => {
   const panel = $("#add-panel");
@@ -1862,8 +1880,8 @@ $("#add-project").addEventListener("click", () => {
   addFor = "";
   $("h2", panel).textContent = "Add a repository";
   $("#ap-sources").hidden = false;
-  $(".picker", panel).hidden = false;
   $("#ap-intro").hidden = false;
+  $("#ap-new-name").value = ""; $("#ap-new-desc").value = ""; $("#ap-new-private").checked = true;
   $("#ap-branch").value = ""; $("#ap-name").value = "";
   panel.hidden = false;
   showSource("catalog");
@@ -1872,8 +1890,9 @@ $("#ap-cancel").addEventListener("click", () => { $("#add-panel").hidden = true;
 $("#add-panel").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
+  const making = addSource === "new" && !addFor;
   const repo = addFor || addRepo();
-  if (!repo) {
+  if (!repo && !making) {
     say($("#ap-msg"), addSource === "github" && $("#ap-url").value.trim()
       ? "That isn't a GitHub repository's address (https://github.com/owner/name) or owner/name."
       : "Pick a repository from the list.", "bad");
@@ -1881,8 +1900,10 @@ $("#add-panel").addEventListener("submit", async (e) => {
     return;
   }
   const btn = e.target.querySelector("button.primary");
-  busy(btn, true, "Adding…");
-  const r = await api("/api/projects/add", { from: addFor ? "list" : addSource, repo, branch: f.get("branch"), name: f.get("name") });
+  busy(btn, true, making ? "Creating…" : "Adding…");
+  const r = making
+    ? await api("/api/projects/new", { repo_name: f.get("repo_name").trim(), description: f.get("description"), private: $("#ap-new-private").checked, name: f.get("name") })
+    : await api("/api/projects/add", { from: addFor ? "list" : addSource, repo, branch: f.get("branch"), name: f.get("name") });
   busy(btn, false);
   if (!r.ok) { say($("#ap-msg"), r.error, "bad"); return; }
   e.target.reset(); $("#ap-repo").value = ""; e.target.hidden = true; addSession += 1;

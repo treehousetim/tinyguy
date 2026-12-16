@@ -103,24 +103,47 @@ func opProjectAdd(h *helper.Helper, req helper.Request) (any, error) {
 	if !labelRE.MatchString(label) {
 		return nil, helper.Refused("the label is one line, up to 80 characters")
 	}
+	asked, err := askedName(req)
+	if err != nil {
+		return nil, err
+	}
+	return addCopy(h, u, entry, repo, branch, label, asked, source)
+}
+
+// askedName is the copy's name they asked for ("" for the one made from the repository).
+func askedName(req helper.Request) (string, error) {
 	asked := pystr.Strip(strOr(req, "name"))
 	if asked != "" && !config.NameRE.MatchString(asked) {
-		return nil, helper.Refused("the name may use letters, digits, '.', '_' and '-'")
+		return "", helper.Refused("the name may use letters, digits, '.', '_' and '-'")
 	}
+	return asked, nil
+}
+
+// nameTaken refuses a name their list or their ~/projects already has.
+func nameTaken(h *helper.Helper, u *users.User, l lists.PersonalList, asked string) error {
+	if l.Names()[asked] {
+		return helper.Refusedf("there is already a copy or group called %s on your list", asked)
+	}
+	disk, err := groups.OnDisk(h, u, asked, "")
+	if err != nil {
+		return err
+	}
+	for _, n := range disk {
+		if n == asked {
+			return helper.Refusedf("you already have ~/projects/%s: pick another name", asked)
+		}
+	}
+	return nil
+}
+
+// addCopy puts the copy on u's list (named asked, else from the repository and branch) and
+// has their tokens that can push to the repository cover it.
+func addCopy(h *helper.Helper, u *users.User, entry *config.CatalogEntry, repo, branch, label, asked, source string) (any, error) {
 	var name string
-	err = h.ChangeList(u.Unix, func(l lists.PersonalList) (lists.PersonalList, error) {
+	err := h.ChangeList(u.Unix, func(l lists.PersonalList) (lists.PersonalList, error) {
 		if asked != "" {
-			if l.Names()[asked] {
-				return l, helper.Refusedf("there is already a copy or group called %s on your list", asked)
-			}
-			disk, err := groups.OnDisk(h, u, asked, "")
-			if err != nil {
+			if err := nameTaken(h, u, l, asked); err != nil {
 				return l, err
-			}
-			for _, n := range disk {
-				if n == asked {
-					return l, helper.Refusedf("you already have ~/projects/%s: pick another name", asked)
-				}
 			}
 			name = asked
 		} else { // the catalog entry's own branch isn't part of the name
@@ -146,6 +169,44 @@ func opProjectAdd(h *helper.Helper, req helper.Request) (any, error) {
 		return nil, err
 	}
 	return helper.Ok("name", name, "repo", repo, "branch", branch, "label", label), nil
+}
+
+// opProjectNew makes a repository in their own GitHub account (private unless "private" is
+// false, with a first commit) and puts a copy of it on their list, cloned by the page right
+// after. Only they see it. A name asked for the copy is checked before GitHub is asked, so
+// a refusal leaves no repository behind.
+func opProjectNew(h *helper.Helper, req helper.Request) (any, error) {
+	u, err := h.Active(req)
+	if err != nil {
+		return nil, err
+	}
+	repoName := pystr.Strip(strOr(req, "repo_name"))
+	if repoName == "" {
+		return nil, helper.Refused("give the repository a name")
+	}
+	description := helper.CleanLabel(strOr(req, "description"), 350)
+	private := true
+	if v, ok := req["private"].(bool); ok {
+		private = v
+	}
+	asked, err := askedName(req)
+	if err != nil {
+		return nil, err
+	}
+	if asked != "" {
+		l, err := h.List(u.Unix)
+		if err != nil {
+			return nil, err
+		}
+		if err := nameTaken(h, u, l, asked); err != nil {
+			return nil, err
+		}
+	}
+	repo, err := GitHub.Create(h, u, repoName, description, private)
+	if err != nil {
+		return nil, err
+	}
+	return addCopy(h, u, nil, repo, "", short(repo), asked, "github")
 }
 
 // opProjectRemove takes a copy off their list: only a copy they haven't cloned (no

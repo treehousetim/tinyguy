@@ -120,6 +120,7 @@ func posts() map[string]postMake {
 		"/api/admin/revoke": admin("revoke", "login"),
 		// Their list: anyone with an account, as themselves (their own GitHub login).
 		"/api/projects/add":         mine("project_add", "from", "repo", "branch", "name", "label"),
+		"/api/projects/new":         mine("project_new", "repo_name", "description", "private", "name"),
 		"/api/projects/remove":      mine("project_remove", "name"),
 		"/api/projects/remove-copy": mine("copy_remove", "name"),
 		"/api/projects/keep":        mine("copy_keep", "name"),

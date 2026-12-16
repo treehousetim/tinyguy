@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -542,4 +543,45 @@ func RepoFrom(text string) string {
 		return repo
 	}
 	return ""
+}
+
+// RepoNameRE is a repository's own name (no owner), as GitHub allows it.
+var RepoNameRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+
+// GhCreate makes a repository in u's own GitHub account, as them (gh's own login), with a
+// first commit (a README) so it has a branch to clone. Its answer is owner/name as GitHub
+// spells it. A refusal: GitHub's own reason, and what a token needs when it is the token.
+func GhCreate(h *helper.Helper, u *users.User, name, description string, private bool) (string, error) {
+	if !RepoNameRE.MatchString(name) || name == "." || name == ".." {
+		return "", helper.Refused("a repository's name may use letters, digits, '.', '_' and '-' (up to 100)")
+	}
+	if h.DryRun {
+		return "example/" + name, nil
+	}
+	if _, err := GhReady(h, u, ""); err != nil {
+		return "", err
+	}
+	args := []string{"gh", "api", "-X", "POST", "user/repos", "-f", "name=" + name, "-F", "private=" + strconv.FormatBool(private),
+		"-F", "auto_init=true", "--jq", ".full_name"}
+	if description != "" {
+		args = append(args, "-f", "description="+description)
+	}
+	r, err := person.AsUser(u.Unix, args, person.Opts{Timeout: 60 * time.Second})
+	if err != nil {
+		return "", err
+	}
+	repo := pystr.Strip(r.Stdout)
+	if r.Code != 0 || !RepoRE.MatchString(repo) {
+		why := LastLine(r.Stderr)
+		switch {
+		case strings.Contains(r.Stdout+r.Stderr, "name already exists"):
+			return "", helper.Refusedf("your GitHub account already has a repository called %s", name)
+		case strings.Contains(why, "HTTP 403") || strings.Contains(why, "HTTP 404"):
+			return "", helper.Refused("GitHub refused to create it: " + why + ". Your token needs the Administration " +
+				"permission (read and write) on all repositories: Settings → GitHub tokens")
+		}
+		return "", helper.Refused("GitHub didn't create the repository: " + why)
+	}
+	audit.Log("github", fmt.Sprintf("login=%s account=%s create %s private=%t", u.Login, u.Unix, repo, private), u.Login)
+	return repo, nil
 }
