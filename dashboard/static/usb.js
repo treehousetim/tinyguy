@@ -186,6 +186,7 @@
   }
   function drivePanel(d) {
     const ps = pieces(d), free = !d.home && !d.busy && !moving();
+    const used = Object.keys(state.home.people || {}).length > 0;   // the home drive has people on it: no other can take its place
     const rows = ps.map((p) => {
       const v = p.v;
       if (!v) return el("li", {}, el("div", { class: "usb-vol" }, el("span", { class: "muted" }, el("i", { class: "usb-dot free" }), `Not in use · ${size(p.size)}`)));
@@ -197,10 +198,11 @@
           el("span", { class: "usb-acts" },
             v.fstype && !moving() ? el("button", { type: "button", text: open.has(v.name) ? "Hide contents" : "Show contents",
               "aria-expanded": String(open.has(v.name)), onclick: () => show(v) }) : null,
+            free && !used && v.fstype === "ext4" ? el("button", { type: "button", text: "Use for home folders…",
+              title: "Nothing on it is erased", onclick: () => ask(d, false, v) }) : null,
             free && v.name !== d.name ? el("button", { type: "button", text: "Format…", onclick: () => askFormat(d, v) }) : null)),
         open.has(v.name) ? contents(open.get(v.name)) : null);
     });
-    const used = Object.keys(state.home.people || {}).length > 0;
     const layout = d.table ? TABLE[d.table] || `${d.table} partition table`
       : d.volumes.length ? "One file system over the whole drive, no partition table" : "Empty: no partition table and no file system";
     const kids = [
@@ -217,7 +219,7 @@
       kids.push(el("p", { class: "muted", text: `${d.busy}: it can't be changed while it is in use.` }));
     } else if (!moving()) {
       kids.push(el("div", { class: "row" },
-        used ? null : el("button", { type: "button", text: "Use for home folders…", onclick: () => ask(d, true) }),
+        used ? null : el("button", { type: "button", text: "Erase and use for home folders…", onclick: () => ask(d, true) }),
         el("button", { type: "button", text: "Partition…", onclick: () => askPartition(d) }),
         el("button", { type: "button", text: "Erase…", onclick: () => askErase(d) })),
         used ? el("p", { class: "muted", text: "The home drive has people on it, so another drive can't take its place." }) : null);
@@ -351,7 +353,9 @@
   }
 
   // ------------------------------------------------------------- the dialog
-  function ask(d, erase) {
+  // erase: the whole drive is erased and becomes the home drive. vol: that ext4 partition
+  // becomes the home drive as it is. Neither: d is the home drive, and people are added.
+  function ask(d, erase, vol) {
     if (!dialog) {
       dialog = el("dialog", { class: "confirm-dialog usb-dialog", "aria-labelledby": "usb-title" });
       document.body.append(dialog);
@@ -364,28 +368,30 @@
     });
     const del = el("input", { type: "checkbox" });
     const sure = erase ? el("input", { type: "checkbox" }) : null;
-    const go = el("button", { type: "button", class: erase ? "danger-solid" : "primary", text: erase ? "Erase and set up" : "Start copying", disabled: erase ? "" : null });
+    const go = el("button", { type: "button", class: erase ? "danger-solid" : "primary", text: erase ? "Erase and set up" : vol ? "Use this partition" : "Start copying", disabled: erase ? "" : null });
     if (sure) sure.addEventListener("change", () => { go.disabled = !sure.checked; });
     const had = holds(d);
     go.addEventListener("click", async () => {
       const people = [...dialog.querySelectorAll(".usb-picks input:checked")].map((i) => i.value);
-      if (!erase && !people.length) { say(dmsg, "Pick at least one person.", "bad"); return; }
+      if (!erase && !vol && !people.length) { say(dmsg, "Pick at least one person.", "bad"); return; }
       busy(go, true, "Starting…");
-      const r = await api("/api/admin/usb/home/start", { device: d.name, serial: d.serial, size: d.size, erase, delete: del.checked, people });
+      const r = await api("/api/admin/usb/home/start", { device: d.name, serial: d.serial, size: d.size, erase, volume: vol ? vol.name : "", delete: del.checked, people });
       busy(go, false);
       if (!r.ok) { say(dmsg, r.error, "bad"); return; }
       dialog.close();
       load();
     });
     dialog.replaceChildren(...[
-      el("h2", { id: "usb-title", text: erase ? `Use ${d.model || d.name} for home folders` : "Move people to the home drive" }),
+      el("h2", { id: "usb-title", text: erase ? `Use ${d.model || d.name} for home folders`
+        : vol ? `Use ${vol.label || vol.name} for home folders` : "Move people to the home drive" }),
+      vol ? el("div", { class: "msg ok", text: `Nothing is erased. ${vol.label || vol.name} (ext4, ${size(vol.size)}) keeps what it holds, and each home folder goes in a folder of its own at the top of it.` }) : null,
       erase ? el("div", { class: "msg bad", text: had.length
         ? `Everything on this drive is erased: ${had.join(", ")}.`
         : "Everything on this drive is erased." }) : null,
-      el("p", { text: erase
+      el("p", { text: erase || vol
         ? "The drive becomes this machine's home drive. The people you pick have their home folder on it, in the same place as before. Everyone else, and Tiny Guy itself, stay on the internal disk."
         : `${size(state.free)} free on the drive. A home folder larger than that isn't copied.` }),
-      el("h3", { text: erase ? "Whose home folders move to it (you can add people later)" : "Whose home folders move to it" }),
+      el("h3", { text: erase || vol ? "Whose home folders move to it (you can add people later, one at a time if you like)" : "Whose home folders move to it" }),
       picks.length ? el("div", { class: "usb-picks" }, ...picks) : el("p", { class: "muted", text: "Everyone with an account is on the drive already." }),
       el("ul", { class: "plain-list" },
         el("li", { text: "Copying starts right away and runs while people work." }),

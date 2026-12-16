@@ -7,8 +7,9 @@
 // Erasing a drive, partitioning it and formatting a partition are in disk.go (ops
 // usb_disk_erase, usb_disk_partition, usb_volume_format).
 //
-// The home drive is one ext4 file system (label tinyguy-home), mounted at MountPoint by
-// its UUID (an /etc/fstab line, nofail). A person on it has their home folder at
+// The home drive is one ext4 file system, mounted at MountPoint by its UUID (an /etc/fstab
+// line, nofail): one made over a whole drive, which erases the drive (label tinyguy-home),
+// or an ext4 partition that is on a drive already, used as it is with what it holds. A person on it has their home folder at
 // MountPoint/<account>, mounted over /home/<account> (an /etc/fstab bind line, nofail), so
 // every path they use stays the same. Their original home folder stays under that mount, on
 // the internal disk, as it was when they moved, unless the admin asked for it to be deleted:
@@ -188,7 +189,7 @@ func PluggedIn() []Plugged {
 			continue
 		}
 		model := strings.TrimSpace(readTrim(filepath.Join(dir, "device", "vendor")) + " " + readTrim(filepath.Join(dir, "device", "model")))
-		out = append(out, Plugged{Name: e.Name(), Model: model, Size: sectors * 512, Home: home == e.Name()})
+		out = append(out, Plugged{Name: e.Name(), Model: model, Size: sectors * 512, Home: home != "" && strings.HasPrefix(home, e.Name())})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -486,6 +487,8 @@ type Marker struct {
 	// Originals: the people on it whose original home folder is still on the internal
 	// disk, under the mount.
 	Originals []string `json:"originals"`
+	// Adopted: the file system was on the drive before, and was used as it was (not erased).
+	Adopted bool `json:"adopted"`
 }
 
 // HasOriginal says whether unix's original home folder is still on the internal disk.

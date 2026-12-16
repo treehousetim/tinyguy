@@ -5,7 +5,9 @@ package system
 //
 //	{"op": "usb_list", actor, role}                    the drives, the home drive, the move, the people
 //	{"op": "usb_contents", actor, role, "volume"}      the top of a file system (sdb1)
-//	{"op": "usb_home_start", actor, role, "device", "serial", "size", "erase", "delete", "people": [login…]}
+//	{"op": "usb_home_start", actor, role, "device", "serial", "size", "erase", "volume", "delete", "people": [login…]}
+//	                                                   "volume": an ext4 partition on the drive becomes the
+//	                                                   home drive as it is (nothing erased)
 //	{"op": "usb_home_cancel", actor, role}             a move that waits for its restart: given up
 //	{"op": "usb_original_delete", actor, role, "login"} someone on the drive: their original, kept on
 //	                                                   the internal disk, is deleted
@@ -160,7 +162,8 @@ func opUSBHomeStart(h *helper.Helper, req helper.Request) (any, error) {
 			}
 		}
 	}
-	if !erase && len(logins) == 0 {
+	volume := req.Str("volume") // an ext4 partition on the drive, used as it is
+	if !erase && volume == "" && len(logins) == 0 {
 		return nil, helper.Refused("pick at least one person")
 	}
 	switch {
@@ -191,8 +194,24 @@ func opUSBHomeStart(h *helper.Helper, req helper.Request) (any, error) {
 		return nil, helper.Refused("the home drive has people on it: it can't be erased, and another drive can't take its place")
 	case erase && dr.Busy != "":
 		return nil, helper.Refused(dr.Busy + ": unmount it first")
-	case !erase && !dr.Home:
-		return nil, helper.Refused("that drive isn't the home drive yet: setting it up erases it")
+	case !erase && !dr.Home && volume == "":
+		return nil, helper.Refused("that drive isn't the home drive yet: pick an ext4 partition on it, or erase it")
+	}
+	device := dr.Name
+	if !erase && !dr.Home && volume != "" {
+		var vol *usbdrive.Volume
+		for i := range dr.Volumes {
+			if dr.Volumes[i].Name == volume {
+				vol = &dr.Volumes[i]
+			}
+		}
+		if vol == nil {
+			return nil, helper.Refusedf("%s has no partition called %s", dr.Name, volume)
+		}
+		if err := usbdrive.CanAdopt(dr, vol, marker); err != nil {
+			return nil, helper.Refused(err.Error())
+		}
+		device = vol.Name
 	}
 	c, err := h.Config()
 	if err != nil {
@@ -217,10 +236,10 @@ func opUSBHomeStart(h *helper.Helper, req helper.Request) (any, error) {
 		return helper.Ok(), nil
 	}
 	del := pystr.Truthy(req["delete"])
-	if why := usbdrive.Start(actor, dr.Name, erase, del, accounts); why != "" {
+	if why := usbdrive.Start(actor, device, erase, del, accounts); why != "" {
 		return nil, helper.Refused("couldn't start: " + why)
 	}
-	audit.Log("home-drive", fmt.Sprintf("start device=%s model=%q serial=%s erase=%t delete-originals=%t people=%s", dr.Name, dr.Model,
+	audit.Log("home-drive", fmt.Sprintf("start device=%s model=%q serial=%s erase=%t delete-originals=%t people=%s", device, dr.Model,
 		dr.Serial, erase, del, strings.Join(accounts, ",")), actor)
 	return helper.Ok(), nil
 }

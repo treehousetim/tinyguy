@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -239,7 +240,7 @@ func Run(actor, device string, erase, del bool, people []string) Move {
 		j.st.People = append(j.st.People, PersonMove{Unix: p, State: Waiting})
 	}
 	j.save()
-	dr, err := Find(device)
+	dr, vol, err := locate(device)
 	if err != nil {
 		return j.end(PhaseError, err.Error())
 	}
@@ -259,6 +260,10 @@ func Run(actor, device string, erase, del bool, people []string) Move {
 			return j.end(PhaseError, dr.Busy+": unmount it first")
 		}
 		if marker, err = setUp(j, dr, actor); err != nil {
+			return j.end(PhaseError, err.Error())
+		}
+	case !dr.Home && vol != nil:
+		if marker, err = adopt(j, dr, vol, actor, marker); err != nil {
 			return j.end(PhaseError, err.Error())
 		}
 	case !dr.Home:
@@ -311,20 +316,90 @@ func setUp(j *job, dr *Drive, actor string) (Marker, error) {
 	if !uuidRE.MatchString(uuid) {
 		return Marker{}, errors.New("the new file system has no UUID")
 	}
+	return record(j, Marker{UUID: uuid, Model: dr.Model, Serial: dr.Serial, Size: dr.Size, Set: Now().Unix(), By: actor, People: map[string]int64{}})
+}
+
+// record makes the file system with m's UUID the home drive: in /etc/fstab, mounted at
+// MountPoint (a home drive nobody is on, mounted there before it, is unmounted first).
+func record(j *job, m Marker) (Marker, error) {
 	if err := os.MkdirAll(MountPoint, 0o755); err != nil {
 		return Marker{}, err
 	}
-	line := fmt.Sprintf("UUID=%s %s ext4 defaults,nofail,x-systemd.device-timeout=30s 0 2", uuid, MountPoint)
+	if Mounted(MountPoint) {
+		if _, err := run(2*time.Minute, "umount", MountPoint); err != nil {
+			return Marker{}, fmt.Errorf("the home drive before this one didn't unmount: %w", err)
+		}
+	}
+	line := fmt.Sprintf("UUID=%s %s ext4 defaults,nofail,x-systemd.device-timeout=30s 0 2", m.UUID, MountPoint)
 	if err := setFstab(MountPoint, line); err != nil {
 		return Marker{}, err
 	}
 	_, _ = run(time.Minute, "systemctl", "daemon-reload")
-	m := Marker{UUID: uuid, Model: dr.Model, Serial: dr.Serial, Size: dr.Size, Set: Now().Unix(), By: actor, People: map[string]int64{}}
 	if err := WriteMarker(m); err != nil {
 		return Marker{}, err
 	}
 	j.say("The drive is the home drive, mounted at " + MountPoint)
 	return m, nil
+}
+
+// locate is the USB drive called name, or the drive that has a partition called name (and
+// that partition).
+func locate(name string) (*Drive, *Volume, error) {
+	ds, err := List()
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range ds {
+		if ds[i].Name == name {
+			return &ds[i], nil, nil
+		}
+	}
+	for i := range ds {
+		for k := range ds[i].Volumes {
+			if ds[i].Volumes[k].Name == name {
+				return &ds[i], &ds[i].Volumes[k], nil
+			}
+		}
+	}
+	return nil, nil, fmt.Errorf("no USB drive called %s is plugged in", name)
+}
+
+// CanAdopt is why a file system can't become the home drive as it is (nil when it can).
+// Home folders need a file system that keeps each file's owner and permissions: ext4.
+func CanAdopt(dr *Drive, vol *Volume, marker Marker) error {
+	switch {
+	case len(marker.People) > 0:
+		return errors.New("the home drive has people on it: another one can't take its place")
+	case vol.FSType != "ext4":
+		return fmt.Errorf("%s isn't ext4: home folders need a Linux file system, which keeps each file's owner and permissions", vol.Name)
+	case !uuidRE.MatchString(vol.UUID):
+		return fmt.Errorf("%s has no UUID", vol.Name)
+	case dr.Busy != "":
+		return errors.New(dr.Busy + ": unmount it first")
+	}
+	return nil
+}
+
+// adopt makes an ext4 file system that is on the drive already the home drive. Nothing on
+// it is erased: home folders go in folders at its top, beside what it holds.
+func adopt(j *job, dr *Drive, vol *Volume, actor string, marker Marker) (Marker, error) {
+	if err := CanAdopt(dr, vol, marker); err != nil {
+		return Marker{}, err
+	}
+	j.say(fmt.Sprintf("Using %s on %s as it is: nothing on it is erased", vol.Name, dr.Model))
+	return record(j, Marker{UUID: vol.UUID, Model: dr.Model, Serial: dr.Serial, Size: vol.Size, Set: Now().Unix(), By: actor,
+		People: map[string]int64{}, Adopted: true})
+}
+
+// ownedFile, at the top of an adopted home drive, lists the folders there that Tiny Guy made.
+const ownedFile = ".tinyguy-home.json"
+
+func owned() []string {
+	var names []string
+	if b, err := os.ReadFile(filepath.Join(MountPoint, ownedFile)); err == nil {
+		_ = json.Unmarshal(b, &names)
+	}
+	return names
 }
 
 var uuidRE = regexp.MustCompile(`^[0-9a-fA-F-]{8,40}$`)
@@ -354,6 +429,15 @@ func copyHome(j *job, i int, unix string, marker Marker) error {
 	}
 	if info, err := os.Lstat(home); err != nil || !info.IsDir() {
 		return fmt.Errorf("%s isn't a folder", home)
+	}
+	// a drive used as it was may hold a folder with this name already: the copy would replace it
+	if marker.Adopted && !slices.Contains(owned(), unix) {
+		if _, err := os.Lstat(dst); err == nil {
+			return fmt.Errorf("the drive already has a folder called %s, which Tiny Guy didn't put there: rename it on the drive", unix)
+		}
+		if err := writeJSON(filepath.Join(MountPoint, ownedFile), append(owned(), unix)); err != nil {
+			return err
+		}
 	}
 	j.person(i, Copying, "")
 	j.say(fmt.Sprintf("Measuring %s", home))

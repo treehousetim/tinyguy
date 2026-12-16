@@ -194,3 +194,59 @@ func TestPeekSaysAMacDriveCannotBeRead(t *testing.T) {
 		t.Fatal(err, f.cmds)
 	}
 }
+
+// an ext4 partition with something on it already
+const partUUID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+func ext4Part(f *fx) {
+	f.lsblk = strings.Replace(lsblkOut, `"fstype":"exfat","label":"PHOTOS","uuid":"AAAA-BBBB"`, `"fstype":"ext4","label":"data","uuid":"`+partUUID+`"`, 1)
+}
+
+func TestRunUsesAnExt4PartitionAsItIs(t *testing.T) {
+	f := setup(t)
+	ext4Part(f)
+	f.home("sam")
+	f.home("pat")
+	// the partition already holds a folder called pat
+	os.MkdirAll(filepath.Join(MountPoint, "pat"), 0o755)
+	st := Run("alice@example.com", "sdb1", false, false, []string{"sam", "pat"})
+	if st.Phase != PhaseReady || st.UUID != partUUID {
+		t.Fatalf("%+v", st)
+	}
+	if f.ran("wipefs") || f.ran("mkfs") {
+		t.Fatalf("nothing is erased: %v", f.cmds)
+	}
+	if !strings.Contains(read(t, FstabPath), "UUID="+partUUID+" "+MountPoint+" ext4 ") || !f.ran("mount "+MountPoint) {
+		t.Fatal(read(t, FstabPath), f.cmds)
+	}
+	if m := ReadMarker(); m.UUID != partUUID || !m.Adopted || m.Size != 127000000000 || len(m.People) != 0 {
+		t.Fatalf("%+v", m)
+	}
+	if st.People[0].State != Copied || st.People[1].State != Failed || !strings.Contains(st.People[1].Error, "already has a folder called pat") {
+		t.Fatalf("%+v", st.People)
+	}
+	if len(f.streams) != 1 || !strings.Contains(f.streams[0], filepath.Join(MountPoint, "sam")+"/") {
+		t.Fatal(f.streams)
+	}
+	// sam's folder is Tiny Guy's own: a second copy (after a failed one) goes ahead
+	os.MkdirAll(filepath.Join(MountPoint, "sam"), 0o755)
+	os.Remove(StatePath)
+	if st := Run("a", "sdb", false, false, []string{"sam"}); st.People[0].State != Copied {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestRunDoesNotAdoptWhatCannotHoldHomeFolders(t *testing.T) {
+	f := setup(t)
+	if st := Run("a", "sdb1", false, false, nil); st.Phase != PhaseError || !strings.Contains(st.Error, "isn't ext4") {
+		t.Fatalf("an exFAT partition: %+v", st)
+	}
+	ext4Part(f)
+	WriteMarker(Marker{UUID: homeUUID, People: map[string]int64{"sam": 1}})
+	if st := Run("a", "sdb1", false, false, nil); st.Phase != PhaseError || !strings.Contains(st.Error, "people on it") {
+		t.Fatalf("%+v", st)
+	}
+	if strings.Contains(read(t, FstabPath), partUUID) {
+		t.Fatal(read(t, FstabPath))
+	}
+}

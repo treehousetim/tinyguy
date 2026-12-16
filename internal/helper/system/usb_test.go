@@ -93,6 +93,8 @@ func TestUSBHomeStart(t *testing.T) {
 	refuses(usbStart("erase", true, "device", "sdq"), "isn't plugged in any more")
 	// people are moved to the home drive only, and it becomes one only by erasing it
 	refuses(usbStart("people", []any{"pat@example.com"}), "isn't the home drive yet")
+	refuses(usbStart("volume", "sdb", "people", []any{"pat@example.com"}), "isn't ext4") // a partition is used as it is only when it can hold home folders
+	refuses(usbStart("volume", "sdb9"), "no partition called sdb9")
 	refuses(usbStart(), "pick at least one person")
 	refuses(usbStart("erase", true, "people", []any{"old@example.com"}), "isn't an active person")
 	// Tiny Guy's own account stays on the internal disk

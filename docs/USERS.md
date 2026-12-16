@@ -422,10 +422,20 @@ a few seconds after one is plugged in. The System panel says so too, with a link
   the home drive, on a drive with something mounted, or while a move is under way.
 - A Mac-formatted (APFS) drive shows in the map, and can be erased, but this machine can't
   read what it holds.
-- **Use for home folders…** makes the drive the machine's **home drive**. This erases the
-  drive: it gets one ext4 file system, mounted at `/mnt/tinyguy-home`. You pick whose home
-  folders move to it, then or later (**Move people to it…**). Everyone else stays on the
-  internal disk, and so does the machine account that runs Tiny Guy.
+- **Use for home folders…** on an ext4 partition makes that partition the machine's
+  **home drive** as it is. Nothing is erased: the partition keeps what it holds, and each
+  home folder goes in a folder of its own at the top of it. Home folders need ext4, which
+  keeps each file's owner and permissions; exFAT, FAT32 and APFS don't, so a partition with
+  one of those is formatted first (**Format…**).
+- **Erase and use for home folders…** on a drive erases the whole drive and makes it the
+  home drive: one ext4 file system.
+- Either way the home drive is mounted at `/mnt/tinyguy-home`. You pick whose home folders
+  move to it, then or later (**Move people to it…**), one person at a time if you like;
+  adding people never erases anything. Everyone else stays on the internal disk, and so
+  does the machine account that runs Tiny Guy.
+- If the home drive was set up and the machine can't find it, the dashboard shows a large
+  red notice to everyone, with who is affected, until the drive is back and the machine has
+  restarted.
 
 A move has two parts:
 
