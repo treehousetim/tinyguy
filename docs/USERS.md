@@ -361,7 +361,9 @@ and the wizard walks them through:
    organization, or themselves), Contents, Pull requests, Issues, Actions and Workflows read and write,
    Commit statuses read. The wizard shows the exact settings and which of the server's
    repositories the token reaches. A token that reaches none of them is accepted; they can add
-   their own repositories with **Add repository**. More tokens, one per owner: Settings → GitHub tokens.
+   their own repositories with **Add repository**. Creating a repository there (**New repository**)
+   needs a token for their own account with All repositories access and one more permission,
+   Administration read and write; the wizard and Settings → GitHub tokens say so. More tokens, one per owner: Settings → GitHub tokens.
    A person with no token of their own for a repository uses a shared token (below) that covers it.
    The step is done once they are signed in to GitHub with a token of their own, or when every
    repository in the catalog and on their list has a token their copies use (shared tokens included); the step
