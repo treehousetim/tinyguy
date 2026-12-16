@@ -32,7 +32,7 @@
         el("span", { class: "muted", text: ` · set up ${when(h.set)}${h.by ? ` by ${h.by}` : ""}` }))];
     if (!health.mounted) {
       kids.push(el("div", { class: "msg bad", text: people.length
-        ? `The home drive isn't plugged in. ${list(people.map(loginOf))} ${people.length > 1 ? "have" : "has"} no home folder until it is: plug it in, then restart the machine.`
+        ? `The home drive isn't plugged in, so ${list(people.map(loginOf))} can't reach the home folder on it. Someone whose original was kept sees that original, as it was before the move, and work done there doesn't reach the drive; someone whose original was deleted has an empty home folder. Plug the drive in, then restart the machine.`
         : "The home drive isn't plugged in." }));
     } else {
       const total = h.size || 1, used = Math.max(total - state.free, 0);
@@ -45,6 +45,19 @@
     }
     kids.push(el("p", { class: "usb-line" }, people.length ? "On it: " : "Nobody's home folder is on it yet.",
       ...people.map((u) => el("span", { class: "badge", text: loginOf(u), title: `Moved ${when(h.people[u])}` }))));
+    const kept = (h.originals || []).filter((u) => u in (h.people || {}));
+    if (kept.length) {
+      kids.push(el("p", { class: "muted usb-line", text: `${kept.length > 1 ? "Originals" : "Original"} kept on the internal disk, hidden under the drive's copy and still using space there:` }),
+        el("ul", { class: "usb-vols" }, ...kept.map((u) => el("li", { class: "usb-vol" }, el("span", { text: loginOf(u) }),
+          health.mounted && !health.missing.includes(u) && !moving()
+            ? armed("Delete the original", `Delete ${loginOf(u)}'s original for good`, async (b) => {
+              busy(b, true, "Deleting…");
+              const r = await api("/api/admin/usb/original/delete", { login: loginOf(u) });
+              busy(b, false);
+              say(msg, r.ok ? `Deleted ${loginOf(u)}'s original from the internal disk.` : r.error, r.ok ? "ok" : "bad");
+              load();
+            }) : null))));
+    }
     const drive = state.drives.find((d) => d.home);
     if (drive && health.mounted && !moving()) {
       kids.push(el("div", { class: "row" }, el("button", { type: "button", text: "Move people to it…", onclick: () => ask(drive, false) })));
@@ -72,7 +85,8 @@
     } else if (m.phase === "ready") {
       kids.push(el("h4", { text: "Copied: restart to finish" }),
         el("div", { class: "msg warn" }, "The move finishes at the next restart, before anyone's work starts. Each copy is brought up to date and " +
-          "compared with the original. For each one that is the same, the original is deleted from the internal disk and the drive's copy takes its place. " +
+          "compared with the original. For each one that is the same, the drive's copy takes its place. " +
+          (m.delete ? "Then that original is deleted from the internal disk. " : "The original stays on the internal disk, under it. ") +
           "The dashboard is away for that time: minutes for small home folders, longer for large ones. Keep the drive plugged in."),
         people,
         el("div", { class: "row" },
@@ -171,6 +185,7 @@
       return el("label", { class: `check${p.why ? " off" : ""}` }, cb, el("span", {}, p.login,
         p.why ? el("span", { class: "muted", text: ` (${p.why})` }) : null));
     });
+    const del = el("input", { type: "checkbox" });
     const sure = erase ? el("input", { type: "checkbox" }) : null;
     const go = el("button", { type: "button", class: erase ? "danger-solid" : "primary", text: erase ? "Erase and set up" : "Start copying", disabled: erase ? "" : null });
     if (sure) sure.addEventListener("change", () => { go.disabled = !sure.checked; });
@@ -179,7 +194,7 @@
       const people = [...dialog.querySelectorAll(".usb-picks input:checked")].map((i) => i.value);
       if (!erase && !people.length) { say(dmsg, "Pick at least one person.", "bad"); return; }
       busy(go, true, "Starting…");
-      const r = await api("/api/admin/usb/home/start", { device: d.name, serial: d.serial, size: d.size, erase, people });
+      const r = await api("/api/admin/usb/home/start", { device: d.name, serial: d.serial, size: d.size, erase, delete: del.checked, people });
       busy(go, false);
       if (!r.ok) { say(dmsg, r.error, "bad"); return; }
       dialog.close();
@@ -197,8 +212,10 @@
       picks.length ? el("div", { class: "usb-picks" }, ...picks) : el("p", { class: "muted", text: "Everyone with an account is on the drive already." }),
       el("ul", { class: "plain-list" },
         el("li", { text: "Copying starts right away and runs while people work." }),
-        el("li", { text: "A restart finishes it: each copy is compared with the original, and only then is the original deleted from the internal disk." }),
-        el("li", { text: "With the drive unplugged, the people on it have no home folder until it is back and the machine has restarted." })),
+        el("li", { text: "A restart finishes it: each copy is compared with the original, and one that is the same takes its place." }),
+        el("li", { text: "The original stays on the internal disk, hidden under the drive's copy and still using space there, unless you delete it: with the box below, or later from this page." }),
+        el("li", { text: "With the drive unplugged, the people on it can't reach their home folder on it until it is back and the machine has restarted." })),
+      picks.length ? el("label", { class: "check" }, del, el("span", { text: "Delete each original from the internal disk once its copy has been compared" })) : null,
       sure ? el("label", { class: "check" }, sure, el("span", { text: `Erase ${d.model || d.name} (${size(d.size)})` })) : null,
       dmsg,
       el("div", { class: "row" }, el("button", { type: "button", text: "Cancel", onclick: () => dialog.close() }), go),

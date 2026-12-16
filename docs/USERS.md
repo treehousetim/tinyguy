@@ -417,16 +417,26 @@ A move has two parts:
 
 1. **Copying** starts right away and runs while people work.
 2. **A restart finishes it.** Before anything else starts, each copy is brought up to date
-   and compared with the original. For each one that is the same, the original is deleted
-   from the internal disk and the drive's copy is mounted over `/home/<account>`, so every
-   path stays the same. A copy that differs, or a drive that isn't there at the restart,
-   leaves that person's home folder as it was. The dashboard is away during this part.
-   **Cancel the move** before the restart gives it up; nothing is moved.
+   and compared with the original. For each one that is the same, the drive's copy is
+   mounted over `/home/<account>`, so every path stays the same. A copy that differs, or a
+   drive that isn't there at the restart, leaves that person on the internal disk. The
+   dashboard is away during this part. **Cancel the move** before the restart gives it up;
+   nothing is moved.
 
-With the home drive unplugged, the people on it have no home folder: their copies, sites
-and agents don't run, and the System panel says who. Plug the drive in and restart the
-machine. Their empty folder on the internal disk can't be written, so nothing fills the
-internal disk in the drive's place. Everyone else keeps working.
+Each person's original home folder stays on the internal disk, hidden under the drive's
+copy, as it was at the move, and keeps using space there. To free that space:
+
+- with the move: check **Delete each original from the internal disk once its copy has been
+  compared** (unchecked to start with). An original whose copy differs isn't deleted.
+- later: **Delete the original**, beside the person under the home drive. Their home folder
+  must be mounted from the drive at that time.
+
+With the home drive unplugged, the people on it can't reach their home folder on it, and
+the System panel says who. Someone whose original was kept sees that original again; work
+done there doesn't reach the drive, and is hidden when the drive is back. Someone whose
+original was deleted has an empty home folder that can't be written, so nothing fills the
+internal disk in the drive's place. Plug the drive in and restart the machine. Everyone
+else keeps working.
 
 Limits: one home drive at a time; a drive with people on it can't be erased or replaced
 from the page; moving someone back to the internal disk isn't on the page.

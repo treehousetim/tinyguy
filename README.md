@@ -433,8 +433,9 @@ A USB drive plugged in to the machine shows in Settings → Machine → USB driv
 what it holds. An admin can make one drive the **home drive** and pick whose home folders
 live on it; everyone else, and the machine account, stay on the internal disk. Copying runs
 while people work (`tinyguy-home-move`), and the next restart finishes the move before
-anything else starts: each copy is compared with the original, and only then is the original
-deleted. Details: [docs/USERS.md](docs/USERS.md#usb-drives-and-the-home-drive).
+anything else starts: each copy is compared with the original, and one that is the same
+takes its place. The original stays on the internal disk, under the mount, unless the admin
+has it deleted: with the move, or later. Details: [docs/USERS.md](docs/USERS.md#usb-drives-and-the-home-drive).
 
 ## Dashboard panels
 

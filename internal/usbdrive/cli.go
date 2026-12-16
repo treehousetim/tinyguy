@@ -11,13 +11,14 @@ import (
 )
 
 func init() {
-	cli.Register(cli.Command{Name: "usbdrive", Help: "USB drives and the home drive (list | status | run … | finish)", Run: Main})
+	cli.Register(cli.Command{Name: "usbdrive", Help: "USB drives and the home drive (list | status | run … | finish | delete-original --people A)", Run: Main})
 }
 
 // Geteuid is os.Geteuid (tests replace it).
 var Geteuid = os.Geteuid
 
-// Main is `tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] --people A,B | finish`.
+// Main is `tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] [--delete-originals] --people A,B |
+// finish | delete-original --people A,B`.
 func Main(args []string, stdout, stderr io.Writer) int {
 	const prog = "tinyguy-usbdrive"
 	fs := cli.NewFlags("usbdrive", stderr)
@@ -25,15 +26,16 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	device := fs.String("device", "", "the drive's name (sdb)")
 	people := fs.String("people", "", "accounts whose home folders move, comma-separated")
 	erase := fs.Bool("erase", false, "erase the drive and make it the home drive")
+	del := fs.Bool("delete-originals", false, "delete each original home folder once its copy has been compared")
 	pos, err := cli.Parse(fs, args)
 	if err != nil {
 		return 2
 	}
 	if len(pos) != 1 {
-		fmt.Fprintf(stderr, "usage: %s {list,status,run,finish}\n", prog)
+		fmt.Fprintf(stderr, "usage: %s {list,status,run,finish,delete-original}\n", prog)
 		return 2
 	}
-	if !cli.Choice(stderr, prog, "what", pos[0], "list", "status", "run", "finish") {
+	if !cli.Choice(stderr, prog, "what", pos[0], "list", "status", "run", "finish", "delete-original") {
 		return 2
 	}
 	show := func(v any) int {
@@ -56,6 +58,19 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "usbdrive %s is for root (the root helper starts it)\n", pos[0])
 		return 2
 	}
+	if pos[0] == "delete-original" { // --people: whose original, kept on the internal disk, is deleted
+		code := 0
+		for _, p := range strings.Split(*people, ",") {
+			if p = strings.TrimSpace(p); p == "" {
+				continue
+			}
+			if err := DeleteOriginal(p); err != nil {
+				fmt.Fprintln(stderr, err)
+				code = 1
+			}
+		}
+		return code
+	}
 	var st Move
 	if pos[0] == "finish" {
 		st = Finish()
@@ -70,7 +85,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 				who = append(who, p)
 			}
 		}
-		st = Run(*actor, *device, *erase, who)
+		st = Run(*actor, *device, *erase, *del, who)
 	}
 	if st.Error != "" {
 		fmt.Fprintln(stderr, st.Error)

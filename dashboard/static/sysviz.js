@@ -162,7 +162,7 @@
   }
 
   // A USB drive that isn't the home drive is plugged in (admins: Settings → Machine has what to
-  // do with it), or the home drive is missing and people on it have no home folder (everyone).
+  // do with it), or the home drive is missing and the people on it can't reach their home folder (everyone).
   let usbShown = "";
   function usbNotice(d) {
     const box = $("#usb-notice");
@@ -178,7 +178,7 @@
     const link = () => { const a = document.createElement("a"); a.href = "/settings?tab=machine"; a.textContent = "USB drives"; return a; };
     if (hd.drive && (!hd.mounted || missing.length)) {
       box.append(missing.length
-        ? `The home drive isn't in use: ${missing.join(", ")} ${missing.length > 1 ? "have" : "has"} no home folder until it is plugged in and the machine has restarted.`
+        ? `The home drive isn't in use: ${missing.join(", ")} can't reach the home folder on it until the drive is plugged in and the machine has restarted.`
         : "The home drive isn't plugged in.");
       if (admin) box.append(link());
     } else if (fresh.length) {

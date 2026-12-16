@@ -78,6 +78,7 @@ type Move struct {
 	Model    string       `json:"model"`
 	UUID     string       `json:"uuid"`
 	Erase    bool         `json:"erase"`
+	Delete   bool         `json:"delete"` // delete each original once its copy has been compared
 	People   []PersonMove `json:"people"`
 	Error    string       `json:"error"`
 	Output   string       `json:"output"`
@@ -129,25 +130,28 @@ func Busy() bool {
 var accountRE = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 
 // StartCommand is the systemd-run command that starts the copying part as its own unit.
-func StartCommand(actor, device string, erase bool, people []string) []string {
+func StartCommand(actor, device string, erase, del bool, people []string) []string {
 	args := []string{"systemd-run", "--quiet", "--collect", "--unit=" + Unit,
 		filepath.Join(config.RepoRoot, "bin", "tinyguy"), "usbdrive", "run", "--actor", actor, "--device", device,
 		"--people", strings.Join(people, ",")}
 	if erase {
 		args = append(args, "--erase")
 	}
+	if del {
+		args = append(args, "--delete-originals")
+	}
 	return args
 }
 
 // Start starts a move as its own transient unit. It returns "" when it started, or why it
 // didn't.
-func Start(actor, device string, erase bool, people []string) string {
-	st := Move{Phase: PhaseCopy, Running: true, Actor: actor, Started: Now().Unix(), Device: device, Erase: erase, People: []PersonMove{}}
+func Start(actor, device string, erase, del bool, people []string) string {
+	st := Move{Phase: PhaseCopy, Running: true, Actor: actor, Started: Now().Unix(), Device: device, Erase: erase, Delete: del, People: []PersonMove{}}
 	for _, p := range people {
 		st.People = append(st.People, PersonMove{Unix: p, State: Waiting})
 	}
 	_ = writeJSON(StatePath, st)
-	r, err := Cmd(StartCommand(actor, device, erase, people), 30*time.Second)
+	r, err := Cmd(StartCommand(actor, device, erase, del, people), 30*time.Second)
 	if err == nil && r.Code == 0 {
 		return ""
 	}
@@ -229,8 +233,8 @@ func syncArgs(src, dst string, extra ...string) []string {
 
 // Run is the copying part (as root): set the drive up when erase says so, then copy each
 // person's home folder to it and leave the rest to the next restart.
-func Run(actor, device string, erase bool, people []string) Move {
-	j := &job{st: Move{Phase: PhaseCopy, Running: true, Actor: actor, Started: Now().Unix(), Device: device, Erase: erase, People: []PersonMove{}}}
+func Run(actor, device string, erase, del bool, people []string) Move {
+	j := &job{st: Move{Phase: PhaseCopy, Running: true, Actor: actor, Started: Now().Unix(), Device: device, Erase: erase, Delete: del, People: []PersonMove{}}}
 	for _, p := range people {
 		j.st.People = append(j.st.People, PersonMove{Unix: p, State: Waiting})
 	}
@@ -460,7 +464,8 @@ func Cancel() error {
 
 // Finish is the restart's part (as root, before local-fs.target: nothing uses /home yet).
 // For each person whose home folder was copied: copy what changed since, compare, and when
-// the two are the same, put the drive's copy in place and delete the original.
+// the two are the same, put the drive's copy in place. The original stays under it, unless
+// the move was started with its originals to be deleted.
 func Finish() Move {
 	prev := ReadMove()
 	if prev.Phase != PhaseReady {
@@ -481,8 +486,8 @@ func Finish() Move {
 			continue
 		}
 		unix := j.st.People[i].Unix
-		if err := switchHome(j, unix, &marker); err != nil {
-			j.person(i, Failed, err.Error()+"; their home folder is as it was, on the internal disk")
+		if err := switchHome(j, unix, &marker, j.st.Delete); err != nil {
+			j.person(i, Failed, err.Error()+"; they keep using their home folder on the internal disk")
 			failed++
 			continue
 		}
@@ -522,8 +527,9 @@ func waitForDrive(uuid string) error {
 }
 
 // switchHome finishes one person: the last copy, the comparison, the bind mount's
-// /etc/fstab line, the original deleted, and the drive's copy mounted over the folder.
-func switchHome(j *job, unix string, marker *Marker) error {
+// /etc/fstab line, the original deleted when del says so, and the drive's copy mounted
+// over the folder.
+func switchHome(j *job, unix string, marker *Marker, del bool) error {
 	if !accountRE.MatchString(unix) {
 		return errors.New("not an account's name")
 	}
@@ -562,24 +568,33 @@ func switchHome(j *job, unix string, marker *Marker) error {
 		return err
 	}
 	marker.People[unix] = Now().Unix()
+	marker.setOriginal(unix, true)
 	if err := WriteMarker(*marker); err != nil {
 		return err
 	}
-	j.say("Deleting the original " + home)
-	if err := emptyDir(home); err != nil {
-		j.say("some of the original couldn't be deleted (it is hidden under the drive's copy): " + err.Error())
+	kept := "; the original is kept under it on the internal disk"
+	if del {
+		// nothing is mounted on it yet: the folder is the original itself
+		j.say("Deleting the original " + home)
+		if err := emptyOriginal(home); err != nil {
+			j.say("some of the original couldn't be deleted (it stays under the drive's copy): " + err.Error())
+		} else {
+			marker.setOriginal(unix, false)
+			_ = WriteMarker(*marker)
+			kept = "; the original is deleted"
+		}
 	}
-	// with the drive unplugged, nothing is written in its place
-	_, _ = Cmd([]string{"chattr", "+i", home}, time.Minute)
 	if _, err := run(time.Minute, "mount", "--bind", dst, home); err != nil {
-		return fmt.Errorf("the copy is on the drive and the original is deleted, but it didn't mount: %w", err)
+		return fmt.Errorf("the copy is on the drive, but it didn't mount: %w", err)
 	}
-	j.say(home + " is on the home drive")
+	j.say(home + " is on the home drive" + kept)
 	return nil
 }
 
-// emptyDir deletes what a folder holds and keeps the folder.
-func emptyDir(dir string) error {
+// emptyOriginal deletes what an original home folder holds, keeps the folder (the mount
+// goes over it) and makes it unwritable: with the drive unplugged, nothing fills the
+// internal disk in its place.
+func emptyOriginal(dir string) error {
 	es, err := os.ReadDir(dir)
 	if err != nil {
 		return err
@@ -590,7 +605,51 @@ func emptyDir(dir string) error {
 			first = err
 		}
 	}
+	if first == nil {
+		_, _ = Cmd([]string{"chattr", "+i", dir}, time.Minute)
+	}
 	return first
+}
+
+// UnderDir is where HomeRoot is mounted a second time, without what is mounted in it, to
+// reach an original under a person's mount.
+var UnderDir = "/run/tinyguy/home-under"
+
+// DeleteOriginal deletes the original home folder of someone on the home drive, kept on the
+// internal disk under their mount. Their home folder must be mounted from the drive: the
+// original is what nobody uses.
+func DeleteOriginal(unix string) error {
+	if !accountRE.MatchString(unix) {
+		return errors.New("not an account's name")
+	}
+	marker := ReadMarker()
+	if _, on := marker.People[unix]; !on || !marker.HasOriginal(unix) {
+		return fmt.Errorf("%s has no original kept on the internal disk", unix)
+	}
+	home := filepath.Join(HomeRoot, unix)
+	if !Mounted(MountPoint) || !Mounted(home) {
+		return fmt.Errorf("%s's home folder isn't mounted from the home drive: the original is what they use now", unix)
+	}
+	if err := os.MkdirAll(UnderDir, 0o700); err != nil {
+		return err
+	}
+	// HomeRoot again, without the mounts in it: the folder there is the original
+	if _, err := run(time.Minute, "mount", "--bind", HomeRoot, UnderDir); err != nil {
+		return err
+	}
+	defer func() {
+		_, _ = run(time.Minute, "umount", UnderDir)
+		_ = os.Remove(UnderDir)
+	}()
+	under := filepath.Join(UnderDir, unix)
+	if same, err := sameDevice(under, home); err != nil || same {
+		return errors.New("the original can't be told apart from the drive's copy; nothing was deleted")
+	}
+	if err := emptyOriginal(under); err != nil {
+		return fmt.Errorf("some of the original couldn't be deleted: %w", err)
+	}
+	marker.setOriginal(unix, false)
+	return WriteMarker(marker)
 }
 
 // ------------------------------------------------------------------ /etc/fstab

@@ -178,9 +178,10 @@ func posts() map[string]postMake {
 		"/api/admin/usb/contents": admin("usb_contents", "volume"),
 		"/api/admin/usb/home/start": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "usb_home_start", "device", bs(b, "device"), "serial", bs(b, "serial"),
-				"size", bnil(b, "size"), "erase", bbool(b, "erase"), "people", bget(b, "people", []any{}))
+				"size", bnil(b, "size"), "erase", bbool(b, "erase"), "delete", bbool(b, "delete"), "people", bget(b, "people", []any{}))
 		},
-		"/api/admin/usb/home/cancel": admin("usb_home_cancel"),
+		"/api/admin/usb/original/delete": admin("usb_original_delete", "login"),
+		"/api/admin/usb/home/cancel":     admin("usb_home_cancel"),
 		"/api/admin/reboot/cancel": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "reboot_cancel", "undo", bbool(b, "undo"))
 		},

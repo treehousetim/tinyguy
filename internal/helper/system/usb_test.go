@@ -48,7 +48,7 @@ func usbStart(kv ...any) helper.Request {
 
 func TestUSBAdminsOnly(t *testing.T) {
 	h, lines, cmds := usbSetup(t)
-	for _, op := range []string{"usb_list", "usb_contents", "usb_home_start", "usb_home_cancel"} {
+	for _, op := range []string{"usb_list", "usb_contents", "usb_home_start", "usb_home_cancel", "usb_original_delete"} {
 		for _, who := range []helper.Request{member, {"actor": "pat@example.com", "role": "admin"}, {"actor": "old@example.com", "role": "admin"}} {
 			if _, err := h.Handle(req(who, "op", op, "device", "sdb", "erase", true)); !isRefused(err) || err.Error() != "admins only" {
 				t.Fatal(op, who, err)
@@ -68,7 +68,7 @@ func TestUSBListHasTheDrivesAndWhoCanMove(t *testing.T) {
 	}
 	text := jsonOf(t, r)
 	for _, want := range []string{`"name":"sdb"`, `"model":"SanDisk Ultra"`, `"label":"PHOTOS"`,
-		`{"login":"alice@example.com","unix":"alice","on_drive":false,"why":""}`, `"login":"pat@example.com"`} {
+		`{"login":"alice@example.com","unix":"alice","on_drive":false,"original":false,"why":""}`, `"login":"pat@example.com"`} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("%s isn't in %s", want, text)
 		}
@@ -113,15 +113,15 @@ func TestUSBHomeStart(t *testing.T) {
 	refuses(usbStart("erase", true), "has people on it")
 	usbdrive.WriteMarker(usbdrive.Marker{People: map[string]int64{}})
 
-	if _, err := h.Handle(usbStart("erase", true, "people", []any{"pat@example.com"})); err != nil {
+	if _, err := h.Handle(usbStart("erase", true, "delete", true, "people", []any{"pat@example.com"})); err != nil {
 		t.Fatal(err)
 	}
 	last := (*cmds)[len(*cmds)-1]
 	if !strings.HasPrefix(last, "systemd-run --quiet --collect --unit=tinyguy-home-move ") ||
-		!strings.HasSuffix(last, " usbdrive run --actor alice@example.com --device sdb --people pat --erase") {
+		!strings.HasSuffix(last, " usbdrive run --actor alice@example.com --device sdb --people pat --erase --delete-originals") {
 		t.Fatal(last)
 	}
-	if l := strings.Join(*lines, " "); !strings.Contains(l, "home-drive start device=sdb") || !strings.Contains(l, "erase=true people=pat") {
+	if l := strings.Join(*lines, " "); !strings.Contains(l, "home-drive start device=sdb") || !strings.Contains(l, "erase=true delete-originals=true people=pat") {
 		t.Fatal(l)
 	}
 	// one move at a time

@@ -5,8 +5,10 @@ package system
 //
 //	{"op": "usb_list", actor, role}                    the drives, the home drive, the move, the people
 //	{"op": "usb_contents", actor, role, "volume"}      the top of a file system (sdb1)
-//	{"op": "usb_home_start", actor, role, "device", "serial", "size", "erase", "people": [login…]}
+//	{"op": "usb_home_start", actor, role, "device", "serial", "size", "erase", "delete", "people": [login…]}
 //	{"op": "usb_home_cancel", actor, role}             a move that waits for its restart: given up
+//	{"op": "usb_original_delete", actor, role, "login"} someone on the drive: their original, kept on
+//	                                                   the internal disk, is deleted
 //
 // Admins only. "serial" and "size" are the drive's as the page listed it: a drive that was
 // swapped since isn't erased.
@@ -32,6 +34,7 @@ func init() {
 	helper.Register("usb_contents", helper.Changes, opUSBContents) // it mounts the volume while it reads
 	helper.Register("usb_home_start", helper.Changes, opUSBHomeStart)
 	helper.Register("usb_home_cancel", helper.Changes, opUSBHomeCancel)
+	helper.Register("usb_original_delete", helper.Changes, opUSBOriginalDelete)
 }
 
 // dryDrives is what a dry run lists: one drive, so the page can be looked at.
@@ -87,7 +90,9 @@ func opUSBList(h *helper.Helper, req helper.Request) (any, error) {
 		Login   string `json:"login"`
 		Unix    string `json:"unix"`
 		OnDrive bool   `json:"on_drive"`
-		Why     string `json:"why"` // why they can't be picked ("" when they can)
+		// Original: they are on the drive and their original home folder is still on the internal disk
+		Original bool   `json:"original"`
+		Why      string `json:"why"` // why they can't be picked ("" when they can)
 	}
 	people := []person{}
 	for _, u := range reg.Users {
@@ -95,7 +100,7 @@ func opUSBList(h *helper.Helper, req helper.Request) (any, error) {
 			continue
 		}
 		_, on := marker.People[u.Unix]
-		people = append(people, person{Login: u.Login, Unix: u.Unix, OnDrive: on, Why: movable(h, c, u, marker)})
+		people = append(people, person{Login: u.Login, Unix: u.Unix, OnDrive: on, Original: on && marker.HasOriginal(u.Unix), Why: movable(h, c, u, marker)})
 	}
 	sort.Slice(people, func(i, j int) bool { return people[i].Login < people[j].Login })
 	mv := usbdrive.ReadMove()
@@ -202,11 +207,12 @@ func opUSBHomeStart(h *helper.Helper, req helper.Request) (any, error) {
 	if h.DryRun {
 		return helper.Ok(), nil
 	}
-	if why := usbdrive.Start(actor, dr.Name, erase, accounts); why != "" {
+	del := pystr.Truthy(req["delete"])
+	if why := usbdrive.Start(actor, dr.Name, erase, del, accounts); why != "" {
 		return nil, helper.Refused("couldn't start: " + why)
 	}
-	audit.Log("home-drive", fmt.Sprintf("start device=%s model=%q serial=%s erase=%t people=%s", dr.Name, dr.Model, dr.Serial, erase,
-		strings.Join(accounts, ",")), actor)
+	audit.Log("home-drive", fmt.Sprintf("start device=%s model=%q serial=%s erase=%t delete-originals=%t people=%s", dr.Name, dr.Model,
+		dr.Serial, erase, del, strings.Join(accounts, ",")), actor)
 	return helper.Ok(), nil
 }
 
@@ -222,5 +228,31 @@ func opUSBHomeCancel(h *helper.Helper, req helper.Request) (any, error) {
 		return nil, helper.Refused(err.Error())
 	}
 	audit.Log("home-drive", "cancel", actor)
+	return helper.Ok(), nil
+}
+
+func opUSBOriginalDelete(h *helper.Helper, req helper.Request) (any, error) {
+	actor, err := registeredAdmin(h, req)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := h.Registry()
+	if err != nil {
+		return nil, err
+	}
+	u := reg.ByLogin(req.Str("login"))
+	if u == nil || u.Unix == "" {
+		return nil, helper.Refusedf("%s has no account here", req.Str("login"))
+	}
+	if usbdrive.Busy() {
+		return nil, helper.Refused("a move to the home drive is under way; delete originals after it")
+	}
+	if h.DryRun {
+		return helper.Ok(), nil
+	}
+	if err := usbdrive.DeleteOriginal(u.Unix); err != nil {
+		return nil, helper.Refused(err.Error())
+	}
+	audit.Log("home-drive", "delete-original account="+u.Unix, actor)
 	return helper.Ok(), nil
 }

@@ -693,7 +693,7 @@ func (s *Sampler) frame(info *pyjson.Ordered, full bool) (data *pyjson.Ordered, 
 		"free", m["MemFree"], "swap_total", m["SwapTotal"], "swap_used", m["SwapTotal"]-m["SwapFree"]))
 	data.Set("disk", pyjson.NewOrdered("total", du.Total, "used", du.Used, "free", du.Free))
 	data.Set("usb", usbdrive.PluggedIn())    // the USB drives plugged in (admins: Settings → Machine)
-	data.Set("home_drive", usbdrive.Check()) // the home drive, and whose home folder is missing without it
+	data.Set("home_drive", usbdrive.Check()) // the home drive, and whose home folder isn't mounted from it
 	if info != nil {
 		data.Set("info", info)
 	}

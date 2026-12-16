@@ -8,10 +8,13 @@
 // The home drive is one ext4 file system (label tinyguy-home), mounted at MountPoint by
 // its UUID (an /etc/fstab line, nofail). A person on it has their home folder at
 // MountPoint/<account>, mounted over /home/<account> (an /etc/fstab bind line, nofail), so
-// every path they use stays the same. The folder underneath stays empty and can't be
-// written (chattr +i): with the drive unplugged, that person has no home folder and
-// nothing fills the internal disk in its place. Everyone else, and Tiny Guy's own account,
-// stay on the internal disk.
+// every path they use stays the same. Their original home folder stays under that mount, on
+// the internal disk, as it was when they moved, unless the admin asked for it to be deleted:
+// with the move (after the copy has been compared with it), or later (DeleteOriginal). With
+// the drive unplugged, a person whose original is kept sees it again; one whose original is
+// deleted has an empty home folder that can't be written (chattr +i), so nothing fills the
+// internal disk in the drive's place. Everyone else, and Tiny Guy's own account, stay on the
+// internal disk.
 //
 // A move has two parts:
 //
@@ -20,17 +23,17 @@
 //	                         person's home folder to it (rsync)
 //	tinyguy usbdrive finish  at the next restart, before anything uses /home: copy what
 //	                         changed since, compare the two, and for each person whose copy
-//	                         is the same: mount it over their home folder and delete the
-//	                         original from the internal disk
+//	                         is the same: mount it over their home folder (and, when asked,
+//	                         delete the original first)
 //
 // The second part is a unit of its own (tinyguy-home-finish.service, wanted by
-// local-fs.target), written by the first and removed by the second. Nothing is deleted
-// from the internal disk before the copy has been compared with it.
+// local-fs.target), written by the first and removed by the second. An original is deleted
+// only when the admin asked, and never before its copy has been compared with it.
 //
 // State: /var/lib/tinyguy/home-move.json (the move running or the last one), and
 // /etc/tinyguy/home-drive.json (the home drive and who is on it).
 //
-//	tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] --people A,B | finish
+//	tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] [--delete-originals] --people A,B | finish
 package usbdrive
 
 import (
@@ -446,6 +449,33 @@ type Marker struct {
 	Set    int64            `json:"set"` // when it was set up
 	By     string           `json:"by"`
 	People map[string]int64 `json:"people"` // account -> when their home folder moved
+	// Originals: the people on it whose original home folder is still on the internal
+	// disk, under the mount.
+	Originals []string `json:"originals"`
+}
+
+// HasOriginal says whether unix's original home folder is still on the internal disk.
+func (m Marker) HasOriginal(unix string) bool {
+	for _, u := range m.Originals {
+		if u == unix {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Marker) setOriginal(unix string, kept bool) {
+	out := []string{}
+	for _, u := range m.Originals {
+		if u != unix {
+			out = append(out, u)
+		}
+	}
+	if kept {
+		out = append(out, unix)
+		sort.Strings(out)
+	}
+	m.Originals = out
 }
 
 // ReadMarker is the home drive's record (an empty one when there is no home drive).
@@ -456,6 +486,9 @@ func ReadMarker() Marker {
 	}
 	if m.People == nil {
 		m.People = map[string]int64{}
+	}
+	if m.Originals == nil {
+		m.Originals = []string{}
 	}
 	return m
 }
@@ -503,7 +536,7 @@ var Mounted = func(path string) bool {
 type Health struct {
 	Drive   bool     `json:"drive"`   // there is a home drive
 	Mounted bool     `json:"mounted"` // it is mounted at MountPoint
-	Missing []string `json:"missing"` // people on it whose home folder isn't mounted
+	Missing []string `json:"missing"` // people on it whose home folder isn't mounted from it
 }
 
 // Check is the home drive's health. It reads the record and a few folders' file systems:

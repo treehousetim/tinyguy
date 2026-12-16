@@ -36,6 +36,9 @@ type fx struct {
 func setup(t *testing.T) *fx {
 	f := &fx{t: t, root: t.TempDir(), mounted: map[string]bool{}, free: 1 << 40, lsblk: lsblkOut}
 	old := []any{MountPoint, HomeRoot, PeekDir, SysBlock, MarkerPath, StatePath, FstabPath, UnitDir, MountsFile}
+	oldUnder := UnderDir
+	UnderDir = filepath.Join(f.root, "under")
+	t.Cleanup(func() { UnderDir = oldUnder })
 	oc, om, os_, ou, osl, of, osd, on := Cmd, Mounted, Stream, UnitActive, Sleep, FreeBytes, sameDevice, Now
 	t.Cleanup(func() {
 		MountPoint, HomeRoot, PeekDir, SysBlock, MarkerPath = old[0].(string), old[1].(string), old[2].(string), old[3].(string), old[4].(string)
@@ -196,7 +199,7 @@ func TestFstabKeepsOneLinePerMountPoint(t *testing.T) {
 func TestRunSetsTheDriveUpAndCopies(t *testing.T) {
 	f := setup(t)
 	f.home("sam")
-	st := Run("alice@example.com", "sdb", true, []string{"sam", "ghost"})
+	st := Run("alice@example.com", "sdb", true, false, []string{"sam", "ghost"})
 	if st.Phase != PhaseReady || st.Error != "" || st.UUID != homeUUID {
 		t.Fatalf("%+v", st)
 	}
@@ -241,17 +244,17 @@ func TestRunRefusesWhatItMustNotErase(t *testing.T) {
 	f := setup(t)
 	f.home("sam")
 	// not the home drive, and not told to erase it
-	if st := Run("a", "sdb", false, []string{"sam"}); st.Phase != PhaseError || !strings.Contains(st.Error, "isn't the home drive") {
+	if st := Run("a", "sdb", false, false, []string{"sam"}); st.Phase != PhaseError || !strings.Contains(st.Error, "isn't the home drive") {
 		t.Fatalf("%+v", st)
 	}
 	// a drive that isn't plugged in
-	if st := Run("a", "sdq", true, nil); st.Phase != PhaseError || !strings.Contains(st.Error, "no USB drive called sdq") {
+	if st := Run("a", "sdq", true, false, nil); st.Phase != PhaseError || !strings.Contains(st.Error, "no USB drive called sdq") {
 		t.Fatalf("%+v", st)
 	}
 	// the home drive with people on it, and another drive in its place
 	WriteMarker(Marker{UUID: homeUUID, People: map[string]int64{"pat": 1}})
 	for _, dev := range []string{"sdc", "sdb"} {
-		if st := Run("a", dev, true, nil); st.Phase != PhaseError || !strings.Contains(st.Error, "people on it") {
+		if st := Run("a", dev, true, false, nil); st.Phase != PhaseError || !strings.Contains(st.Error, "people on it") {
 			t.Fatalf("%s: %+v", dev, st)
 		}
 	}
@@ -261,7 +264,7 @@ func TestRunRefusesWhatItMustNotErase(t *testing.T) {
 	// a home folder larger than the drive's free space isn't copied
 	f.free = 100
 	f.mounted[MountPoint] = true
-	if st := Run("a", "sdc", false, []string{"sam"}); st.Phase != PhaseError || !strings.Contains(st.People[0].Error, "free") || len(f.streams) != 0 {
+	if st := Run("a", "sdc", false, false, []string{"sam"}); st.Phase != PhaseError || !strings.Contains(st.People[0].Error, "free") || len(f.streams) != 0 {
 		t.Fatalf("%+v", st)
 	}
 }
@@ -299,18 +302,18 @@ func TestFinishSwitchesThePeopleWhoseCopyIsTheSame(t *testing.T) {
 		t.Fatalf("%+v", st.People)
 	}
 	sam, pat := filepath.Join(HomeRoot, "sam"), filepath.Join(HomeRoot, "pat")
-	// sam: the original is deleted (the folder stays, for the mount), the drive's copy is mounted over it
-	if es, _ := os.ReadDir(sam); len(es) != 0 {
-		t.Fatalf("sam's original is still there: %v", es)
+	// sam: the drive's copy is mounted over the original, which is kept as it was
+	if read(t, filepath.Join(sam, "notes.txt")) != "hello" {
+		t.Fatal("sam's original was changed")
 	}
 	fstab := read(t, FstabPath)
 	if !strings.Contains(fstab, filepath.Join(MountPoint, "sam")+" "+sam+" none bind,nofail,x-systemd.requires-mounts-for="+MountPoint+" 0 0") {
 		t.Fatal(fstab)
 	}
-	if !f.ran("mount --bind "+filepath.Join(MountPoint, "sam")+" "+sam) || !f.ran("chattr +i "+sam) {
+	if !f.ran("mount --bind "+filepath.Join(MountPoint, "sam")+" "+sam) || f.ran("chattr") {
 		t.Fatal(f.cmds)
 	}
-	if m := ReadMarker(); m.People["sam"] == 0 || len(m.People) != 1 {
+	if m := ReadMarker(); m.People["sam"] == 0 || len(m.People) != 1 || !m.HasOriginal("sam") {
 		t.Fatalf("%+v", m)
 	}
 	// pat: as it was
@@ -332,7 +335,7 @@ func TestFinishSwitchesThePeopleWhoseCopyIsTheSame(t *testing.T) {
 	}
 }
 
-func TestFinishDeletesNothingWithoutTheDriveOrAGoodCopy(t *testing.T) {
+func TestFinishSwitchesNobodyWithoutTheDriveOrAGoodCopy(t *testing.T) {
 	f := setup(t)
 	ready(t, f, "sam")
 	sam := filepath.Join(HomeRoot, "sam")
@@ -398,4 +401,95 @@ func TestCheckSaysWhoseHomeFolderIsMissing(t *testing.T) {
 	if h := Check(); !h.Drive || h.Mounted || fmt.Sprint(h.Missing) != "[pat]" {
 		t.Fatalf("%+v", h)
 	}
+}
+
+func TestFinishDeletesTheOriginalsWhenTheMoveSaysSo(t *testing.T) {
+	f := setup(t)
+	ready(t, f, "sam", "pat")
+	st := ReadMove()
+	st.Delete = true
+	writeJSON(StatePath, st)
+	// pat's copy differs: nothing of pat's is deleted
+	order := []string{}
+	f.stream = func(args []string, line func(string)) (int, error) {
+		c := strings.Join(args, " ")
+		if strings.Contains(c, "--dry-run") {
+			order = append(order, "compared")
+			if strings.Contains(c, "/pat/") {
+				line(">f.st...... projects/new.txt")
+			}
+		}
+		return 0, nil
+	}
+	f.answer = func(args []string) (CmdResult, bool) {
+		if args[0] == "chattr" {
+			es, _ := os.ReadDir(args[2])
+			order = append(order, fmt.Sprintf("emptied:%d", len(es)))
+		}
+		return CmdResult{}, false
+	}
+	if st := Finish(); st.Phase != PhaseDone || st.People[0].State != Moved || st.People[1].State != Failed {
+		t.Fatalf("%+v", st)
+	}
+	sam, pat := filepath.Join(HomeRoot, "sam"), filepath.Join(HomeRoot, "pat")
+	if es, _ := os.ReadDir(sam); len(es) != 0 {
+		t.Fatalf("sam's original is still there: %v", es)
+	}
+	if _, err := os.Stat(sam); err != nil {
+		t.Fatal("the folder itself stays, for the mount")
+	}
+	// compared first, then deleted and made unwritable, then mounted
+	if fmt.Sprint(order[:2]) != "[compared emptied:0]" || !f.ran("chattr +i "+sam) || !f.ran("mount --bind "+filepath.Join(MountPoint, "sam")+" "+sam) {
+		t.Fatal(order, f.cmds)
+	}
+	if m := ReadMarker(); m.People["sam"] == 0 || m.HasOriginal("sam") {
+		t.Fatalf("%+v", m)
+	}
+	if read(t, filepath.Join(pat, "notes.txt")) != "hello" || f.ran("chattr +i "+pat) {
+		t.Fatal("pat's home folder changed")
+	}
+}
+
+func TestDeleteOriginalLater(t *testing.T) {
+	f := setup(t)
+	sam := f.home("sam")
+	WriteMarker(Marker{UUID: homeUUID, People: map[string]int64{"sam": 1, "pat": 2}, Originals: []string{"sam"}})
+	// the bind mount of HomeRoot is the folder itself here: the original is under UnderDir/sam
+	f.answer = func(args []string) (CmdResult, bool) {
+		if args[0] == "mount" && args[1] == "--bind" {
+			os.Remove(UnderDir)
+			os.Symlink(HomeRoot, UnderDir)
+		}
+		return CmdResult{}, false
+	}
+	refuses := func(unix, want string) {
+		t.Helper()
+		if err := DeleteOriginal(unix); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("want %q, got %v", want, err)
+		}
+	}
+	refuses("pat", "no original kept")   // deleted with the move
+	refuses("ghost", "no original kept") // not on the drive
+	refuses("sam", "isn't mounted from the home drive")
+	f.mounted[MountPoint], f.mounted[sam] = true, true
+	// the folder reached isn't another one than the drive's copy
+	sameDevice = func(a, b string) (bool, error) { return true, nil }
+	refuses("sam", "can't be told apart")
+	if read(t, filepath.Join(sam, "notes.txt")) != "hello" {
+		t.Fatal("something was deleted")
+	}
+	sameDevice = func(a, b string) (bool, error) { return false, nil }
+	if err := DeleteOriginal("sam"); err != nil {
+		t.Fatal(err)
+	}
+	if es, _ := os.ReadDir(sam); len(es) != 0 {
+		t.Fatalf("still there: %v", es)
+	}
+	if m := ReadMarker(); m.HasOriginal("sam") || m.People["sam"] != 1 {
+		t.Fatalf("%+v", m)
+	}
+	if !f.ran("mount --bind "+HomeRoot+" "+UnderDir) || !f.ran("umount "+UnderDir) || !f.ran("chattr +i "+filepath.Join(UnderDir, "sam")) {
+		t.Fatal(f.cmds)
+	}
+	refuses("sam", "no original kept")
 }
