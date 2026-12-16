@@ -13,10 +13,11 @@
   let state = null, timer = null, dialog = null;
   const open = new Map();      // volume name -> its contents (Show contents), kept while the drive stays
 
+  // Sizes count in thousands (1 GB is 1,000,000,000 bytes), as the label on a drive does.
   const size = (n) => {
     const u = ["bytes", "KB", "MB", "GB", "TB"];
     let i = 0;
-    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+    while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
     return `${i ? String(+n.toFixed(n < 10 ? 1 : 0)) : n} ${u[i]}`;
   };
   const when = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
@@ -28,7 +29,7 @@
   const fsName = (t) => FS[t] || t || "no file system";
   const FORMAT = { ext4: "ext4: Linux", exfat: "exFAT: Mac, Windows and Linux", fat32: "FAT32: most devices, files up to 4 GB", "": "No file system" };
   const TABLE = { gpt: "GPT partition table", dos: "MBR partition table" };
-  const GB = 2 ** 30, GAP = 8 * 2 ** 20, MIN = 64 * 2 ** 20, MAX_PARTS = 8;
+  const GB = 1e9, GAP = 8 * 2 ** 20, MIN = 64 * 2 ** 20, MAX_PARTS = 8;
   const moving = () => ["copy", "ready", "finish"].includes(state.move.phase) && (state.move.phase !== "copy" || state.move.running);
 
   // ------------------------------------------------------------- the home drive
