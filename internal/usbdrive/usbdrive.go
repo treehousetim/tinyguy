@@ -250,6 +250,34 @@ func (d lsblkDev) volume() Volume {
 	return v
 }
 
+// probe fills in a volume's file system when lsblk didn't have it: lsblk reads what udev
+// recorded, which is behind for a moment after a drive is plugged in or formatted; blkid
+// reads the drive itself.
+func probe(v Volume) Volume {
+	if v.FSType != "" {
+		return v
+	}
+	r, err := Cmd([]string{"blkid", "-o", "export", v.Path}, 20*time.Second)
+	if err != nil || r.Code != 0 {
+		return v
+	}
+	for _, l := range strings.Split(r.Stdout, "\n") {
+		k, val, ok := strings.Cut(strings.TrimSpace(l), "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "TYPE":
+			v.FSType = val
+		case "UUID":
+			v.UUID = val
+		case "LABEL":
+			v.Label = val
+		}
+	}
+	return v
+}
+
 // List is the USB disks plugged in, with their file systems (lsblk).
 func List() ([]Drive, error) {
 	r, err := run(20*time.Second, "lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,TYPE,TRAN,MODEL,VENDOR,SERIAL,FSTYPE,LABEL,UUID,MOUNTPOINTS")
@@ -270,11 +298,12 @@ func List() ([]Drive, error) {
 		}
 		dr := Drive{Name: d.Name, Path: d.Path, Size: d.bytes(), Serial: strings.TrimSpace(d.Serial),
 			Model: strings.TrimSpace(strings.TrimSpace(d.Vendor) + " " + strings.TrimSpace(d.Model)), Volumes: []Volume{}}
-		if d.FSType != "" {
-			dr.Volumes = append(dr.Volumes, d.volume())
+		// a file system over the whole drive (no partitions), or one per partition
+		if whole := probe(d.volume()); len(d.Children) == 0 && (whole.FSType != "" || len(whole.Mounts) > 0) {
+			dr.Volumes = append(dr.Volumes, whole)
 		}
 		for _, c := range d.Children {
-			dr.Volumes = append(dr.Volumes, c.volume())
+			dr.Volumes = append(dr.Volumes, probe(c.volume()))
 		}
 		for _, v := range dr.Volumes {
 			if home != "" && v.UUID == home {

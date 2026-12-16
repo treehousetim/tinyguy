@@ -131,6 +131,28 @@ func TestListIsTheUSBDisksWithTheirFileSystems(t *testing.T) {
 	}
 }
 
+func TestListAsksTheDriveWhenLsblkHasNoFileSystemYet(t *testing.T) {
+	f := setup(t)
+	WriteMarker(Marker{UUID: homeUUID, People: map[string]int64{}})
+	// udev hasn't recorded the file system: lsblk has the mounts and nothing else
+	f.lsblk = `{"blockdevices": [{"name":"sdc","path":"/dev/sdc","size":500,"type":"disk","tran":"usb","model":"Elements","vendor":"WD","serial":"W9","fstype":null,"label":null,"uuid":null,"mountpoints":["/mnt/tinyguy-home"]}]}`
+	f.answer = func(args []string) (CmdResult, bool) {
+		return CmdResult{Stdout: "DEVNAME=/dev/sdc\nLABEL=tinyguy-home\nUUID=" + homeUUID + "\nTYPE=ext4\n"}, args[0] == "blkid"
+	}
+	ds, err := List()
+	if err != nil || len(ds) != 1 {
+		t.Fatal(ds, err)
+	}
+	if d := ds[0]; !d.Home || d.Busy == "" || len(d.Volumes) != 1 || d.Volumes[0].FSType != "ext4" || d.Volumes[0].Label != "tinyguy-home" {
+		t.Fatalf("%+v", d)
+	}
+	// and a mounted drive with nothing blkid knows is still in use
+	f.answer = func(args []string) (CmdResult, bool) { return CmdResult{Code: 2}, args[0] == "blkid" }
+	if ds, _ = List(); ds[0].Busy == "" {
+		t.Fatalf("a mounted drive can be erased: %+v", ds[0])
+	}
+}
+
 func TestPluggedInReadsTheKernelsList(t *testing.T) {
 	f := setup(t)
 	real := filepath.Join(f.root, "devices")
