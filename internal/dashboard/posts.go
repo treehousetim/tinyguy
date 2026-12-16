@@ -182,6 +182,18 @@ func posts() map[string]postMake {
 		},
 		"/api/admin/usb/original/delete": admin("usb_original_delete", "login"),
 		"/api/admin/usb/home/cancel":     admin("usb_home_cancel"),
+		// a USB drive's partitions: erased, made anew, or one formatted
+		"/api/admin/usb/disk/erase": func(c *Ctx, b map[string]any) map[string]any {
+			return with(c.Actor(), "op", "usb_disk_erase", "device", bs(b, "device"), "serial", bs(b, "serial"), "size", bnil(b, "size"))
+		},
+		"/api/admin/usb/disk/partition": func(c *Ctx, b map[string]any) map[string]any {
+			return with(c.Actor(), "op", "usb_disk_partition", "device", bs(b, "device"), "serial", bs(b, "serial"), "size", bnil(b, "size"),
+				"parts", bget(b, "parts", []any{}))
+		},
+		"/api/admin/usb/volume/format": func(c *Ctx, b map[string]any) map[string]any {
+			return with(c.Actor(), "op", "usb_volume_format", "device", bs(b, "device"), "serial", bs(b, "serial"), "size", bnil(b, "size"),
+				"volume", bs(b, "volume"), "fstype", bs(b, "fstype"), "label", bs(b, "label"))
+		},
 		"/api/admin/reboot/cancel": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "reboot_cancel", "undo", bbool(b, "undo"))
 		},

@@ -9,6 +9,12 @@ package system
 //	{"op": "usb_home_cancel", actor, role}             a move that waits for its restart: given up
 //	{"op": "usb_original_delete", actor, role, "login"} someone on the drive: their original, kept on
 //	                                                   the internal disk, is deleted
+//	{"op": "usb_disk_erase", actor, role, "device", "serial", "size"}
+//	                                                   every file system and the partition table: removed
+//	{"op": "usb_disk_partition", actor, role, "device", "serial", "size", "parts": [{"size", "fstype", "label"}…]}
+//	                                                   erased, then a GPT table with these partitions
+//	{"op": "usb_volume_format", actor, role, "device", "serial", "size", "volume", "fstype", "label"}
+//	                                                   one partition gets a file system
 //
 // Admins only. "serial" and "size" are the drive's as the page listed it: a drive that was
 // swapped since isn't erased.
@@ -35,11 +41,14 @@ func init() {
 	helper.Register("usb_home_start", helper.Changes, opUSBHomeStart)
 	helper.Register("usb_home_cancel", helper.Changes, opUSBHomeCancel)
 	helper.Register("usb_original_delete", helper.Changes, opUSBOriginalDelete)
+	helper.Register("usb_disk_erase", helper.Changes, opUSBDiskErase)
+	helper.Register("usb_disk_partition", helper.Changes, opUSBDiskPartition)
+	helper.Register("usb_volume_format", helper.Changes, opUSBVolumeFormat)
 }
 
 // dryDrives is what a dry run lists: one drive, so the page can be looked at.
-var dryDrives = []usbdrive.Drive{{Name: "sdz", Path: "/dev/sdz", Size: 128 << 30, Model: "Example Drive", Serial: "EXAMPLE",
-	Volumes: []usbdrive.Volume{{Name: "sdz1", Path: "/dev/sdz1", Size: 128 << 30, FSType: "exfat", Label: "PHOTOS", Mounts: []string{}}}}}
+var dryDrives = []usbdrive.Drive{{Name: "sdz", Path: "/dev/sdz", Size: 128 << 30, Model: "Example Drive", Serial: "EXAMPLE", Table: "gpt",
+	Volumes: []usbdrive.Volume{{Name: "sdz1", Path: "/dev/sdz1", Size: 100 << 30, Start: 1 << 20, FSType: "exfat", Label: "PHOTOS", Mounts: []string{}}}}}
 
 func usbDrives(h *helper.Helper) ([]usbdrive.Drive, error) {
 	if h.DryRun {
@@ -116,7 +125,7 @@ func opUSBList(h *helper.Helper, req helper.Request) (any, error) {
 		free = usbdrive.FreeBytes(usbdrive.MountPoint)
 	}
 	return helper.Ok("drives", drives, "home", marker, "health", health, "free", free, "mount", usbdrive.MountPoint,
-		"move", mv, "people", people), nil
+		"move", mv, "people", people, "formats", usbdrive.Formats()), nil
 }
 
 func opUSBContents(h *helper.Helper, req helper.Request) (any, error) {
@@ -254,5 +263,105 @@ func opUSBOriginalDelete(h *helper.Helper, req helper.Request) (any, error) {
 		return nil, helper.Refused(err.Error())
 	}
 	audit.Log("home-drive", "delete-original account="+u.Unix, actor)
+	return helper.Ok(), nil
+}
+
+// usbTarget is the drive a request names, when it is still the one the page listed and
+// nothing uses it: not the home drive, nothing on it mounted, no move under way.
+func usbTarget(h *helper.Helper, req helper.Request) (*usbdrive.Drive, error) {
+	if usbdrive.Busy() {
+		return nil, helper.Refused("a move to the home drive is under way; change drives after it")
+	}
+	drives, err := usbDrives(h)
+	if err != nil {
+		return nil, helper.Refusedf("the drives can't be listed: %s", err)
+	}
+	size, _ := req["size"].(float64)
+	for i := range drives {
+		dr := &drives[i]
+		if dr.Name != req.Str("device") || dr.Serial != req.Str("serial") || dr.Size != int64(size) {
+			continue
+		}
+		if err := usbdrive.InUse(dr); err != nil {
+			return nil, helper.Refused(err.Error())
+		}
+		return dr, nil
+	}
+	return nil, helper.Refused("that drive isn't plugged in any more (or another one took its place): look at the list again")
+}
+
+func opUSBDiskErase(h *helper.Helper, req helper.Request) (any, error) {
+	actor, err := registeredAdmin(h, req)
+	if err != nil {
+		return nil, err
+	}
+	dr, err := usbTarget(h, req)
+	if err != nil {
+		return nil, err
+	}
+	if h.DryRun {
+		return helper.Ok(), nil
+	}
+	if err := usbdrive.Erase(dr); err != nil {
+		return nil, helper.Refused(err.Error())
+	}
+	audit.Log("usb-drive", fmt.Sprintf("erase device=%s model=%q serial=%s", dr.Name, dr.Model, dr.Serial), actor)
+	return helper.Ok(), nil
+}
+
+func opUSBDiskPartition(h *helper.Helper, req helper.Request) (any, error) {
+	actor, err := registeredAdmin(h, req)
+	if err != nil {
+		return nil, err
+	}
+	dr, err := usbTarget(h, req)
+	if err != nil {
+		return nil, err
+	}
+	var parts []usbdrive.PartSpec
+	var said []string
+	xs, _ := req["parts"].([]any)
+	for _, x := range xs {
+		m, ok := x.(map[string]any)
+		if !ok {
+			return nil, helper.Refused("a partition is {size, fstype, label}")
+		}
+		size, _ := m["size"].(float64)
+		fstype, _ := m["fstype"].(string)
+		label, _ := m["label"].(string)
+		parts = append(parts, usbdrive.PartSpec{Size: int64(size), FSType: fstype, Label: label})
+		said = append(said, fmt.Sprintf("%d:%s:%s", int64(size), fstype, label))
+	}
+	if err := usbdrive.CheckParts(dr, parts); err != nil {
+		return nil, helper.Refused(err.Error())
+	}
+	if h.DryRun {
+		return helper.Ok(), nil
+	}
+	if err := usbdrive.Partition(dr, parts); err != nil {
+		return nil, helper.Refused(err.Error())
+	}
+	audit.Log("usb-drive", fmt.Sprintf("partition device=%s model=%q serial=%s parts=%s", dr.Name, dr.Model, dr.Serial,
+		strings.Join(said, ",")), actor)
+	return helper.Ok(), nil
+}
+
+func opUSBVolumeFormat(h *helper.Helper, req helper.Request) (any, error) {
+	actor, err := registeredAdmin(h, req)
+	if err != nil {
+		return nil, err
+	}
+	dr, err := usbTarget(h, req)
+	if err != nil {
+		return nil, err
+	}
+	if h.DryRun {
+		return helper.Ok(), nil
+	}
+	if err := usbdrive.Format(dr, req.Str("volume"), req.Str("fstype"), req.Str("label")); err != nil {
+		return nil, helper.Refused(err.Error())
+	}
+	audit.Log("usb-drive", fmt.Sprintf("format volume=%s fstype=%s label=%q model=%q serial=%s", req.Str("volume"), req.Str("fstype"),
+		req.Str("label"), dr.Model, dr.Serial), actor)
 	return helper.Ok(), nil
 }

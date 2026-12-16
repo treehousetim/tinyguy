@@ -48,7 +48,8 @@ func usbStart(kv ...any) helper.Request {
 
 func TestUSBAdminsOnly(t *testing.T) {
 	h, lines, cmds := usbSetup(t)
-	for _, op := range []string{"usb_list", "usb_contents", "usb_home_start", "usb_home_cancel", "usb_original_delete"} {
+	for _, op := range []string{"usb_list", "usb_contents", "usb_home_start", "usb_home_cancel", "usb_original_delete",
+		"usb_disk_erase", "usb_disk_partition", "usb_volume_format"} {
 		for _, who := range []helper.Request{member, {"actor": "pat@example.com", "role": "admin"}, {"actor": "old@example.com", "role": "admin"}} {
 			if _, err := h.Handle(req(who, "op", op, "device", "sdb", "erase", true)); !isRefused(err) || err.Error() != "admins only" {
 				t.Fatal(op, who, err)
@@ -135,4 +136,48 @@ func jsonOf(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func usbDisk(op string, kv ...any) helper.Request {
+	return req(admin, append([]any{"op", op, "device", "sdb", "serial", "S123", "size", float64(128000000000)}, kv...)...)
+}
+
+func TestUSBDiskOpsActOnTheDriveThePageListed(t *testing.T) {
+	h, lines, cmds := usbSetup(t)
+	usbdrive.UnitActive = func() bool { return false }
+	oh, oe, os := usbdrive.HasTool, usbdrive.Exists, usbdrive.Script
+	t.Cleanup(func() { usbdrive.HasTool, usbdrive.Exists, usbdrive.Script = oh, oe, os })
+	usbdrive.HasTool = func(string) bool { return true }
+	usbdrive.Exists = func(string) bool { return true }
+	usbdrive.Script = func(args []string, stdin string, _ time.Duration) (usbdrive.CmdResult, error) {
+		*cmds = append(*cmds, strings.Join(args, " ")+" <<"+stdin)
+		return usbdrive.CmdResult{}, nil
+	}
+	ran := func(part string) bool { return strings.Contains(strings.Join(*cmds, "\n"), part) }
+	// another drive under the same name: nothing is touched
+	for _, op := range []string{"usb_disk_erase", "usb_disk_partition", "usb_volume_format"} {
+		if _, err := h.Handle(usbDisk(op, "serial", "OTHER")); !isRefused(err) || !strings.Contains(err.Error(), "isn't plugged in any more") {
+			t.Fatal(op, err)
+		}
+	}
+	if _, err := h.Handle(usbDisk("usb_disk_partition", "parts", []any{map[string]any{"size": float64(1), "fstype": "ext4"}})); !isRefused(err) {
+		t.Fatal(err)
+	}
+	if ran("wipefs") || ran("sfdisk") || ran("mkfs") {
+		t.Fatal(*cmds)
+	}
+	parts := []any{map[string]any{"size": float64(32 << 30), "fstype": "ext4", "label": "backup"}, map[string]any{"size": float64(0), "fstype": "exfat", "label": ""}}
+	if _, err := h.Handle(usbDisk("usb_disk_partition", "parts", parts)); err != nil {
+		t.Fatal(err)
+	}
+	if !ran("wipefs --all /dev/sdb") || !ran("size=32768MiB") || !ran("mkfs.ext4 -F -q -m 0 -L backup /dev/sdb1") || !ran("mkfs.exfat /dev/sdb2") {
+		t.Fatal(*cmds)
+	}
+	if _, err := h.Handle(usbDisk("usb_disk_erase")); err != nil {
+		t.Fatal(err)
+	}
+	log := strings.Join(*lines, "\n")
+	if !strings.Contains(log, "partition device=sdb") || !strings.Contains(log, "erase device=sdb") {
+		t.Fatal(log)
+	}
 }

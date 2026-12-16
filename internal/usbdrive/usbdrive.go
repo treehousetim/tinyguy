@@ -4,6 +4,8 @@
 // An admin's Settings → Machine → USB drives asks the root helper (ops usb_list,
 // usb_contents, usb_home_start, usb_home_cancel; internal/helper/system), which checks the
 // request and starts the move as its own transient systemd unit (tinyguy-home-move).
+// Erasing a drive, partitioning it and formatting a partition are in disk.go (ops
+// usb_disk_erase, usb_disk_partition, usb_volume_format).
 //
 // The home drive is one ext4 file system (label tinyguy-home), mounted at MountPoint by
 // its UUID (an /etc/fstab line, nofail). A person on it has their home folder at
@@ -75,7 +77,19 @@ type CmdResult struct {
 
 // Cmd runs a command as this process (tests replace it).
 var Cmd = func(args []string, timeout time.Duration) (CmdResult, error) {
+	return start(args, "", timeout)
+}
+
+// Script is Cmd with text for the command's standard input (tests replace it).
+var Script = func(args []string, stdin string, timeout time.Duration) (CmdResult, error) {
+	return start(args, stdin, timeout)
+}
+
+func start(args []string, stdin string, timeout time.Duration) (CmdResult, error) {
 	c := exec.Command(args[0], args[1:]...)
+	if stdin != "" {
+		c.Stdin = strings.NewReader(stdin)
+	}
 	var out, errb strings.Builder
 	c.Stdout, c.Stderr = &out, &errb
 	if err := c.Start(); err != nil {
@@ -199,6 +213,10 @@ type Volume struct {
 	Label  string   `json:"label"`
 	UUID   string   `json:"uuid"`
 	Mounts []string `json:"mounts"`
+	// Start is where a partition begins on the drive, in bytes (0 when the kernel doesn't say).
+	Start int64 `json:"start"`
+	// table is the partition table blkid found on it (the whole drive only).
+	table string
 }
 
 // Drive is a USB disk.
@@ -209,6 +227,8 @@ type Drive struct {
 	Model   string   `json:"model"`
 	Serial  string   `json:"serial"`
 	Volumes []Volume `json:"volumes"`
+	// Table is its partition table: "gpt", "dos" (MBR), or "" for none.
+	Table string `json:"table"`
 	// Home: this is the home drive (its file system's UUID is the marker's).
 	Home bool `json:"home"`
 	// Busy is why it can't be erased ("" when it can): something on it is mounted.
@@ -227,6 +247,7 @@ type lsblkDev struct {
 	FSType   string     `json:"fstype"`
 	Label    string     `json:"label"`
 	UUID     string     `json:"uuid"`
+	PTType   string     `json:"pttype"`
 	Mounts   []*string  `json:"mountpoints"`
 	Children []lsblkDev `json:"children"`
 }
@@ -276,6 +297,8 @@ func probe(v Volume) Volume {
 			v.UUID = val
 		case "LABEL":
 			v.Label = val
+		case "PTTYPE":
+			v.table = val
 		}
 	}
 	return v
@@ -283,7 +306,7 @@ func probe(v Volume) Volume {
 
 // List is the USB disks plugged in, with their file systems (lsblk).
 func List() ([]Drive, error) {
-	r, err := run(20*time.Second, "lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,TYPE,TRAN,MODEL,VENDOR,SERIAL,FSTYPE,LABEL,UUID,MOUNTPOINTS")
+	r, err := run(20*time.Second, "lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,TYPE,TRAN,MODEL,VENDOR,SERIAL,FSTYPE,LABEL,UUID,PTTYPE,MOUNTPOINTS")
 	if err != nil {
 		return nil, err
 	}
@@ -302,11 +325,19 @@ func List() ([]Drive, error) {
 		dr := Drive{Name: d.Name, Path: d.Path, Size: d.bytes(), Serial: strings.TrimSpace(d.Serial),
 			Model: strings.TrimSpace(strings.TrimSpace(d.Vendor) + " " + strings.TrimSpace(d.Model)), Volumes: []Volume{}}
 		// a file system over the whole drive (no partitions), or one per partition
-		if whole := probe(d.volume()); len(d.Children) == 0 && (whole.FSType != "" || len(whole.Mounts) > 0) {
+		whole := probe(d.volume())
+		if len(d.Children) == 0 && (whole.FSType != "" || len(whole.Mounts) > 0) {
 			dr.Volumes = append(dr.Volumes, whole)
 		}
+		if dr.Table = d.PTType; dr.Table == "" {
+			dr.Table = whole.table
+		}
 		for _, c := range d.Children {
-			dr.Volumes = append(dr.Volumes, probe(c.volume()))
+			v := probe(c.volume())
+			sectors := int64(0)
+			fmt.Sscan(readTrim(filepath.Join(SysBlock, d.Name, c.Name, "start")), &sectors)
+			v.Start = sectors * 512 // the kernel counts 512-byte sectors here, whatever the drive's are
+			dr.Volumes = append(dr.Volumes, v)
 		}
 		for _, v := range dr.Volumes {
 			if home != "" && v.UUID == home {
@@ -387,6 +418,9 @@ func Peek(name string) (*Contents, error) {
 	}
 	if vol.FSType == "" {
 		return nil, fmt.Errorf("%s has no file system this machine recognizes", name)
+	}
+	if vol.FSType == "apfs" {
+		return nil, fmt.Errorf("%s is Mac-formatted (APFS), which this machine can't read. A Mac can show what it holds", name)
 	}
 	dir := ""
 	if len(vol.Mounts) > 0 {

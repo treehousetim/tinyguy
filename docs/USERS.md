@@ -408,6 +408,20 @@ a few seconds after one is plugged in. The System panel says so too, with a link
 
 - **Show contents** on a file system lists its top folder and how full it is. The file
   system is mounted read-only while it is read, and unmounted after.
+- Each drive has a **map**: one bar with every partition as wide as its share of the drive,
+  and the stretches no partition uses. Under it are the partition table (GPT, MBR or none)
+  and each partition's file system, size and label.
+- **Partition…** erases the drive and gives it a GPT partition table with up to 8
+  partitions. Each has a size, a file system (ext4, exFAT, FAT32 or none) and a label; the
+  last takes the rest of the drive. exFAT is the one a Mac, Windows and Linux all read.
+- **Format…** on a partition erases that partition and makes a file system on it. The
+  drive's other partitions stay as they are.
+- **Erase…** removes every file system and the partition table, which leaves the drive
+  empty. The drive's whole surface isn't overwritten.
+- Each of these asks you to check a box that names what is erased. None of them works on
+  the home drive, on a drive with something mounted, or while a move is under way.
+- A Mac-formatted (APFS) drive shows in the map, and can be erased, but this machine can't
+  read what it holds.
 - **Use for home folders…** makes the drive the machine's **home drive**. This erases the
   drive: it gets one ext4 file system, mounted at `/mnt/tinyguy-home`. You pick whose home
   folders move to it, then or later (**Move people to it…**). Everyone else stays on the

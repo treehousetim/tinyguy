@@ -1,0 +1,196 @@
+package usbdrive
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// diskSetup is setup with the seams of disk.go: every program installed, every device
+// there, and what sfdisk was told recorded.
+func diskSetup(t *testing.T) (*fx, *[]string) {
+	f := setup(t)
+	os_, oh, oe := Script, HasTool, Exists
+	t.Cleanup(func() { Script, HasTool, Exists = os_, oh, oe })
+	HasTool = func(string) bool { return true }
+	Exists = func(string) bool { return true }
+	var scripts []string
+	Script = func(args []string, stdin string, _ time.Duration) (CmdResult, error) {
+		f.cmds = append(f.cmds, strings.Join(args, " "))
+		scripts = append(scripts, stdin)
+		return CmdResult{}, nil
+	}
+	return f, &scripts
+}
+
+func drive(t *testing.T, name string) *Drive {
+	t.Helper()
+	dr, err := Find(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dr
+}
+
+func TestListHasThePartitionTableAndWhereEachPartitionStarts(t *testing.T) {
+	f := setup(t)
+	os.MkdirAll(filepath.Join(SysBlock, "sdb", "sdb1"), 0o755)
+	os.WriteFile(filepath.Join(SysBlock, "sdb", "sdb1", "start"), []byte("2048\n"), 0o644)
+	f.answer = func(args []string) (CmdResult, bool) {
+		if args[0] == "blkid" && args[len(args)-1] == "/dev/sdb" {
+			return CmdResult{Stdout: "DEVNAME=/dev/sdb\nPTUUID=x\nPTTYPE=gpt\n"}, true
+		}
+		return CmdResult{}, false
+	}
+	dr := drive(t, "sdb")
+	if dr.Table != "gpt" || len(dr.Volumes) != 1 || dr.Volumes[0].Start != 2048*512 {
+		t.Fatalf("%+v", dr)
+	}
+}
+
+func TestEraseWipesEachPartitionThenTheDrive(t *testing.T) {
+	f, _ := diskSetup(t)
+	if err := Erase(drive(t, "sdb")); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, c := range f.cmds {
+		if strings.HasPrefix(c, "wipefs") {
+			got = append(got, c)
+		}
+	}
+	if strings.Join(got, "; ") != "wipefs --all /dev/sdb1; wipefs --all /dev/sdb" {
+		t.Fatal(got)
+	}
+}
+
+func TestNothingTouchesADriveInUse(t *testing.T) {
+	f, scripts := diskSetup(t)
+	WriteMarker(Marker{UUID: homeUUID, People: map[string]int64{}})
+	home := drive(t, "sdc")
+	one := []PartSpec{{FSType: "ext4"}}
+	for _, err := range []error{Erase(home), Partition(home, one), Format(home, "sdc1", "ext4", "")} {
+		if err == nil || !strings.Contains(err.Error(), "home drive") {
+			t.Fatal(err)
+		}
+	}
+	// something built on a partition (an encrypted volume)
+	os.MkdirAll(filepath.Join(SysBlock, "sdb", "sdb1", "holders", "dm-0"), 0o755)
+	if err := Erase(drive(t, "sdb")); err == nil || !strings.Contains(err.Error(), "built on sdb1") {
+		t.Fatal(err)
+	}
+	if f.ran("wipefs") || f.ran("mkfs") || len(*scripts) != 0 {
+		t.Fatal(f.cmds)
+	}
+}
+
+func TestPartitionWritesAGPTTableAndMakesEachFileSystem(t *testing.T) {
+	f, scripts := diskSetup(t)
+	parts := []PartSpec{{Size: 20 << 30, FSType: "ext4", Label: "backup"}, {Size: 1 << 30, FSType: "fat32", Label: "boot"}, {Size: 2 << 30}, {FSType: "exfat", Label: "SHARED"}}
+	if err := Partition(drive(t, "sdb"), parts); err != nil {
+		t.Fatal(err)
+	}
+	want := "label: gpt\n" +
+		"size=20480MiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4\n" +
+		"size=1024MiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n" +
+		"size=2048MiB, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4\n" +
+		"type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n"
+	if len(*scripts) != 1 || (*scripts)[0] != want {
+		t.Fatalf("%q", *scripts)
+	}
+	for _, c := range []string{"sfdisk --wipe always --wipe-partitions always /dev/sdb", "mkfs.ext4 -F -q -m 0 -L backup /dev/sdb1",
+		"mkfs.vfat -F 32 -n BOOT /dev/sdb2", "mkfs.exfat -L SHARED /dev/sdb4"} {
+		if !f.ran(c) {
+			t.Fatal(c, f.cmds)
+		}
+	}
+	if f.ran("/dev/sdb3") { // no file system asked for
+		t.Fatal(f.cmds)
+	}
+	// the old file systems are wiped before the table is written
+	wipe, table := -1, -1
+	for i, c := range f.cmds {
+		if c == "wipefs --all /dev/sdb" {
+			wipe = i
+		} else if strings.HasPrefix(c, "sfdisk") {
+			table = i
+		}
+	}
+	if wipe < 0 || table < wipe {
+		t.Fatal(f.cmds)
+	}
+}
+
+func TestPartitionRefusesALayoutThatDoesNotFit(t *testing.T) {
+	f, scripts := diskSetup(t)
+	dr := drive(t, "sdb") // 128 GB
+	for want, parts := range map[string][]PartSpec{
+		"1 to 8":             {},
+		"only the last":      {{FSType: "ext4"}, {FSType: "ext4"}},
+		"smaller than 64 MB": {{Size: 1 << 20, FSType: "ext4"}, {FSType: "ext4"}},
+		"doesn't fit":        {{Size: 100 << 30, FSType: "ext4"}, {Size: 100 << 30, FSType: "ext4"}},
+		"leave it less":      {{Size: 128000000000 - 3<<20, FSType: "ext4"}, {FSType: "ext4"}},
+		"a label is":         {{FSType: "ext4", Label: "has a space"}},
+		"isn't a file":       {{FSType: "ntfs"}},
+	} {
+		if err := Partition(dr, parts); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatal(want, err)
+		}
+	}
+	HasTool = func(name string) bool { return name != "mkfs.exfat" }
+	if err := Partition(dr, []PartSpec{{FSType: "exfat"}}); err == nil || !strings.Contains(err.Error(), "isn't installed") {
+		t.Fatal(err)
+	}
+	if got := strings.Join(Formats(), ","); got != "ext4,fat32" {
+		t.Fatal(got)
+	}
+	big := &Drive{Name: "sde", Path: "/dev/sde", Size: 4 << 40}
+	if err := Partition(big, []PartSpec{{FSType: "fat32"}}); err == nil || !strings.Contains(err.Error(), "2 TB") {
+		t.Fatal(err)
+	}
+	if f.ran("wipefs") || len(*scripts) != 0 {
+		t.Fatal(f.cmds)
+	}
+}
+
+func TestPartitionWaitsForEachPartitionToShow(t *testing.T) {
+	_, _ = diskSetup(t)
+	Exists = func(string) bool { return false }
+	if err := Partition(drive(t, "sdb"), []PartSpec{{FSType: "ext4"}}); err == nil || !strings.Contains(err.Error(), "sdb1 didn't show") {
+		t.Fatal(err)
+	}
+}
+
+func TestFormatMakesOnePartitionsFileSystemAndSetsItsType(t *testing.T) {
+	f, _ := diskSetup(t)
+	f.answer = func(args []string) (CmdResult, bool) {
+		if args[0] == "blkid" && args[len(args)-1] == "/dev/sdb" {
+			return CmdResult{Stdout: "PTTYPE=dos\n"}, true
+		}
+		return CmdResult{}, false
+	}
+	dr := drive(t, "sdb")
+	if err := Format(dr, "sdb1", "ext4", "work"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"sfdisk --part-type /dev/sdb 1 83", "wipefs --all /dev/sdb1", "mkfs.ext4 -F -q -m 0 -L work /dev/sdb1"} {
+		if !f.ran(c) {
+			t.Fatal(c, f.cmds)
+		}
+	}
+	for want, a := range map[string][2]string{"no partition called": {"sdb9", "ext4"}, "pick a file system": {"sdb1", ""}, "has no partition called sdb": {"sdb", "ext4"}} {
+		if err := Format(dr, a[0], a[1], ""); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatal(want, err)
+		}
+	}
+}
+
+func TestPeekSaysAMacDriveCannotBeRead(t *testing.T) {
+	f := setup(t)
+	f.lsblk = strings.Replace(lsblkOut, `"fstype":"exfat"`, `"fstype":"apfs"`, 1)
+	if _, err := Peek("sdb1"); err == nil || !strings.Contains(err.Error(), "Mac-formatted (APFS)") || f.ran("mount") {
+		t.Fatal(err, f.cmds)
+	}
+}

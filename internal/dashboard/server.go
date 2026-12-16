@@ -205,9 +205,10 @@ func HTMLEscape(s string) string { return htmlEscape(s) }
 
 // HelperTimeouts are operations that may take longer than the helper's usual 15 minutes (a
 // reset loading a large database dump; a cleanup run deleting several copies; a large home
-// folder's original being deleted).
+// folder's original being deleted; file systems being made on a large USB drive).
 var HelperTimeouts = map[string]time.Duration{"reset": 2*time.Hour + time.Minute, "cleanup_run": 2*time.Hour + time.Minute,
-	"usb_original_delete": 2*time.Hour + time.Minute}
+	"usb_original_delete": 2*time.Hour + time.Minute, "usb_disk_partition": 2*time.Hour + time.Minute,
+	"usb_volume_format": time.Hour + time.Minute}
 
 // ListOps change the person's own list (their next /api/state is built anew).
 var ListOps = map[string]bool{"project_add": true, "project_new": true, "project_remove": true, "group_create": true, "group_update": true,

@@ -1,6 +1,8 @@
 // Settings → Machine → USB drives, for admins (internal/usbdrive, through the root helper's
-// usb_list / usb_contents / usb_home_start / usb_home_cancel): the USB drives plugged in and
-// what each holds, the home drive (a USB drive that holds the home folders of the people an
+// usb_list / usb_contents / usb_home_start / usb_home_cancel / usb_disk_erase /
+// usb_disk_partition / usb_volume_format): the USB drives plugged in, each with a map of its
+// partitions and what they hold, erasing and partitioning a drive, formatting a partition,
+// the home drive (a USB drive that holds the home folders of the people an
 // admin picks) and the move that puts people on it. The list is read again every 10 seconds
 // while this tab shows, every 2 while a copy runs, so a drive shows soon after it is plugged in.
 "use strict";
@@ -20,6 +22,13 @@
   const when = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   const list = (xs) => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs.join("");
   const loginOf = (unix) => ((state.people || []).find((p) => p.unix === unix) || {}).login || unix;
+  // File systems as lsblk names them, and the ones a partition can get (state.formats).
+  const FS = { ext4: "ext4", exfat: "exFAT", vfat: "FAT", fat32: "FAT32", apfs: "APFS (Mac)", hfsplus: "Mac OS Extended", ntfs: "NTFS",
+    swap: "swap", crypto_LUKS: "encrypted (LUKS)", LVM2_member: "LVM" };
+  const fsName = (t) => FS[t] || t || "no file system";
+  const FORMAT = { ext4: "ext4: Linux", exfat: "exFAT: Mac, Windows and Linux", fat32: "FAT32: most devices, files up to 4 GB", "": "No file system" };
+  const TABLE = { gpt: "GPT partition table", dos: "MBR partition table" };
+  const GB = 2 ** 30, GAP = 8 * 2 ** 20, MIN = 64 * 2 ** 20, MAX_PARTS = 8;
   const moving = () => ["copy", "ready", "finish"].includes(state.move.phase) && (state.move.phase !== "copy" || state.move.running);
 
   // ------------------------------------------------------------- the home drive
@@ -149,28 +158,195 @@
     open.set(v.name, r.ok ? r.contents : { error: r.error });
     render();
   }
+  // A drive as a row of pieces, in the order they sit on it: each partition (or the one file
+  // system over the whole drive), and each stretch no partition uses.
+  function pieces(d) {
+    const parts = d.volumes.filter((v) => v.name !== d.name)
+      .sort((a, b) => a.start - b.start || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (!parts.length) {
+      const whole = d.volumes.find((v) => v.name === d.name);
+      return [whole ? { v: whole, size: d.size, i: 0 } : { size: d.size }];
+    }
+    const known = parts.every((p) => p.start > 0), out = [];
+    let at = 0;
+    parts.forEach((p, i) => {
+      if (known && p.start - at > GAP) out.push({ size: p.start - at });
+      out.push({ v: p, size: p.size, i });
+      at = known ? p.start + p.size : at + p.size;
+    });
+    if (d.size - at > GAP) out.push({ size: d.size - at });
+    return out;
+  }
+  // The map: one bar, each piece as wide as its share of the drive.
+  function map(ps, total, label) {
+    return el("div", { class: "usb-map", role: "img", "aria-label": label },
+      ...ps.map((p) => el("span", { class: p.v ? `usb-seg c${p.i % 6}` : "usb-seg free", style: `flex-grow:${Math.max(1, Math.round((1000 * p.size) / total))}`,
+        title: `${p.v ? p.v.label || p.v.name : "Not in use"} · ${size(p.size)}`, text: p.v ? p.v.label || p.v.name : "" })));
+  }
   function drivePanel(d) {
-    const vols = d.volumes.map((v) => el("li", {},
-      el("div", { class: "usb-vol" },
-        el("span", {}, el("b", { text: v.label || v.name }), el("span", { class: "muted", text: ` · ${v.fstype || "no file system"} · ${size(v.size)}${v.label ? ` · ${v.name}` : ""}` }),
-          v.mounts.length ? el("span", { class: "muted", text: ` · mounted at ${v.mounts.join(", ")}` }) : null),
-        v.fstype && !moving() ? el("button", { type: "button", text: open.has(v.name) ? "Hide contents" : "Show contents",
-          "aria-expanded": String(open.has(v.name)), onclick: () => show(v) }) : null),
-      open.has(v.name) ? contents(open.get(v.name)) : null));
+    const ps = pieces(d), free = !d.home && !d.busy && !moving();
+    const rows = ps.map((p) => {
+      const v = p.v;
+      if (!v) return el("li", {}, el("div", { class: "usb-vol" }, el("span", { class: "muted" }, el("i", { class: "usb-dot free" }), `Not in use · ${size(p.size)}`)));
+      return el("li", {},
+        el("div", { class: "usb-vol" },
+          el("span", {}, el("i", { class: `usb-dot c${p.i % 6}` }), el("b", { text: v.label || v.name }),
+            el("span", { class: "muted", text: ` · ${fsName(v.fstype)} · ${size(v.size)}${v.label ? ` · ${v.name}` : ""}` }),
+            v.mounts.length ? el("span", { class: "muted", text: ` · mounted at ${v.mounts.join(", ")}` }) : null),
+          el("span", { class: "usb-acts" },
+            v.fstype && !moving() ? el("button", { type: "button", text: open.has(v.name) ? "Hide contents" : "Show contents",
+              "aria-expanded": String(open.has(v.name)), onclick: () => show(v) }) : null,
+            free && v.name !== d.name ? el("button", { type: "button", text: "Format…", onclick: () => askFormat(d, v) }) : null)),
+        open.has(v.name) ? contents(open.get(v.name)) : null);
+    });
     const used = Object.keys(state.home.people || {}).length > 0;
+    const layout = d.table ? TABLE[d.table] || `${d.table} partition table`
+      : d.volumes.length ? "One file system over the whole drive, no partition table" : "Empty: no partition table and no file system";
     const kids = [
       el("p", { class: "usb-line" }, el("b", { text: d.model || "USB drive" }), ` · ${size(d.size)}`,
         el("span", { class: "muted", text: ` · ${d.name}${d.serial ? ` · serial ${d.serial}` : ""}` }),
         d.home ? el("span", { class: "badge ok", text: "home drive" }) : null),
-      vols.length ? el("ul", { class: "usb-vols" }, ...vols) : el("p", { class: "muted", text: "It has no file system this machine recognizes." }),
+      map(ps, d.size, `${d.model || d.name}: ${ps.map((p) => `${p.v ? p.v.label || p.v.name : "not in use"} ${size(p.size)}`).join(", ")}`),
+      el("p", { class: "muted usb-line", text: layout }),
+      el("ul", { class: "usb-vols" }, ...rows),
     ];
-    if (!d.home && !moving()) {
+    if (d.home) {
+      kids.push(el("p", { class: "muted", text: "This is the home drive, so it can't be erased or partitioned here." }));
+    } else if (d.busy) {
+      kids.push(el("p", { class: "muted", text: `${d.busy}: it can't be changed while it is in use.` }));
+    } else if (!moving()) {
       kids.push(el("div", { class: "row" },
-        used ? el("span", { class: "muted", text: "The home drive has people on it, so another drive can't take its place." })
-          : d.busy ? el("span", { class: "muted", text: `${d.busy}: it can't be set up while it is in use.` })
-            : el("button", { type: "button", text: "Use for home folders…", onclick: () => ask(d, true) })));
+        used ? null : el("button", { type: "button", text: "Use for home folders…", onclick: () => ask(d, true) }),
+        el("button", { type: "button", text: "Partition…", onclick: () => askPartition(d) }),
+        el("button", { type: "button", text: "Erase…", onclick: () => askErase(d) })),
+        used ? el("p", { class: "muted", text: "The home drive has people on it, so another drive can't take its place." }) : null);
     }
-    return el("div", { class: "usb-block" }, ...kids);
+    return el("div", { class: "usb-block" }, ...kids.filter(Boolean));
+  }
+
+  // ------------------------------------------------------------- erase, partition, format
+  const holds = (d) => d.volumes.filter((v) => v.fstype).map((v) => `${v.label || v.name} (${fsName(v.fstype)}, ${size(v.size)})`);
+  const target = (d) => ({ device: d.name, serial: d.serial, size: d.size });
+  const formatSelect = (none, pick) => el("select", {}, ...[...state.formats, ...(none ? [""] : [])]
+    .map((f) => el("option", { value: f, text: FORMAT[f] || f, selected: f === pick ? "" : null })));
+  const firstFormat = () => state.formats.includes("exfat") ? "exfat" : state.formats[0] || "";
+  const labelInput = () => el("input", { type: "text", maxlength: "11", placeholder: "Label (optional)", pattern: "[A-Za-z0-9_-]*", "aria-label": "Label" });
+
+  // A dialog that erases: body, a checkbox that says what is erased, and the button it unlocks.
+  // act() sends the request; its answer closes the dialog or shows why not.
+  function sheet(title, body, sureText, goText, doneText, act) {
+    if (!dialog) {
+      dialog = el("dialog", { class: "confirm-dialog usb-dialog", "aria-labelledby": "usb-title" });
+      document.body.append(dialog);
+    }
+    const dmsg = el("div", { class: "msg", hidden: true });
+    const sure = el("input", { type: "checkbox" });
+    const go = el("button", { type: "button", class: "danger-solid", text: goText, disabled: "" });
+    sure.addEventListener("change", () => { go.disabled = !sure.checked; });
+    go.addEventListener("click", async () => {
+      const send = act(dmsg);
+      if (!send) return;
+      busy(go, true, "Working…");
+      const r = await send;
+      busy(go, false);
+      if (!r.ok) { say(dmsg, r.error, "bad"); return; }
+      dialog.close();
+      say(msg, doneText, "ok");
+      load();
+    });
+    dialog.replaceChildren(el("h2", { id: "usb-title", text: title }), ...body.filter(Boolean),
+      el("label", { class: "check" }, sure, el("span", { text: sureText })), dmsg,
+      el("div", { class: "row" }, el("button", { type: "button", text: "Cancel", onclick: () => dialog.close() }), go));
+    if (!dialog.open) dialog.showModal();
+  }
+  const erased = (d) => el("div", { class: "msg bad", text: holds(d).length
+    ? `Everything on this drive is erased: ${holds(d).join(", ")}.` : "Everything on this drive is erased." });
+
+  function askErase(d) {
+    sheet(`Erase ${d.model || d.name}`, [erased(d),
+      el("p", { text: "Every file system and the partition table are removed, which leaves the drive empty. Partition it after, or use it for home folders." })],
+    `Erase ${d.model || d.name} (${size(d.size)})`, "Erase", `Erased ${d.model || d.name}.`,
+    () => api("/api/admin/usb/disk/erase", target(d)));
+  }
+
+  function askFormat(d, v) {
+    const fs = formatSelect(false, firstFormat()), label = labelInput();
+    label.value = /^[A-Za-z0-9_-]{0,11}$/.test(v.label || "") ? v.label || "" : "";
+    sheet(`Format ${v.label || v.name}`, [
+      el("div", { class: "msg bad", text: `Everything on ${v.label || v.name} (${fsName(v.fstype)}, ${size(v.size)}) is erased. The drive's other partitions stay as they are.` }),
+      el("div", { class: "usb-part" }, fs, label)],
+    `Erase ${v.name} (${size(v.size)})`, "Format", `Formatted ${v.name}.`,
+    () => api("/api/admin/usb/volume/format", { ...target(d), volume: v.name, fstype: fs.value, label: label.value.trim() }));
+  }
+
+  // Partition…: the partitions the drive gets, in order. Each has a size but the last, which
+  // takes the rest of the drive. The bar under them shows the layout as it is typed.
+  function askPartition(d) {
+    const rows = [];                   // {gb, fs, label}: the inputs of each partition
+    const list = el("div", { class: "usb-parts" }), preview = el("div", {}), note = el("p", { class: "muted" });
+    const add = el("button", { type: "button", text: "Add a partition" });
+    const usable = d.size - 2 * 2 ** 20;
+    const bytes = (r) => Math.round((parseFloat(r.gb.value) || 0) * GB);
+    // the layout as typed: [sizes in bytes, the last one the rest], or why it can't be made
+    function layout() {
+      let left = usable;
+      const sizes = [];
+      for (const [i, r] of rows.entries()) {
+        const last = i === rows.length - 1, n = last ? left : bytes(r);
+        if (n < MIN) return { why: last ? "The partitions before the last leave it less than 64 MB." : `Partition ${i + 1} needs a size of at least 0.1 GB.` };
+        if (n > left) return { why: `Partition ${i + 1} doesn't fit: ${size(left)} is left for it.` };
+        sizes.push(n);
+        left -= n;
+      }
+      return { sizes };
+    }
+    function draw() {
+      const l = layout();
+      note.textContent = l.why || `The last partition takes the rest: ${size(l.sizes[l.sizes.length - 1])}.`;
+      note.className = l.why ? "msg bad" : "muted";
+      preview.replaceChildren(l.sizes ? map(l.sizes.map((n, i) => ({ v: { label: rows[i].label.value.trim(), name: `${i + 1}` }, size: n, i })), d.size, "The layout") : "");
+      add.disabled = rows.length >= MAX_PARTS;
+    }
+    function build() {
+      list.replaceChildren(...rows.map((r, i) => {
+        const last = i === rows.length - 1;
+        r.gb.hidden = last;
+        return el("div", { class: "usb-part" }, el("span", { class: "usb-part-n" }, el("i", { class: `usb-dot c${i % 6}` }), `${i + 1}`),
+          r.gb, last ? el("span", { class: "muted usb-rest", text: "the rest" }) : el("span", { class: "muted", text: "GB" }), r.fs, r.label,
+          rows.length > 1 ? el("button", { type: "button", text: "Remove", "aria-label": `Remove partition ${i + 1}`,
+            onclick: () => { rows.splice(i, 1); build(); } }) : null);
+      }));
+      draw();
+    }
+    function row() {
+      const r = { gb: el("input", { type: "number", min: "0.1", step: "any", inputmode: "decimal", "aria-label": "Size in GB" }), fs: formatSelect(true, firstFormat()), label: labelInput() };
+      r.gb.addEventListener("input", draw);
+      r.label.addEventListener("input", draw);
+      return r;
+    }
+    add.addEventListener("click", () => {
+      // the partition that had the rest gets half of it, and the one added takes what is left
+      const l = layout(), prev = rows[rows.length - 1];
+      const rest = l.sizes ? l.sizes[l.sizes.length - 1] : 0;
+      prev.gb.value = String(Math.max(0.1, +(rest / 2 / GB).toFixed(rest > 20 * GB ? 0 : 1)));
+      rows.push(row());
+      build();
+    });
+    rows.push(row());
+    build();
+    sheet(`Partition ${d.model || d.name}`, [erased(d),
+      el("p", { text: `The drive (${size(d.size)}) gets a GPT partition table with these partitions, in this order.` }),
+      list, el("div", { class: "row" }, add), preview, note],
+    `Erase ${d.model || d.name} (${size(d.size)})`, "Erase and partition", `Partitioned ${d.model || d.name}.`,
+    (dmsg) => {
+      const l = layout();
+      if (l.why) { say(dmsg, l.why, "bad"); return null; }
+      for (const r of rows) {
+        if (!/^[A-Za-z0-9_-]{0,11}$/.test(r.label.value.trim())) { say(dmsg, "A label is up to 11 letters, digits, - and _.", "bad"); return null; }
+      }
+      return api("/api/admin/usb/disk/partition", { ...target(d), parts: rows.map((r, i) => ({
+        size: i === rows.length - 1 ? 0 : l.sizes[i], fstype: r.fs.value, label: r.label.value.trim() })) });
+    });
   }
 
   // ------------------------------------------------------------- the dialog
@@ -189,7 +365,7 @@
     const sure = erase ? el("input", { type: "checkbox" }) : null;
     const go = el("button", { type: "button", class: erase ? "danger-solid" : "primary", text: erase ? "Erase and set up" : "Start copying", disabled: erase ? "" : null });
     if (sure) sure.addEventListener("change", () => { go.disabled = !sure.checked; });
-    const holds = d.volumes.filter((v) => v.fstype).map((v) => `${v.label || v.name} (${v.fstype}, ${size(v.size)})`);
+    const had = holds(d);
     go.addEventListener("click", async () => {
       const people = [...dialog.querySelectorAll(".usb-picks input:checked")].map((i) => i.value);
       if (!erase && !people.length) { say(dmsg, "Pick at least one person.", "bad"); return; }
@@ -202,8 +378,8 @@
     });
     dialog.replaceChildren(...[
       el("h2", { id: "usb-title", text: erase ? `Use ${d.model || d.name} for home folders` : "Move people to the home drive" }),
-      erase ? el("div", { class: "msg bad", text: holds.length
-        ? `Everything on this drive is erased: ${holds.join(", ")}.`
+      erase ? el("div", { class: "msg bad", text: had.length
+        ? `Everything on this drive is erased: ${had.join(", ")}.`
         : "Everything on this drive is erased." }) : null,
       el("p", { text: erase
         ? "The drive becomes this machine's home drive. The people you pick have their home folder on it, in the same place as before. Everyone else, and Tiny Guy itself, stay on the internal disk."

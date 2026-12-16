@@ -430,8 +430,9 @@ password is in the password manager (docs/NEW-SERVER.md).
 ## USB drives and the home drive
 
 A USB drive plugged in to the machine shows in Settings → Machine → USB drives (admins), with
-what it holds. An admin can make one drive the **home drive** and pick whose home folders
-live on it; everyone else, and the machine account, stay on the internal disk. Copying runs
+what it holds and a map of its partitions. An admin can erase a drive, partition it (GPT;
+ext4, exFAT or FAT32) and format one partition. An admin can also make one drive the
+**home drive** and pick whose home folders live on it; everyone else, and the machine account, stay on the internal disk. Copying runs
 while people work (`tinyguy-home-move`), and the next restart finishes the move before
 anything else starts: each copy is compared with the original, and one that is the same
 takes its place. The original stays on the internal disk, under the mount, unless the admin

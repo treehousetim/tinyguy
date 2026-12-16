@@ -111,7 +111,7 @@ step "Packages"
 # golang-go: builds bin/tinyguy (setup/build-tinyguy.sh); python3: plugins' programs (the
 # plugin API, lib/tinyguy/pluginapi.py); jq: JSON from other programs in this script and
 # install.sh (fwupdmgr, tailscale, Caddy's log)
-PKGS=(sudo curl ca-certificates gpg git golang-go openssh-server tmux iw python3 jq rsync unattended-upgrades smartmontools fwupd ufw msmtp-mta bsd-mailx dnsutils uidmap slirp4netns acl sbsigntool
+PKGS=(sudo curl ca-certificates gpg git golang-go openssh-server tmux iw python3 jq rsync fdisk exfatprogs dosfstools unattended-upgrades smartmontools fwupd ufw msmtp-mta bsd-mailx dnsutils uidmap slirp4netns acl sbsigntool
       cups cups-client cups-ipp-utils cups-filters avahi-daemon avahi-utils sane-utils sane-airscan)   # printers and scanners (docs/PRINTERS.md)
 missing=(); for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
 if [ ${#missing[@]} = 0 ]; then ok "base packages"

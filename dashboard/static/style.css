@@ -1486,6 +1486,26 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .usb-meter span { display: block; height: 100%; background: var(--accent); }
 .usb-vols { list-style: none; padding: 0; display: grid; gap: 6px; }
 .usb-vol { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; overflow-wrap: anywhere; }
+.usb-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+/* a drive's map: one bar, each partition as wide as its share; the colors match the dots in the list */
+.usb-map { display: flex; gap: 2px; height: 26px; max-width: 720px; border-radius: 6px; overflow: hidden; background: var(--chip); }
+.usb-seg { flex: 1 1 0; min-width: 8px; padding: 0 6px; font-size: 12px; line-height: 26px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.usb-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.usb-seg.c0, .usb-dot.c0 { background: #3b6fd4; }
+.usb-seg.c1, .usb-dot.c1 { background: #1f7a5c; }
+.usb-seg.c2, .usb-dot.c2 { background: #a16207; }
+.usb-seg.c3, .usb-dot.c3 { background: #8455c0; }
+.usb-seg.c4, .usb-dot.c4 { background: #b0456c; }
+.usb-seg.c5, .usb-dot.c5 { background: #2f7088; }
+.usb-seg.free, .usb-dot.free { background: repeating-linear-gradient(45deg, transparent 0 4px, var(--border) 4px 6px); }
+.usb-parts { display: grid; gap: 8px; margin-bottom: 10px; }
+.usb-part { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }
+.usb-parts .usb-part { margin-bottom: 0; }
+.usb-part-n { display: inline-flex; align-items: center; min-width: 30px; font-weight: 600; }
+.usb-part input[type="number"] { width: 92px; }
+.usb-part input[type="text"] { width: 150px; }
+.usb-part .usb-rest { width: 92px; }
+.usb-dialog .usb-map { margin-bottom: 8px; }
 .usb-contents { margin: 6px 0 2px; padding-left: 12px; border-left: 2px solid var(--border); display: grid; gap: 6px; }
 .usb-files { border-collapse: collapse; font-size: 13px; width: 100%; max-width: 640px; }
 .usb-files td { padding: 2px 12px 2px 0; overflow-wrap: anywhere; }
@@ -1493,7 +1513,7 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .usb-files .usb-dir { font-weight: 600; }
 .usb-people li { margin: 2px 0; }
 .usb-output { max-height: 30vh; }
-.usb-dialog { max-width: min(560px, calc(100vw - 32px)); }
+.usb-dialog { max-width: min(640px, calc(100vw - 32px)); }
 .usb-dialog h3 { margin: 4px 0 6px; font-size: 14px; }
 .usb-dialog .msg { margin-bottom: 10px; }
 .usb-picks { display: grid; gap: 6px; margin-bottom: 10px; max-height: 30vh; overflow: auto; }
