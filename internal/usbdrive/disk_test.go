@@ -250,3 +250,23 @@ func TestRunDoesNotAdoptWhatCannotHoldHomeFolders(t *testing.T) {
 		t.Fatal(read(t, FstabPath))
 	}
 }
+
+func TestTheCopySaysHowMuchItHasCopied(t *testing.T) {
+	f := setup(t)
+	WriteMarker(Marker{UUID: homeUUID, People: map[string]int64{}})
+	f.mounted[MountPoint] = true
+	f.home("sam")
+	f.stream = func(args []string, line func(string)) (int, error) {
+		line("sending incremental file list")
+		line("    524,288,000   3%  104.86MB/s    0:00:04 (xfr#12, ir-chk=1021/2043)")
+		line("  1,234,567,890  45%   98.10MB/s    0:00:12 (xfr#40, to-chk=20/2043)")
+		return 0, nil
+	}
+	st := Run("a", "sdc", false, false, []string{"sam"})
+	if p := st.People[0]; p.State != Copied || p.Done != 1234567890 || p.Rate != "98.10MB/s" {
+		t.Fatalf("%+v", p)
+	}
+	if strings.Contains(st.Output, "xfr#") || !strings.Contains(st.Output, "sending incremental file list") {
+		t.Fatalf("progress lines stay out of the output: %q", st.Output)
+	}
+}

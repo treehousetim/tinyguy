@@ -80,17 +80,28 @@
   function movePanel() {
     const m = state.move;
     if (!m.phase) return null;
+    // rsync counts as it goes and can pass the size measured at the start (people keep working), so the bar stops at full
     const rows = (m.people || []).map((p) => el("li", {}, el("b", { text: loginOf(p.unix) }),
       p.bytes ? el("span", { class: "muted", text: ` ${size(p.bytes)}` }) : null,
       " ", el("span", { class: `badge ${p.state === "failed" ? "warn" : p.state === "moved" ? "ok" : ""}`, text: STATE[p.state] || p.state }),
+      p.state === "copying" ? el("div", { class: "usb-progress" },
+        el("div", { class: "usb-meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100",
+          "aria-valuenow": String(p.bytes ? Math.min(100, Math.round((100 * p.done) / p.bytes)) : 0), "aria-label": `Copying ${loginOf(p.unix)}` },
+          el("span", { style: `width:${p.bytes ? Math.min(100, (100 * p.done) / p.bytes).toFixed(1) : 0}%` })),
+        el("span", { class: "muted", text: p.done
+          ? `${size(Math.min(p.done, p.bytes || p.done))}${p.bytes ? ` of ${size(p.bytes)}` : ""} copied${p.rate ? ` · ${p.rate.replace(/([kKMGT]?B\/s)$/, " $1")}` : ""}`
+          : p.bytes ? "Starting the copy…" : "Measuring the home folder…" })) : null,
       p.error ? el("div", { class: "muted", text: p.error }) : null));
+    const lines = (m.output || "").trim().split("\n");
+    const step = lines[lines.length - 1];
     const people = rows.length ? el("ul", { class: "plain-list usb-people" }, ...rows) : null;
-    const output = m.output ? el("details", { open: m.phase === "copy" || m.phase === "error" ? "" : null },
+    const output = m.output ? el("details", { open: m.phase === "error" ? "" : null },
       el("summary", { text: "Output" }), el("pre", { class: "upgrade-output usb-output", text: m.output })) : null;
     const kids = [];
     if (m.phase === "copy" && m.running) {
       kids.push(el("h4", { text: "Copying to the home drive" }),
         el("p", { class: "muted", text: `Started ${when(m.started)}${m.actor ? ` by ${m.actor}` : ""}. People can keep working; it carries on when this page is closed.` }),
+        step ? el("p", { class: "usb-line" }, el("span", { class: "usb-spin", "aria-hidden": "true" }), el("b", { text: "Now: " }), step) : null,
         people, output);
     } else if (m.phase === "ready") {
       kids.push(el("h4", { text: "Copied: restart to finish" }),

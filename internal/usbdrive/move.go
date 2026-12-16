@@ -64,6 +64,8 @@ const (
 type PersonMove struct {
 	Unix  string `json:"unix"`
 	Bytes int64  `json:"bytes"` // their home folder's size when the copy started
+	Done  int64  `json:"done"`  // bytes rsync has gone through so far, while it copies
+	Rate  string `json:"rate"`  // how fast, as rsync says it (12.34MB/s)
 	State string `json:"state"`
 	Error string `json:"error"`
 }
@@ -173,8 +175,8 @@ type job struct {
 	wrote time.Time
 }
 
-// say adds a line of output. A command's progress lines arrive many times a second, so the
-// state file is written once a second at most.
+// say adds a line of output and writes the state, so the page shows the step under way
+// (rsync's progress lines, many a second, go through copyLine).
 func (j *job) say(text string) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -182,6 +184,24 @@ func (j *job) say(text string) {
 	if len(j.lines) > 400 {
 		j.lines = j.lines[len(j.lines)-200:]
 	}
+	j.saveLocked()
+}
+
+// progressRE is a line of rsync --info=progress2: bytes so far, percent, rate.
+var progressRE = regexp.MustCompile(`^\s*([0-9,]+)\s+[0-9]+%\s+([0-9.]+[kKMGT]?B/s)`)
+
+// copyLine takes a line of the copy of person i: rsync's progress goes in their state
+// (written once a second at most), anything else in the output.
+func (j *job) copyLine(i int, line string) {
+	m := progressRE.FindStringSubmatch(line)
+	if m == nil {
+		j.say(line)
+		return
+	}
+	done, _ := strconv.ParseInt(strings.ReplaceAll(m[1], ",", ""), 10, 64)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.st.People[i].Done, j.st.People[i].Rate = done, m[2]
 	if time.Since(j.wrote) >= time.Second {
 		j.saveLocked()
 	}
@@ -458,7 +478,7 @@ func copyHome(j *job, i int, unix string, marker Marker) error {
 	}
 	j.say(fmt.Sprintf("Copying %s (%s)", home, human(need)))
 	args := append([]string{"nice", "-n", "19", "ionice", "-c", "3"}, syncArgs(home, dst, "--info=progress2")...)
-	code, err := Stream(args, j.say)
+	code, err := Stream(args, func(line string) { j.copyLine(i, line) })
 	if err != nil {
 		return fmt.Errorf("rsync didn't run: %w", err)
 	}
