@@ -427,6 +427,15 @@ If a machine doesn't come back at all, it needs a person at the keyboard: the GR
 **Advanced options** lists every installed kernel (choose the previous one), and root's
 password is in the password manager (docs/NEW-SERVER.md).
 
+## USB drives and the home drive
+
+A USB drive plugged in to the machine shows in Settings → Machine → USB drives (admins), with
+what it holds. An admin can make one drive the **home drive** and pick whose home folders
+live on it; everyone else, and the machine account, stay on the internal disk. Copying runs
+while people work (`tinyguy-home-move`), and the next restart finishes the move before
+anything else starts: each copy is compared with the original, and only then is the original
+deleted. Details: [docs/USERS.md](docs/USERS.md#usb-drives-and-the-home-drive).
+
 ## Dashboard panels
 
 - **System** (`#system`): a live display of CPU, cores, memory, network, disk I/O, temperatures (°F), processes and containers. It also shows the OS, kernel, firmware, CPU mitigations and a health strip. All of it comes from `internal/sysmon`, which needs no root. The Utilization card's rings open a full-screen view with tabs for CPU, memory and disk: CPU, the machine's CPU by owner (each person, Docker container and system service) and the 20 busiest processes; memory, the machine's memory by owner and the 20 largest processes, both read again every 2 seconds while shown; disk, the file system's used and free space, a treemap of the largest folders, and the 20 largest folders and files in your home folder (admins: the whole root file system, read through the account helper and kept for ten minutes).

@@ -244,6 +244,7 @@ func (r *Routes) getRoutes() {
 	r.adminOp("/api/admin/users", "list")
 	r.adminOp("/api/admin/dns", "dns_get")
 	r.adminOp("/api/admin/system", "system_get")
+	r.adminOp("/api/admin/usb", "usb_list")
 	r.adminOp("/api/admin/mail", "mail_status")
 	s.GET("/api/admin/dns/job", func(c *Ctx) { // the DNS change being applied (read here: the helper restarts meanwhile)
 		if adminsOnly(c) {

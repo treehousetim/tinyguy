@@ -1477,3 +1477,28 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .updates-dialog .updates-list { max-height: 14em; overflow: auto; margin: 0 0 12px; }
 .updates-dialog .updates-list .badge { margin-left: 6px; }
 .updates-dialog .updates-output { max-height: 18em; overflow: auto; }
+
+/* Settings → Machine → USB drives (usb.js), and the System panel's notice of one */
+.usb-block { border-top: 1px solid var(--border); padding: 12px 0; display: grid; gap: 8px; min-width: 0; }
+.usb-block h4, .usb-block p, .usb-block ul { margin: 0; }
+.usb-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; overflow-wrap: anywhere; }
+.usb-meter { height: 8px; border-radius: 999px; background: var(--chip); overflow: hidden; max-width: 420px; }
+.usb-meter span { display: block; height: 100%; background: var(--accent); }
+.usb-vols { list-style: none; padding: 0; display: grid; gap: 6px; }
+.usb-vol { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; overflow-wrap: anywhere; }
+.usb-contents { margin: 6px 0 2px; padding-left: 12px; border-left: 2px solid var(--border); display: grid; gap: 6px; }
+.usb-files { border-collapse: collapse; font-size: 13px; width: 100%; max-width: 640px; }
+.usb-files td { padding: 2px 12px 2px 0; overflow-wrap: anywhere; }
+.usb-files td.num { text-align: right; white-space: nowrap; }
+.usb-files .usb-dir { font-weight: 600; }
+.usb-people li { margin: 2px 0; }
+.usb-output { max-height: 30vh; }
+.usb-dialog { max-width: min(560px, calc(100vw - 32px)); }
+.usb-dialog h3 { margin: 4px 0 6px; font-size: 14px; }
+.usb-dialog .msg { margin-bottom: 10px; }
+.usb-picks { display: grid; gap: 6px; margin-bottom: 10px; max-height: 30vh; overflow: auto; }
+.usb-dialog label.check { display: flex; align-items: center; gap: 8px; }
+.usb-dialog label.check input { padding: 0; min-height: 0; }
+.usb-dialog label.check.off { color: var(--muted); }
+.usb-notice { margin: 8px 0 0; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.usb-notice.bad { color: var(--bad); }

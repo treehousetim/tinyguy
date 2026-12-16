@@ -68,6 +68,7 @@ import (
 	_ "github.com/treehousetim/tinyguy/internal/sshkeys"
 	_ "github.com/treehousetim/tinyguy/internal/sysmon"
 	_ "github.com/treehousetim/tinyguy/internal/upgrade"
+	_ "github.com/treehousetim/tinyguy/internal/usbdrive"
 	_ "github.com/treehousetim/tinyguy/internal/users"
 	_ "github.com/treehousetim/tinyguy/internal/version"
 )

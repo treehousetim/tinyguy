@@ -174,6 +174,13 @@ func posts() map[string]postMake {
 		"/api/admin/reboot/now": admin("reboot_now"),
 		// the machine's package updates: apt-get update and upgrade, as its own unit
 		"/api/admin/updates/install": admin("updates_install"),
+		// USB drives and the home drive (Settings → Machine)
+		"/api/admin/usb/contents": admin("usb_contents", "volume"),
+		"/api/admin/usb/home/start": func(c *Ctx, b map[string]any) map[string]any {
+			return with(c.Actor(), "op", "usb_home_start", "device", bs(b, "device"), "serial", bs(b, "serial"),
+				"size", bnil(b, "size"), "erase", bbool(b, "erase"), "people", bget(b, "people", []any{}))
+		},
+		"/api/admin/usb/home/cancel": admin("usb_home_cancel"),
 		"/api/admin/reboot/cancel": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "reboot_cancel", "undo", bbool(b, "undo"))
 		},

@@ -401,6 +401,36 @@ the daily recheck covers it.
 - Adding, sharing, making private and removing a shared token are recorded in the account
   helper's audit log (`journalctl -t tinyguy-users`).
 
+## USB drives and the home drive
+
+Admins: **Settings → Machine → USB drives** lists the USB drives plugged in to the machine,
+a few seconds after one is plugged in. The System panel says so too, with a link there.
+
+- **Show contents** on a file system lists its top folder and how full it is. The file
+  system is mounted read-only while it is read, and unmounted after.
+- **Use for home folders…** makes the drive the machine's **home drive**. This erases the
+  drive: it gets one ext4 file system, mounted at `/mnt/tinyguy-home`. You pick whose home
+  folders move to it, then or later (**Move people to it…**). Everyone else stays on the
+  internal disk, and so does the machine account that runs Tiny Guy.
+
+A move has two parts:
+
+1. **Copying** starts right away and runs while people work.
+2. **A restart finishes it.** Before anything else starts, each copy is brought up to date
+   and compared with the original. For each one that is the same, the original is deleted
+   from the internal disk and the drive's copy is mounted over `/home/<account>`, so every
+   path stays the same. A copy that differs, or a drive that isn't there at the restart,
+   leaves that person's home folder as it was. The dashboard is away during this part.
+   **Cancel the move** before the restart gives it up; nothing is moved.
+
+With the home drive unplugged, the people on it have no home folder: their copies, sites
+and agents don't run, and the System panel says who. Plug the drive in and restart the
+machine. Their empty folder on the internal disk can't be written, so nothing fills the
+internal disk in the drive's place. Everyone else keeps working.
+
+Limits: one home drive at a time; a drive with people on it can't be erased or replaced
+from the page; moving someone back to the internal disk isn't on the page.
+
 ## Other commands
 
 | | |

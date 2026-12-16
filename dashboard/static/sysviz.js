@@ -161,6 +161,32 @@
     if (status) { st.className = `s ${status[0]}`; st.textContent = status[1]; } else { st.textContent = ""; }
   }
 
+  // A USB drive that isn't the home drive is plugged in (admins: Settings → Machine has what to
+  // do with it), or the home drive is missing and people on it have no home folder (everyone).
+  let usbShown = "";
+  function usbNotice(d) {
+    const box = $("#usb-notice");
+    if (!box) return;
+    const admin = typeof me !== "undefined" && me && me.role === "admin";
+    const hd = d.home_drive || {}, missing = hd.missing || [];
+    const fresh = admin ? (d.usb || []).filter((u) => !u.home && !(hd.drive && !hd.mounted)) : [];
+    const key = JSON.stringify([admin, hd, fresh]);
+    if (key === usbShown) return;
+    usbShown = key;
+    box.replaceChildren();
+    box.classList.toggle("bad", !!(hd.drive && (!hd.mounted || missing.length)));
+    const link = () => { const a = document.createElement("a"); a.href = "/settings?tab=machine"; a.textContent = "USB drives"; return a; };
+    if (hd.drive && (!hd.mounted || missing.length)) {
+      box.append(missing.length
+        ? `The home drive isn't in use: ${missing.join(", ")} ${missing.length > 1 ? "have" : "has"} no home folder until it is plugged in and the machine has restarted.`
+        : "The home drive isn't plugged in.");
+      if (admin) box.append(link());
+    } else if (fresh.length) {
+      box.append(`USB drive plugged in: ${fresh.map((u) => `${u.model || u.name} (${bytes(u.size)})`).join(", ")}.`, link());
+    }
+    box.hidden = !box.childNodes.length;
+  }
+
   function render(d) {
     last = d;
     const h = d.history;
@@ -179,6 +205,7 @@
     ring($("#g-cpu"), cpuNow, "CPU", `${d.cpus} cores`, "the busiest processes");
     ring($("#g-mem"), memPct, "MEM USED", `${bytes(d.mem.used)} of ${bytes(d.mem.total)}`, "what uses it");
     ring($("#g-disk"), (100 * d.disk.used) / d.disk.total, "DISK", `${bytes(d.disk.free)} free`, "the largest folders and files");
+    usbNotice(d);
 
     lineChart($("#c-cpu"), { series: [{ name: "CPU", values: h.cpu, color: C.cpu, area: true }], max: 100, fmt: pct, ts: h.t });
     // Per-core bars (current) under the CPU chart.
