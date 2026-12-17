@@ -76,21 +76,39 @@
   }
 
   // ------------------------------------------------------------- the move
-  const STATE = { waiting: "waiting", copying: "copying…", copied: "copied", moved: "moved", failed: "failed" };
+  const STATE = { waiting: "waiting", copying: "copying…", copied: "copied", moved: "moved", failed: "failed",
+    held: "waiting for its turn", syncing: "synchronizing…", comparing: "comparing…", deleting: "deleting the original…" };
+  const count = (n) => Number(n).toLocaleString();
+  const speed = (r) => r ? ` · ${r.replace(/([kKMGT]?B\/s)$/, " $1")}` : "";
+  // What a person's part is doing right now, under their name: a bar where there is something to measure.
+  function progress(p) {
+    const who = loginOf(p.unix);
+    const bar = (part, label) => el("div", { class: "usb-meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100",
+      "aria-valuenow": String(Math.round(100 * part)), "aria-label": label }, el("span", { style: `width:${(100 * part).toFixed(1)}%` }));
+    if (p.state === "copying") {
+      // rsync counts as it goes and can pass the size measured at the start (people keep working), so the bar stops at full
+      return el("div", { class: "usb-progress" }, bar(p.bytes ? Math.min(1, p.done / p.bytes) : 0, `Copying ${who}`),
+        el("span", { class: "muted", text: p.done
+          ? `${size(Math.min(p.done, p.bytes || p.done))}${p.bytes ? ` of ${size(p.bytes)}` : ""} copied${speed(p.rate)}`
+          : p.bytes ? "Starting the copy…" : "Measuring the home folder…" }));
+    }
+    if (p.state === "syncing") {
+      return el("div", { class: "usb-progress" }, bar(p.files_total ? Math.min(1, p.files / p.files_total) : 0, `Synchronizing ${who}`),
+        el("span", { class: "muted", text: p.files_total
+          ? `${count(p.files)} of ${count(p.files_total)} files checked · ${size(p.done)} of changes copied${speed(p.rate)}`
+          : "Looking for what changed…" }));
+    }
+    if (p.state === "comparing") return el("div", { class: "usb-progress" }, el("span", { class: "muted", text: "Reading both again to make sure the copy is the same. This part has no count." }));
+    if (p.state === "deleting") return el("div", { class: "usb-progress" }, el("span", { class: "muted", text: "The copy is the same. Deleting the original from the internal disk." }));
+    return null;
+  }
   function movePanel() {
     const m = state.move;
     if (!m.phase) return null;
-    // rsync counts as it goes and can pass the size measured at the start (people keep working), so the bar stops at full
     const rows = (m.people || []).map((p) => el("li", {}, el("b", { text: loginOf(p.unix) }),
       p.bytes ? el("span", { class: "muted", text: ` ${size(p.bytes)}` }) : null,
       " ", el("span", { class: `badge ${p.state === "failed" ? "warn" : p.state === "moved" ? "ok" : ""}`, text: STATE[p.state] || p.state }),
-      p.state === "copying" ? el("div", { class: "usb-progress" },
-        el("div", { class: "usb-meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100",
-          "aria-valuenow": String(p.bytes ? Math.min(100, Math.round((100 * p.done) / p.bytes)) : 0), "aria-label": `Copying ${loginOf(p.unix)}` },
-          el("span", { style: `width:${p.bytes ? Math.min(100, (100 * p.done) / p.bytes).toFixed(1) : 0}%` })),
-        el("span", { class: "muted", text: p.done
-          ? `${size(Math.min(p.done, p.bytes || p.done))}${p.bytes ? ` of ${size(p.bytes)}` : ""} copied${p.rate ? ` · ${p.rate.replace(/([kKMGT]?B\/s)$/, " $1")}` : ""}`
-          : p.bytes ? "Starting the copy…" : "Measuring the home folder…" })) : null,
+      progress(p),
       p.error ? el("div", { class: "muted", text: p.error }) : null));
     const lines = (m.output || "").trim().split("\n");
     const step = lines[lines.length - 1];
@@ -107,16 +125,17 @@
       kids.push(el("h4", { text: "Copied: restart to finish" }),
         el("div", { class: "msg warn usb-steps" },
           el("p", {}, el("b", { text: "Nobody has moved yet." }), " People can keep working. The restart synchronizes each copy with every change made during the copy and after it, up to the restart."),
-          el("p", { text: "At the restart, before anything else starts:" }),
+          el("p", { text: "After the restart, for each person being moved:" }),
           el("ol", {},
-            el("li", { text: "The machine synchronizes each copy with the original: files added, changed or deleted during the copy, or after it and before the restart, are added, changed or deleted on the drive." }),
-            el("li", { text: "It compares each copy with the original." }),
-            el("li", { text: "A copy that is the same takes the place of that person's home folder. Every path stays the same." }),
+            el("li", { text: "Their home folder is held from the moment the machine starts: they can't reach it, so nothing in it changes." }),
+            el("li", { text: "The machine synchronizes their copy with the original: files added, changed or deleted during the copy, or after it and before the restart, are added, changed or deleted on the drive." }),
+            el("li", { text: "It compares the copy with the original." }),
+            el("li", { text: "A copy that is the same takes the place of their home folder. Every path stays the same." }),
             el("li", { text: m.delete
               ? "Then that original is deleted from the internal disk. After that, the drive holds the only copy."
               : "The original stays on the internal disk, hidden under the drive's copy. You can delete it later from this page." })),
-          el("p", { text: "A copy that differs changes nothing: that person stays on the internal disk, and their original is kept." }),
-          el("p", {}, el("b", { text: "The machine can't be reached during this:" }), " no dashboard and no terminals. Small home folders take minutes. One with millions of files can take an hour or more."),
+          el("p", { text: "A copy that differs changes nothing: that person gets their home folder back on the internal disk, and their original is kept." }),
+          el("p", {}, el("b", { text: "The machine comes back up as usual," }), " and this page shows the progress. Everyone who isn't being moved can work. The people being moved wait: minutes for a small home folder, up to an hour or more for one with millions of files."),
           el("p", {}, el("b", { text: "Keep the drive plugged in." }), " Without it at the restart, nobody moves.")),
         people,
         el("div", { class: "row" },
@@ -129,7 +148,10 @@
             load();
           })), output);
     } else if (m.phase === "finish") {
-      kids.push(el("h4", { text: "Finishing the move" }), people, output);
+      kids.push(el("h4", { text: "Finishing the move" }),
+        el("p", { class: "muted", text: "Everyone else can work. The people below can't reach their home folder until their part ends; then their terminals and sites start again." }),
+        step ? el("p", { class: "usb-line" }, el("span", { class: "usb-spin", "aria-hidden": "true" }), el("b", { text: "Now: " }), step) : null,
+        people, output);
     } else if (m.phase === "done") {
       const moved = (m.people || []).filter((p) => p.state === "moved").map((p) => loginOf(p.unix));
       const failed = (m.people || []).filter((p) => p.state === "failed");
@@ -415,8 +437,8 @@
       picks.length ? el("div", { class: "usb-picks" }, ...picks) : el("p", { class: "muted", text: "Everyone with an account is on the drive already." }),
       el("ul", { class: "plain-list" },
         el("li", { text: "Copying starts right away and runs while people work." }),
-        el("li", { text: "Nobody moves until the machine restarts. The restart synchronizes each copy with every change made during the copy or after it, then compares the copy with the original. A copy that is the same takes the place of that person's home folder." }),
-        el("li", { text: "The machine can't be reached during that part: minutes for small home folders, an hour or more for one with millions of files." }),
+        el("li", { text: "Nobody moves until the machine restarts. After the restart, the machine synchronizes each copy with every change made during the copy or after it, then compares the copy with the original. A copy that is the same takes the place of that person's home folder." }),
+        el("li", { text: "The machine comes back up as usual and this page shows the progress. The people being moved can't reach their home folder during that part: minutes for a small one, up to an hour or more for one with millions of files." }),
         el("li", { text: "The original stays on the internal disk, hidden under the drive's copy and still using space there, unless you delete it: with the box below, or later from this page." }),
         el("li", { text: "With the drive unplugged, the people on it can't reach their home folder on it until it is back and the machine has restarted." })),
       picks.length ? el("label", { class: "check" }, del, el("span", { text: "Delete each original from the internal disk once its copy has been compared" })) : null,
@@ -451,7 +473,7 @@
         box.replaceChildren(el("p", { class: "muted", text: (r && r.error) || "The drives can't be read right now." }));
       }
     }
-    timer = setTimeout(load, state && state.move.phase === "copy" && state.move.running ? 2000 : 10000);
+    timer = setTimeout(load, state && ((state.move.phase === "copy" && state.move.running) || state.move.phase === "finish") ? 2000 : 10000);
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
   window.addEventListener("hashchange", load);

@@ -34,7 +34,8 @@ var (
 const (
 	// Unit is the copying part's transient systemd unit.
 	Unit = "tinyguy-home-move"
-	// FinishUnit is the unit that finishes a move at the next restart.
+	// HoldUnit and FinishUnit are the units that finish a move at the next restart.
+	HoldUnit   = "tinyguy-home-hold.service"
 	FinishUnit = "tinyguy-home-finish.service"
 	// OutputTail is how many characters of output the state keeps.
 	OutputTail = 6000
@@ -56,8 +57,13 @@ const (
 	Waiting = "waiting"
 	Copying = "copying"
 	Copied  = "copied" // on the drive; the restart compares and switches
-	Moved   = "moved"
-	Failed  = "failed"
+	// the restart's part
+	Held      = "held"      // their home folder is held; their turn hasn't come
+	Syncing   = "syncing"   // the copy is being synchronized with the original
+	Comparing = "comparing" // the two are being compared
+	Deleting  = "deleting"  // the original is being deleted
+	Moved     = "moved"
+	Failed    = "failed"
 )
 
 // PersonMove is one person's home folder in a move.
@@ -66,8 +72,11 @@ type PersonMove struct {
 	Bytes int64  `json:"bytes"` // their home folder's size when the copy started
 	Done  int64  `json:"done"`  // bytes rsync has gone through so far, while it copies
 	Rate  string `json:"rate"`  // how fast, as rsync says it (12.34MB/s)
-	State string `json:"state"`
-	Error string `json:"error"`
+	// Files and FilesTotal: how many files rsync has looked at, of how many it has found so far.
+	Files      int64  `json:"files"`
+	FilesTotal int64  `json:"files_total"`
+	State      string `json:"state"`
+	Error      string `json:"error"`
 }
 
 // Move is a move's state.
@@ -82,6 +91,7 @@ type Move struct {
 	UUID     string       `json:"uuid"`
 	Erase    bool         `json:"erase"`
 	Delete   bool         `json:"delete"` // delete each original once its copy has been compared
+	Boot     string       `json:"boot"`   // the start of the machine whose restart's part this is
 	People   []PersonMove `json:"people"`
 	Error    string       `json:"error"`
 	Output   string       `json:"output"`
@@ -126,7 +136,27 @@ func ReadMove() Move {
 // Busy says whether a move is under way: copying, or waiting for the restart that finishes it.
 func Busy() bool {
 	m := ReadMove()
-	return (m.Phase == PhaseCopy && m.Running && UnitActive()) || m.Phase == PhaseReady || m.Phase == PhaseFinish
+	return (m.Phase == PhaseCopy && m.Running && UnitActive()) || m.Phase == PhaseReady || (m.Phase == PhaseFinish && m.Boot == BootID())
+}
+
+// Stale says whether m is a restart's part that an earlier start of the machine left unfinished.
+func Stale(m Move) bool { return m.Phase == PhaseFinish && m.Boot != BootID() }
+
+// Moving is the accounts whose home folder the restart's part holds right now: they can't
+// reach it until their part ends. Reading it runs no command.
+func Moving() []string {
+	out := []string{}
+	m := ReadMove()
+	if m.Phase != PhaseFinish || Stale(m) {
+		return out
+	}
+	for _, p := range m.People {
+		switch p.State {
+		case Held, Syncing, Comparing, Deleting:
+			out = append(out, p.Unix)
+		}
+	}
+	return out
 }
 
 // accountRE is a Linux account's name, as Tiny Guy makes them.
@@ -188,7 +218,7 @@ func (j *job) say(text string) {
 }
 
 // progressRE is a line of rsync --info=progress2: bytes so far, percent, rate.
-var progressRE = regexp.MustCompile(`^\s*([0-9,]+)\s+[0-9]+%\s+([0-9.]+[kKMGT]?B/s)`)
+var progressRE = regexp.MustCompile(`^\s*([0-9,]+)\s+[0-9]+%\s+([0-9.]+[kKMGT]?B/s)(?:.*-chk=([0-9]+)/([0-9]+))?`)
 
 // copyLine takes a line of the copy of person i: rsync's progress goes in their state
 // (written once a second at most), anything else in the output.
@@ -202,6 +232,11 @@ func (j *job) copyLine(i int, line string) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.st.People[i].Done, j.st.People[i].Rate = done, m[2]
+	if m[4] != "" {
+		left, _ := strconv.ParseInt(m[3], 10, 64)
+		total, _ := strconv.ParseInt(m[4], 10, 64)
+		j.st.People[i].Files, j.st.People[i].FilesTotal = total-left, total
+	}
 	if time.Since(j.wrote) >= time.Second {
 		j.saveLocked()
 	}
@@ -371,6 +406,12 @@ func locate(name string) (*Drive, *Volume, error) {
 	}
 	for i := range ds {
 		if ds[i].Name == name {
+			// a file system over the whole drive has the drive's name
+			for k := range ds[i].Volumes {
+				if ds[i].Volumes[k].Name == name {
+					return &ds[i], &ds[i].Volumes[k], nil
+				}
+			}
 			return &ds[i], nil, nil
 		}
 	}
@@ -504,53 +545,93 @@ func human(n int64) string {
 
 // ------------------------------------------------------------------ the restart's part
 
-// finishUnitText is the unit that finishes a move at a restart, before anything uses /home.
-func finishUnitText() string {
+// The restart's part is two units, written by the copying part and each removed when it runs:
+//
+//	HoldUnit    before local-fs.target, so before anything uses /home: over the home folder of
+//	            each person being moved goes an empty, read-only file system (the hold). From
+//	            then on nothing reaches their original: no login, no service, not the dashboard.
+//	            It takes a moment, and the restart carries on.
+//	FinishUnit  with the machine up (network, dashboard): synchronize each copy with its
+//	            original, compare, switch. It reads the originals through UnderDir, a second
+//	            mount of /home that doesn't have the holds. The page shows its progress.
+//
+// Everyone else works through it. The people being moved get their home folder back when
+// their part ends: from the drive, or (when it failed) the original as it was.
+
+// HoldSource is the name of a hold's file system in the kernel's list of mounts.
+const HoldSource = "tinyguy-home-hold"
+
+// BootID names this start of the machine (tests replace it): a finish that belongs to an
+// earlier one was cut off.
+var BootID = func() string { return readTrim("/proc/sys/kernel/random/boot_id") }
+
+func unitText(what, deps, service, wanted string) string {
 	return `# Written by Tiny Guy (internal/usbdrive); removed when it has run.
 [Unit]
-Description=Tiny Guy: finish moving home folders to the home drive
-DefaultDependencies=no
-RequiresMountsFor=` + HomeRoot + `
-After=systemd-remount-fs.service systemd-udev-trigger.service
-Before=local-fs.target shutdown.target
-Conflicts=shutdown.target
+Description=Tiny Guy: ` + what + `
+` + deps + `
 ConditionPathExists=` + StatePath + `
 
 [Service]
-Type=oneshot
-ExecStart=` + filepath.Join(config.RepoRoot, "bin", "tinyguy") + ` usbdrive finish
-TimeoutStartSec=6h
-StandardOutput=journal+console
+` + service + `
 
 [Install]
-WantedBy=local-fs.target
+WantedBy=` + wanted + `
 `
 }
 
-func finishUnitPaths() (unit, link string) {
-	return filepath.Join(UnitDir, FinishUnit), filepath.Join(UnitDir, "local-fs.target.wants", FinishUnit)
+func holdUnitText() string {
+	return unitText("hold the home folders that are moving to the home drive",
+		"DefaultDependencies=no\nRequiresMountsFor="+HomeRoot+"\nAfter=systemd-remount-fs.service\nBefore=local-fs.target shutdown.target\nConflicts=shutdown.target",
+		"Type=oneshot\nExecStart="+filepath.Join(config.RepoRoot, "bin", "tinyguy")+" usbdrive hold\nStandardOutput=journal+console",
+		"local-fs.target")
+}
+
+// finishUnitText: Type=exec, so the restart doesn't wait for it; when it stops, however it
+// stops, release lifts the holds that are left.
+func finishUnitText() string {
+	bin := filepath.Join(config.RepoRoot, "bin", "tinyguy")
+	return unitText("finish moving home folders to the home drive",
+		"After=local-fs.target "+HoldUnit,
+		"Type=exec\nExecStart="+bin+" usbdrive finish\nExecStopPost="+bin+" usbdrive release\nTimeoutStopSec=2min",
+		"multi-user.target")
+}
+
+// restartUnits are the two units: name, text, and the target that wants it.
+func restartUnits() [][3]string {
+	return [][3]string{{HoldUnit, holdUnitText(), "local-fs.target"}, {FinishUnit, finishUnitText(), "multi-user.target"}}
 }
 
 func writeFinishUnit() error {
-	unit, link := finishUnitPaths()
-	if err := os.WriteFile(unit, []byte(finishUnitText()), 0o644); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
-		return err
-	}
-	_ = os.Remove(link)
-	if err := os.Symlink(unit, link); err != nil {
-		return err
+	for _, u := range restartUnits() {
+		unit, link := filepath.Join(UnitDir, u[0]), filepath.Join(UnitDir, u[2]+".wants", u[0])
+		if err := os.WriteFile(unit, []byte(u[1]), 0o644); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+			return err
+		}
+		_ = os.Remove(link)
+		if err := os.Symlink(unit, link); err != nil {
+			return err
+		}
 	}
 	_, _ = run(time.Minute, "systemctl", "daemon-reload")
 	return nil
 }
 
+func removeUnit(name string) {
+	for _, u := range restartUnits() {
+		if u[0] == name {
+			_ = os.Remove(filepath.Join(UnitDir, u[2]+".wants", u[0]))
+			_ = os.Remove(filepath.Join(UnitDir, u[0]))
+		}
+	}
+}
+
 func removeFinishUnit() {
-	unit, link := finishUnitPaths()
-	_ = os.Remove(link)
-	_ = os.Remove(unit)
+	removeUnit(HoldUnit)
+	removeUnit(FinishUnit)
 }
 
 // Cancel gives up a move that waits for its restart: the restart does nothing. What was
@@ -566,42 +647,167 @@ func Cancel() error {
 	return writeJSON(StatePath, m)
 }
 
-// Finish is the restart's part (as root, before local-fs.target: nothing uses /home yet).
-// For each person whose home folder was copied: copy what changed since, compare, and when
-// the two are the same, put the drive's copy in place. The original stays under it, unless
-// the move was started with its originals to be deleted.
-func Finish() Move {
+// held says whether unix's home folder has a hold on it (the kernel's list of mounts).
+func heldHome(unix string) bool {
+	b, _ := os.ReadFile(MountsFile)
+	home := filepath.Join(HomeRoot, unix)
+	on := false
+	for _, l := range strings.Split(string(b), "\n") { // the last mount on a folder is the one in use
+		if f := strings.Fields(l); len(f) >= 2 && f[1] == home {
+			on = f[0] == HoldSource
+		}
+	}
+	return on
+}
+
+// Hold is the restart's first part (as root, before local-fs.target: nothing uses /home
+// yet): a hold on the home folder of each person whose copy is on the drive.
+func Hold() Move {
 	prev := ReadMove()
 	if prev.Phase != PhaseReady {
 		return prev
 	}
-	removeFinishUnit() // one try: a move that fails here is started again from the page
+	removeUnit(HoldUnit) // one try: a move that fails here is started again from the page
 	j := &job{st: prev}
-	j.st.Phase, j.st.Running = PhaseFinish, true
+	j.st.Phase, j.st.Running, j.st.Boot = PhaseFinish, true, BootID()
 	j.lines = strings.Split(prev.Output, "\n")
-	j.save()
-	if err := waitForDrive(j.st.UUID); err != nil {
-		return j.end(PhaseError, err.Error()+"; nothing was moved")
-	}
-	marker := ReadMarker()
-	moved, failed := 0, 0
 	for i := range j.st.People {
-		if j.st.People[i].State != Copied {
+		p := &j.st.People[i]
+		if p.State != Copied {
 			continue
 		}
+		p.Done, p.Rate, p.Files, p.FilesTotal = 0, "", 0, 0
+		home := filepath.Join(HomeRoot, p.Unix)
+		switch {
+		case !accountRE.MatchString(p.Unix):
+			p.State, p.Error = Failed, "not an account's name"
+		case Mounted(home):
+			p.State, p.Error = Failed, "something is mounted on their home folder; they keep using it"
+		default:
+			if _, err := run(time.Minute, "mount", "-t", "tmpfs", "-o", "ro,nosuid,nodev,noexec,size=64k,mode=0555", HoldSource, home); err != nil {
+				p.State, p.Error = Failed, "their home folder couldn't be held: "+err.Error()+"; they keep using it"
+				continue
+			}
+			p.State = Held
+		}
+	}
+	j.lines = append(j.lines, "The restart: the home folders that are moving are held until each one's part ends")
+	j.save()
+	return j.st
+}
+
+// userUnits are the units that run as unix, which start again once their home folder is back.
+func restartUserUnits(unix string) {
+	units := []string{"tinyguy-term@" + unix + ".service"}
+	if r, err := Cmd([]string{"id", "-u", unix}, 10*time.Second); err == nil && r.Code == 0 {
+		if uid := strings.TrimSpace(r.Stdout); uid != "" {
+			units = append(units, "user@"+uid+".service")
+		}
+	}
+	_, _ = Cmd(append([]string{"systemctl", "try-restart", "--no-block"}, units...), time.Minute)
+}
+
+// Finish is the restart's second part (as root, with the machine up). For each person
+// held: synchronize the copy with the original, compare, and when the two are the same,
+// put the drive's copy in place. The original stays under it, unless the move was started
+// with its originals to be deleted.
+func Finish() Move {
+	prev := ReadMove()
+	if prev.Phase == PhaseReady { // a move made ready by a release that had one unit: this is that unit
+		prev = Hold()
+	}
+	if prev.Phase != PhaseFinish || prev.Boot != BootID() {
+		return prev
+	}
+	removeUnit(FinishUnit)
+	j := &job{st: prev}
+	j.lines = strings.Split(prev.Output, "\n")
+	lift := func(i int, why string) { // the hold comes off and the person is back on their original
 		unix := j.st.People[i].Unix
-		if err := switchHome(j, unix, &marker, j.st.Delete); err != nil {
-			j.person(i, Failed, err.Error()+"; they keep using their home folder on the internal disk")
-			failed++
+		if heldHome(unix) {
+			_, _ = run(time.Minute, "umount", filepath.Join(HomeRoot, unix))
+		}
+		restartUserUnits(unix)
+		j.person(i, Failed, why+"; they keep using their home folder on the internal disk")
+	}
+	held := []int{}
+	for i := range j.st.People {
+		if j.st.People[i].State == Held {
+			held = append(held, i)
+		}
+	}
+	fail := func(why string) Move {
+		for _, i := range held {
+			lift(i, why)
+		}
+		return j.end(PhaseError, why+"; nothing was moved")
+	}
+	if err := waitForDrive(j.st.UUID); err != nil {
+		return fail(err.Error())
+	}
+	// HomeRoot again, without the mounts in it: the originals, which the holds cover
+	if err := os.MkdirAll(UnderDir, 0o700); err != nil {
+		return fail(err.Error())
+	}
+	if _, err := run(time.Minute, "mount", "--bind", HomeRoot, UnderDir); err != nil {
+		return fail(err.Error())
+	}
+	defer func() {
+		_, _ = run(time.Minute, "umount", UnderDir)
+		_ = os.Remove(UnderDir)
+	}()
+	marker := ReadMarker()
+	moved := 0
+	for _, i := range held {
+		if err := switchHome(j, i, &marker, j.st.Delete); err != nil {
+			lift(i, err.Error())
 			continue
 		}
+		restartUserUnits(j.st.People[i].Unix)
 		j.person(i, Moved, "")
 		moved++
 	}
-	if moved == 0 && failed > 0 {
+	if moved == 0 && len(held) > 0 {
 		return j.end(PhaseError, "nobody's home folder was moved")
 	}
 	return j.end(PhaseDone, "")
+}
+
+// Release is what runs when the finishing unit stops, however it stopped (as root). After
+// a finish that ended, there is nothing to do. After one that was cut off: a person the
+// record has on the drive gets the drive's copy, anyone else their original, and the move
+// says so.
+func Release() Move {
+	m := ReadMove()
+	if m.Phase != PhaseFinish {
+		return m
+	}
+	removeFinishUnit()
+	marker := ReadMarker()
+	const why = "the move was cut off before their part ended"
+	for i := range m.People {
+		p := &m.People[i]
+		home, dst := filepath.Join(HomeRoot, p.Unix), filepath.Join(MountPoint, p.Unix)
+		if !accountRE.MatchString(p.Unix) || p.State == Moved || p.State == Failed {
+			continue
+		}
+		if heldHome(p.Unix) {
+			_, _ = run(time.Minute, "umount", home)
+		}
+		if _, on := marker.People[p.Unix]; on {
+			if !Mounted(home) {
+				_, _ = run(time.Minute, "mount", "--bind", dst, home)
+			}
+			p.State = Moved
+		} else {
+			p.State, p.Error = Failed, why+"; they keep using their home folder on the internal disk"
+		}
+		restartUserUnits(p.Unix)
+	}
+	_, _ = Cmd([]string{"umount", UnderDir}, time.Minute)
+	m.Phase, m.Running, m.Finished, m.Error = PhaseError, false, Now().Unix(), "the restart's part was cut off before it ended"
+	_ = writeJSON(StatePath, m)
+	return m
 }
 
 // waitForDrive waits until the home drive is mounted at MountPoint, mounting it (its
@@ -630,28 +836,33 @@ func waitForDrive(uuid string) error {
 	return nil
 }
 
-// switchHome finishes one person: the last copy, the comparison, the bind mount's
-// /etc/fstab line, the original deleted when del says so, and the drive's copy mounted
-// over the folder.
-func switchHome(j *job, unix string, marker *Marker, del bool) error {
+// switchHome finishes person i, whose home folder is held: the synchronizing copy, the
+// comparison, the bind mount's /etc/fstab line, the original deleted when del says so, and
+// the drive's copy mounted in the hold's place. The original is read (and deleted) through
+// UnderDir.
+func switchHome(j *job, i int, marker *Marker, del bool) error {
+	unix := j.st.People[i].Unix
 	if !accountRE.MatchString(unix) {
 		return errors.New("not an account's name")
 	}
-	home, dst := filepath.Join(HomeRoot, unix), filepath.Join(MountPoint, unix)
-	if Mounted(home) {
-		return errors.New("something is mounted on their home folder")
+	home, src, dst := filepath.Join(HomeRoot, unix), filepath.Join(UnderDir, unix), filepath.Join(MountPoint, unix)
+	if !heldHome(unix) {
+		return errors.New("their home folder isn't held any more")
 	}
-	if same, err := sameDevice(home, dst); err != nil || same {
+	if same, err := sameDevice(src, dst); err != nil || same {
 		return errors.New("the copy isn't on another drive than the original")
 	}
-	j.say("Copying what changed in " + home)
-	if code, err := Stream(syncArgs(home, dst), j.say); err != nil || code != 0 {
-		return fmt.Errorf("the last copy failed (rsync exit status %d)", code)
+	j.person(i, Syncing, "")
+	j.say("Synchronizing " + home + ": what changed during the copy and after it goes onto the drive")
+	if code, err := Stream(syncArgs(src, dst, "--info=progress2"), func(line string) { j.copyLine(i, line) }); err != nil || code != 0 {
+		return fmt.Errorf("the synchronizing copy failed (rsync exit status %d)", code)
 	}
 	// the same again, changing nothing and listing what it would change: nothing, when the
 	// copy is the same as the original
+	j.person(i, Comparing, "")
+	j.say("Comparing " + home + " with the drive's copy")
 	differ := 0
-	code, err := Stream(syncArgs(home, dst, "--dry-run", "--itemize-changes"), func(line string) {
+	code, err := Stream(syncArgs(src, dst, "--dry-run", "--itemize-changes"), func(line string) {
 		if strings.TrimSpace(line) != "" {
 			differ++
 			if differ <= 5 {
@@ -678,9 +889,9 @@ func switchHome(j *job, unix string, marker *Marker, del bool) error {
 	}
 	kept := "; the original is kept under it on the internal disk"
 	if del {
-		// nothing is mounted on it yet: the folder is the original itself
-		j.say("Deleting the original " + home)
-		if err := emptyOriginal(home); err != nil {
+		j.person(i, Deleting, "")
+		j.say("Deleting the original " + home + " from the internal disk")
+		if err := emptyOriginal(src); err != nil {
 			j.say("some of the original couldn't be deleted (it stays under the drive's copy): " + err.Error())
 		} else {
 			marker.setOriginal(unix, false)
@@ -688,8 +899,11 @@ func switchHome(j *job, unix string, marker *Marker, del bool) error {
 			kept = "; the original is deleted"
 		}
 	}
+	if _, err := run(time.Minute, "umount", home); err != nil {
+		return fmt.Errorf("the copy is on the drive, but the hold didn't come off (a restart puts the copy in place): %w", err)
+	}
 	if _, err := run(time.Minute, "mount", "--bind", dst, home); err != nil {
-		return fmt.Errorf("the copy is on the drive, but it didn't mount: %w", err)
+		return fmt.Errorf("the copy is on the drive, but it didn't mount (a restart mounts it): %w", err)
 	}
 	j.say(home + " is on the home drive" + kept)
 	return nil

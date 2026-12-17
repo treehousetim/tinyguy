@@ -18,7 +18,7 @@ func init() {
 var Geteuid = os.Geteuid
 
 // Main is `tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] [--delete-originals] --people A,B |
-// finish | delete-original --people A,B`.
+// hold | finish | release | delete-original --people A,B`.
 func Main(args []string, stdout, stderr io.Writer) int {
 	const prog = "tinyguy-usbdrive"
 	fs := cli.NewFlags("usbdrive", stderr)
@@ -32,10 +32,10 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if len(pos) != 1 {
-		fmt.Fprintf(stderr, "usage: %s {list,status,run,finish,delete-original}\n", prog)
+		fmt.Fprintf(stderr, "usage: %s {list,status,run,hold,finish,release,delete-original}\n", prog)
 		return 2
 	}
-	if !cli.Choice(stderr, prog, "what", pos[0], "list", "status", "run", "finish", "delete-original") {
+	if !cli.Choice(stderr, prog, "what", pos[0], "list", "status", "run", "hold", "finish", "release", "delete-original") {
 		return 2
 	}
 	show := func(v any) int {
@@ -72,9 +72,15 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	var st Move
-	if pos[0] == "finish" {
+	switch pos[0] {
+	case "hold":
+		st = Hold()
+	case "finish":
 		st = Finish()
-	} else {
+	case "release":
+		Release()
+		return 0
+	default:
 		if *device == "" {
 			fmt.Fprintln(stderr, "run needs --device")
 			return 2

@@ -243,6 +243,26 @@
       `(free plus file cache, which Linux releases when a program needs the memory). ` +
       (d.mem.swap_total ? `Swap ${bytes(d.mem.swap_used)} of ${bytes(d.mem.swap_total)}.` : "No swap.");
 
+    // Every mounted disk: how full it is. The ring above is the internal disk alone.
+    const disks = $("#disks");
+    if (disks) {
+      disks.replaceChildren();
+      for (const k of d.disks || []) {
+        const full = k.total ? (100 * k.used) / k.total : 0;
+        const r = document.createElement("div"); r.className = "disk-row";
+        const head = document.createElement("div"); head.className = "disk-head";
+        const lab = document.createElement("span"); lab.textContent = k.name;
+        const val = document.createElement("span"); val.className = "num"; val.textContent = pct(full);
+        head.append(lab, val);
+        const track = document.createElement("div"); track.className = "track";
+        track.setAttribute("role", "img"); track.setAttribute("aria-label", `${k.name}: ${bytes(k.used)} used of ${bytes(k.total)}`);
+        const fill = document.createElement("div"); fill.className = `fill ${full >= 90 ? "crit" : full >= 75 ? "warn" : ""}`; fill.style.width = `${Math.min(full, 100)}%`;
+        track.append(fill);
+        const sub = document.createElement("div"); sub.className = "dim"; sub.textContent = `${bytes(k.used)} used of ${bytes(k.total)} · ${bytes(k.free)} free`;
+        r.append(head, track, sub); disks.append(r);
+      }
+    }
+
     lineChart($("#c-disk"), { series: [
       { name: "read", values: h.read, color: C.rx, area: true },
       { name: "write", values: h.write, color: C.tx },

@@ -692,8 +692,10 @@ func (s *Sampler) frame(info *pyjson.Ordered, full bool) (data *pyjson.Ordered, 
 	data.Set("mem", pyjson.NewOrdered("total", total, "used", max(total-avail, 0), "cache", max(min(cache, avail), 0),
 		"free", m["MemFree"], "swap_total", m["SwapTotal"], "swap_used", m["SwapTotal"]-m["SwapFree"]))
 	data.Set("disk", pyjson.NewOrdered("total", du.Total, "used", du.Used, "free", du.Free))
-	data.Set("usb", usbdrive.PluggedIn())    // the USB drives plugged in (admins: Settings → Machine)
-	data.Set("home_drive", usbdrive.Check()) // the home drive, and whose home folder isn't mounted from it
+	data.Set("disks", Disks())                 // every mounted disk, with how full it is
+	data.Set("home_moving", usbdrive.Moving()) // whose home folder a restart is putting on the home drive right now
+	data.Set("usb", usbdrive.PluggedIn())      // the USB drives plugged in (admins: Settings → Machine)
+	data.Set("home_drive", usbdrive.Check())   // the home drive, and whose home folder isn't mounted from it
 	if info != nil {
 		data.Set("info", info)
 	}

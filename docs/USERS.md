@@ -439,13 +439,24 @@ a few seconds after one is plugged in. The System panel says so too, with a link
 
 A move has two parts:
 
-1. **Copying** starts right away and runs while people work.
-2. **A restart finishes it.** Before anything else starts, each copy is brought up to date
-   and compared with the original. For each one that is the same, the drive's copy is
-   mounted over `/home/<account>`, so every path stays the same. A copy that differs, or a
-   drive that isn't there at the restart, leaves that person on the internal disk. The
-   dashboard is away during this part. **Cancel the move** before the restart gives it up;
-   nothing is moved.
+1. **Copying** starts right away and runs while people work. The page shows the step under
+   way and, for the person being copied, how much has been copied and how fast.
+2. **A restart finishes it.** The machine comes back up as usual, and everyone who isn't
+   being moved can work. For each person being moved:
+   - Their home folder is **held** from the moment the machine starts: an empty, read-only
+     folder is in its place, so they can't reach it and nothing in it changes.
+   - The machine **synchronizes** their copy with the original. Files added, changed or
+     deleted during the copy, or after it and before the restart, are added, changed or
+     deleted on the drive.
+   - It **compares** the copy with the original.
+   - A copy that is the same is mounted over `/home/<account>`, so every path stays the
+     same, and their terminals and sites start again.
+   - A copy that differs, or a drive that isn't there at the restart, gives that person
+     their home folder back on the internal disk.
+
+   The page shows the progress: who is waiting, how many files have been checked, and what
+   is being done. The dashboard tells everyone who is waiting. **Cancel the move** before
+   the restart gives it up; nothing is moved.
 
 Each person's original home folder stays on the internal disk, hidden under the drive's
 copy, as it was at the move, and keeps using space there. To free that space:

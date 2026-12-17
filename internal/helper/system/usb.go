@@ -121,6 +121,10 @@ func opUSBList(h *helper.Helper, req helper.Request) (any, error) {
 			mv.Error = "the copy stopped before it finished"
 		}
 	}
+	if usbdrive.Stale(mv) {
+		mv.Running, mv.Phase = false, usbdrive.PhaseError
+		mv.Error = "the restart's part was cut off before it ended; whoever it didn't reach keeps their home folder on the internal disk"
+	}
 	free := int64(0)
 	health := usbdrive.Check()
 	if health.Mounted {

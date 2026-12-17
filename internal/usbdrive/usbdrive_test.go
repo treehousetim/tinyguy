@@ -40,7 +40,10 @@ func setup(t *testing.T) *fx {
 	UnderDir = filepath.Join(f.root, "under")
 	t.Cleanup(func() { UnderDir = oldUnder })
 	oc, om, os_, ou, osl, of, osd, on := Cmd, Mounted, Stream, UnitActive, Sleep, FreeBytes, sameDevice, Now
+	ob := BootID
+	BootID = func() string { return "boot-1" }
 	t.Cleanup(func() {
+		BootID = ob
 		MountPoint, HomeRoot, PeekDir, SysBlock, MarkerPath = old[0].(string), old[1].(string), old[2].(string), old[3].(string), old[4].(string)
 		StatePath, FstabPath, UnitDir, MountsFile = old[5].(string), old[6].(string), old[7].(string), old[8].(string)
 		Cmd, Mounted, Stream, UnitActive, Sleep, FreeBytes, sameDevice, Now = oc, om, os_, ou, osl, of, osd, on
@@ -73,7 +76,31 @@ func setup(t *testing.T) *fx {
 		case "findmnt":
 			return CmdResult{Stdout: homeUUID + "\n"}, nil
 		case "mount":
-			f.mounted[args[len(args)-1]] = true
+			at := args[len(args)-1]
+			f.mounted[at] = true
+			switch {
+			case at == UnderDir: // /home a second time: the same folders
+				os.RemoveAll(at)
+				os.Symlink(args[len(args)-2], at)
+			case len(args) > 2:
+				b, _ := os.ReadFile(MountsFile)
+				os.WriteFile(MountsFile, append(b, []byte(args[len(args)-2]+" "+at+" x x 0 0\n")...), 0o644)
+			}
+		case "umount":
+			at := args[len(args)-1]
+			delete(f.mounted, at)
+			if at == UnderDir {
+				os.Remove(at)
+			}
+			b, _ := os.ReadFile(MountsFile)
+			ls := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+			for i := len(ls) - 1; i >= 0; i-- {
+				if x := strings.Fields(ls[i]); len(x) > 1 && x[1] == at {
+					ls = append(ls[:i], ls[i+1:]...)
+					break
+				}
+			}
+			os.WriteFile(MountsFile, []byte(strings.Join(ls, "\n")+"\n"), 0o644)
 		case "nice": // du
 			return CmdResult{Stdout: "5000\t" + args[len(args)-1] + "\n"}, nil
 		}
@@ -226,13 +253,23 @@ func TestRunSetsTheDriveUpAndCopies(t *testing.T) {
 	if read(t, filepath.Join(HomeRoot, "sam", "notes.txt")) != "hello" {
 		t.Fatal("the copy changed the original")
 	}
-	unit := read(t, filepath.Join(UnitDir, FinishUnit))
-	for _, want := range []string{"Before=local-fs.target", "usbdrive finish", "DefaultDependencies=no"} {
+	// the hold goes on before anything uses /home; the finish runs with the machine up
+	unit := read(t, filepath.Join(UnitDir, HoldUnit))
+	for _, want := range []string{"Before=local-fs.target", "usbdrive hold", "DefaultDependencies=no"} {
 		if !strings.Contains(unit, want) {
 			t.Fatalf("%q isn't in the unit", want)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(UnitDir, "local-fs.target.wants", FinishUnit)); err != nil {
+	unit = read(t, filepath.Join(UnitDir, FinishUnit))
+	for _, want := range []string{"After=local-fs.target " + HoldUnit, "Type=exec", "usbdrive finish", "ExecStopPost=", "usbdrive release"} {
+		if !strings.Contains(unit, want) || strings.Contains(unit, "DefaultDependencies=no") {
+			t.Fatalf("%q isn't in the unit", want)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(UnitDir, "multi-user.target.wants", FinishUnit)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(UnitDir, "local-fs.target.wants", HoldUnit)); err != nil {
 		t.Fatal(err)
 	}
 	if !Busy() {
@@ -269,6 +306,12 @@ func TestRunRefusesWhatItMustNotErase(t *testing.T) {
 	}
 }
 
+// restart is the restart's two parts, one after the other.
+func restart() Move {
+	Hold()
+	return Finish()
+}
+
 func ready(t *testing.T, f *fx, people ...string) {
 	st := Move{Phase: PhaseReady, UUID: homeUUID, Device: "sdc", People: []PersonMove{}}
 	for _, p := range people {
@@ -294,7 +337,7 @@ func TestFinishSwitchesThePeopleWhoseCopyIsTheSame(t *testing.T) {
 		}
 		return 0, nil
 	}
-	st := Finish()
+	st := restart()
 	if st.Phase != PhaseDone || st.Running {
 		t.Fatalf("%+v", st)
 	}
@@ -329,7 +372,7 @@ func TestFinishSwitchesThePeopleWhoseCopyIsTheSame(t *testing.T) {
 	}
 	// nothing is waiting any more: a second run changes nothing
 	n := len(f.streams)
-	Finish()
+	restart()
 	if len(f.streams) != n {
 		t.Fatal("it ran again")
 	}
@@ -343,27 +386,27 @@ func TestFinishSwitchesNobodyWithoutTheDriveOrAGoodCopy(t *testing.T) {
 	f.answer = func(args []string) (CmdResult, bool) {
 		return CmdResult{Code: 32, Stderr: "can't find UUID"}, args[0] == "mount"
 	}
-	if st := Finish(); st.Phase != PhaseError || !strings.Contains(st.Error, "wasn't there at the restart; nothing was moved") {
+	if st := restart(); st.Phase != PhaseError || !strings.Contains(st.Error, "wasn't there at the restart; nothing was moved") {
 		t.Fatalf("%+v", st)
 	}
 	// another drive is mounted there
 	ready(t, f, "sam")
 	f.answer = func(args []string) (CmdResult, bool) { return CmdResult{Stdout: "other-uuid\n"}, args[0] == "findmnt" }
-	if st := Finish(); st.Phase != PhaseError || !strings.Contains(st.Error, "another drive") {
+	if st := restart(); st.Phase != PhaseError || !strings.Contains(st.Error, "another drive") {
 		t.Fatalf("%+v", st)
 	}
 	// the last copy fails
 	ready(t, f, "sam")
 	f.answer = nil
 	f.stream = func([]string, func(string)) (int, error) { return 23, nil }
-	if st := Finish(); st.Phase != PhaseError || st.People[0].State != Failed {
+	if st := restart(); st.Phase != PhaseError || st.People[0].State != Failed {
 		t.Fatalf("%+v", st)
 	}
 	// the copy isn't on another file system than the original
 	ready(t, f, "sam")
 	f.stream = nil
 	sameDevice = func(a, b string) (bool, error) { return true, nil }
-	if st := Finish(); st.Phase != PhaseError || !strings.Contains(st.People[0].Error, "isn't on another drive") {
+	if st := restart(); st.Phase != PhaseError || !strings.Contains(st.People[0].Error, "isn't on another drive") {
 		t.Fatalf("%+v", st)
 	}
 	if read(t, filepath.Join(sam, "notes.txt")) != "hello" || strings.Contains(read(t, FstabPath), sam) || len(ReadMarker().People) != 0 {
@@ -383,7 +426,7 @@ func TestCancelGivesUpAMoveThatWaits(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(UnitDir, FinishUnit)); !os.IsNotExist(err) {
 		t.Fatal("the unit is still there")
 	}
-	if st := Finish(); st.Phase != PhaseError || len(f.streams) != 0 {
+	if st := restart(); st.Phase != PhaseError || len(f.streams) != 0 {
 		t.Fatalf("%+v", st)
 	}
 	if Busy() {
@@ -428,7 +471,7 @@ func TestFinishDeletesTheOriginalsWhenTheMoveSaysSo(t *testing.T) {
 		}
 		return CmdResult{}, false
 	}
-	if st := Finish(); st.Phase != PhaseDone || st.People[0].State != Moved || st.People[1].State != Failed {
+	if st := restart(); st.Phase != PhaseDone || st.People[0].State != Moved || st.People[1].State != Failed {
 		t.Fatalf("%+v", st)
 	}
 	sam, pat := filepath.Join(HomeRoot, "sam"), filepath.Join(HomeRoot, "pat")
@@ -439,7 +482,7 @@ func TestFinishDeletesTheOriginalsWhenTheMoveSaysSo(t *testing.T) {
 		t.Fatal("the folder itself stays, for the mount")
 	}
 	// compared first, then deleted and made unwritable, then mounted
-	if fmt.Sprint(order[:2]) != "[compared emptied:0]" || !f.ran("chattr +i "+sam) || !f.ran("mount --bind "+filepath.Join(MountPoint, "sam")+" "+sam) {
+	if fmt.Sprint(order[:2]) != "[compared emptied:0]" || !f.ran("chattr +i "+filepath.Join(UnderDir, "sam")) || !f.ran("mount --bind "+filepath.Join(MountPoint, "sam")+" "+sam) {
 		t.Fatal(order, f.cmds)
 	}
 	if m := ReadMarker(); m.People["sam"] == 0 || m.HasOriginal("sam") {

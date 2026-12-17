@@ -24,19 +24,23 @@
 //	tinyguy usbdrive run     while the machine works: set the drive up when it isn't the
 //	                         home drive yet (this erases it), then copy each picked
 //	                         person's home folder to it (rsync)
-//	tinyguy usbdrive finish  at the next restart, before anything uses /home: copy what
-//	                         changed since, compare the two, and for each person whose copy
-//	                         is the same: mount it over their home folder (and, when asked,
-//	                         delete the original first)
+//	tinyguy usbdrive hold    at the next restart, before anything uses /home: an empty,
+//	                         read-only file system over each picked person's home folder,
+//	                         so nothing reaches the original from then on
+//	tinyguy usbdrive finish  with the machine up: synchronize each copy with its original,
+//	                         compare the two, and for each person whose copy is the same:
+//	                         mount it in the hold's place (and, when asked, delete the
+//	                         original first). The page shows its progress
 //
-// The second part is a unit of its own (tinyguy-home-finish.service, wanted by
-// local-fs.target), written by the first and removed by the second. An original is deleted
-// only when the admin asked, and never before its copy has been compared with it.
+// The restart's part is two units (tinyguy-home-hold.service, wanted by local-fs.target, and
+// tinyguy-home-finish.service, wanted by multi-user.target), written by the first part and
+// each removed when it runs. An original is deleted only when the admin asked, and never
+// before its copy has been compared with it.
 //
 // State: /var/lib/tinyguy/home-move.json (the move running or the last one), and
 // /etc/tinyguy/home-drive.json (the home drive and who is on it).
 //
-//	tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] [--delete-originals] --people A,B | finish
+//	tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] [--delete-originals] --people A,B | hold | finish | release
 package usbdrive
 
 import (

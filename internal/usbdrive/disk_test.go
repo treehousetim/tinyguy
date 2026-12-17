@@ -270,3 +270,96 @@ func TestTheCopySaysHowMuchItHasCopied(t *testing.T) {
 		t.Fatalf("progress lines stay out of the output: %q", st.Output)
 	}
 }
+
+func TestTheRestartHoldsThenFinishesWithTheMachineUp(t *testing.T) {
+	f := setup(t)
+	ready(t, f, "sam")
+	sam := filepath.Join(HomeRoot, "sam")
+	st := Hold()
+	// held: an empty read-only file system over the home folder, and the move says whose
+	if st.Phase != PhaseFinish || st.Boot != "boot-1" || st.People[0].State != Held || !heldHome("sam") || !Busy() {
+		t.Fatalf("%+v", st)
+	}
+	if !f.ran("mount -t tmpfs -o ro,nosuid,nodev,noexec,size=64k,mode=0555 " + HoldSource + " " + sam) {
+		t.Fatal(f.cmds)
+	}
+	if _, err := os.Lstat(filepath.Join(UnitDir, HoldUnit)); !os.IsNotExist(err) {
+		t.Fatal("the hold's unit is still there")
+	}
+	if len(f.streams) != 0 {
+		t.Fatal("the hold copies nothing")
+	}
+	// the finish reads the original through the second mount of /home, and says how far it is
+	f.stream = func(args []string, line func(string)) (int, error) {
+		c := strings.Join(args, " ")
+		if !strings.Contains(c, filepath.Join(UnderDir, "sam")+"/ "+filepath.Join(MountPoint, "sam")+"/") {
+			t.Errorf("not from under the hold: %s", c)
+		}
+		if strings.Contains(c, "--info=progress2") {
+			line("     12,345,678   0%   10.00MB/s    0:00:01 (xfr#3, to-chk=1000/4000)")
+		}
+		return 0, nil
+	}
+	st = Finish()
+	p := st.People[0]
+	if st.Phase != PhaseDone || p.State != Moved || p.Files != 3000 || p.FilesTotal != 4000 || p.Done != 12345678 {
+		t.Fatalf("%+v", st)
+	}
+	if heldHome("sam") || !f.ran("umount "+sam) || !f.ran("mount --bind "+filepath.Join(MountPoint, "sam")+" "+sam) || !f.ran("systemctl try-restart --no-block tinyguy-term@sam.service") {
+		t.Fatal(f.cmds)
+	}
+	if f.mounted[UnderDir] {
+		t.Fatal("the second mount of /home is still there")
+	}
+}
+
+func TestARestartPartThatWasCutOffLeavesPeopleOnTheirOriginal(t *testing.T) {
+	f := setup(t)
+	ready(t, f, "sam", "pat")
+	Hold()
+	// pat's part got as far as the record; then the machine went down
+	m := ReadMarker()
+	m.People["pat"] = 5
+	WriteMarker(m)
+	st := Release()
+	if st.Phase != PhaseError || st.People[0].State != Failed || !strings.Contains(st.People[0].Error, "cut off") || st.People[1].State != Moved {
+		t.Fatalf("%+v", st)
+	}
+	if heldHome("sam") || heldHome("pat") || !f.ran("mount --bind "+filepath.Join(MountPoint, "pat")+" "+filepath.Join(HomeRoot, "pat")) {
+		t.Fatal(f.cmds)
+	}
+	// a finish that ended needs nothing
+	n := len(f.cmds)
+	if Release(); len(f.cmds) != n {
+		t.Fatal(f.cmds[n:])
+	}
+	// one from an earlier start of the machine isn't under way, and doesn't run
+	ready(t, f, "sam")
+	Hold()
+	BootID = func() string { return "boot-2" }
+	if Busy() || len(Finish().People) != 1 || f.ran("rsync") {
+		t.Fatal("a finish from before this start ran")
+	}
+}
+
+func TestRunUsesAFileSystemOverTheWholeDriveAsItIs(t *testing.T) {
+	f := setup(t)
+	// sdc: ext4 over the whole drive, not mounted, and no home drive recorded
+	f.lsblk = strings.Replace(lsblkOut, `"mountpoints":["/mnt/tinyguy-home"]`, `"mountpoints":[null]`, 1)
+	f.home("sam")
+	st := Run("a", "sdc", false, false, []string{"sam"})
+	if st.Phase != PhaseReady || f.ran("wipefs") || f.ran("mkfs") {
+		t.Fatalf("%+v %v", st, f.cmds)
+	}
+	if m := ReadMarker(); m.UUID != homeUUID || !m.Adopted {
+		t.Fatalf("%+v", m)
+	}
+}
+
+func TestFinishHoldsFirstWhenTheHoldDidNotRun(t *testing.T) {
+	f := setup(t)
+	ready(t, f, "sam")
+	if st := Finish(); st.Phase != PhaseDone || st.People[0].State != Moved || !f.ran("mount -t tmpfs") {
+		t.Fatalf("%+v %v", st, f.cmds)
+	}
+}

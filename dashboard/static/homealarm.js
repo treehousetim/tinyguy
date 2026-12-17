@@ -1,6 +1,7 @@
 // The dashboard's alarm for a home drive that was set up and isn't there (internal/usbdrive
 // Check, in /api/system as home_drive): a large banner above everything, for everyone, until
-// the drive is back and the machine has restarted. Asked at load and every minute.
+// the drive is back and the machine has restarted. While a restart is putting people's home
+// folders on the drive (home_moving), it says who waits. Asked at load and every minute.
 "use strict";
 (() => {
   const box = document.getElementById("home-alarm");
@@ -13,8 +14,10 @@
       const d = await fetch("/api/system", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null);
       const hd = d && d.home_drive;
       if (hd) {
-        const missing = hd.missing || [], bad = hd.drive && (!hd.mounted || missing.length > 0);
-        const key = JSON.stringify([bad, hd.mounted, missing]);
+        // a restart is putting these people's home folders on the drive right now: not missing, moving
+        const moving = d.home_moving || [];
+        const missing = (hd.missing || []).filter((u) => !moving.includes(u)), bad = hd.drive && (!hd.mounted || missing.length > 0);
+        const key = JSON.stringify([bad, hd.mounted, missing, moving]);
         if (key !== shown) {
           shown = key;
           box.replaceChildren();
@@ -35,11 +38,25 @@
               box.append(q);
             }
           }
-          box.hidden = !bad;
+          if (!bad && moving.length) {
+            const h = document.createElement("h2"), p = document.createElement("p");
+            h.textContent = "Home folders are moving to the home drive";
+            p.textContent = `${list(moving)} can't reach ${moving.length > 1 ? "their home folders" : "their home folder"} until the move ends: no projects, terminals or sites for ${moving.length > 1 ? "them" : "that account"}. Everyone else can work. Keep the drive plugged in.`;
+            box.append(h, p);
+            if (typeof me !== "undefined" && me && me.role === "admin") {
+              const a = document.createElement("a"), q = document.createElement("p");
+              a.href = "/settings?tab=machine#usb";
+              a.textContent = "Progress: USB drives in Settings";
+              q.append(a);
+              box.append(q);
+            }
+          }
+          box.classList.toggle("moving", !bad && moving.length > 0);
+          box.hidden = !bad && !moving.length;
         }
       }
     }
-    timer = setTimeout(check, 60000);
+    timer = setTimeout(check, box.classList.contains("moving") ? 10000 : 60000);
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
   check();
