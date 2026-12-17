@@ -36,7 +36,7 @@ func SigninShell(a *Agent) string {
 		fmt.Sprintf(`printf '  %s is being installed for you. Sign-in starts when it is ready.\n'; `, a.Label) +
 		fmt.Sprintf("for i in $(seq 180); do sleep 5; command -v %s >/dev/null && break; done; fi; ", prog) +
 		a.Signin + "; " +
-		`printf '\n  When you are signed in, close this tab (or type exit).\n\n'; exec bash -l`
+		`printf '\n  When you are signed in, close this tab (or type exit).\n\n'; cd; exec bash -l`
 }
 
 // LoadConfig loads the machine's config for the command (tests replace it).

@@ -1051,6 +1051,12 @@ td[data-label]::before { content: none; }
   html.tg-kbd .compose { padding-bottom: 4px; }
   .compose { padding-bottom: 6px; }
   html:not(.tg-kbd):not(.tg-keys-pinned) .compose { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  /* the keyboard closed and the key bar kept: the key bar above the compose row */
+  html.tg-keys-pinned:not(.tg-kbd) .terminals > .keys { grid-row: 4; padding-bottom: 4px; }
+  html.tg-keys-pinned:not(.tg-kbd) .terminals > .compose { grid-row: 5; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  /* Safari on iOS 26 floats its toolbar over the bottom of the page (termbar.js: tg-ios-bar):
+     the last row stays clear of it, or its buttons are behind the toolbar */
+  html.tg-ios-bar.tg-term-full:not(.tg-kbd) .terminals > .compose { padding-bottom: 92px; }
   .watch-bar { left: 6px; right: 6px; top: 6px; flex-wrap: wrap; }
   .mirror-notice { bottom: calc(16px + env(safe-area-inset-bottom)); }
 

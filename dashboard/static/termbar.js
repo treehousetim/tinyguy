@@ -47,6 +47,14 @@ function termKeyData(key, { ctrl = false, appCursor = false } = {}) {
   const pin = document.getElementById("keys-pin");
   let ctrl = false, termFocus = false, composeFocus = false;
 
+  // Safari on an iPhone, iOS 26 and later (not another browser, not a page on the Home
+  // Screen): its toolbar floats over the bottom of the page, and no measure the page can read
+  // says how much it covers. style.css keeps the last row of a full-screen terminal clear of it.
+  const ua = navigator.userAgent, safari = /Version\/(\d+)/.exec(ua);
+  if (/iPhone|iPod/.test(ua) && safari && +safari[1] >= 26 && !/CriOS|FxiOS|EdgiOS/.test(ua) && !navigator.standalone) {
+    root.classList.add("tg-ios-bar");
+  }
+
   function setCtrl(on) {
     ctrl = on;
     ctrlBtn.setAttribute("aria-pressed", String(on));

@@ -94,7 +94,7 @@ func init() {
 		}
 		return UTrust(home, wanted, agents), nil
 	})
-	cli.Register(cli.Command{Name: "foldertrust", Help: "mine [<copy or group>...] (as the person)", Run: Main})
+	cli.Register(cli.Command{Name: "foldertrust", Help: "mine [<copy or group>...] | signin (as the person)", Run: Main})
 }
 
 // Qualifies reports whether the copy p is one whose folder trust Tiny Guy records.
@@ -703,7 +703,30 @@ func Mine(c *config.Config, lst lists.PersonalList, names []string) (Result, err
 	return UTrust(home, Folders(c, lst, names), agents), nil
 }
 
-// Main is `tinyguy foldertrust mine [<copy or group>...]`.
+// SigninRel is the folder (under ~) a sign-in window starts in.
+const SigninRel = ".config/tinyguy/signin"
+
+// Signin makes the folder a coding agent's sign-in window starts in, records it as trusted
+// for agents, and returns its path. In the home folder itself an agent asks "Do you trust
+// the files in this folder?" before every sign-in (its answer there lasts one session), and
+// answering takes an arrow key, which a phone's keyboard doesn't have. The folder is empty:
+// there is nothing in it to trust or not.
+func Signin(home string, agents []string) (string, error) {
+	dir := filepath.Join(home, SigninRel)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	dir = realpath(dir)
+	for _, a := range agents {
+		if fn, ok := writers[a]; ok {
+			_, _, _ = fn(home, []string{dir}) // a file left as it is: the agent asks, as it did
+		}
+	}
+	return dir, nil
+}
+
+// Main is `tinyguy foldertrust mine [<copy or group>...] | signin` (signin: the sign-in
+// window's folder, made and trusted; its path on standard output).
 func Main(args []string, stdout, stderr io.Writer) int {
 	fs := cli.NewFlags("foldertrust", stderr)
 	pos, err := cli.Parse(fs, args)
@@ -711,12 +734,28 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if len(pos) == 0 {
-		fmt.Fprintln(stderr, "usage: tinyguy-foldertrust [-h] {mine} [names ...]")
+		fmt.Fprintln(stderr, "usage: tinyguy-foldertrust [-h] {mine,signin} [names ...]")
 		fmt.Fprintln(stderr, "tinyguy-foldertrust: error: the following arguments are required: what")
 		return 2
 	}
-	if !cli.Choice(stderr, "tinyguy-foldertrust", "what", pos[0], "mine") {
+	if !cli.Choice(stderr, "tinyguy-foldertrust", "what", pos[0], "mine", "signin") {
 		return 2
+	}
+	if pos[0] == "signin" {
+		c, err := config.Load()
+		var home, dir string
+		if err == nil {
+			home, err = HomeDir()
+		}
+		if err == nil {
+			dir, err = Signin(home, AgentsOn(c))
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "folder trust: %s\n", err)
+			return 2
+		}
+		fmt.Fprintln(stdout, dir)
+		return 0
 	}
 	var names []string
 	if len(pos) > 1 {

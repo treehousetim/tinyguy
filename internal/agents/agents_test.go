@@ -214,7 +214,7 @@ func TestSigninShellIsFixedText(t *testing.T) {
 	want := `export PATH="$HOME/.grok/bin:$HOME/.local/bin:$PATH"; printf '\n  Signing in to Codex CLI. Open the link it prints and enter the code it shows.\n\n'; ` +
 		`if ! command -v codex >/dev/null; then printf '  Codex CLI is being installed for you. Sign-in starts when it is ready.\n'; ` +
 		`for i in $(seq 180); do sleep 5; command -v codex >/dev/null && break; done; fi; codex login --device-auth; ` +
-		`printf '\n  When you are signed in, close this tab (or type exit).\n\n'; exec bash -l`
+		`printf '\n  When you are signed in, close this tab (or type exit).\n\n'; cd; exec bash -l`
 	if got := SigninShell(Agents["codex"]); got != want {
 		t.Fatalf("%s\n%s", got, want)
 	}

@@ -44,8 +44,11 @@ if [[ $name == "~signin:"* ]]; then
   export TERM=xterm-256color
   tmux has-session -t "=home" 2>/dev/null || tmux new-session -d -s home -c "$HOME" bash -l
   w="signin-$agent"
+  # in an empty folder recorded as trusted: in ~ the agent first asks whether to trust the
+  # folder, and answering takes an arrow key
+  dir=$("$here/bin/tinyguy" foldertrust signin 2>/dev/null); [ -d "$dir" ] || dir=$HOME
   tmux list-windows -t "=home" -F '#{window_name}' | grep -qxF "$w" \
-    || tmux new-window -d -t "=home:" -n "$w" -c "$HOME" bash -lc "$cmd"
+    || tmux new-window -d -t "=home:" -n "$w" -c "$dir" bash -lc "$cmd"
   tmux select-window -t "=home:=$w"
   tg_tmux_settings
   exec tmux attach-session -t "=home"

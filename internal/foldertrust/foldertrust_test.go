@@ -436,3 +436,24 @@ func TestSummary(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestSigninMakesATrustedFolderForTheSigninWindow(t *testing.T) {
+	home := t.TempDir()
+	dir, err := Signin(home, []string{"claude", "nosuchagent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() || !strings.HasSuffix(dir, SigninRel) {
+		t.Fatal(dir, err)
+	}
+	b, err := os.ReadFile(filepath.Join(home, ClaudeFile))
+	if err != nil || !strings.Contains(string(b), dir) || !strings.Contains(string(b), "hasTrustDialogAccepted") {
+		t.Fatalf("Claude isn't told the folder is trusted: %s %v", b, err)
+	}
+	// again: the same folder, and nothing written twice
+	again, _ := Signin(home, []string{"claude"})
+	b2, _ := os.ReadFile(filepath.Join(home, ClaudeFile))
+	if again != dir || string(b2) != string(b) {
+		t.Fatal(again, string(b2))
+	}
+}

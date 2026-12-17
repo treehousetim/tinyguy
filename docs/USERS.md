@@ -195,7 +195,12 @@ Every agent runs as you, in the copy's folder, with the copy's environment (its 
 each needs). The profile menu (your initial, top right) → **Agents** shows each one as
 *signed in* or *not signed in*. **Sign in** opens a tab on the dashboard with that agent's
 sign-in command, in your home folder's terminal: follow the link it prints, and close the
-tab when it says you're signed in. Claude Code: type `/login` in Claude.
+tab when it says you're signed in. Claude Code: type `/login` in Claude. The sign-in starts
+in an empty folder Tiny Guy has recorded as trusted (`~/.config/tinyguy/signin`), so the agent
+doesn't first ask whether to trust your home folder.
+
+**On a phone.** The key button beside **Send** keeps the key bar (Esc, Tab, Ctrl, the arrows,
+Enter) shown with the keyboard closed, above the text box.
 
 **Antigravity CLI** (`agy`, Google's): its sign-in asks for a login method (choose Google
 OAuth), prints a link, and waits for the code the page shows after you sign in; paste it
