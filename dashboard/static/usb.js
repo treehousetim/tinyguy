@@ -106,10 +106,10 @@
     } else if (m.phase === "ready") {
       kids.push(el("h4", { text: "Copied: restart to finish" }),
         el("div", { class: "msg warn usb-steps" },
-          el("p", {}, el("b", { text: "Nobody has moved yet." }), " People can keep working. What they change before the restart is carried over."),
+          el("p", {}, el("b", { text: "Nobody has moved yet." }), " People can keep working. The restart synchronizes each copy with every change made during the copy and after it, up to the restart."),
           el("p", { text: "At the restart, before anything else starts:" }),
           el("ol", {},
-            el("li", { text: "The machine copies again what changed since the first copy." }),
+            el("li", { text: "The machine synchronizes each copy with the original: files added, changed or deleted during the copy, or after it and before the restart, are added, changed or deleted on the drive." }),
             el("li", { text: "It compares each copy with the original." }),
             el("li", { text: "A copy that is the same takes the place of that person's home folder. Every path stays the same." }),
             el("li", { text: m.delete
@@ -415,7 +415,7 @@
       picks.length ? el("div", { class: "usb-picks" }, ...picks) : el("p", { class: "muted", text: "Everyone with an account is on the drive already." }),
       el("ul", { class: "plain-list" },
         el("li", { text: "Copying starts right away and runs while people work." }),
-        el("li", { text: "Nobody moves until the machine restarts. At the restart it copies again what changed, compares each copy with the original, and a copy that is the same takes that person's home folder's place." }),
+        el("li", { text: "Nobody moves until the machine restarts. The restart synchronizes each copy with every change made during the copy or after it, then compares the copy with the original. A copy that is the same takes the place of that person's home folder." }),
         el("li", { text: "The machine can't be reached during that part: minutes for small home folders, an hour or more for one with millions of files." }),
         el("li", { text: "The original stays on the internal disk, hidden under the drive's copy and still using space there, unless you delete it: with the box below, or later from this page." }),
         el("li", { text: "With the drive unplugged, the people on it can't reach their home folder on it until it is back and the machine has restarted." })),
