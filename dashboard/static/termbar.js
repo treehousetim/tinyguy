@@ -205,14 +205,16 @@ function termKeyData(key, { ctrl = false, appCursor = false } = {}) {
   state();
 
   // The key bar with the keyboard closed too (the compose row's key button), remembered.
-  const PIN_KEY = "tinyguy.keysPinned";
+  // On to start with: a phone's keyboard has no arrows, Esc or Tab, and the key button alone
+  // didn't say that it shows them. (A name of its own, so "off" from before this isn't kept.)
+  const PIN_KEY = "tinyguy.keyBar";
   function setPinned(on) {
     root.classList.toggle("tg-keys-pinned", on);
     pin.setAttribute("aria-pressed", String(on));
     store.set(PIN_KEY, on);
   }
   pin.addEventListener("click", () => setPinned(!root.classList.contains("tg-keys-pinned")));
-  setPinned(!!store.get(PIN_KEY, false));
+  setPinned(!!store.get(PIN_KEY, true));
   fontLabels();
 
   // The full-screen terminal (a phone): a history entry, so the back gesture or button returns

@@ -6,6 +6,7 @@ function el(tag, attrs = {}, ...kids) {
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "text") n.textContent = v;
     else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "style") n.style.cssText = v;      // not the attribute: the page's Content-Security-Policy refuses inline style attributes
     else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
   }
   n.append(...kids.filter((k) => k != null));

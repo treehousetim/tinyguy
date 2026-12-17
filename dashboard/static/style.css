@@ -136,7 +136,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .compose textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .compose button { min-height: 44px; }
 #keys-pin { display: none; flex: 0 0 auto; }
-#keys-pin[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+#keys-pin[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }   /* filled: on (an outline alone is the focus ring's look) */
 @media (pointer: coarse) {
   .compose { display: flex; }
   #keys-pin { display: inline-grid; }

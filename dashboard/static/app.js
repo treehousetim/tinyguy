@@ -61,6 +61,7 @@ function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+    else if (k === "style") e.style.cssText = v;      // not the attribute: the page's Content-Security-Policy refuses inline style attributes
     else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);   // false / null: left off
   }
   for (const k of kids) if (k != null) e.append(k);
