@@ -105,10 +105,19 @@
         people, output);
     } else if (m.phase === "ready") {
       kids.push(el("h4", { text: "Copied: restart to finish" }),
-        el("div", { class: "msg warn" }, "The move finishes at the next restart, before anyone's work starts. Each copy is brought up to date and " +
-          "compared with the original. For each one that is the same, the drive's copy takes its place. " +
-          (m.delete ? "Then that original is deleted from the internal disk. " : "The original stays on the internal disk, under it. ") +
-          "The dashboard is away for that time: minutes for small home folders, longer for large ones. Keep the drive plugged in."),
+        el("div", { class: "msg warn usb-steps" },
+          el("p", {}, el("b", { text: "Nobody has moved yet." }), " People can keep working. What they change before the restart is carried over."),
+          el("p", { text: "At the restart, before anything else starts:" }),
+          el("ol", {},
+            el("li", { text: "The machine copies again what changed since the first copy." }),
+            el("li", { text: "It compares each copy with the original." }),
+            el("li", { text: "A copy that is the same takes the place of that person's home folder. Every path stays the same." }),
+            el("li", { text: m.delete
+              ? "Then that original is deleted from the internal disk. After that, the drive holds the only copy."
+              : "The original stays on the internal disk, hidden under the drive's copy. You can delete it later from this page." })),
+          el("p", { text: "A copy that differs changes nothing: that person stays on the internal disk, and their original is kept." }),
+          el("p", {}, el("b", { text: "The machine can't be reached during this:" }), " no dashboard and no terminals. Small home folders take minutes. One with millions of files can take an hour or more."),
+          el("p", {}, el("b", { text: "Keep the drive plugged in." }), " Without it at the restart, nobody moves.")),
         people,
         el("div", { class: "row" },
           typeof tgReboot !== "undefined" ? el("button", { type: "button", class: "primary", text: "Restart…", onclick: () => tgReboot.open() }) : null,
@@ -406,7 +415,8 @@
       picks.length ? el("div", { class: "usb-picks" }, ...picks) : el("p", { class: "muted", text: "Everyone with an account is on the drive already." }),
       el("ul", { class: "plain-list" },
         el("li", { text: "Copying starts right away and runs while people work." }),
-        el("li", { text: "A restart finishes it: each copy is compared with the original, and one that is the same takes its place." }),
+        el("li", { text: "Nobody moves until the machine restarts. At the restart it copies again what changed, compares each copy with the original, and a copy that is the same takes that person's home folder's place." }),
+        el("li", { text: "The machine can't be reached during that part: minutes for small home folders, an hour or more for one with millions of files." }),
         el("li", { text: "The original stays on the internal disk, hidden under the drive's copy and still using space there, unless you delete it: with the box below, or later from this page." }),
         el("li", { text: "With the drive unplugged, the people on it can't reach their home folder on it until it is back and the machine has restarted." })),
       picks.length ? el("label", { class: "check" }, del, el("span", { text: "Delete each original from the internal disk once its copy has been compared" })) : null,

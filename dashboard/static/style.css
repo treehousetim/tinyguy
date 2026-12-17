@@ -1512,6 +1512,9 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .usb-files td.num { text-align: right; white-space: nowrap; }
 .usb-files .usb-dir { font-weight: 600; }
 .usb-people li { margin: 2px 0; }
+.usb-steps { display: grid; gap: 6px; }
+.usb-steps p, .usb-steps ol { margin: 0; }
+.usb-steps ol { padding-left: 22px; display: grid; gap: 2px; }
 .usb-progress { display: grid; gap: 4px; margin: 4px 0 8px; }
 .usb-progress .usb-meter { height: 10px; }
 .usb-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: usb-spin 1s linear infinite; align-self: center; }
