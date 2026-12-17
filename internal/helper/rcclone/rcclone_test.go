@@ -283,3 +283,13 @@ func TestLinger(t *testing.T) {
 func TestCloneUnit(t *testing.T) {
 	eq(t, CloneUnit("bob", "x"), "tinyguy-clone-bob_x.service")
 }
+
+func TestUnitScriptKeepsTheShellsDollarsFromSystemd(t *testing.T) {
+	if got := UnitScript(`tf="$HOME/${repo/\//__}.token" $1`); got != `tf="$$HOME/$${repo/\//__}.token" $$1` {
+		t.Fatal(got)
+	}
+	// the clone job's script has the expansion systemd would take for its own
+	if !strings.Contains(CloneScript, `${repo/\//__}`) || strings.Contains(strings.ReplaceAll(UnitScript(CloneScript), "$$", ""), "$") {
+		t.Fatal("a $ in the clone job's script reaches systemd as it is")
+	}
+}

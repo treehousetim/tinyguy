@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"strconv"
 	"time"
 
@@ -216,7 +217,7 @@ func StartClone(h *helper.Helper, u *users.User, p config.Project, needGH bool) 
 		cmd = append(cmd, "--setenv="+kv[0]+"="+kv[1])
 	}
 	cmd = append(cmd, "--setenv=TINYGUY_REPO="+config.RepoRoot,
-		"/bin/bash", "-c", CloneScript, "clone", p.Repo, name, p.Branch, ref)
+		"/bin/bash", "-c", UnitScript(CloneScript), "clone", p.Repo, name, p.Branch, ref)
 	r, err := Run(cmd, 30*time.Second)
 	if err != nil {
 		return nil, err
@@ -231,6 +232,12 @@ func StartClone(h *helper.Helper, u *users.User, p config.Project, needGH bool) 
 	audit.Log("clone", fmt.Sprintf("name=%s repo=%s branch=%s account=%s", name, p.Repo, branch, u.Unix), u.Login)
 	return helper.Ok("started", true), nil
 }
+
+// UnitScript is a shell script as an argument of a systemd unit's command: systemd reads
+// ${NAME} in a command's arguments as its own variables before the shell sees them, and
+// replaced the script's ${repo/\//__} with nothing, so the job never found the person's
+// token for the repository. "$$" is systemd's way to write one "$".
+func UnitScript(script string) string { return strings.ReplaceAll(script, "$", "$$") }
 
 // relinkShared: when a shared token covers repo for them, their link to it (and git's
 // helper), now. A refusal says they can't reach GitHub for it.
