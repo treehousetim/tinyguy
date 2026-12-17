@@ -236,3 +236,35 @@ func TestTheHoldComesOffWhenSomethingSitsInIt(t *testing.T) {
 		t.Fatalf("%+v %v", st, f.cmds)
 	}
 }
+
+// A part that failed at its last step is shown as moved once a later start of the machine
+// has put the home folder in place.
+func TestSettledShowsWhoALaterStartPutInPlace(t *testing.T) {
+	f := setup(t)
+	home, _ := onTheDrive(t, f)
+	RunBack("tim", false, []string{"sam"})
+	f.started()
+	f.answer = func(args []string) (CmdResult, bool) { // the hold never comes off
+		return CmdResult{Code: 32}, args[0] == "umount" && strings.HasPrefix(args[len(args)-1], HomeRoot)
+	}
+	st := restart()
+	if st.Phase != PhaseError || st.People[0].State != Failed || !strings.Contains(st.People[0].Error, "on the internal disk all the same") {
+		t.Fatalf("%+v", st)
+	}
+	if got := Settled(ReadMove()); got.Phase != PhaseError {
+		t.Fatalf("the same start of the machine: %+v", got)
+	}
+	// the next start: no hold, no mount
+	BootID = func() string { return "boot-2" }
+	os.WriteFile(MountsFile, nil, 0o644)
+	delete(f.mounted, home)
+	if got := Settled(ReadMove()); got.Phase != PhaseDone || got.People[0].State != Moved || got.People[0].Error != "" || got.Error != "" {
+		t.Fatalf("%+v", got)
+	}
+	// someone a move back left on the drive stays failed
+	WriteMarker(Marker{UUID: homeUUID, People: map[string]int64{"sam": 1}})
+	f.mounted[home] = true
+	if got := Settled(ReadMove()); got.Phase != PhaseError || got.People[0].State != Failed {
+		t.Fatalf("%+v", got)
+	}
+}

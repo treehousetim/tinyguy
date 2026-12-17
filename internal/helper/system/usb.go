@@ -118,7 +118,7 @@ func opUSBList(h *helper.Helper, req helper.Request) (any, error) {
 		people = append(people, person{Login: u.Login, Unix: u.Unix, OnDrive: on, Original: on && marker.HasOriginal(u.Unix), Why: movable(h, c, u, marker)})
 	}
 	sort.Slice(people, func(i, j int) bool { return people[i].Login < people[j].Login })
-	mv := usbdrive.ReadMove()
+	mv := usbdrive.Settled(usbdrive.ReadMove())
 	if mv.Phase == usbdrive.PhaseCopy && mv.Running && !usbdrive.UnitActive() {
 		mv.Running, mv.Phase = false, usbdrive.PhaseError
 		if mv.Error == "" {

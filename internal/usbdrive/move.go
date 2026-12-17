@@ -161,6 +161,29 @@ func Moving() []string {
 	return out
 }
 
+// Settled is m as the page shows it after a later start of the machine: someone whose part
+// failed after it recorded their home folder in its new place (the hold didn't come off, the
+// copy didn't mount) and whom that start put there has moved.
+func Settled(m Move) Move {
+	if m.Phase != PhaseError || m.Boot == "" || m.Boot == BootID() {
+		return m
+	}
+	marker := ReadMarker()
+	people, moved := append([]PersonMove{}, m.People...), 0
+	for i, p := range people {
+		home := filepath.Join(HomeRoot, p.Unix)
+		_, on := marker.People[p.Unix]
+		if p.State == Failed && accountRE.MatchString(p.Unix) && on != m.Back && !heldHome(p.Unix) && Mounted(home) == on {
+			people[i].State, people[i].Error = Moved, ""
+			moved++
+		}
+	}
+	if moved > 0 {
+		m.People, m.Phase, m.Error = people, PhaseDone, ""
+	}
+	return m
+}
+
 // accountRE is a Linux account's name, as Tiny Guy makes them.
 var accountRE = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 
