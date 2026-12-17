@@ -21,6 +21,7 @@ import (
 	"github.com/treehousetim/tinyguy/internal/person"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/pystr"
+	"github.com/treehousetim/tinyguy/internal/serve"
 	"github.com/treehousetim/tinyguy/internal/users"
 )
 
@@ -30,6 +31,7 @@ func init() {
 	helper.Register("copy_files", helper.ReadOnly, opCopyFiles)
 	helper.Register("copy_diff", helper.ReadOnly, opCopyDiff)
 	helper.Register("copy_remove", helper.Changes, opCopyRemove)
+	helper.Register("copy_rename", helper.Changes, opCopyRename)
 	helper.Register("copy_keep", helper.Changes, opCopyKeep)
 	helper.Register("copies_git", helper.ReadOnly, opCopiesGit)
 	helper.Register("git_status", helper.ReadOnly, opGitStatus)
@@ -295,6 +297,175 @@ func opCopyRemove(h *helper.Helper, req helper.Request) (any, error) {
 	}
 	audit.Log("copy-remove", fmt.Sprintf("name=%s repo=%s account=%s", p.Name, p.Repo, u.Unix), u.Login)
 	return helper.Ok("removed_at", at, "cleanup", cleanupPublic(h, at)), nil
+}
+
+// opCopyRename gives their copy another name: {name, to}. Its folder, its settings, its
+// site's address, its ports and its conversations with Claude follow the name; its
+// containers and volumes stay its own. Its site and Remote Control stop for the rename and
+// start again under the new name when they were on.
+func opCopyRename(h *helper.Helper, req helper.Request) (any, error) {
+	u, p, lst, err := myCopy(h, req)
+	if err != nil {
+		return nil, err
+	}
+	to := strings.TrimSpace(req.Str("to"))
+	if !config.NameRE.MatchString(to) {
+		return nil, helper.Refused("a name is letters, digits, '.', '_' and '-', starts with a letter or a digit, and is up to 63 long")
+	}
+	if to == p.Name {
+		return helper.Ok("name", to, "notes", []string{}), nil
+	}
+	c, err := h.Config()
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case p.RemovedAt != 0:
+		return nil, helper.Refusedf("%s is removed: select Keep to use it again", p.Name)
+	case lst.WorkspaceOf(p.Name) != nil:
+		return nil, helper.Refusedf("%s is in the group %s: take it out of the group first", p.Name, lst.WorkspaceOf(p.Name).Label)
+	case lst.Names()[to]:
+		return nil, helper.Refusedf("you already have a copy or group called %s", to)
+	}
+	oldLabel, newLabel := serve.HostLabel(p.Name, u.Unix), serve.HostLabel(to, u.Unix)
+	for _, q := range lst.Copies { // two names can give one address (Web.App and web-app)
+		if q.Name != p.Name && serve.HostLabel(q.Name, u.Unix) == newLabel {
+			return nil, helper.Refusedf("%s would have the same address as your copy %s", to, q.Name)
+		}
+	}
+	d, err := serveDB(h)
+	if err != nil {
+		return nil, err
+	}
+	ss, _ := d["sites"].(map[string]any)
+	served := false
+	for label, x := range ss {
+		s, _ := x.(map[string]any)
+		mine := s != nil && s["unix"] == u.Unix && s["copy"] == p.Name
+		served = served || mine
+		if label == newLabel && s != nil && !mine {
+			return nil, helper.Refusedf("the site name %s.%s is already used by %s's copy %s", newLabel, c.Domain, pystr.Str(s["unix"]), pystr.Str(s["copy"]))
+		}
+	}
+	notes := []string{}
+	rc := false
+	if !h.DryRun {
+		hm, err := home(h, u.Unix)
+		if err != nil {
+			return nil, err
+		}
+		kinds, err := h.Kinds(u.Unix, []string{filepath.Join(hm, "projects", p.Name), filepath.Join(hm, "projects", to),
+			filepath.Join(hm, "projects", ".cloning-"+p.Name)})
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case len(kinds) < 3 || kinds[0] == "":
+			return nil, helper.Refusedf("you have no ~/projects/%s yet", p.Name)
+		case kinds[1] != "":
+			return nil, helper.Refusedf("there is a ~/projects/%s already", to)
+		case kinds[2] != "":
+			return nil, helper.Refusedf("%s is being cloned: rename it after", p.Name)
+		}
+		if err := stopCopySite(h, u, p.Name); err != nil {
+			return nil, err
+		}
+		a, err := call(u.Unix, "cleanup.u_rename", 600*time.Second, hm, p.Name, to, oldLabel+"."+c.Domain, newLabel+"."+c.Domain)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range iterAny(a.get("notes")) {
+			notes = append(notes, pystr.Str(n))
+		}
+		rc = pystr.Truthy(a.get("rc"))
+		if !pystr.Truthy(a.get("ok")) { // nothing was renamed: its site comes back as it was
+			if served {
+				if _, err := serveOp(h, reqWith(req, "op", "serve", "name", p.Name, "on", "on")); err != nil {
+					notes = append(notes, "its site didn't start again: "+err.Error())
+				}
+			}
+			if rc {
+				if _, err := rcOp(h, reqWith(req, "op", "rc", "name", p.Name, "on", "on")); err != nil {
+					notes = append(notes, "its Remote Control didn't start again: "+err.Error())
+				}
+			}
+			return nil, helper.Refused(strings.Join(append([]string{pystr.Str(a.get("error"))}, notes...), "; "))
+		}
+	}
+	if err := h.ChangeList(u.Unix, func(l lists.PersonalList) (lists.PersonalList, error) {
+		return l.WithRenamed(p.Name, to)
+	}); err != nil {
+		return nil, err
+	}
+	// its ports stay its own
+	if d, err = serveDB(h); err != nil {
+		return nil, err
+	}
+	if slots, _ := d["slots"].(map[string]any); slots != nil {
+		if mine, _ := slots[u.Unix].(map[string]any); mine != nil {
+			if v, ok := mine[p.Name]; ok {
+				mine[to] = v
+				delete(mine, p.Name)
+				if err := saveServeDB(h, d); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	// and its own values of the repository's options
+	o, err := loadOptions(h)
+	if err != nil {
+		return nil, err
+	}
+	if byCopy, _ := o["copy"].(map[string]any); byCopy != nil {
+		if mine, _ := byCopy[u.Unix].(map[string]any); mine != nil {
+			if v, ok := mine[p.Name]; ok {
+				mine[to] = v
+				delete(mine, p.Name)
+				if err := saveOptions(h, o); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	if !h.DryRun { // the agents trust the folder under its new name, as they did before
+		if _, err := folderTrust(h, u.Unix, c, []string{to}); err != nil {
+			notes = append(notes, "the agents may ask whether to trust the folder: "+err.Error())
+		}
+	}
+	audit.Log("copy-rename", fmt.Sprintf("name=%s to=%s repo=%s account=%s", p.Name, to, p.Repo, u.Unix), u.Login)
+	site := ""
+	if served {
+		if _, err := serveOp(h, reqWith(req, "op", "serve", "name", to, "on", "on")); err != nil {
+			notes = append(notes, "its site didn't start again (Start it from its card): "+err.Error())
+		} else {
+			site = "https://" + newLabel + "." + c.Domain
+		}
+	}
+	if rc {
+		if _, err := rcOp(h, reqWith(req, "op", "rc", "name", to, "on", "on")); err != nil {
+			notes = append(notes, "its Remote Control didn't start again (turn it on from its card): "+err.Error())
+		}
+	}
+	return helper.Ok("name", to, "site", site, "notes", notes), nil
+}
+
+// reqWith is req with the keys kv set (another operation's request for the same person).
+func reqWith(req helper.Request, kv ...any) helper.Request {
+	out := helper.Request{}
+	for k, v := range req {
+		out[k] = v
+	}
+	for i := 0; i+1 < len(kv); i += 2 {
+		out[kv[i].(string)] = kv[i+1]
+	}
+	return out
+}
+
+// iterAny is v's items when it is a list.
+func iterAny(v any) []any {
+	xs, _ := v.([]any)
+	return xs
 }
 
 // opCopyKeep is Keep: the removed mark comes off; the copy is theirs as before (its site

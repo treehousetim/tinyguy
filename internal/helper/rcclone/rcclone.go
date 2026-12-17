@@ -197,6 +197,10 @@ func rcSet(h *helper.Helper, u *users.User, name, on string) (string, error) {
 	return state, nil
 }
 
+// RC is the rc operation, for another operation that holds the change lock (a copy's
+// rename starts its Remote Control again).
+func RC(h *helper.Helper, req helper.Request) (any, error) { return opRC(h, req) }
+
 func opRC(h *helper.Helper, req helper.Request) (any, error) {
 	u, err := h.Active(req)
 	if err != nil {

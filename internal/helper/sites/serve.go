@@ -202,6 +202,10 @@ type recipe struct {
 // process group is killed and Serve fails (Serve again repeats the step).
 const GrantTimeout = 300 * time.Second
 
+// Serve is the serve operation, for another operation that holds the change lock (a copy's
+// rename starts its site again).
+func Serve(h *helper.Helper, req helper.Request) (any, error) { return opServe(h, req) }
+
 func opServe(h *helper.Helper, req helper.Request) (any, error) {
 	u, err := h.Active(req)
 	if err != nil {

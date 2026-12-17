@@ -675,13 +675,48 @@ function givenBy(m) {
   return origin.startsWith("given:") ? el("span", { class: "muted given-by", text: `Given by ${origin.slice(6)}` }) : null;
 }
 
+// A copy's name, edited in place: Enter renames the copy (its folder, its site's address and
+// its settings follow; its site and Claude restart), Escape or leaving the field keeps the name.
+function editCopyName(m, nameB) {
+  const input = el("input", { class: "copy-name-edit", value: m.name, maxlength: "63", spellcheck: "false", autocapitalize: "off",
+    autocomplete: "off", enterkeyhint: "done", "aria-label": `New name for ${m.name}`,
+    title: "Enter renames it: its folder and its site's address follow, and its site and Claude restart. Escape keeps the name." });
+  const fit = () => { input.size = Math.max(6, input.value.length + 1); };
+  let sent = false, gone = false;
+  // once: taking the field out makes it lose the focus, which asks for this again
+  const back = () => { if (!gone && input.isConnected) { gone = true; input.replaceWith(nameB); } };
+  input.addEventListener("input", fit);
+  input.addEventListener("click", (e) => e.stopPropagation());
+  input.addEventListener("blur", () => { if (!sent) back(); });
+  input.addEventListener("keydown", async (e) => {
+    if (e.key === "Escape") { back(); return; }
+    if (e.key !== "Enter" || sent) return;
+    const to = input.value.trim();
+    if (!to || to === m.name) { back(); return; }
+    sent = true; input.readOnly = true; input.classList.add("saving");
+    const r = await api("/api/projects/rename-copy", { name: m.name, to });
+    if (!r.ok) {
+      sent = false; input.readOnly = false; input.classList.remove("saving");
+      showError(r.error); input.focus();
+      return;
+    }
+    showError((r.notes || []).join("; "));
+    input.blur();
+    await refresh();
+    if (lastState) renderProjects(lastState, true);
+  });
+  nameB.replaceWith(input);
+  fit(); input.focus(); input.select();
+}
+
 function renderCopyRow(c, m = c.members[0]) {
   if (m.removed_at) return renderRemovedRow(m);
   const copy = (copies || {})[m.name] || {};
   const g = copyAsGit(copy);
   const row = el("div", { class: "copy-row", "data-name": m.name });
+  const nameB = el("b", { text: m.name });
   const title = trunc(el("div", { class: "copy-title", title: m.branch ? `${m.name}: new copies start on ${m.branch}` : m.name },
-    el("b", { text: m.name })));
+    nameB));
   const actions = el("div", { class: "card-actions" });
   const more = [];              // a narrow screen's ⋯ menu
   const line = el("div", { class: "copy-line" });
@@ -723,6 +758,15 @@ function renderCopyRow(c, m = c.members[0]) {
     line.append(trunc(el("code", { class: "ref", text: g.ref || "?", title: g.ref || "" })));
     if (g.changed) line.append(el("span", { class: "badge warn", text: `${g.changed} changed` }));
     if (g.commit) line.append(trunc(el("span", { class: "muted commit-inline", text: `${g.commit.sha} ${g.commit.subject}`, title: `${g.commit.sha} ${g.commit.subject} · ${g.commit.when}` })));
+  }
+  // The name of a cloned copy outside a group: click it (or Enter on it) to rename the copy.
+  if (g.exists && !busyNow && !c.workspace) {
+    nameB.classList.add("copy-name");
+    nameB.tabIndex = 0;
+    nameB.setAttribute("role", "button");
+    nameB.setAttribute("aria-label", `${m.name}: rename`);
+    nameB.addEventListener("click", (e) => { e.stopPropagation(); editCopyName(m, nameB); });
+    nameB.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); editCopyName(m, nameB); } });
   }
   // Remove from my list: a copy not cloned (nothing in ~/projects yet), not cloning, not in a group.
   const removable = !g.exists && !busyNow && !c.workspace && copies !== null;

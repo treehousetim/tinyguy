@@ -110,6 +110,23 @@ your list" and **Add repository**.
 
 ### Removing your copy
 
+**Rename a copy** by clicking its name on its card: the name becomes a field. **Enter**
+renames it; **Escape**, or leaving the field, keeps the name. This is for a cloned copy of
+yours that isn't in a group. What follows the name:
+
+- its folder (`~/projects/<name>`), and its git worktrees' paths;
+- its site's address (`<name>-<you>.<domain>`), on the same ports;
+- its options, its seed marker and its other settings;
+- Claude's conversations for the folder, and Claude's trust of it.
+
+Its containers and volumes stay its own: the copy keeps the compose project name it had.
+Its site, its Remote Control and its agent terminal stop for the rename, so whatever Claude
+was in the middle of is cut off. The site and Remote Control start again when they were on.
+Claude carries on with the same conversation: at once with Remote Control on, else the next
+time you open it. A bookmark of the old address needs the new
+one. Containers you started by hand with the old folder mounted keep pointing at the old
+path: start them again.
+
 **Remove my copy** is on each cloned copy of yours that isn't in a group (the trash button;
 on a phone, the copy's ⋯ menu). Only you can remove your copy. Its dialog first checks the
 copy, as you, for work that isn't on GitHub. Any of these blocks removing it:

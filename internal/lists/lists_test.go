@@ -278,3 +278,41 @@ func TestImportLegacy(t *testing.T) {
 		t.Fatal(note, looked)
 	}
 }
+
+func TestWithRenamed(t *testing.T) {
+	l := PersonalList{Unix: "pat"}
+	for _, n := range []string{"web", "api"} {
+		var err error
+		if l, err = l.WithCopy(config.Project{Name: n, Repo: "O/" + n, Label: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	web, _ := l.Copy("web")
+	api, _ := l.Copy("api")
+	l, err := l.WithGroup(config.Workspace{Name: "both", Label: "Both", Members: []config.Project{web, api}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := l.WithRenamed("web", "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := out.Copy("shop")
+	if err != nil || p.Label != "shop" || p.Repo != "O/web" || out.Names()["web"] {
+		t.Fatal(p, err)
+	}
+	if w := out.WorkspaceOf("shop"); w == nil || w.Members[0].Name != "shop" {
+		t.Fatal(w)
+	}
+	if _, err := l.Copy("web"); err != nil || l.Groups[0].Members[0].Name != "web" { // the list it was made from is as it was
+		t.Fatal("the first list changed")
+	}
+	for _, to := range []string{"api", "both", "a/b"} {
+		if _, err := l.WithRenamed("web", to); err == nil {
+			t.Fatal(to)
+		}
+	}
+	if _, err := l.WithRenamed("nothing", "x"); err == nil {
+		t.Fatal("no such copy")
+	}
+}

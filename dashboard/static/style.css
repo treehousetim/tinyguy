@@ -487,6 +487,12 @@ button.rc-switch { font-size: 12px; padding: 1px 8px; margin-left: 6px; }
 .copy-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .copy-title { flex: 1 1 10em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copy-title .small-note { font-size: 12px; }
+/* A copy's name: click to rename, in place. */
+.copy-name { cursor: text; border-radius: 4px; }
+.copy-name:hover, .copy-name:focus-visible { background: var(--chip); outline: none; }
+.copy-name-edit { font: inherit; font-weight: 600; max-width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 6px;
+  padding: 0 5px; margin: -1px -6px; background: var(--card, var(--bg)); color: var(--text); }
+.copy-name-edit.saving { opacity: 0.6; }
 .copy-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
 .copy-line .commit-inline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: 12.5px; }
 .copy-row .rc { font-size: 12.5px; }

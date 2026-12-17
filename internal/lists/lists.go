@@ -375,6 +375,42 @@ func (l PersonalList) WithRemoved(name string, at int64) (PersonalList, error) {
 	return out, nil
 }
 
+// WithRenamed is the list with the copy name called to (on the list and in its group). A
+// label that was the name follows it.
+func (l PersonalList) WithRenamed(name, to string) (PersonalList, error) {
+	if _, err := l.Copy(name); err != nil {
+		return l, err
+	}
+	if name == to {
+		return l, nil
+	}
+	if l.Names()[to] {
+		return l, errorf("there is already a copy or group called %s", to)
+	}
+	out := l.clone()
+	rename := func(p *config.Project) {
+		if p.Name == name {
+			if p.Label == name {
+				p.Label = to
+			}
+			p.Name = to
+		}
+	}
+	for i := range out.Copies {
+		rename(&out.Copies[i])
+	}
+	for i := range out.Groups {
+		out.Groups[i].Members = append([]config.Project{}, out.Groups[i].Members...)
+		for k := range out.Groups[i].Members {
+			rename(&out.Groups[i].Members[k])
+		}
+	}
+	if err := Check(out); err != nil {
+		return l, err
+	}
+	return out, nil
+}
+
 // Removed is the copies marked removed, waiting for cleanup.
 func (l PersonalList) Removed() []config.Project {
 	var out []config.Project

@@ -12,6 +12,7 @@ import (
 
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/helper"
+	"github.com/treehousetim/tinyguy/internal/helper/agentops"
 	"github.com/treehousetim/tinyguy/internal/helper/github"
 	"github.com/treehousetim/tinyguy/internal/helper/options"
 	"github.com/treehousetim/tinyguy/internal/helper/rcclone"
@@ -28,6 +29,9 @@ var (
 	saveServeDB   = sites.SaveServeDB
 	writeRoutes   = sites.WriteRoutes
 	checksUnit    = sites.ChecksUnit
+	serveOp       = sites.Serve
+	rcOp          = rcclone.RC
+	folderTrust   = agentops.FolderTrust
 	loadOptions   = options.Options
 	saveOptions   = options.SaveOptions
 	linger        = rcclone.Linger

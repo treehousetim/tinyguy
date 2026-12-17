@@ -720,3 +720,102 @@ func TestDecodeAnswerKeepsOrder(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+// renameFixture is the fixture with the operations a rename calls recorded: the site and
+// Remote Control started again, the agents' folder trust.
+func renameFixture(t *testing.T) (*fixture, *[]string) {
+	f := newFixture(t)
+	var started []string
+	op := func(_ *helper.Helper, req helper.Request) (any, error) {
+		started = append(started, req.Str("op")+" "+req.Str("name")+" "+req.Str("on")+" "+req.Str("login"))
+		return helper.Ok(), nil
+	}
+	set(t, &serveOp, op)
+	set(t, &rcOp, op)
+	set(t, &folderTrust, func(_ *helper.Helper, unix string, _ *config.Config, names []string) (string, error) {
+		started = append(started, "trust "+unix+" "+strings.Join(names, ","))
+		return "", nil
+	})
+	return f, &started
+}
+
+func TestRenameMovesTheCopyAndWhatIsKeptForIt(t *testing.T) {
+	f, started := renameFixture(t)
+	f.copy("Web_App", 0, nil)
+	f.copy("api", 0, nil)
+	f.state("Web_App")
+	cleanuptest.Write(t, filepath.Join(f.home("pat"), ".config", "tinyguy", "rc", "Web_App"), "")
+	f.serve(map[string]any{"slots": map[string]any{"pat": map[string]any{"Web_App": 3, "api": 1}},
+		"sites": map[string]any{"web-app-pat": map[string]any{"unix": "pat", "copy": "Web_App", "port": 20030}}})
+	writeDict(f.optionsDB, map[string]any{"copy": map[string]any{"pat": map[string]any{"Web_App": map[string]any{"MODE": "x"}}}})
+
+	r, err := f.ask("copy_rename", "Web_App", "to", " shop ")
+	if err != nil || r["ok"] != true || r["name"] != "shop" || r["site"] != "https://shop-pat.example.com" || js(r["notes"]) != "[]" {
+		t.Fatal(r, err)
+	}
+	l := f.list("pat")
+	if p, err := l.Copy("shop"); err != nil || p.Label != "shop" || p.Repo != "O/web" || l.Names()["Web_App"] {
+		t.Fatal(p, err)
+	}
+	projects := filepath.Join(f.home("pat"), "projects")
+	if _, err := os.Stat(filepath.Join(projects, "shop", ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(projects, "Web_App")); !os.IsNotExist(err) {
+		t.Fatal("the folder is still there under the old name")
+	}
+	if _, err := os.Stat(filepath.Join(f.home("pat"), ".config", "tinyguy", "serve", "shop", "options.env")); err != nil {
+		t.Fatal(err)
+	}
+	db := readDict(f.serveDB)
+	if js(db["slots"]) != `{"pat": {"api": 1, "shop": 3}}` { // its ports stay its own
+		t.Fatal(js(db))
+	}
+	if js(db["sites"]) != `{}` { // the old address is off (the serve operation, a stand-in here, adds the new one)
+		t.Fatal(js(db))
+	}
+	if got := js(readDict(f.optionsDB)["copy"]); got != `{"pat": {"shop": {"MODE": "x"}}}` {
+		t.Fatal(got)
+	}
+	want := []string{"trust pat shop", "serve shop on pat@example.com", "rc shop on pat@example.com"}
+	if !reflect.DeepEqual(*started, want) {
+		t.Fatal(*started)
+	}
+	if !f.audited("copy-rename") {
+		t.Fatal(f.audits)
+	}
+}
+
+func TestRenameIsRefused(t *testing.T) {
+	f, started := renameFixture(t)
+	f.copy("web", 0, nil)
+	f.copy("api", 0, nil)
+	f.copy("gone", 5, nil)
+	f.copy("m1", 0, nil)
+	f.copy("m2", 0, nil)
+	ms := []config.Project{}
+	for _, n := range []string{"m1", "m2"} {
+		p, _ := f.list("pat").Copy(n)
+		ms = append(ms, p)
+	}
+	f.save(f.list("pat").WithGroup(config.Workspace{Name: "both", Label: "Both", Members: ms}, ""))
+	f.serve(map[string]any{"sites": map[string]any{"shop-pat": map[string]any{"unix": "x", "copy": "shop-pat-thing", "port": 20000}}})
+	for _, c := range [][3]string{{"web", "a/b", "a name is"}, {"web", "", "a name is"}, {"web", "api", "already have a copy or group called api"},
+		{"web", "both", "already have a copy or group called both"}, {"web", "API", "same address as your copy api"},
+		{"gone", "x", "is removed"}, {"m1", "x", "is in the group Both"}, {"nothing", "x", "no copy called nothing"},
+		{"web", "shop", "already used by x's copy"}} {
+		r, err := f.ask("copy_rename", c[0], "to", c[1])
+		if err == nil || !strings.Contains(err.Error(), c[2]) {
+			t.Fatalf("%v: %v %v", c, r, err)
+		}
+	}
+	if r, err := f.ask("copy_rename", "web", "to", "web"); err != nil || r["name"] != "web" { // its own name: nothing to do
+		t.Fatal(r, err)
+	}
+	if len(*started) != 0 || len(f.asUser) != 0 || f.audited("copy-rename") {
+		t.Fatal(*started, f.asUser)
+	}
+	if _, err := os.Stat(filepath.Join(f.home("pat"), "projects", "web", ".git")); err != nil {
+		t.Fatal(err)
+	}
+}
