@@ -1,6 +1,6 @@
 package dashboard
 
-// The dashboard on a phone: the terminal key bar's keys (static/termbar.js, run in node), and
+// The dashboard on a phone: the terminal key bar's keys (static/keybar.js, run in node), and
 // the dashboard page loading it (tests/test_termbar.py).
 
 import (
@@ -30,7 +30,7 @@ func readStatic(t *testing.T, name string) string {
 	return string(b)
 }
 
-// runKeys runs termbar.js's key functions (everything before the page part), then script, in
+// runKeys runs keybar.js's key functions (everything before the page part), then script, in
 // node, and decodes what it prints into out.
 func runKeys(t *testing.T, script string, out any) {
 	t.Helper()
@@ -38,7 +38,7 @@ func runKeys(t *testing.T, script string, out any) {
 	if err != nil {
 		t.Skip("node isn't installed")
 	}
-	src := readStatic(t, "termbar.js")
+	src := readStatic(t, "keybar.js")
 	head := strings.Split(src, "\n// ------------------------------------------------------------------ the page\n")[0]
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -144,7 +144,7 @@ func TestTheDashboardLoadsItsScriptsAndStyles(t *testing.T) {
 	for _, m := range regexp.MustCompile(`(?:src|href)="([^"#:]+\.(?:js|css|svg|png|webmanifest))"`).FindAllStringSubmatch(page, -1) {
 		refs = append(refs, m[1])
 	}
-	app, bar := slices.Index(refs, "app.js"), slices.Index(refs, "termbar.js")
+	app, bar := slices.Index(refs, "app.js"), slices.Index(refs, "keybar.js")
 	if bar < 0 || app < 0 || app > bar { // it uses app.js's functions
 		t.Fatal(refs)
 	}
@@ -175,6 +175,34 @@ func TestNoInlineStylesOrScripts(t *testing.T) {
 		}
 		if style.MatchString(text) || strings.Contains(text, "<style") {
 			t.Error(filepath.Base(f), "inline style")
+		}
+	}
+}
+
+// The front proxy (edge/Caddyfile) sends every path that starts with /term to the web
+// terminals, whatever follows: a page file under such a name is never served by the
+// dashboard. The key bar's script was termbar.js, and no browser behind the proxy got it.
+func TestNoPageFileHasANameTheProxySendsToTheTerminals(t *testing.T) {
+	caddy, err := os.ReadFile(filepath.Join(config.RepoRoot, "edge", "Caddyfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prefixes []string
+	for _, m := range regexp.MustCompile(`(?m)^\s*handle(?:_path)?\s+/([A-Za-z0-9._-]+)\*`).FindAllStringSubmatch(string(caddy), -1) {
+		prefixes = append(prefixes, m[1])
+	}
+	if !slices.Contains(prefixes, "term") {
+		t.Fatalf("the proxy's /term* route wasn't found: %v", prefixes)
+	}
+	files, err := os.ReadDir(staticDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		for _, p := range prefixes {
+			if strings.HasPrefix(f.Name(), p) {
+				t.Errorf("dashboard/static/%s: the proxy sends /%s* elsewhere, so the dashboard never serves it", f.Name(), p)
+			}
 		}
 	}
 }

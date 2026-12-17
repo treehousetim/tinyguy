@@ -119,7 +119,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .tab[aria-selected="true"] { color: var(--text); background: var(--bg); box-shadow: inset 0 -2px 0 var(--accent); }
 .tab .close { border: 0; background: transparent; padding: 0 4px; color: var(--muted); font-size: 15px; line-height: 1; }
 .tab .close:hover { color: var(--bad); }
-/* The phone's key bar (termbar.js): one row that scrolls sideways, shown on a touch screen
+/* The phone's key bar (keybar.js): one row that scrolls sideways, shown on a touch screen
    while the on-screen keyboard is open (html.tg-kbd), or always with the compose row's key
    button pressed (html.tg-keys-pinned). */
 .keys { grid-column: 1 / -1; display: none; gap: 4px; padding: 4px 6px; padding-bottom: max(4px, env(safe-area-inset-bottom));
@@ -1026,7 +1026,7 @@ td[data-label]::before { content: none; }
   .chip { font-size: 11.5px; }
 
   /* the full-screen terminal: over the page, in the part of the screen the keyboard leaves
-     (--vvtop / --vvh, termbar.js); ← goes back to the projects (so does the back gesture) */
+     (--vvtop / --vvh, keybar.js); ← goes back to the projects (so does the back gesture) */
   html.tg-term-full, html.tg-term-full body { overflow: hidden; overscroll-behavior: none; }
   .layout.term-open:not(.list-view) .terminals { position: fixed; z-index: 80; left: 0; right: 0; top: var(--vvtop, 0px);
     height: var(--vvh, 100dvh); grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
@@ -1054,9 +1054,6 @@ td[data-label]::before { content: none; }
   /* the keyboard closed and the key bar kept: the key bar above the compose row */
   html.tg-keys-pinned:not(.tg-kbd) .terminals > .keys { grid-row: 4; padding-bottom: 4px; }
   html.tg-keys-pinned:not(.tg-kbd) .terminals > .compose { grid-row: 5; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
-  /* Safari on iOS 26 floats its toolbar over the bottom of the page (termbar.js: tg-ios-bar):
-     the last row stays clear of it, or its buttons are behind the toolbar */
-  html.tg-ios-bar.tg-term-full:not(.tg-kbd) .terminals > .compose { padding-bottom: 92px; }
   .watch-bar { left: 6px; right: 6px; top: 6px; flex-wrap: wrap; }
   .mirror-notice { bottom: calc(16px + env(safe-area-inset-bottom)); }
 

@@ -299,7 +299,7 @@ async function whoami() {
   bar.append(terminalMenu(w));
   bar.hidden = false;
   const want = new URLSearchParams(location.search).get("open");
-  if (want) history.replaceState(null, "", "/");     // before the terminal opens (termbar.js adds a history entry on a phone)
+  if (want) history.replaceState(null, "", "/");     // before the terminal opens (keybar.js adds a history entry on a phone)
   if (want === "~home") openTerminal("~home", "My terminal");
   const signin = /^~signin:([a-z]{1,20})$/.exec(want || "");
   if (signin) openSignin(signin[1]);
@@ -1930,7 +1930,7 @@ function termAddress(name, agent) {
   const base = `/term/?arg=${encodeURIComponent(name)}`;
   return isAgentTerm(name) ? `${base}&arg=${encodeURIComponent(agent || agentFor(name))}` : base;
 }
-// A phone's terminal text size (the key bar's A− and A+, termbar.js), remembered in this
+// A phone's terminal text size (the key bar's A− and A+, keybar.js), remembered in this
 // browser. ttyd sets xterm.js options from the address's query (fontSize=12) after its own.
 const TERM_FONT_KEY = "tinyguy.termFont";
 const isPhone = () => matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
@@ -2420,7 +2420,7 @@ $("#term-max").addEventListener("click", () => {
 });
 
 // Input for the active terminal, as if typed there (the compose box below, and the phone's
-// key bar in termbar.js). The iframe is same-origin, and ttyd exposes its xterm.js instance
+// key bar in keybar.js). The iframe is same-origin, and ttyd exposes its xterm.js instance
 // as window.term: term.input() (xterm.js 5) raises the terminal's onData, which ttyd sends on.
 function activeTerm() {
   const t = active && open.get(active);

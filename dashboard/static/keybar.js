@@ -1,4 +1,7 @@
 "use strict";
+// (Its name doesn't start with "term": the front proxy sends every path that starts with
+// /term to the web terminals (edge/Caddyfile), and under such a name this file never
+// reached a browser.)
 // Terminals on a phone (needs app.js: $, store, layout, open, activeTerm, termInput,
 // TERM_FONT_KEY, termFontSize).
 //  - The key bar (#keys): Esc, Tab, Ctrl, the arrows, | ~ / -, Enter and Ctrl-C, the keys a
@@ -46,14 +49,6 @@ function termKeyData(key, { ctrl = false, appCursor = false } = {}) {
   const compose = document.getElementById("compose-text");
   const pin = document.getElementById("keys-pin");
   let ctrl = false, termFocus = false, composeFocus = false;
-
-  // Safari on an iPhone, iOS 26 and later (not another browser, not a page on the Home
-  // Screen): its toolbar floats over the bottom of the page, and no measure the page can read
-  // says how much it covers. style.css keeps the last row of a full-screen terminal clear of it.
-  const ua = navigator.userAgent, safari = /Version\/(\d+)/.exec(ua);
-  if (/iPhone|iPod/.test(ua) && safari && +safari[1] >= 26 && !/CriOS|FxiOS|EdgiOS/.test(ua) && !navigator.standalone) {
-    root.classList.add("tg-ios-bar");
-  }
 
   function setCtrl(on) {
     ctrl = on;

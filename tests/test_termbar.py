@@ -1,4 +1,4 @@
-"""The dashboard on a phone: the terminal key bar's keys (termbar.js, run in node), and the
+"""The dashboard on a phone: the terminal key bar's keys (keybar.js, run in node), and the
 dashboard page loading it.
 
 Run: python3 -m unittest discover -s tests
@@ -16,11 +16,11 @@ STATIC = ROOT / "dashboard" / "static"
 
 
 def run_keys(script: str) -> dict:
-    """termbar.js's key functions (everything before the page part), then <script>, in node."""
+    """keybar.js's key functions (everything before the page part), then <script>, in node."""
     node = shutil.which("node")
     if not node:
         raise unittest.SkipTest("node isn't installed")
-    src = (STATIC / "termbar.js").read_text()
+    src = (STATIC / "keybar.js").read_text()
     head = src.split("\n// ------------------------------------------------------------------ the page\n")[0]
     r = subprocess.run([node, "-e", head + "\n" + script], capture_output=True, text=True, timeout=30)
     if r.returncode != 0:
@@ -79,8 +79,8 @@ class PageTests(unittest.TestCase):
     def test_the_dashboard_loads_its_scripts_and_styles(self):
         page = (STATIC / "index.html").read_text()
         refs = re.findall(r'(?:src|href)="([^"#:]+\.(?:js|css|svg|png|webmanifest))"', page)
-        self.assertIn("termbar.js", refs)
-        self.assertLess(refs.index("app.js"), refs.index("termbar.js"))      # it uses app.js's functions
+        self.assertIn("keybar.js", refs)
+        self.assertLess(refs.index("app.js"), refs.index("keybar.js"))      # it uses app.js's functions
         for ref in refs:
             with self.subTest(ref):
                 self.assertTrue((STATIC / ref.lstrip("/")).is_file(), ref)

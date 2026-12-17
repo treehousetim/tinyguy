@@ -27,7 +27,7 @@ check: build
 	@if command -v node >/dev/null; then $(MAKE) --no-print-directory js; else echo "(node not installed: CI runs the JavaScript tests)"; fi
 	$(MAKE) --no-print-directory test
 
-# The dashboard's JavaScript (termbar.js, sshguide.js), run in node. go test runs more of it in
+# The dashboard's JavaScript (keybar.js, sshguide.js), run in node. go test runs more of it in
 # node (internal/dashboard: termbar_test.go, and jsui_test.go for plugins.js and app.js's agent
 # buttons) and skips those tests where node isn't installed.
 js:
