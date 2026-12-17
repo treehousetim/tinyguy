@@ -679,8 +679,13 @@ func TestCloneRunsAsItsOwnJobAsThePerson(t *testing.T) {
 			t.Fatal(c)
 		}
 	}
-	if !strings.Contains(cmd[slices.Index(cmd, "-c")+1], `exec >>"$HOME/projects/.cloning-$name.log" 2>&1`) {
+	// the script's $ are written $$: systemd reads ${NAME} in a unit's command as its own
+	script := cmd[slices.Index(cmd, "-c")+1]
+	if !strings.Contains(script, `exec >>"$$HOME/projects/.cloning-$$name.log" 2>&1`) {
 		t.Fatal("the script opens its log")
+	}
+	if !strings.Contains(script, `$${repo/\//__}.token`) || strings.Contains(strings.ReplaceAll(script, "$$", ""), "$") {
+		t.Fatal("a $ in the script reaches systemd as it is: the job wouldn't find the person's token")
 	}
 	os.MkdirAll(filepath.Join(home, "projects"), 0o755)
 	f.active = true // the job is running
