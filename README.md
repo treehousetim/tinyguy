@@ -437,7 +437,7 @@ while people work (`tinyguy-home-move`), and the next restart finishes the move 
 machine up: the home folders being moved are held (`tinyguy-home-hold`), then each copy is
 synchronized and compared with the original (`tinyguy-home-finish`), and one that is the same
 takes its place. The page shows the progress. The System panel has a meter for each mounted disk. The original stays on the internal disk, under the mount, unless the admin
-has it deleted: with the move, or later. Details: [docs/USERS.md](docs/USERS.md#usb-drives-and-the-home-drive).
+has it deleted: with the move, or later. The same page moves people back onto the internal disk, the same way. Details: [docs/USERS.md](docs/USERS.md#usb-drives-and-the-home-drive).
 
 ## Dashboard panels
 

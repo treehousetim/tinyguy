@@ -8,6 +8,9 @@ package system
 //	{"op": "usb_home_start", actor, role, "device", "serial", "size", "erase", "volume", "delete", "people": [login…]}
 //	                                                   "volume": an ext4 partition on the drive becomes the
 //	                                                   home drive as it is (nothing erased)
+//	{"op": "usb_home_back", actor, role, "delete", "people": [login…]}
+//	                                                   people on the home drive: back onto the internal disk
+//	                                                   ("delete": the drive's copy, once compared)
 //	{"op": "usb_home_cancel", actor, role}             a move that waits for its restart: given up
 //	{"op": "usb_original_delete", actor, role, "login"} someone on the drive: their original, kept on
 //	                                                   the internal disk, is deleted
@@ -41,6 +44,7 @@ func init() {
 	helper.Register("usb_list", helper.ReadOnly, opUSBList)
 	helper.Register("usb_contents", helper.Changes, opUSBContents) // it mounts the volume while it reads
 	helper.Register("usb_home_start", helper.Changes, opUSBHomeStart)
+	helper.Register("usb_home_back", helper.Changes, opUSBHomeBack)
 	helper.Register("usb_home_cancel", helper.Changes, opUSBHomeCancel)
 	helper.Register("usb_original_delete", helper.Changes, opUSBOriginalDelete)
 	helper.Register("usb_disk_erase", helper.Changes, opUSBDiskErase)
@@ -124,6 +128,9 @@ func opUSBList(h *helper.Helper, req helper.Request) (any, error) {
 	if usbdrive.Stale(mv) {
 		mv.Running, mv.Phase = false, usbdrive.PhaseError
 		mv.Error = "the restart's part was cut off before it ended; whoever it didn't reach keeps their home folder on the internal disk"
+		if mv.Back {
+			mv.Error = "the restart's part was cut off before it ended; whoever it didn't reach keeps their home folder on the home drive"
+		}
 	}
 	free := int64(0)
 	health := usbdrive.Check()
@@ -131,6 +138,7 @@ func opUSBList(h *helper.Helper, req helper.Request) (any, error) {
 		free = usbdrive.FreeBytes(usbdrive.MountPoint)
 	}
 	return helper.Ok("drives", drives, "home", marker, "health", health, "free", free, "mount", usbdrive.MountPoint,
+		"internal_free", usbdrive.FreeBytes(usbdrive.HomeRoot),
 		"move", mv, "people", people, "formats", usbdrive.Formats()), nil
 }
 
@@ -245,6 +253,66 @@ func opUSBHomeStart(h *helper.Helper, req helper.Request) (any, error) {
 	}
 	audit.Log("home-drive", fmt.Sprintf("start device=%s model=%q serial=%s erase=%t delete-originals=%t people=%s", device, dr.Model,
 		dr.Serial, erase, del, strings.Join(accounts, ",")), actor)
+	return helper.Ok(), nil
+}
+
+// opUSBHomeBack starts the move of people on the home drive back onto the internal disk.
+func opUSBHomeBack(h *helper.Helper, req helper.Request) (any, error) {
+	actor, err := registeredAdmin(h, req)
+	if err != nil {
+		return nil, err
+	}
+	var logins []string
+	if xs, ok := req["people"].([]any); ok {
+		for _, x := range xs {
+			if s, ok := x.(string); ok && s != "" {
+				logins = append(logins, s)
+			}
+		}
+	}
+	if len(logins) == 0 {
+		return nil, helper.Refused("pick at least one person")
+	}
+	switch {
+	case usbdrive.Busy():
+		return nil, helper.Refused("a move is under way")
+	case aptjob.Running("", nil):
+		return nil, helper.Refused("updates are being installed; start the move after they finish")
+	case upgrade.Running():
+		return nil, helper.Refused("a Tiny Guy upgrade is running; start the move after it finishes")
+	}
+	reg, err := h.Registry()
+	if err != nil {
+		return nil, err
+	}
+	marker, health := usbdrive.ReadMarker(), usbdrive.Check()
+	if !h.DryRun && !health.Mounted {
+		return nil, helper.Refused("the home drive isn't plugged in: plug it in and restart the machine first")
+	}
+	var accounts []string
+	for _, login := range logins {
+		u := reg.ByLogin(login)
+		if u == nil || u.Status != "active" || u.Unix == "" {
+			return nil, helper.Refusedf("%s isn't an active person here", login)
+		}
+		if _, on := marker.People[u.Unix]; !on {
+			return nil, helper.Refusedf("%s isn't on the home drive", login)
+		}
+		for _, missing := range health.Missing {
+			if missing == u.Unix {
+				return nil, helper.Refusedf("%s's home folder isn't mounted from the drive: restart the machine with the drive plugged in first", login)
+			}
+		}
+		accounts = append(accounts, u.Unix)
+	}
+	if h.DryRun {
+		return helper.Ok(), nil
+	}
+	del := pystr.Truthy(req["delete"])
+	if why := usbdrive.StartBack(actor, del, accounts); why != "" {
+		return nil, helper.Refused("couldn't start: " + why)
+	}
+	audit.Log("home-drive", fmt.Sprintf("back model=%q delete-copies=%t people=%s", marker.Model, del, strings.Join(accounts, ",")), actor)
 	return helper.Ok(), nil
 }
 

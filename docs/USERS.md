@@ -478,8 +478,26 @@ original was deleted has an empty home folder that can't be written, so nothing 
 internal disk in the drive's place. Plug the drive in and restart the machine. Everyone
 else keeps working.
 
+**Move people back to the internal disk…**, under the home drive, takes people off it. It
+is the same two parts the other way round:
+
+1. **Copying** starts right away, from the drive to the person's folder on the internal
+   disk, while they keep working on the drive. A home folder that would leave less than
+   2 GB free on the internal disk isn't copied. An original kept there from before they
+   moved to the drive is replaced by the copy.
+2. **A restart finishes it.** Their home folder is held, the internal disk's copy is
+   synchronized with the drive's and compared with it, and a copy that is the same becomes
+   their home folder. Nothing is mounted over it from then on, and every path stays the
+   same. A copy that differs, or a drive that isn't there at the restart, leaves that person
+   on the drive.
+
+Their copy stays on the drive, where nothing uses it, unless you check **Delete each copy
+from the drive once the internal disk's copy has been compared**. A move back that is
+canceled, or whose copy fails, leaves what it copied on the internal disk; it is listed
+under the home drive with the kept originals, with **Delete the original** beside it.
+
 Limits: one home drive at a time; a drive with people on it can't be erased or replaced
-from the page; moving someone back to the internal disk isn't on the page.
+from the page.
 
 ## Other commands
 

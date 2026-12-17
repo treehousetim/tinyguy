@@ -40,7 +40,7 @@
           }
           if (!bad && moving.length) {
             const h = document.createElement("h2"), p = document.createElement("p");
-            h.textContent = "Home folders are moving to the home drive";
+            h.textContent = "Home folders are moving";
             p.textContent = `${list(moving)} can't reach ${moving.length > 1 ? "their home folders" : "their home folder"} until the move ends: no projects, terminals or sites for ${moving.length > 1 ? "them" : "that account"}. Everyone else can work. Keep the drive plugged in.`;
             box.append(h, p);
             if (typeof me !== "undefined" && me && me.role === "admin") {

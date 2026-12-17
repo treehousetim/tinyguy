@@ -1,9 +1,9 @@
 // Settings → Machine → USB drives, for admins (internal/usbdrive, through the root helper's
-// usb_list / usb_contents / usb_home_start / usb_home_cancel / usb_disk_erase /
+// usb_list / usb_contents / usb_home_start / usb_home_back / usb_home_cancel / usb_disk_erase /
 // usb_disk_partition / usb_volume_format): the USB drives plugged in, each with a map of its
 // partitions and what they hold, erasing and partitioning a drive, formatting a partition,
 // the home drive (a USB drive that holds the home folders of the people an
-// admin picks) and the move that puts people on it. The list is read again every 10 seconds
+// admin picks) and the move that puts people on it or back onto the internal disk. The list is read again every 10 seconds
 // while this tab shows, every 2 while a copy runs, so a drive shows soon after it is plugged in.
 "use strict";
 (() => {
@@ -57,7 +57,7 @@
       ...people.map((u) => el("span", { class: "badge", text: loginOf(u), title: `Moved ${when(h.people[u])}` }))));
     const kept = (h.originals || []).filter((u) => u in (h.people || {}));
     if (kept.length) {
-      kids.push(el("p", { class: "muted usb-line", text: `${kept.length > 1 ? "Originals" : "Original"} kept on the internal disk, hidden under the drive's copy and still using space there:` }),
+      kids.push(el("p", { class: "muted usb-line", text: `Kept on the internal disk, hidden under the drive's copy and still using space there (an original from before the move, or what a move back copied before it was given up):` }),
         el("ul", { class: "usb-vols" }, ...kept.map((u) => el("li", { class: "usb-vol" }, el("span", { text: loginOf(u) }),
           health.mounted && !health.missing.includes(u) && !moving()
             ? armed("Delete the original", `Delete ${loginOf(u)}'s original for good`, async (b) => {
@@ -70,7 +70,8 @@
     }
     const drive = state.drives.find((d) => d.home);
     if (drive && health.mounted && !moving()) {
-      kids.push(el("div", { class: "row" }, el("button", { type: "button", text: "Move people to it…", onclick: () => ask(drive, false) })));
+      kids.push(el("div", { class: "row" }, el("button", { type: "button", text: "Move people to it…", onclick: () => ask(drive, false) }),
+        people.length ? el("button", { type: "button", text: "Move people back to the internal disk…", onclick: askBack }) : null));
     }
     return el("div", { class: "usb-block usb-home" }, ...kids);
   }
@@ -99,7 +100,8 @@
           : "Looking for what changed…" }));
     }
     if (p.state === "comparing") return el("div", { class: "usb-progress" }, el("span", { class: "muted", text: "Reading both again to make sure the copy is the same. This part has no count." }));
-    if (p.state === "deleting") return el("div", { class: "usb-progress" }, el("span", { class: "muted", text: "The copy is the same. Deleting the original from the internal disk." }));
+    if (p.state === "deleting") return el("div", { class: "usb-progress" }, el("span", { class: "muted", text: state.move.back
+      ? "The copy is the same. Deleting the drive's copy." : "The copy is the same. Deleting the original from the internal disk." }));
     return null;
   }
   function movePanel() {
@@ -117,13 +119,27 @@
       el("summary", { text: "Output" }), el("pre", { class: "upgrade-output usb-output", text: m.output })) : null;
     const kids = [];
     if (m.phase === "copy" && m.running) {
-      kids.push(el("h4", { text: "Copying to the home drive" }),
+      kids.push(el("h4", { text: m.back ? "Copying to the internal disk" : "Copying to the home drive" }),
         el("p", { class: "muted", text: `Started ${when(m.started)}${m.actor ? ` by ${m.actor}` : ""}. People can keep working; it carries on when this page is closed.` }),
         step ? el("p", { class: "usb-line" }, el("span", { class: "usb-spin", "aria-hidden": "true" }), el("b", { text: "Now: " }), step) : null,
         people, output);
     } else if (m.phase === "ready") {
       kids.push(el("h4", { text: "Copied: restart to finish" }),
-        el("div", { class: "msg warn usb-steps" },
+        m.back ? el("div", { class: "msg warn usb-steps" },
+          el("p", {}, el("b", { text: "Nobody has moved yet." }), " People can keep working on the drive. The restart synchronizes each copy with every change made during the copy and after it, up to the restart."),
+          el("p", { text: "After the restart, for each person being moved:" }),
+          el("ol", {},
+            el("li", { text: "Their home folder is held from the moment the machine starts: they can't reach it, so nothing in it changes." }),
+            el("li", { text: "The machine synchronizes the internal disk's copy with the drive's: files added, changed or deleted during the copy, or after it and before the restart, are added, changed or deleted on the internal disk." }),
+            el("li", { text: "It compares the two." }),
+            el("li", { text: "A copy that is the same becomes their home folder, on the internal disk. Every path stays the same." }),
+            el("li", { text: m.delete
+              ? "Then their copy on the drive is deleted."
+              : "Their copy stays on the drive, where nothing uses it." })),
+          el("p", { text: "A copy that differs changes nothing: that person keeps their home folder on the drive." }),
+          el("p", {}, el("b", { text: "The machine comes back up as usual," }), " and this page shows the progress. Everyone who isn't being moved can work. The people being moved wait: minutes for a small home folder, up to an hour or more for one with millions of files."),
+          el("p", {}, el("b", { text: "Keep the drive plugged in." }), " Without it at the restart, nobody moves, and the people on it can't reach their home folder until it is back."))
+        : el("div", { class: "msg warn usb-steps" },
           el("p", {}, el("b", { text: "Nobody has moved yet." }), " People can keep working. The restart synchronizes each copy with every change made during the copy and after it, up to the restart."),
           el("p", { text: "After the restart, for each person being moved:" }),
           el("ol", {},
@@ -157,8 +173,8 @@
       const failed = (m.people || []).filter((p) => p.state === "failed");
       kids.push(el("h4", { text: "Last move" }),
         el("div", { class: `msg ${failed.length ? "warn" : "ok"}`, text: moved.length
-          ? `${when(m.finished)}: ${list(moved)} ${moved.length > 1 ? "are" : "is"} on the home drive.${failed.length ? ` ${failed.length} didn't move.` : ""}`
-          : `${when(m.finished)}: the drive was set up.` }),
+          ? `${when(m.finished)}: ${list(moved)} ${moved.length > 1 ? "are" : "is"} on ${m.back ? "the internal disk" : "the home drive"}.${failed.length ? ` ${failed.length} didn't move.` : ""}`
+          : m.back ? `${when(m.finished)}: nobody moved.` : `${when(m.finished)}: the drive was set up.` }),
         failed.length ? people : null, output);
     } else {
       kids.push(el("h4", { text: "Last move" }),
@@ -446,6 +462,47 @@
       dmsg,
       el("div", { class: "row" }, el("button", { type: "button", text: "Cancel", onclick: () => dialog.close() }), go),
     ].filter(Boolean));
+    if (!dialog.open) dialog.showModal();
+  }
+
+  // Move people back to the internal disk…: the people on the home drive, picked one or more.
+  function askBack() {
+    if (!dialog) {
+      dialog = el("dialog", { class: "confirm-dialog usb-dialog", "aria-labelledby": "usb-title" });
+      document.body.append(dialog);
+    }
+    const dmsg = el("div", { class: "msg", hidden: true });
+    const picks = state.people.filter((p) => p.on_drive).map((p) => {
+      const off = state.health.missing.includes(p.unix);
+      return el("label", { class: `check${off ? " off" : ""}` }, el("input", { type: "checkbox", value: p.login, disabled: off ? "" : null }),
+        el("span", {}, p.login, off ? el("span", { class: "muted", text: " (their home folder isn't mounted from the drive)" }) : null));
+    });
+    const del = el("input", { type: "checkbox" });
+    const go = el("button", { type: "button", class: "primary", text: "Start copying" });
+    go.addEventListener("click", async () => {
+      const people = [...dialog.querySelectorAll(".usb-picks input:checked")].map((i) => i.value);
+      if (!people.length) { say(dmsg, "Pick at least one person.", "bad"); return; }
+      busy(go, true, "Starting…");
+      const r = await api("/api/admin/usb/home/back", { delete: del.checked, people });
+      busy(go, false);
+      if (!r.ok) { say(dmsg, r.error, "bad"); return; }
+      dialog.close();
+      load();
+    });
+    dialog.replaceChildren(
+      el("h2", { id: "usb-title", text: "Move people back to the internal disk" }),
+      el("p", { text: `${size(state.internal_free || 0)} free on the internal disk. A home folder that would leave less than 2 GB free there isn't copied.` }),
+      el("h3", { text: "Whose home folders move back" }),
+      el("div", { class: "usb-picks" }, ...picks),
+      el("ul", { class: "plain-list" },
+        el("li", { text: "Copying starts right away and runs while people work on the drive." }),
+        el("li", { text: "Nobody moves until the machine restarts. After the restart, the machine synchronizes each copy with every change made during the copy or after it, then compares the two. A copy that is the same becomes that person's home folder, on the internal disk." }),
+        el("li", { text: "The machine comes back up as usual and this page shows the progress. The people being moved can't reach their home folder during that part: minutes for a small one, up to an hour or more for one with millions of files." }),
+        el("li", { text: "An original kept on the internal disk from before someone moved to the drive is replaced by the copy." }),
+        el("li", { text: "Their copy stays on the drive, where nothing uses it, unless you delete it with the box below." })),
+      el("label", { class: "check" }, del, el("span", { text: "Delete each copy from the drive once the internal disk's copy has been compared" })),
+      dmsg,
+      el("div", { class: "row" }, el("button", { type: "button", text: "Cancel", onclick: () => dialog.close() }), go));
     if (!dialog.open) dialog.showModal();
   }
 

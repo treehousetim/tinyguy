@@ -48,7 +48,7 @@ func usbStart(kv ...any) helper.Request {
 
 func TestUSBAdminsOnly(t *testing.T) {
 	h, lines, cmds := usbSetup(t)
-	for _, op := range []string{"usb_list", "usb_contents", "usb_home_start", "usb_home_cancel", "usb_original_delete",
+	for _, op := range []string{"usb_list", "usb_contents", "usb_home_start", "usb_home_back", "usb_home_cancel", "usb_original_delete",
 		"usb_disk_erase", "usb_disk_partition", "usb_volume_format"} {
 		for _, who := range []helper.Request{member, {"actor": "pat@example.com", "role": "admin"}, {"actor": "old@example.com", "role": "admin"}} {
 			if _, err := h.Handle(req(who, "op", op, "device", "sdb", "erase", true)); !isRefused(err) || err.Error() != "admins only" {
@@ -129,6 +129,47 @@ func TestUSBHomeStart(t *testing.T) {
 	}
 	// one move at a time
 	refuses(usbStart("erase", true), "under way")
+}
+
+func TestUSBHomeBack(t *testing.T) {
+	h, lines, cmds := usbSetup(t)
+	mounted := map[string]bool{}
+	om := usbdrive.Mounted
+	t.Cleanup(func() { usbdrive.Mounted = om })
+	usbdrive.Mounted = func(path string) bool { return mounted[path] }
+	back := func(kv ...any) helper.Request { return req(admin, append([]any{"op", "usb_home_back"}, kv...)...) }
+	refuses := func(r helper.Request, want string) {
+		t.Helper()
+		if _, err := h.Handle(r); !isRefused(err) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("want %q, got %v", want, err)
+		}
+	}
+	usbdrive.WriteMarker(usbdrive.Marker{UUID: "x", Model: "Elements", People: map[string]int64{"pat": 1}})
+	refuses(back(), "pick at least one person")
+	refuses(back("people", []any{"pat@example.com"}), "isn't plugged in")
+	mounted[usbdrive.MountPoint] = true
+	refuses(back("people", []any{"alice@example.com"}), "isn't on the home drive")
+	refuses(back("people", []any{"old@example.com"}), "isn't an active person")
+	refuses(back("people", []any{"pat@example.com"}), "isn't mounted from the drive")
+	for _, c := range *cmds {
+		if strings.HasPrefix(c, "systemd-run") {
+			t.Fatal("a refused request started the move")
+		}
+	}
+	mounted["/home/pat"] = true
+	if _, err := h.Handle(back("delete", true, "people", []any{"pat@example.com"})); err != nil {
+		t.Fatal(err)
+	}
+	last := (*cmds)[len(*cmds)-1]
+	if !strings.HasPrefix(last, "systemd-run --quiet --collect --unit=tinyguy-home-move ") ||
+		!strings.HasSuffix(last, " usbdrive run --back --actor alice@example.com --people pat --delete-originals") {
+		t.Fatal(last)
+	}
+	if l := strings.Join(*lines, " "); !strings.Contains(l, "home-drive back model=\"Elements\" delete-copies=true people=pat") {
+		t.Fatal(l)
+	}
+	// one move at a time
+	refuses(back("people", []any{"pat@example.com"}), "under way")
 }
 
 func jsonOf(t *testing.T, v any) string {

@@ -1,6 +1,7 @@
 package usbdrive
 
-// The move: people's home folders onto the home drive (see the package comment).
+// The move: people's home folders onto the home drive, or back onto the internal disk (see
+// the package comment).
 
 import (
 	"context"
@@ -91,6 +92,7 @@ type Move struct {
 	UUID     string       `json:"uuid"`
 	Erase    bool         `json:"erase"`
 	Delete   bool         `json:"delete"` // delete each original once its copy has been compared
+	Back     bool         `json:"back"`   // off the home drive, back onto the internal disk
 	Boot     string       `json:"boot"`   // the start of the machine whose restart's part this is
 	People   []PersonMove `json:"people"`
 	Error    string       `json:"error"`
@@ -180,11 +182,32 @@ func StartCommand(actor, device string, erase, del bool, people []string) []stri
 // didn't.
 func Start(actor, device string, erase, del bool, people []string) string {
 	st := Move{Phase: PhaseCopy, Running: true, Actor: actor, Started: Now().Unix(), Device: device, Erase: erase, Delete: del, People: []PersonMove{}}
+	return launch(st, StartCommand(actor, device, erase, del, people), people)
+}
+
+// BackCommand is the systemd-run command that starts the copying part of a move back.
+func BackCommand(actor string, del bool, people []string) []string {
+	args := []string{"systemd-run", "--quiet", "--collect", "--unit=" + Unit,
+		filepath.Join(config.RepoRoot, "bin", "tinyguy"), "usbdrive", "run", "--back", "--actor", actor,
+		"--people", strings.Join(people, ",")}
+	if del {
+		args = append(args, "--delete-originals")
+	}
+	return args
+}
+
+// StartBack starts a move back onto the internal disk, as Start does a move onto the drive.
+func StartBack(actor string, del bool, people []string) string {
+	st := Move{Phase: PhaseCopy, Running: true, Back: true, Actor: actor, Started: Now().Unix(), Delete: del, People: []PersonMove{}}
+	return launch(st, BackCommand(actor, del, people), people)
+}
+
+func launch(st Move, command, people []string) string {
 	for _, p := range people {
 		st.People = append(st.People, PersonMove{Unix: p, State: Waiting})
 	}
 	_ = writeJSON(StatePath, st)
-	r, err := Cmd(StartCommand(actor, device, erase, del, people), 30*time.Second)
+	r, err := Cmd(command, 30*time.Second)
 	if err == nil && r.Code == 0 {
 		return ""
 	}
@@ -581,7 +604,7 @@ WantedBy=` + wanted + `
 }
 
 func holdUnitText() string {
-	return unitText("hold the home folders that are moving to the home drive",
+	return unitText("hold the home folders that are moving",
 		"DefaultDependencies=no\nRequiresMountsFor="+HomeRoot+"\nAfter=systemd-remount-fs.service\nBefore=local-fs.target shutdown.target\nConflicts=shutdown.target",
 		"Type=oneshot\nExecStart="+filepath.Join(config.RepoRoot, "bin", "tinyguy")+" usbdrive hold\nStandardOutput=journal+console",
 		"local-fs.target")
@@ -591,7 +614,7 @@ func holdUnitText() string {
 // stops, release lifts the holds that are left.
 func finishUnitText() string {
 	bin := filepath.Join(config.RepoRoot, "bin", "tinyguy")
-	return unitText("finish moving home folders to the home drive",
+	return unitText("finish moving home folders",
 		"After=local-fs.target "+HoldUnit,
 		"Type=exec\nExecStart="+bin+" usbdrive finish\nExecStopPost="+bin+" usbdrive release\nTimeoutStopSec=2min",
 		"multi-user.target")
@@ -642,6 +665,13 @@ func Cancel() error {
 		return errors.New("no move is waiting for a restart")
 	}
 	removeFinishUnit()
+	if m.Back { // their mounts from the drive come back at every start of the machine
+		for _, p := range m.People {
+			if p.State == Copied && accountRE.MatchString(p.Unix) {
+				_ = setFstab(filepath.Join(HomeRoot, p.Unix), bindLine(p.Unix, false))
+			}
+		}
+	}
 	_, _ = run(time.Minute, "systemctl", "daemon-reload")
 	m.Phase, m.Finished, m.Error = PhaseError, Now().Unix(), "canceled before the restart; nothing was moved"
 	return writeJSON(StatePath, m)
@@ -678,6 +708,11 @@ func Hold() Move {
 		}
 		p.Done, p.Rate, p.Files, p.FilesTotal = 0, "", 0, 0
 		home := filepath.Join(HomeRoot, p.Unix)
+		if j.st.Back && accountRE.MatchString(p.Unix) {
+			// this start left their mount from the drive out (RunBack). A later start has it
+			// again, unless their part ends and takes the line away: cut off, they are on the drive
+			_ = setFstab(home, bindLine(p.Unix, false))
+		}
 		switch {
 		case !accountRE.MatchString(p.Unix):
 			p.State, p.Error = Failed, "not an account's name"
@@ -727,8 +762,14 @@ func Finish() Move {
 		if heldHome(unix) {
 			_, _ = run(time.Minute, "umount", filepath.Join(HomeRoot, unix))
 		}
+		after := "; they keep using their home folder on " + j.st.from()
+		if j.st.Back {
+			if onDrive(unix); !Mounted(filepath.Join(HomeRoot, unix)) {
+				after = "; their home folder stays on the home drive, which they can't reach until it is plugged in and the machine has restarted"
+			}
+		}
 		restartUserUnits(unix)
-		j.person(i, Failed, why+"; they keep using their home folder on the internal disk")
+		j.person(i, Failed, why+after)
 	}
 	held := []int{}
 	for i := range j.st.People {
@@ -745,6 +786,13 @@ func Finish() Move {
 	if err := waitForDrive(j.st.UUID); err != nil {
 		return fail(err.Error())
 	}
+	if j.st.Back { // someone the hold didn't cover is on the drive, as the record has them
+		for _, p := range j.st.People {
+			if p.State == Failed && accountRE.MatchString(p.Unix) {
+				onDrive(p.Unix)
+			}
+		}
+	}
 	// HomeRoot again, without the mounts in it: the originals, which the holds cover
 	if err := os.MkdirAll(UnderDir, 0o700); err != nil {
 		return fail(err.Error())
@@ -759,7 +807,11 @@ func Finish() Move {
 	marker := ReadMarker()
 	moved := 0
 	for _, i := range held {
-		if err := switchHome(j, i, &marker, j.st.Delete); err != nil {
+		step := switchHome
+		if j.st.Back {
+			step = switchBack
+		}
+		if err := step(j, i, &marker, j.st.Delete); err != nil {
 			lift(i, err.Error())
 			continue
 		}
@@ -794,13 +846,14 @@ func Release() Move {
 		if heldHome(p.Unix) {
 			_, _ = run(time.Minute, "umount", home)
 		}
-		if _, on := marker.People[p.Unix]; on {
-			if !Mounted(home) {
-				_, _ = run(time.Minute, "mount", "--bind", dst, home)
-			}
+		_, on := marker.People[p.Unix]
+		if on && !Mounted(home) {
+			_, _ = run(time.Minute, "mount", "--bind", dst, home)
+		}
+		if on != m.Back { // where the move was taking them
 			p.State = Moved
 		} else {
-			p.State, p.Error = Failed, why+"; they keep using their home folder on the internal disk"
+			p.State, p.Error = Failed, why+"; they keep using their home folder on "+m.from()
 		}
 		restartUserUnits(p.Unix)
 	}
@@ -878,8 +931,7 @@ func switchHome(j *job, i int, marker *Marker, del bool) error {
 	}
 	// from here the drive's copy is theirs: recorded first, so a restart cut short still
 	// mounts it
-	line := fmt.Sprintf("%s %s none bind,nofail,x-systemd.requires-mounts-for=%s 0 0", dst, home, MountPoint)
-	if err := setFstab(home, line); err != nil {
+	if err := setFstab(home, bindLine(unix, false)); err != nil {
 		return err
 	}
 	marker.People[unix] = Now().Unix()
@@ -906,6 +958,234 @@ func switchHome(j *job, i int, marker *Marker, del bool) error {
 		return fmt.Errorf("the copy is on the drive, but it didn't mount (a restart mounts it): %w", err)
 	}
 	j.say(home + " is on the home drive" + kept)
+	return nil
+}
+
+// ------------------------------------------------------------------ the move back
+//
+// A move back is the same two parts the other way round. The copying part copies the
+// drive's copy onto the person's folder on the internal disk (the one under their mount,
+// reached through UnderDir), while they work on the drive. Then it leaves their mount out of
+// the next start of the machine (noauto on its /etc/fstab line), so the hold goes over the
+// internal disk's copy before anything uses it. The restart's part synchronizes, compares,
+// and takes the hold off: the person is on the internal disk, with no mount.
+
+// from is where the people of a move work until their part ends.
+func (m Move) from() string {
+	if m.Back {
+		return "the home drive"
+	}
+	return "the internal disk"
+}
+
+// bindLine is the /etc/fstab line that mounts unix's home folder from the home drive (with
+// noauto: not at the start of the machine).
+func bindLine(unix string, noauto bool) string {
+	opts := "bind,nofail"
+	if noauto {
+		opts = "bind,noauto,nofail"
+	}
+	return fmt.Sprintf("%s %s none %s,x-systemd.requires-mounts-for=%s 0 0", filepath.Join(MountPoint, unix), filepath.Join(HomeRoot, unix), opts, MountPoint)
+}
+
+// onDrive puts unix's home folder back as the record has it: mounted from the home drive,
+// at this start of the machine and the ones after.
+func onDrive(unix string) {
+	home := filepath.Join(HomeRoot, unix)
+	if _, on := ReadMarker().People[unix]; !on {
+		return
+	}
+	_ = setFstab(home, bindLine(unix, false))
+	if !Mounted(home) {
+		_, _ = Cmd([]string{"mount", "--bind", filepath.Join(MountPoint, unix), home}, time.Minute)
+	}
+}
+
+// InternalSpare is the space a move back leaves free on the internal disk, which the system
+// itself needs.
+const InternalSpare = 2 << 30
+
+// RunBack is the copying part of a move back (as root): copy each person's home folder from
+// the home drive to the internal disk and leave the rest to the next restart.
+func RunBack(actor string, del bool, people []string) Move {
+	j := &job{st: Move{Phase: PhaseCopy, Running: true, Back: true, Actor: actor, Started: Now().Unix(), Delete: del, People: []PersonMove{}}}
+	for _, p := range people {
+		j.st.People = append(j.st.People, PersonMove{Unix: p, State: Waiting})
+	}
+	marker := ReadMarker()
+	j.st.UUID, j.st.Model = marker.UUID, marker.Model
+	j.save()
+	if marker.UUID == "" {
+		return j.end(PhaseError, "there is no home drive")
+	}
+	if !Mounted(MountPoint) {
+		return j.end(PhaseError, "the home drive isn't plugged in")
+	}
+	// HomeRoot again, without the mounts in it: each person's folder on the internal disk
+	if err := os.MkdirAll(UnderDir, 0o700); err != nil {
+		return j.end(PhaseError, err.Error())
+	}
+	if _, err := run(time.Minute, "mount", "--bind", HomeRoot, UnderDir); err != nil {
+		return j.end(PhaseError, err.Error())
+	}
+	defer func() {
+		_, _ = run(time.Minute, "umount", UnderDir)
+		_ = os.Remove(UnderDir)
+	}()
+	copied := []int{}
+	for i, unix := range people {
+		if err := copyBack(j, i, unix, &marker); err != nil {
+			j.person(i, Failed, err.Error())
+			continue
+		}
+		j.person(i, Copied, "")
+		copied = append(copied, i)
+	}
+	if len(copied) == 0 {
+		return j.end(PhaseError, "nobody's home folder was copied")
+	}
+	if err := writeFinishUnit(); err != nil {
+		return j.end(PhaseError, "the copy is on the internal disk, but the restart step couldn't be set: "+err.Error())
+	}
+	// after the units, so a mount is never left out of a start that has no hold
+	left := 0
+	for _, i := range copied {
+		unix := people[i]
+		if err := setFstab(filepath.Join(HomeRoot, unix), bindLine(unix, true)); err != nil {
+			j.person(i, Failed, "the restart step couldn't be set for them: "+err.Error())
+			continue
+		}
+		left++
+	}
+	if left == 0 {
+		removeFinishUnit()
+		return j.end(PhaseError, "the copy is on the internal disk, but the restart step couldn't be set")
+	}
+	j.say("Copied. The next restart finishes the move.")
+	return j.end(PhaseReady, "")
+}
+
+// copyBack copies one person's home folder from the drive onto their folder on the internal
+// disk, while they may be using it. What that folder held (their original from before they
+// moved to the drive, when it was kept) is replaced.
+func copyBack(j *job, i int, unix string, marker *Marker) error {
+	if !accountRE.MatchString(unix) {
+		return errors.New("not an account's name")
+	}
+	home, src, dst := filepath.Join(HomeRoot, unix), filepath.Join(MountPoint, unix), filepath.Join(UnderDir, unix)
+	if _, on := marker.People[unix]; !on {
+		return errors.New("their home folder isn't on the home drive")
+	}
+	if !Mounted(home) {
+		return errors.New("their home folder isn't mounted from the home drive: restart the machine with the drive plugged in first")
+	}
+	for _, d := range []string{src, dst} {
+		if info, err := os.Lstat(d); err != nil || !info.IsDir() {
+			return fmt.Errorf("%s isn't a folder", d)
+		}
+	}
+	if same, err := sameDevice(src, dst); err != nil || same {
+		return errors.New("their folder on the internal disk can't be told apart from the drive's copy")
+	}
+	j.person(i, Copying, "")
+	j.say(fmt.Sprintf("Measuring %s", home))
+	du := func(dir string) int64 {
+		n := int64(0)
+		if r, err := run(2*time.Hour, "nice", "-n", "19", "du", "-sxB1", dir); err == nil {
+			n, _ = strconv.ParseInt(strings.Fields(r.Stdout + " 0")[0], 10, 64)
+		}
+		return n
+	}
+	need := du(src)
+	j.mu.Lock()
+	j.st.People[i].Bytes = need
+	j.mu.Unlock()
+	// what the folder holds already (an original that was kept, an earlier copy) is replaced
+	if free := FreeBytes(HomeRoot) + du(dst); need+need/50+InternalSpare > free {
+		return fmt.Errorf("their home folder is %s and the internal disk has %s free (%s of it stays free for the system)", human(need), human(free), human(InternalSpare))
+	}
+	// an original that was deleted left the folder unwritable
+	_, _ = Cmd([]string{"chattr", "-i", dst}, time.Minute)
+	// from here the folder holds something: the page lists it, and offers to delete it
+	marker.setOriginal(unix, true)
+	if err := WriteMarker(*marker); err != nil {
+		return err
+	}
+	j.say(fmt.Sprintf("Copying %s (%s) to the internal disk", home, human(need)))
+	args := append([]string{"nice", "-n", "19", "ionice", "-c", "3"}, syncArgs(src, dst, "--info=progress2")...)
+	code, err := Stream(args, func(line string) { j.copyLine(i, line) })
+	if err != nil {
+		return fmt.Errorf("rsync didn't run: %w", err)
+	}
+	// 24: files vanished while it read them (the person is working); the restart copies again
+	if code != 0 && code != 24 {
+		return fmt.Errorf("rsync ended with exit status %d; the output says why", code)
+	}
+	return nil
+}
+
+// switchBack finishes person i of a move back, whose home folder is held: the synchronizing
+// copy from the drive, the comparison, their mount's /etc/fstab line and their place on the
+// drive's record taken away, the drive's copy deleted when del says so, and the hold lifted.
+// Under the hold is the internal disk's copy, written through UnderDir.
+func switchBack(j *job, i int, marker *Marker, del bool) error {
+	unix := j.st.People[i].Unix
+	if !accountRE.MatchString(unix) {
+		return errors.New("not an account's name")
+	}
+	home, src, dst := filepath.Join(HomeRoot, unix), filepath.Join(MountPoint, unix), filepath.Join(UnderDir, unix)
+	if !heldHome(unix) {
+		return errors.New("their home folder isn't held any more")
+	}
+	if same, err := sameDevice(src, dst); err != nil || same {
+		return errors.New("the copy isn't on another disk than the drive's")
+	}
+	j.person(i, Syncing, "")
+	j.say("Synchronizing " + home + ": what changed during the copy and after it goes onto the internal disk")
+	if code, err := Stream(syncArgs(src, dst, "--info=progress2"), func(line string) { j.copyLine(i, line) }); err != nil || code != 0 {
+		return fmt.Errorf("the synchronizing copy failed (rsync exit status %d)", code)
+	}
+	j.person(i, Comparing, "")
+	j.say("Comparing the drive's copy of " + home + " with the internal disk's")
+	differ := 0
+	code, err := Stream(syncArgs(src, dst, "--dry-run", "--itemize-changes"), func(line string) {
+		if strings.TrimSpace(line) != "" {
+			differ++
+			if differ <= 5 {
+				j.say("differs: " + line)
+			}
+		}
+	})
+	if err != nil || code != 0 {
+		return fmt.Errorf("the copy couldn't be compared (rsync exit status %d)", code)
+	}
+	if differ > 0 {
+		return fmt.Errorf("the internal disk's copy differs from the drive's in %d places", differ)
+	}
+	// from here the internal disk's copy is theirs: recorded first, so a restart cut short
+	// doesn't mount the drive's over it
+	if err := setFstab(home, ""); err != nil {
+		return err
+	}
+	delete(marker.People, unix)
+	marker.setOriginal(unix, false)
+	if err := WriteMarker(*marker); err != nil {
+		return err
+	}
+	kept := "; the drive keeps its copy, which nothing uses"
+	if del {
+		j.person(i, Deleting, "")
+		j.say("Deleting " + unix + "'s copy from the home drive")
+		if err := os.RemoveAll(src); err != nil {
+			j.say("some of the drive's copy couldn't be deleted (nothing uses it): " + err.Error())
+		} else {
+			kept = "; the drive's copy is deleted"
+		}
+	}
+	if _, err := run(time.Minute, "umount", home); err != nil {
+		return fmt.Errorf("their home folder is on the internal disk, but the hold didn't come off (a restart takes it off): %w", err)
+	}
+	j.say(home + " is on the internal disk" + kept)
 	return nil
 }
 
@@ -973,7 +1253,8 @@ func DeleteOriginal(unix string) error {
 // ------------------------------------------------------------------ /etc/fstab
 
 // setFstab makes line the one /etc/fstab line for the mount point (added, or in place of
-// the one there). The file as it was before Tiny Guy's first change is kept beside it.
+// the one there; "" takes the mount point's line away). The file as it was before Tiny Guy's
+// first change is kept beside it.
 func setFstab(mountPoint, line string) error {
 	b, err := os.ReadFile(FstabPath)
 	if err != nil && !os.IsNotExist(err) {
@@ -995,7 +1276,9 @@ func setFstab(mountPoint, line string) error {
 		}
 		out = append(out, l)
 	}
-	out = append(out, line)
+	if line != "" {
+		out = append(out, line)
+	}
 	tmp := FstabPath + ".tinyguy-tmp"
 	if err := os.WriteFile(tmp, []byte(strings.Join(out, "\n")+"\n"), 0o644); err != nil {
 		return err

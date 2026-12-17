@@ -181,6 +181,9 @@ func posts() map[string]postMake {
 				"size", bnil(b, "size"), "erase", bbool(b, "erase"), "volume", bs(b, "volume"), "delete", bbool(b, "delete"),
 				"people", bget(b, "people", []any{}))
 		},
+		"/api/admin/usb/home/back": func(c *Ctx, b map[string]any) map[string]any {
+			return with(c.Actor(), "op", "usb_home_back", "delete", bbool(b, "delete"), "people", bget(b, "people", []any{}))
+		},
 		"/api/admin/usb/original/delete": admin("usb_original_delete", "login"),
 		"/api/admin/usb/home/cancel":     admin("usb_home_cancel"),
 		// a USB drive's partitions: erased, made anew, or one formatted

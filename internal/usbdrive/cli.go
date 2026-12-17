@@ -11,14 +11,14 @@ import (
 )
 
 func init() {
-	cli.Register(cli.Command{Name: "usbdrive", Help: "USB drives and the home drive (list | status | run … | finish | delete-original --people A)", Run: Main})
+	cli.Register(cli.Command{Name: "usbdrive", Help: "USB drives and the home drive (list | status | run … | run --back … | finish | delete-original --people A)", Run: Main})
 }
 
 // Geteuid is os.Geteuid (tests replace it).
 var Geteuid = os.Geteuid
 
 // Main is `tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] [--delete-originals] --people A,B |
-// hold | finish | release | delete-original --people A,B`.
+// run --back --actor LOGIN [--delete-originals] --people A,B | hold | finish | release | delete-original --people A,B`.
 func Main(args []string, stdout, stderr io.Writer) int {
 	const prog = "tinyguy-usbdrive"
 	fs := cli.NewFlags("usbdrive", stderr)
@@ -26,7 +26,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	device := fs.String("device", "", "the drive's name (sdb)")
 	people := fs.String("people", "", "accounts whose home folders move, comma-separated")
 	erase := fs.Bool("erase", false, "erase the drive and make it the home drive")
-	del := fs.Bool("delete-originals", false, "delete each original home folder once its copy has been compared")
+	del := fs.Bool("delete-originals", false, "delete each original home folder once its copy has been compared (with --back: the drive's copy)")
+	back := fs.Bool("back", false, "move the people off the home drive, back onto the internal disk")
 	pos, err := cli.Parse(fs, args)
 	if err != nil {
 		return 2
@@ -81,15 +82,19 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		Release()
 		return 0
 	default:
-		if *device == "" {
-			fmt.Fprintln(stderr, "run needs --device")
-			return 2
-		}
 		var who []string
 		for _, p := range strings.Split(*people, ",") {
 			if p = strings.TrimSpace(p); p != "" {
 				who = append(who, p)
 			}
+		}
+		if *back {
+			st = RunBack(*actor, *del, who)
+			break
+		}
+		if *device == "" {
+			fmt.Fprintln(stderr, "run needs --device")
+			return 2
 		}
 		st = Run(*actor, *device, *erase, *del, who)
 	}

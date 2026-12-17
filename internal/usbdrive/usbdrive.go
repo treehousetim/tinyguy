@@ -2,7 +2,7 @@
 // the home drive, a USB drive that holds the home folders of the people an admin picks.
 //
 // An admin's Settings → Machine → USB drives asks the root helper (ops usb_list,
-// usb_contents, usb_home_start, usb_home_cancel; internal/helper/system), which checks the
+// usb_contents, usb_home_start, usb_home_back, usb_home_cancel; internal/helper/system), which checks the
 // request and starts the move as its own transient systemd unit (tinyguy-home-move).
 // Erasing a drive, partitioning it and formatting a partition are in disk.go (ops
 // usb_disk_erase, usb_disk_partition, usb_volume_format).
@@ -37,10 +37,19 @@
 // each removed when it runs. An original is deleted only when the admin asked, and never
 // before its copy has been compared with it.
 //
+// A move back (tinyguy usbdrive run --back) takes people off the home drive the same way,
+// the other way round: the copying part copies the drive's copy onto the person's folder on
+// the internal disk, under their mount, and marks their /etc/fstab line noauto, so the next
+// start of the machine leaves the mount out and the hold covers the internal disk's copy.
+// The hold puts the line back as it was (a restart's part that is cut off leaves them on the
+// drive). The restart's part synchronizes and compares, then takes their line and their
+// place on the drive's record away and lifts the hold.
+//
 // State: /var/lib/tinyguy/home-move.json (the move running or the last one), and
 // /etc/tinyguy/home-drive.json (the home drive and who is on it).
 //
-//	tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] [--delete-originals] --people A,B | hold | finish | release
+//	tinyguy usbdrive list | status | run --actor LOGIN --device NAME [--erase] [--delete-originals] --people A,B |
+//	  run --back --actor LOGIN [--delete-originals] --people A,B | hold | finish | release
 package usbdrive
 
 import (
