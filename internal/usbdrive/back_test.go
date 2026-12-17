@@ -209,3 +209,30 @@ func TestReleaseOfAMoveBackCutOff(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+// A program started during the hold sits in it (the person's web terminal): the hold comes
+// off all the same, in both directions.
+func TestTheHoldComesOffWhenSomethingSitsInIt(t *testing.T) {
+	busy := func(f *fx) {
+		f.answer = func(args []string) (CmdResult, bool) {
+			return CmdResult{Code: 32, Stderr: "umount: target is busy."}, args[0] == "umount" && len(args) == 2 && strings.HasPrefix(args[1], HomeRoot)
+		}
+	}
+	f := setup(t)
+	home, _ := onTheDrive(t, f)
+	RunBack("tim", false, []string{"sam"})
+	f.started()
+	busy(f)
+	if st := restart(); st.Phase != PhaseDone || st.People[0].State != Moved || !f.ran("umount -l "+home) || heldHome("sam") {
+		t.Fatalf("%+v %v", st, f.cmds)
+	}
+
+	f = setup(t)
+	ready(t, f, "sam")
+	f.mounted[MountPoint] = true
+	busy(f)
+	home = filepath.Join(HomeRoot, "sam")
+	if st := restart(); st.Phase != PhaseDone || st.People[0].State != Moved || !f.ran("umount -l "+home) || !f.ran("mount --bind "+filepath.Join(MountPoint, "sam")+" "+home) {
+		t.Fatalf("%+v %v", st, f.cmds)
+	}
+}

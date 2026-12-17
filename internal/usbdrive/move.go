@@ -731,6 +731,18 @@ func Hold() Move {
 	return j.st
 }
 
+// liftHold takes the hold off home. A program started during the hold may sit in it (the
+// person's web terminal, started with the machine, has it as its folder), which keeps a plain
+// unmount from working: then the hold is detached all the same (umount -l), and that program
+// is one of the units restartUserUnits starts again.
+func liftHold(home string) error {
+	if _, err := run(time.Minute, "umount", home); err == nil {
+		return nil
+	}
+	_, err := run(time.Minute, "umount", "-l", home)
+	return err
+}
+
 // userUnits are the units that run as unix, which start again once their home folder is back.
 func restartUserUnits(unix string) {
 	units := []string{"tinyguy-term@" + unix + ".service"}
@@ -757,16 +769,22 @@ func Finish() Move {
 	removeUnit(FinishUnit)
 	j := &job{st: prev}
 	j.lines = strings.Split(prev.Output, "\n")
-	lift := func(i int, why string) { // the hold comes off and the person is back on their original
+	lift := func(i int, why string) { // the hold comes off and the person is back where the record has them
 		unix := j.st.People[i].Unix
+		home := filepath.Join(HomeRoot, unix)
 		if heldHome(unix) {
-			_, _ = run(time.Minute, "umount", filepath.Join(HomeRoot, unix))
+			_ = liftHold(home)
+		}
+		_, on := ReadMarker().People[unix]
+		if on {
+			onDrive(unix)
 		}
 		after := "; they keep using their home folder on " + j.st.from()
-		if j.st.Back {
-			if onDrive(unix); !Mounted(filepath.Join(HomeRoot, unix)) {
-				after = "; their home folder stays on the home drive, which they can't reach until it is plugged in and the machine has restarted"
-			}
+		switch {
+		case on != j.st.Back: // their part failed after it recorded them where the move was taking them
+			after = "; their home folder is on " + j.st.to() + " all the same, and a restart of the machine puts the rest in place"
+		case on && !Mounted(home):
+			after = "; their home folder stays on the home drive, which they can't reach until it is plugged in and the machine has restarted"
 		}
 		restartUserUnits(unix)
 		j.person(i, Failed, why+after)
@@ -844,7 +862,7 @@ func Release() Move {
 			continue
 		}
 		if heldHome(p.Unix) {
-			_, _ = run(time.Minute, "umount", home)
+			_ = liftHold(home)
 		}
 		_, on := marker.People[p.Unix]
 		if on && !Mounted(home) {
@@ -951,7 +969,7 @@ func switchHome(j *job, i int, marker *Marker, del bool) error {
 			kept = "; the original is deleted"
 		}
 	}
-	if _, err := run(time.Minute, "umount", home); err != nil {
+	if err := liftHold(home); err != nil {
 		return fmt.Errorf("the copy is on the drive, but the hold didn't come off (a restart puts the copy in place): %w", err)
 	}
 	if _, err := run(time.Minute, "mount", "--bind", dst, home); err != nil {
@@ -970,12 +988,19 @@ func switchHome(j *job, i int, marker *Marker, del bool) error {
 // internal disk's copy before anything uses it. The restart's part synchronizes, compares,
 // and takes the hold off: the person is on the internal disk, with no mount.
 
-// from is where the people of a move work until their part ends.
+// from is where the people of a move work until their part ends, and to is where it takes them.
 func (m Move) from() string {
 	if m.Back {
 		return "the home drive"
 	}
 	return "the internal disk"
+}
+
+func (m Move) to() string {
+	if m.Back {
+		return "the internal disk"
+	}
+	return "the home drive"
 }
 
 // bindLine is the /etc/fstab line that mounts unix's home folder from the home drive (with
@@ -1182,7 +1207,7 @@ func switchBack(j *job, i int, marker *Marker, del bool) error {
 			kept = "; the drive's copy is deleted"
 		}
 	}
-	if _, err := run(time.Minute, "umount", home); err != nil {
+	if err := liftHold(home); err != nil {
 		return fmt.Errorf("their home folder is on the internal disk, but the hold didn't come off (a restart takes it off): %w", err)
 	}
 	j.say(home + " is on the internal disk" + kept)
