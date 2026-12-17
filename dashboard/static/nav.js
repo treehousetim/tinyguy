@@ -112,8 +112,8 @@ function tgMarkdown(src) {
     time.textContent = line.trim();
     bar.parentElement.hidden = !est;
     bar.style.width = `${Math.round(Math.min(0.97, est ? ran / est : 0) * 100)}%`;
-    note.textContent = offline ? "The dashboard is restarting. This page reloads by itself when it's back."
-      : "This page reloads by itself when it's done.";
+    note.textContent = offline ? "The dashboard is restarting. This page reloads by itself when it's back." : "";
+    note.hidden = !offline;
     cover.hidden = false;
     document.documentElement.classList.add("upgrade-covered");
   }
