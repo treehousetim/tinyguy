@@ -1,0 +1,2 @@
+[pr_review]
+command = "tools/review {pr}"

@@ -1,0 +1,5 @@
+[serve]
+up = "./up.sh"
+
+[pr_review]
+command = "pr-review {pr}"

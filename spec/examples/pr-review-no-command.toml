@@ -1,0 +1,2 @@
+[pr_review]
+fix = "pr-review {pr} --fix"

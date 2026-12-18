@@ -33,6 +33,9 @@
     },
     "errors": {
       "$ref": "#/$defs/errors"
+    },
+    "pr_review": {
+      "$ref": "#/$defs/pr_review"
     }
   },
   "patternProperties": {
@@ -758,6 +761,61 @@
         }
       },
       "additionalProperties": false
+    },
+    "prCommand": {
+      "description": "One line of at most 500 characters, without control characters: one of the repository's own agent commands, as a person types it after the slash, then its arguments. {pr} is replaced with the pull request's number. Not covered here, checked by the parser: the name is at most 64 characters, and {pr} is the only placeholder.",
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "^[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)*( [^\\u0000-\\u001f\\u007f]*)?$"
+    },
+    "pr_review": {
+      "description": "How a pull request of the repository is reviewed by an agent. A review ends in one result: passed, nonblocking, blocking or failed. A host that doesn't review pull requests checks the table and uses nothing in it. Nothing here makes a host merge or approve.",
+      "type": "object",
+      "required": [
+        "command"
+      ],
+      "properties": {
+        "command": {
+          "$ref": "#/$defs/prCommand",
+          "description": "The command that reviews a pull request. It doesn't change code."
+        },
+        "fix": {
+          "$ref": "#/$defs/prCommand",
+          "description": "The command that fixes what a review of the same pull request found. It ends in one of the same four results, for what is still open."
+        },
+        "fix_on": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "nonblocking",
+              "blocking"
+            ]
+          },
+          "uniqueItems": true,
+          "description": "The review results after which a host that fixes unattended runs fix. Default: none (the host only reports)."
+        }
+      },
+      "dependentRequired": {
+        "fix_on": [
+          "fix"
+        ]
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Another host's setting: skipped, whatever its value."
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "command": "pr-review {pr}",
+          "fix": "pr-review {pr} --fix",
+          "fix_on": [
+            "nonblocking",
+            "blocking"
+          ]
+        }
+      ]
     }
   }
 }

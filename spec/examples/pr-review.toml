@@ -1,0 +1,4 @@
+[pr_review]
+command = "pr-review {pr}"
+fix     = "pr-review {pr} --fix"
+fix_on  = ["nonblocking", "blocking"]

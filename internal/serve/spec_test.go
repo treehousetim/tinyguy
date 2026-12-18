@@ -329,6 +329,32 @@ func TestSchemaErrors(t *testing.T) {
 	}
 }
 
+func TestSchemaPRReview(t *testing.T) {
+	_, defs := loadSchema(t)
+	pr := node(defs["pr_review"])
+	sameSet(t, "pr_review", keysOf(pr), PRReviewKeys)
+	sameSet(t, "required", strs(pr["required"]), []string{"command"})
+	props := node(pr["properties"])
+	sameSet(t, "fix_on", strs(node(node(props["fix_on"])["items"])["enum"]), PRFixOn)
+	if node(props["fix_on"])["uniqueItems"] != true || !reflect.DeepEqual(node(pr["dependentRequired"])["fix_on"], []any{"fix"}) {
+		t.Fatal(pr)
+	}
+	for _, k := range []string{"command", "fix"} {
+		if node(props[k])["$ref"] != "#/$defs/prCommand" {
+			t.Fatal(k)
+		}
+	}
+	cmd := node(defs["prCommand"])
+	if cmd["maxLength"] != float64(prLineMax) {
+		t.Fatal(cmd["maxLength"])
+	}
+	// the pattern's name part is the parser's
+	name := strings.TrimSuffix(strings.TrimPrefix(prNameRE.String(), "^"), "$")
+	if p := cmd["pattern"].(string); !strings.HasPrefix(p, "^"+name+"( ") {
+		t.Fatal(p)
+	}
+}
+
 func TestSchemaXNamesAtEveryLevel(t *testing.T) {
 	s, defs := loadSchema(t)
 	tables := []map[string]any{s}
@@ -338,8 +364,8 @@ func TestSchemaXNamesAtEveryLevel(t *testing.T) {
 		}
 	}
 	// the top level, serve, links, seed_files, env, options, an option, checks, a check,
-	// secrets, errors, an error file, an error service
-	if len(tables) != 13 {
+	// secrets, errors, an error file, an error service, pr_review
+	if len(tables) != 14 {
 		t.Fatal(len(tables))
 	}
 	for _, x := range tables {

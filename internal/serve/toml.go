@@ -1,7 +1,7 @@
 package serve
 
 // The repository's file: TOML read with its tables' key order (Python's tomllib gives
-// dicts in the file's order, and [links], [env], [checks], [secrets], [seed_files] and
+// dicts in the file's order, and [links], [env], [checks], [secrets], [seed_files], [pr_review] and
 // [options] keep it), other hosts' x- names dropped, and the top level checked.
 
 import (
@@ -167,7 +167,7 @@ func dropOtherHosts(t *tbl, at string) (*tbl, []string) {
 
 // TopKeys are the keys the file may have (docs/REPO-CONFIG.md); the tests check
 // spec/schema.json has the same.
-var TopKeys = []string{"spec", "serve", "links", "env", "options", "checks", "secrets", "seed_files", "errors"}
+var TopKeys = []string{"spec", "serve", "links", "env", "options", "checks", "secrets", "seed_files", "errors", "pr_review"}
 
 // ServeKeys are the [serve] table's keys: the Recipe's fields that the file sets.
 var ServeKeys = []string{"kind", "dir", "up", "down", "prepare", "prepare_when", "command", "migrate", "seed", "reset",
@@ -175,6 +175,9 @@ var ServeKeys = []string{"kind", "dir", "up", "down", "prepare", "prepare_when",
 
 // OptionKeys are an [options.NAME] table's keys.
 var OptionKeys = []string{"label", "type", "choices", "default", "restart", "help"}
+
+// PRReviewKeys are the [pr_review] table's keys.
+var PRReviewKeys = []string{"command", "fix", "fix_on"}
 
 // ErrorsKeys are the [errors] table's keys.
 var ErrorsKeys = []string{"files", "services", "format"}
@@ -227,7 +230,7 @@ func loadFile(text string) (*tbl, []string, error) {
 			return nil, nil, bad(`[seed_files] must be a table of "name" = "description"`)
 		}
 	}
-	for _, k := range []string{"serve", "links", "env", "options", "checks", "errors"} {
+	for _, k := range []string{"serve", "links", "env", "options", "checks", "errors", "pr_review"} {
 		if v, ok := doc.get(k); ok {
 			if _, isT := v.(*tbl); !isT {
 				return nil, nil, bad("%s must be a table ([%s])", k, k)

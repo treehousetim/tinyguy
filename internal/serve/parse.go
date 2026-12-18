@@ -536,6 +536,9 @@ func Detect(copy string) Recipe {
 	if err != nil {
 		return refused(err)
 	}
+	if err := checkPRReview(v("pr_review")); err != nil {
+		return refused(err)
+	}
 	serve, hasServe := v("serve").(*tbl)
 	extras := []string{"health", "notes", "seed", "reset"}
 	onlyExtras := true
@@ -861,6 +864,90 @@ func parseErrors(raw any) ([]ErrorSource, error) {
 		return nil, bad("errors: needs files or services")
 	}
 	return out, nil
+}
+
+// PRFixOn are the review results [pr_review] fix_on may name.
+var PRFixOn = []string{"nonblocking", "blocking"}
+
+// The most a [pr_review] command's name and its whole line may be.
+const prNameMax, prLineMax = 64, 500
+
+var (
+	prNameRE        = regexp.MustCompile(`^[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)*$`) // spec/schema.json: prCommand
+	prPlaceholderRE = regexp.MustCompile(`\{([^{}]*)\}`)
+)
+
+// checkPRReview is [pr_review]: the repository's agent command that reviews a pull request
+// (command), the one that fixes what a review found (fix), and the review results after
+// which a host that fixes unattended runs it (fix_on). Tiny Guy doesn't review pull
+// requests: it checks the table as the spec says and uses nothing in it.
+func checkPRReview(v any) error {
+	t, ok := v.(*tbl)
+	if !ok {
+		return nil
+	}
+	if unknown := unknownKeys(t, PRReviewKeys); len(unknown) > 0 {
+		return bad("pr_review: unknown key(s): %s", strings.Join(unknown, ", "))
+	}
+	command := func(key string) error {
+		x, _ := t.get(key)
+		line, isStr := x.(string)
+		if !isStr || line == "" {
+			return bad("pr_review: %s must be a command (text)", key)
+		}
+		if len(line) > prLineMax {
+			return bad("pr_review: %s is longer than %d characters", key, prLineMax)
+		}
+		for _, r := range line {
+			if r < 0x20 || r == 0x7f {
+				return bad("pr_review: %s must be one line, without control characters", key)
+			}
+		}
+		name, _, _ := strings.Cut(line, " ")
+		if len(name) > prNameMax || !prNameRE.MatchString(name) {
+			return bad("pr_review: %s must start with a command's name (letters, digits, - and _, with : between parts, up to %d characters): %s",
+				key, prNameMax, dumps(name))
+		}
+		for _, m := range prPlaceholderRE.FindAllStringSubmatch(line, -1) {
+			if m[1] != "pr" {
+				return bad("pr_review: %s: unknown placeholder %s ({pr} is the only one)", key, m[0])
+			}
+		}
+		return nil
+	}
+	if _, there := t.get("command"); !there {
+		return bad("pr_review: needs command")
+	}
+	if err := command("command"); err != nil {
+		return err
+	}
+	_, hasFix := t.get("fix")
+	if hasFix {
+		if err := command("fix"); err != nil {
+			return err
+		}
+	}
+	if x, there := t.get("fix_on"); there {
+		list, isList := x.([]any)
+		if !isList {
+			return bad("pr_review: fix_on must be a list of %s", strings.Join(PRFixOn, ", "))
+		}
+		seen := map[string]bool{}
+		for _, e := range list {
+			name, isStr := e.(string)
+			if !isStr || !has(PRFixOn, name) {
+				return bad("pr_review: fix_on: each is one of %s", strings.Join(PRFixOn, ", "))
+			}
+			if seen[name] {
+				return bad("pr_review: fix_on names %s twice", name)
+			}
+			seen[name] = true
+		}
+		if !hasFix {
+			return bad("pr_review: fix_on needs fix")
+		}
+	}
+	return nil
 }
 
 // byRules is the built-in rules (docs/REPO-CONFIG.md), when the file doesn't say how it's

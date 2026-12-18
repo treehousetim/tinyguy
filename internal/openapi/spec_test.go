@@ -60,8 +60,8 @@ func TestSchemaXNamesAtEveryLevel(t *testing.T) {
 		}
 	}
 	// the top level, serve, links, seed_files, env, options, an option, checks, a check,
-	// secrets, errors, an error file, an error service
-	if len(tables) != 13 {
+	// secrets, errors, an error file, an error service, pr_review
+	if len(tables) != 14 {
 		t.Fatalf("%d tables", len(tables))
 	}
 	for _, tb := range tables {

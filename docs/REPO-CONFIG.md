@@ -49,7 +49,7 @@ The dashboard shows the file's settings under the repository card's gear. It ref
 file with mistakes (unknown keys, wrong types, missing required keys) and shows the error.
 
 At the top level, a file has `spec`, `[serve]`, `[links]`, `[env]`, `[options]`,
-`[checks]`, `[secrets]`, `[seed_files]` and `[errors]`, each optional, and names that start with
+`[checks]`, `[secrets]`, `[seed_files]`, `[errors]` and `[pr_review]`, each optional, and names that start with
 `x-`. Any other top-level key or table is an error.
 
 ## What a copy gets
@@ -750,6 +750,60 @@ table). Tiny Guy v0.18.24 gives `critical` as a fourth level (nginx's `[crit]`, 
 `ALERT` and `EMERG`, and `critical`, `crit`, `alert` and Monolog's 500 to 599 in JSON lines),
 reads a pool's line about a killed child as `warning`, and doesn't read slowlog entries or
 `CRITICAL` in `plain`.
+
+## `[pr_review]`: reviewing a pull request
+
+Which of the repository's agent commands reviews a pull request, and which one fixes what a
+review found. A host that reviews pull requests runs them; a host that doesn't checks the
+table and uses nothing in it. Nothing here makes a host merge or approve a pull request.
+
+```toml
+[pr_review]
+command = "pr-review {pr}"
+fix     = "pr-review {pr} --fix"
+fix_on  = ["nonblocking", "blocking"]
+```
+
+| Key | |
+|---|---|
+| `command` | Required. The command that reviews a pull request. It doesn't change code. |
+| `fix` | The command that fixes what a review of the same pull request found. |
+| `fix_on` | `["nonblocking"]`, `["blocking"]` or both: the review results after which a host that fixes unattended runs `fix`. Without it, or with `[]`, the host only reports. |
+
+Unknown keys are an error, except names that start with `x-`.
+
+**A command** (`command` and `fix`) is one of the repository's own agent commands and its
+arguments, as a person types it after the slash: `pr-review {pr}` for
+`.claude/commands/pr-review.md`, `frontend:review {pr}` for a namespaced one.
+
+- The name comes first: letters, digits, `-` and `_`, with `:` between its parts, 64
+  characters at most. No leading `/`, no path.
+- Arguments follow one space after the name. The whole value is one line of 500 characters at
+  most, with no control characters (so no tab).
+- `{pr}` is replaced with the pull request's number, wherever it appears. It is the only
+  placeholder: any other `{…}` (`{branch}`, `{}`) is an error.
+
+**Results.** A review ends in exactly one of:
+
+- **passed**: nothing worth acting on.
+- **nonblocking**: things worth fixing that need not stop the work.
+- **blocking**: something that should stop it.
+- **failed**: the command couldn't do its job.
+
+How a host learns the result from the agent is the host's own business.
+
+**Fixing.** `fix` runs after a review of the same pull request. It fixes what has a clear
+fix, leaves what needs a person's decision, and ends in one of the same four results, which
+describes what is still open.
+
+**`fix_on`.** Each of `nonblocking` and `blocking` at most once; `passed` and `failed` can't
+be named. A file with `fix_on` and no `fix` is an error, also when the list is empty.
+
+### On a Tiny Guy
+
+Tiny Guy doesn't review pull requests. It checks the table as above, refuses a file that
+breaks these rules, and uses nothing in it. Tiny Guy releases before v0.19.27 refuse a file
+with `[pr_review]` as an unknown key.
 
 ## Examples
 
