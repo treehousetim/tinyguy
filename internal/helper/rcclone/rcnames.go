@@ -79,7 +79,8 @@ func RCSync(h *helper.Helper, u *users.User, l lists.PersonalList, c *config.Con
 
 // RCNamesInto is _rc_names_into, for copies: each copy's or group's entry of out with Remote
 // Control on gets "rc_name", the name its session has (the running one's, which its person
-// may have typed in the chat, else the one it starts with). No running session is renamed. A
+// may have typed in the chat, else the one it starts with), and "rc_name_settings", the name
+// its settings give, when that isn't the name it has. No running session is renamed. A
 // failure leaves the entries without names.
 func RCNamesInto(h *helper.Helper, u *users.User, l lists.PersonalList, c *config.Config, out *pyjson.Ordered) {
 	sync, err := RCSync(h, u, l, c)
@@ -100,6 +101,9 @@ func RCNamesInto(h *helper.Helper, u *users.User, l lists.PersonalList, c *confi
 		}
 		if now != "" {
 			cp.Set("rc_name", now)
+			if now != s.Want { // renamed in the chat, or started under another name
+				cp.Set("rc_name_settings", s.Want)
+			}
 		} else {
 			cp.Set("rc_name", s.Want)
 		}

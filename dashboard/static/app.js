@@ -1373,6 +1373,10 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, memb
   if (on && copy.rc_name) {
     line.append(" · ", trunc(el("span", { class: "rc-session", text: copy.rc_name,
       title: "The session's name in the Claude app and on claude.ai/code" })));
+    if (copy.rc_name_settings) {
+      line.append(" ", el("span", { class: "muted rc-renamed", text: "(renamed)",
+        title: `The name its settings give: ${copy.rc_name_settings}. Name… keeps the name it has.` }));
+    }
   }
   box.append(line);
   box.title = "The same Claude as the Claude tab of Agents, also in the Claude app and on claude.ai/code";
@@ -1429,11 +1433,14 @@ async function rcNameDialog(name, shown, button) {
   else machine.append(" (set by an admin)");
   const whole = el("input", { type: "text", maxlength: String(info.full_max || RC_NAME_MAX), spellcheck: "false",
     autocomplete: "off", value: info.full_name || info.now || info.title || "", placeholder: info.title || "" });
+  // A whole name is saved, or the running session has another name than its settings give
+  // (renamed in the chat): the name is the whole one.
+  const startsWhole = !!info.full_name || (!!info.now && info.now !== info.title);
   const wholeLabel = el("label", {}, el("span", { text: "Name" }), whole,
     el("span", { class: "muted rn-hint", text: "The session's whole name. A session starts under it, and keeps it when it restarts. " +
       "To keep a name you gave it with /rename in the chat, save it here." }));
   const mode = (value, label) => {
-    const input = el("input", { type: "radio", name: "rn-mode", value, checked: (value === "whole") === !!info.full_name });
+    const input = el("input", { type: "radio", name: "rn-mode", value, checked: (value === "whole") === startsWhole });
     return [input, el("label", { class: "rn-mode" }, input, el("span", { text: label }))];
   };
   const [byParts, byPartsLabel] = mode("parts", "Prefixes");

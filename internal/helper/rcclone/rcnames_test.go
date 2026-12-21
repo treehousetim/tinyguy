@@ -382,7 +382,8 @@ func TestRCNamesIntoCopies(t *testing.T) {
 		"lib", entry("exists", false), "g", entry("rc", "active"))
 	f.intoCopies(out)
 	got := asJSON(t, out).(map[string]any)
-	eq(t, got["web"], map[string]any{"rc": "active", "rc_name": "tg-pat-web"}, "the running name")
+	eq(t, got["web"], map[string]any{"rc": "active", "rc_name": "tg-pat-web",
+		"rc_name_settings": "example · web · main"}, "the running name, and the one its settings give")
 	eq(t, got["g"], map[string]any{"rc": "active", "rc_name": "example · Shop"})
 	eq(t, []any{got["web-2"], got["api"]}, []any{map[string]any{"rc": "off"}, map[string]any{"rc": "off"}})
 }
@@ -394,7 +395,8 @@ func TestRCNamesIntoCopiesNamedByThePerson(t *testing.T) {
 	}
 	out := entry("web", entry("rc", "active"))
 	f.intoCopies(out)
-	eq(t, asJSON(t, out).(map[string]any)["web"], map[string]any{"rc": "active", "rc_name": "my chat"})
+	eq(t, asJSON(t, out).(map[string]any)["web"], map[string]any{"rc": "active", "rc_name": "my chat",
+		"rc_name_settings": "example · web · main"})
 }
 
 func TestRCNamesIntoCopiesFailure(t *testing.T) {

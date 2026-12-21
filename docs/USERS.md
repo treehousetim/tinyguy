@@ -243,8 +243,10 @@ copy name defaults to the copy's checked-out branch. Set them from the card's Re
 makes the name from the parts above. **Whole name** is a name you type, exactly as typed (at
 most 64 characters), in place of the parts; the machine prefix and the other sessions'
 names don't change it, and two sessions can have the same one. To keep a name you gave a
-session with `/rename` in the chat, open **Name…**, choose **Whole name** (the field holds the
-name the session has) and save: the session then starts under that name when it restarts. When two of your sessions would have
+session with `/rename` in the chat, open **Name…** and save: when the session's name isn't the
+one its settings give, **Name…** opens in **Whole name** with the name the session has, and the
+card shows "(renamed)" beside it. The session then starts under that name when it restarts;
+**Prefixes** goes back to the name made from the parts. When two of your sessions would have
 the same name, each gets its copy or group name added at the end. A session takes
 its name when it starts, and a running session keeps it: saving a setting changes the name
 of a session that starts after it. You can rename a running session with `/rename` in the
