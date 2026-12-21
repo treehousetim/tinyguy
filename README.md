@@ -596,7 +596,9 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
   (`prefix` under `[remote_control]` in `/etc/tinyguy/config.toml`). Each person sets the
   repository prefix (for every copy of that repository on their list), the copy name and
   the group prefix from the card's Remote Control **⋯** menu → **Name…**; an empty field
-  is the default. When two of one person's sessions would have the same name, each gets its
+  is the default. **Name…** can instead take a whole name, typed as it is to be, in place
+  of the parts (it holds the name a session has, such as one given with `/rename` in the
+  chat). When two of one person's sessions would have the same name, each gets its
   copy or group name added at the end. A session takes its name when it
   starts. A running session keeps its name: its person can rename it with `/rename` in the
   chat, and the card shows the name it has. Tiny Guy never types a name into a session.

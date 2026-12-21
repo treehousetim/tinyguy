@@ -64,11 +64,13 @@ func RepoDefault(repo string) string {
 type SpecEntry struct {
 	Kind  string   `json:"kind"`
 	Parts []string `json:"parts"`
+	// Full: the whole name its person set ("" = made from Parts).
+	Full string `json:"full,omitempty"`
 }
 
 // Spec is what Titles needs for a person's sessions (l: their list), as JSON for run-as:
-// {name: {"kind": "copy" or "group", "parts": [machine, middle, last]}} for every group and
-// every copy outside one. A copy's last part "" is its checked-out branch (read where the
+// {name: {"kind": "copy" or "group", "parts": [machine, middle, last], "full"?}} for every
+// group and every copy outside one. A copy's last part "" is its checked-out branch (read where the
 // copy is); a group's is always "".
 func Spec(l lists.PersonalList, machine string) map[string]SpecEntry {
 	out := map[string]SpecEntry{}
@@ -78,7 +80,7 @@ func Spec(l lists.PersonalList, machine string) map[string]SpecEntry {
 			if mid == "" {
 				mid = w.Label
 			}
-			out[w.Name] = SpecEntry{"group", []string{machine, mid, ""}}
+			out[w.Name] = SpecEntry{"group", []string{machine, mid, ""}, w.RCFull}
 			continue
 		}
 		p := s.Project
@@ -86,7 +88,7 @@ func Spec(l lists.PersonalList, machine string) map[string]SpecEntry {
 		if mid == "" {
 			mid = RepoDefault(p.Repo)
 		}
-		out[p.Name] = SpecEntry{"copy", []string{machine, mid, p.RCName}}
+		out[p.Name] = SpecEntry{"copy", []string{machine, mid, p.RCName}, p.RCFull}
 	}
 	return out
 }
@@ -144,12 +146,15 @@ func cut(text string, n int) string {
 type Title struct {
 	Title  string `json:"title"`
 	Branch string `json:"branch,omitempty"`
+	// Whole: the title is a whole name its person set.
+	Whole bool `json:"-"`
 }
 
 // Titles is {name: {"title", "branch"?}} for Spec's answer. "branch": a copy's checked-out
 // branch (in <home>/projects/<name>), when it has one; a copy without a copy name gets it as
 // its last part, else its name. Titles two or more sessions share get Sep + the copy's or
-// group's name added.
+// group's name added. A session with a whole name set has exactly that (cut to NameMax),
+// whoever else has it.
 func Titles(home string, sp map[string]SpecEntry) map[string]*Title {
 	out := map[string]*Title{}
 	for name, e := range sp {
@@ -171,14 +176,19 @@ func Titles(home string, sp map[string]SpecEntry) map[string]*Title {
 			}
 		}
 		t.Title = cut(strings.Join(kept, Sep), NameMax)
+		if e.Full != "" {
+			t.Title, t.Whole = cut(e.Full, NameMax), true
+		}
 		out[name] = t
 	}
 	counts := map[string]int{}
 	for _, t := range out {
-		counts[t.Title]++
+		if !t.Whole {
+			counts[t.Title]++
+		}
 	}
 	for name, t := range out {
-		if counts[t.Title] > 1 {
+		if !t.Whole && counts[t.Title] > 1 {
 			tail := Sep + name
 			t.Title = cut(cut(t.Title, NameMax-len([]rune(tail)))+tail, NameMax)
 		}

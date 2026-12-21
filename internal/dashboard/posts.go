@@ -149,7 +149,7 @@ func posts() map[string]postMake {
 		// on the list), this copy's name or a group's prefix. Only the keys in the body change.
 		"/api/projects/rc-names": func(c *Ctx, b map[string]any) map[string]any {
 			return present(map[string]any{"op": "rc_names", "login": c.Login(), "name": bs(b, "name")}, b,
-				"repo_prefix", "copy_name", "group_prefix")
+				"repo_prefix", "copy_name", "group_prefix", "full_name")
 		},
 		"/api/projects/rc-names/get": mine("rc_names_get", "name"),
 		"/api/projects/serve":        mine("serve", "name", "on"),

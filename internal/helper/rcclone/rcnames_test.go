@@ -128,6 +128,9 @@ func rcSetup(t *testing.T) *rcCase {
 				}
 			}
 			out[n] = map[string]any{"want": strings.Join(kept, remotecontrol.Sep), "on": f.on[n]}
+			if e.Full != "" {
+				out[n]["want"] = e.Full
+			}
 			if e.Kind == "copy" { // the branch, for copy_default, with a copy name set too
 				out[n]["branch"] = "main"
 			}
@@ -185,7 +188,7 @@ func TestRCNamesGetCopy(t *testing.T) {
 	f := rcSetup(t)
 	r := f.do(with(pat, helper.Request{"op": "rc_names_get", "name": "web"}))
 	eq(t, r, map[string]any{"ok": true, "name": "web", "kind": "copy", "machine": "example", "repo": "acme/web",
-		"prefix": "", "prefix_default": "web", "copy_name": "", "copy_default": "main",
+		"prefix": "", "prefix_default": "web", "copy_name": "", "copy_default": "main", "full_name": "", "full_max": float64(64),
 		"title": "example · web · main", "on": true})
 	eq(t, len(f.calls), 1)
 	if m, _ := helper.ModeOf("rc_names_get"); m != helper.ReadOnly {
@@ -201,7 +204,7 @@ func TestRCNamesGetGroupAndRunning(t *testing.T) {
 	f.running["g"] = "tg-pat-g"
 	r := f.do(with(pat, helper.Request{"op": "rc_names_get", "name": "g"}))
 	eq(t, r, map[string]any{"ok": true, "name": "g", "kind": "group", "machine": "example", "prefix": "",
-		"prefix_default": "Shop", "title": "example · Shop", "now": "tg-pat-g", "on": true})
+		"prefix_default": "Shop", "full_name": "", "full_max": float64(64), "title": "example · Shop", "now": "tg-pat-g", "on": true})
 	eq(t, f.running["g"], "tg-pat-g", "nothing renamed")
 }
 
@@ -417,4 +420,27 @@ func TestRCStatusNamesFailure(t *testing.T) {
 	f.broken["pat"] = true
 	s := f.do(with(pat, helper.Request{"op": "rc_status", "name": "web"}))["sessions"].(map[string]any)
 	eq(t, s["web"].(map[string]any)["state"], "offline")
+}
+
+func TestRCNamesWholeNameAndBackToParts(t *testing.T) {
+	f := rcSetup(t)
+	f.do(with(pat, helper.Request{"op": "rc_names", "name": "web", "repo_prefix": "front", "copy_name": "fix"}))
+	r := f.do(with(pat, helper.Request{"op": "rc_names", "name": "web", "full_name": "  my   chat "}))
+	web, _ := f.mine().Copy("web")
+	eq(t, []string{web.RCFull, web.RCName, f.mine().RepoNameFor("acme/web")}, []string{"my chat", "fix", "front"}, "the parts are kept")
+	eq(t, []any{r["full_name"], r["full_max"], r["title"]}, []any{"my chat", float64(64), "my chat"})
+	web2, _ := f.mine().Copy("web-2")
+	eq(t, web2.RCFull, "", "only this copy")
+	// A group has one too.
+	r = f.do(with(pat, helper.Request{"op": "rc_names", "name": "g", "full_name": "shop chat"}))
+	eq(t, []any{r["full_name"], f.mine().Group("g").RCFull}, []any{"shop chat", "shop chat"})
+	// "" or nil goes back to the parts.
+	r = f.do(with(pat, helper.Request{"op": "rc_names", "name": "web", "full_name": ""}))
+	eq(t, []any{r["full_name"], r["title"]}, []any{"", "example · front · fix"})
+	got := f.do(with(pat, helper.Request{"op": "rc_names_get", "name": "web"}))
+	eq(t, got["full_name"], "")
+	for _, bad := range []any{strings.Repeat("x", config.RCFullMax+1), "a\nb", json.Number("5"), []any{"x"}} {
+		f.refusedBy(with(pat, helper.Request{"op": "rc_names", "name": "web", "full_name": bad}))
+	}
+	f.refusedBy(with(pat, helper.Request{"op": "rc_names", "name": "lib", "full_name": "x"}))
 }

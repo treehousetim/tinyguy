@@ -81,8 +81,8 @@ func TestRepoDefault(t *testing.T) {
 func TestSpec(t *testing.T) {
 	l := must(t)(aList(t).WithRepoName("org/WEB", "site"))
 	l = must(t)(l.WithRCName("web-2", "review"))
-	same(t, Spec(l, m), map[string]SpecEntry{"web": {"copy", []string{m, "site", ""}},
-		"web-2": {"copy", []string{m, "site", "review"}}, "shop": {"group", []string{m, "Shop", ""}}})
+	same(t, Spec(l, m), map[string]SpecEntry{"web": {Kind: "copy", Parts: []string{m, "site", ""}},
+		"web-2": {Kind: "copy", Parts: []string{m, "site", "review"}}, "shop": {Kind: "group", Parts: []string{m, "Shop", ""}}})
 	l = must(t)(l.WithRCName("shop", "Store"))
 	same(t, Spec(l, m)["shop"].Parts, []string{m, "Store", ""})
 	b, _ := json.Marshal(Spec(l, m))
@@ -96,7 +96,7 @@ func TestTitlesBranchOrName(t *testing.T) {
 	head(t, home, "web", "ref: refs/heads/fix/login\n")
 	head(t, home, "web-2", "0123456789abcdef0123456789abcdef01234567\n") // detached
 	out := Titles(home, Spec(aList(t), m))
-	same(t, *out["web"], Title{"example · web · fix/login", "fix/login"})
+	same(t, *out["web"], Title{Title: "example · web · fix/login", Branch: "fix/login"})
 	same(t, *out["web-2"], Title{Title: "example · web · web-2"})
 	same(t, *out["shop"], Title{Title: "example · Shop"}, "a group: never a branch")
 }
@@ -115,12 +115,12 @@ func TestSetCopyNameWinsOverTheBranch(t *testing.T) {
 	home := t.TempDir()
 	head(t, home, "web", "ref: refs/heads/main\n")
 	out := Titles(home, Spec(must(t)(aList(t).WithRCName("web", "Login fix")), m))
-	same(t, *out["web"], Title{"example · web · Login fix", "main"})
+	same(t, *out["web"], Title{Title: "example · web · Login fix", Branch: "main"})
 }
 
 func TestEmptyPartsAreLeftOut(t *testing.T) {
-	out := Titles(t.TempDir(), map[string]SpecEntry{"g": {"group", []string{"", "Shop", ""}},
-		"w": {"copy", []string{"", "web", "x"}}})
+	out := Titles(t.TempDir(), map[string]SpecEntry{"g": {Kind: "group", Parts: []string{"", "Shop", ""}},
+		"w": {Kind: "copy", Parts: []string{"", "web", "x"}}})
 	same(t, []string{out["g"].Title, out["w"].Title}, []string{"Shop", "web · x"})
 }
 
@@ -151,7 +151,7 @@ func TestCutToNameMax(t *testing.T) {
 	}
 	same(t, utf8.RuneCountInString(out["web-2"].Title), NameMax)
 	// A cut right after a separator doesn't leave it at the end.
-	out = Titles(t.TempDir(), map[string]SpecEntry{"w": {"copy", []string{strings.Repeat("a", 62), "web", "x"}}})
+	out = Titles(t.TempDir(), map[string]SpecEntry{"w": {Kind: "copy", Parts: []string{strings.Repeat("a", 62), "web", "x"}}})
 	same(t, out["w"].Title, strings.Repeat("a", 62))
 }
 
@@ -248,5 +248,31 @@ func TestTitleCommand(t *testing.T) {
 	var out, errs strings.Builder
 	if Main([]string{"nope"}, &out, &errs) != 1 || out.Len() != 0 {
 		t.Fatal(out.String())
+	}
+}
+
+func TestWholeNameReplacesTheParts(t *testing.T) {
+	home := t.TempDir()
+	head(t, home, "web", "ref: refs/heads/main\n")
+	head(t, home, "web-2", "ref: refs/heads/main\n")
+	l := must(t)(aList(t).WithRCFull("web", "  my   chat "))
+	out := Titles(home, Spec(l, m))
+	same(t, *out["web"], Title{Title: "my chat", Branch: "main", Whole: true}, "as typed, whitespace made one space")
+	// It isn't a part of the sessions that share a title: web-2 has its own title alone now.
+	same(t, out["web-2"].Title, "example · web · main")
+	// A group's too, and a whole name is cut to NameMax.
+	l = must(t)(l.WithRCFull("shop", strings.Repeat("x", NameMax)))
+	same(t, Titles(home, Spec(l, m))["shop"].Title, strings.Repeat("x", NameMax))
+	// "" goes back to the parts.
+	l = must(t)(l.WithRCFull("web", ""))
+	same(t, Titles(home, Spec(l, m))["web"].Title, "example · web · main · web")
+	if _, err := l.WithRCFull("web", strings.Repeat("x", 65)); err == nil {
+		t.Fatal("a name over the limit")
+	}
+	if _, err := l.WithRCFull("web", "a\nb"); err == nil {
+		t.Fatal("a name with a line break")
+	}
+	if _, err := l.WithRCFull("nope", "x"); err == nil {
+		t.Fatal("no such copy")
 	}
 }

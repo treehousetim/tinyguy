@@ -301,11 +301,40 @@ func (l PersonalList) WithRCName(name string, value any) (PersonalList, error) {
 	if err != nil {
 		return l, err
 	}
+	return l.withRC(name, func(p *config.Project, w *config.Workspace) {
+		if w != nil {
+			w.RCName = v
+		} else {
+			p.RCName = v
+		}
+	})
+}
+
+// WithRCFull is the list with the copy's or group's whole session name set to value
+// (whitespace runs made one space; "" = made from the parts). ErrNoCopy when there is no
+// copy or group called name; an Error when value isn't a session name.
+func (l PersonalList) WithRCFull(name string, value any) (PersonalList, error) {
+	if !config.RCFullOK(value) {
+		return l, errorf("a session name is one line of up to %d characters", config.RCFullMax)
+	}
+	v := strings.Join(strings.Fields(value.(string)), " ")
+	return l.withRC(name, func(p *config.Project, w *config.Workspace) {
+		if w != nil {
+			w.RCFull = v
+		} else {
+			p.RCFull = v
+		}
+	})
+}
+
+// withRC is the list with set run on the group called name, or on the copy called name (and
+// on its entries as a group's member).
+func (l PersonalList) withRC(name string, set func(*config.Project, *config.Workspace)) (PersonalList, error) {
 	out := l.clone()
 	if l.Group(name) != nil {
 		for i := range out.Groups {
 			if out.Groups[i].Name == name {
-				out.Groups[i].RCName = v
+				set(nil, &out.Groups[i])
 			}
 		}
 		return out, nil
@@ -315,7 +344,7 @@ func (l PersonalList) WithRCName(name string, value any) (PersonalList, error) {
 	}
 	for i := range out.Copies {
 		if out.Copies[i].Name == name {
-			out.Copies[i].RCName = v
+			set(&out.Copies[i], nil)
 		}
 	}
 	// A group's members are the copies themselves: keep them the same.
@@ -323,7 +352,7 @@ func (l PersonalList) WithRCName(name string, value any) (PersonalList, error) {
 		ms := append([]config.Project(nil), out.Groups[i].Members...)
 		for j := range ms {
 			if ms[j].Name == name {
-				ms[j].RCName = v
+				set(&ms[j], nil)
 			}
 		}
 		out.Groups[i].Members = ms
@@ -343,6 +372,13 @@ func rcPart(value any) (string, error) {
 // rcName is an entry's rc_name when it is one, else "".
 func rcName(x map[string]any) string {
 	if v, ok := x["rc_name"].(string); ok && config.RCPartOK(v) {
+		return v
+	}
+	return ""
+}
+
+func rcFull(x map[string]any) string {
+	if v, ok := x["rc_full"].(string); ok && config.RCFullOK(v) {
 		return v
 	}
 	return ""
@@ -478,6 +514,7 @@ type copyJSON struct {
 	Added     int64  `json:"added"`
 	RemovedAt int64  `json:"removed_at,omitempty"`
 	RCName    string `json:"rc_name,omitempty"`
+	RCFull    string `json:"rc_full,omitempty"`
 }
 
 type groupJSON struct {
@@ -487,6 +524,7 @@ type groupJSON struct {
 	Catalog  string   `json:"catalog"`
 	Formerly []string `json:"formerly"`
 	RCName   string   `json:"rc_name,omitempty"`
+	RCFull   string   `json:"rc_full,omitempty"`
 }
 
 // Dict is the list file's content and the helper's `my_list` answer ("account" too):
@@ -494,7 +532,7 @@ type groupJSON struct {
 func (l PersonalList) Dict() *pyjson.Ordered {
 	copies := make([]copyJSON, 0, len(l.Copies))
 	for _, p := range l.Copies {
-		copies = append(copies, copyJSON{p.Name, p.Repo, p.Branch, p.Label, p.Origin, p.Added, p.RemovedAt, p.RCName})
+		copies = append(copies, copyJSON{p.Name, p.Repo, p.Branch, p.Label, p.Origin, p.Added, p.RemovedAt, p.RCName, p.RCFull})
 	}
 	groups := make([]groupJSON, 0, len(l.Groups))
 	for _, w := range l.Groups {
@@ -503,7 +541,7 @@ func (l PersonalList) Dict() *pyjson.Ordered {
 			names = append(names, m.Name)
 		}
 		formerly := append([]string{}, w.Formerly...)
-		groups = append(groups, groupJSON{w.Name, w.Label, names, w.Catalog, formerly, w.RCName})
+		groups = append(groups, groupJSON{w.Name, w.Label, names, w.Catalog, formerly, w.RCName, w.RCFull})
 	}
 	out := pyjson.NewOrdered("version", Version, "account", l.Unix, "copies", copies, "groups", groups)
 	if len(l.RepoNames) > 0 {
@@ -542,7 +580,7 @@ func copyFrom(x map[string]any) config.Project {
 	name := pystr.Str(x["name"])
 	return config.Project{Name: name, Repo: pystr.Str(getOr(x, "repo", "")), Label: strOr(x["label"], name),
 		Branch: strOr(x["branch"], ""), Origin: pystr.Str(getOr(x, "origin", "")), Added: when(getOr(x, "added", 0.0)),
-		RemovedAt: when(getOr(x, "removed_at", 0.0)), RCName: rcName(x)}
+		RemovedAt: when(getOr(x, "removed_at", 0.0)), RCName: rcName(x), RCFull: rcFull(x)}
 }
 
 func getOr(m map[string]any, k string, def any) any {
@@ -563,7 +601,7 @@ func groupFrom(x map[string]any, members []config.Project) config.Workspace {
 		}
 	}
 	return config.Workspace{Name: name, Label: strOr(x["label"], name), Members: members, Formerly: formerly,
-		Catalog: strOr(x["catalog"], ""), RCName: rcName(x)}
+		Catalog: strOr(x["catalog"], ""), RCName: rcName(x), RCFull: rcFull(x)}
 }
 
 // FromDict reads Dict's answer back (the dashboard reads the helper's `my_list` with it).

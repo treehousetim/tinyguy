@@ -34,7 +34,7 @@ func init() {
 
 // rcParts are the parts of a session's name a request may set, for the refusals.
 var rcParts = map[string]string{"repo_prefix": "the repository prefix", "copy_name": "this copy's name",
-	"group_prefix": "the group prefix", "prefix": "the machine prefix"}
+	"group_prefix": "the group prefix", "prefix": "the machine prefix", "full_name": "the whole name"}
 
 // rcPart is req[key], a part of a session's name: nil or "" is the default (""); else one
 // line of up to config.RCPartMax characters, whitespace runs made one space, the ends
@@ -45,8 +45,12 @@ func rcPart(req helper.Request, key string) (string, error) {
 	if v == nil {
 		return "", nil
 	}
-	if !config.RCPartOK(v) {
-		return "", helper.Refusedf("%s must be one line of up to %d characters", rcParts[key], config.RCPartMax)
+	ok, max := config.RCPartOK(v), config.RCPartMax
+	if key == "full_name" {
+		ok, max = config.RCFullOK(v), config.RCFullMax
+	}
+	if !ok {
+		return "", helper.Refusedf("%s must be one line of up to %d characters", rcParts[key], max)
 	}
 	return strings.Join(strings.Fields(v.(string)), " "), nil
 }
@@ -134,11 +138,12 @@ func rcInfo(l lists.PersonalList, c *config.Config, name string, s *remotecontro
 			def = name
 		}
 		info.Set("repo", p.Repo).Set("prefix", l.RepoNameFor(p.Repo)).Set("prefix_default", remotecontrol.RepoDefault(p.Repo)).
-			Set("copy_name", p.RCName).Set("copy_default", def)
+			Set("copy_name", p.RCName).Set("copy_default", def).Set("full_name", p.RCFull)
 	} else {
 		w := l.Group(name)
-		info.Set("prefix", w.RCName).Set("prefix_default", w.Label)
+		info.Set("prefix", w.RCName).Set("prefix_default", w.Label).Set("full_name", w.RCFull)
 	}
+	info.Set("full_max", config.RCFullMax)
 	info.Set("title", s.Want)
 	if s.Now != nil && *s.Now != "" {
 		info.Set("now", *s.Now)
@@ -176,8 +181,9 @@ func opRCNamesGet(h *helper.Helper, req helper.Request) (any, error) {
 
 // opRCNames sets the parts of a session's name the person sets, on their list. A copy
 // outside a group: repo_prefix (for every copy of its repository on their list) and
-// copy_name; a group: group_prefix. A key left out stays as it is; nil or "" is the
-// default. It applies to a session when it starts; a running one keeps its name.
+// copy_name; a group: group_prefix. full_name, for either, is the whole session name (it
+// replaces the parts while it is set; "" goes back to the parts). A key left out stays as it
+// is; nil or "" is the default. It applies to a session when it starts; a running one keeps its name.
 func opRCNames(h *helper.Helper, req helper.Request) (any, error) {
 	u, err := h.Active(req)
 	if err != nil {
@@ -189,7 +195,7 @@ func opRCNames(h *helper.Helper, req helper.Request) (any, error) {
 	}
 	var keys []string
 	vals := map[string]string{}
-	for _, k := range []string{"repo_prefix", "copy_name", "group_prefix"} {
+	for _, k := range []string{"repo_prefix", "copy_name", "group_prefix", "full_name"} {
 		if _, ok := req[k]; !ok {
 			continue
 		}
@@ -209,9 +215,9 @@ func opRCNames(h *helper.Helper, req helper.Request) (any, error) {
 		if err != nil {
 			return l, err
 		}
-		allowed := map[string]bool{"group_prefix": true}
+		allowed := map[string]bool{"group_prefix": true, "full_name": true}
 		if kind == "copy" {
-			allowed = map[string]bool{"repo_prefix": true, "copy_name": true}
+			allowed = map[string]bool{"repo_prefix": true, "copy_name": true, "full_name": true}
 		}
 		var wrong []string
 		for _, k := range []string{"copy_name", "group_prefix", "repo_prefix"} { // sorted
@@ -233,6 +239,11 @@ func opRCNames(h *helper.Helper, req helper.Request) (any, error) {
 				if l, err = l.WithRCName(name, v); err != nil {
 					return l, helper.Refused(err.Error())
 				}
+			}
+		}
+		if v, ok := vals["full_name"]; ok {
+			if l, err = l.WithRCFull(name, v); err != nil {
+				return l, helper.Refused(err.Error())
 			}
 		}
 		saved = l

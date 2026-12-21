@@ -239,7 +239,12 @@ and its suffix (`tinyguy.example.com` gives `example`); an admin sets it in **Se
 Machine** (`[remote_control] prefix` in `/etc/tinyguy/config.toml`). The repository prefix
 (default: the repository's name) applies to every copy of that repository on your list; the
 copy name defaults to the copy's checked-out branch. Set them from the card's Remote Control
-**⋯** menu → **Name…**; an empty field is the default. When two of your sessions would have
+**⋯** menu → **Name…**; an empty field is the default. **Name…** has two modes. **Prefixes**
+makes the name from the parts above. **Whole name** is a name you type, exactly as typed (at
+most 64 characters), in place of the parts; the machine prefix and the other sessions'
+names don't change it, and two sessions can have the same one. To keep a name you gave a
+session with `/rename` in the chat, open **Name…**, choose **Whole name** (the field holds the
+name the session has) and save: the session then starts under that name when it restarts. When two of your sessions would have
 the same name, each gets its copy or group name added at the end. A session takes
 its name when it starts, and a running session keeps it: saving a setting changes the name
 of a session that starts after it. You can rename a running session with `/rename` in the

@@ -151,6 +151,9 @@ type Project struct {
 	// RCName: on a person's list, the last part of its Remote Control session's name ("" =
 	// the checked-out branch; internal/remotecontrol).
 	RCName string
+	// RCFull: on a person's list, the whole of its Remote Control session's name ("" = made
+	// from the parts); it replaces the machine prefix, the repository prefix and RCName.
+	RCFull string
 }
 
 // Path is this account's copy (each person's is in their own home).
@@ -177,6 +180,7 @@ type Workspace struct {
 	Formerly []string // earlier names (the folder is renamed on the person's next sync)
 	Catalog  string   // the catalog group it came from ("" = none): its hand-written files
 	RCName   string   // its Remote Control session's name after the machine prefix ("" = the label)
+	RCFull   string   // its Remote Control session's whole name ("" = made from the parts)
 }
 
 // Path is the group's folder in this account's ~/projects.
@@ -189,7 +193,7 @@ func (w Workspace) TmuxSession() string { return TmuxSession(w.Name) }
 // are the same).
 func (w Workspace) Equal(o Workspace) bool {
 	if w.Name != o.Name || w.Label != o.Label || w.Source != o.Source || w.AddedBy != o.AddedBy ||
-		w.Catalog != o.Catalog || w.RCName != o.RCName || len(w.Members) != len(o.Members) || len(w.Formerly) != len(o.Formerly) {
+		w.Catalog != o.Catalog || w.RCName != o.RCName || w.RCFull != o.RCFull || len(w.Members) != len(o.Members) || len(w.Formerly) != len(o.Formerly) {
 		return false
 	}
 	for i := range w.Members {

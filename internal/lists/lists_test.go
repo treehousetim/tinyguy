@@ -316,3 +316,28 @@ func TestWithRenamed(t *testing.T) {
 		t.Fatal("no such copy")
 	}
 }
+
+func TestRCFullIsKeptInTheFile(t *testing.T) {
+	dir := t.TempDir()
+	l := PersonalList{Unix: "pat", Copies: []config.Project{{Name: "web", Repo: "o/web", Label: "web"}}}
+	l, err := l.WithRCFull("web", " my  chat ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Save(l, dir); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "pat.json"))
+	if !strings.Contains(string(b), `"rc_full": "my chat"`) {
+		t.Fatal(string(b))
+	}
+	got, err := Load("pat", dir)
+	if err != nil || got.Copies[0].RCFull != "my chat" {
+		t.Fatal(got, err)
+	}
+	l, _ = l.WithRCFull("web", "")
+	Save(l, dir)
+	if b, _ := os.ReadFile(filepath.Join(dir, "pat.json")); strings.Contains(string(b), "rc_full") {
+		t.Fatal("an empty whole name is written", string(b))
+	}
+}

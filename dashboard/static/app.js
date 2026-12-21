@@ -1398,9 +1398,11 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, memb
   }
 }
 
-// Remote Control's session name (an in-page <dialog>): <machine prefix> · <repository prefix> ·
-// <this copy>, or <machine prefix> · <group prefix> for a group. An empty field is the default
-// (its placeholder). The machine prefix is an admin's, in Settings → Machine.
+// Remote Control's session name (an in-page <dialog>), in one of two modes. Prefixes:
+// <machine prefix> · <repository prefix> · <this copy>, or <machine prefix> · <group prefix> for a
+// group; an empty field is the default (its placeholder), and the machine prefix is an admin's,
+// in Settings → Machine. Whole name: the name itself, as typed, such as one given with /rename
+// in the chat.
 const RC_SEP = " · ", RC_NAME_MAX = 64, RC_PART_MAX = 40;
 const rcPart = (v) => v.replace(/\s+/g, " ").trim();
 async function rcNameDialog(name, shown, button) {
@@ -1425,6 +1427,17 @@ async function rcNameDialog(name, shown, button) {
     info.machine ? el("code", { text: info.machine }) : "none");
   if (me.role === "admin") machine.append(" (", el("a", { href: "/settings#rc-names", text: "Settings → Machine" }), ")");
   else machine.append(" (set by an admin)");
+  const whole = el("input", { type: "text", maxlength: String(info.full_max || RC_NAME_MAX), spellcheck: "false",
+    autocomplete: "off", value: info.full_name || info.now || info.title || "", placeholder: info.title || "" });
+  const wholeLabel = el("label", {}, el("span", { text: "Name" }), whole,
+    el("span", { class: "muted rn-hint", text: "The session's whole name. A session starts under it, and keeps it when it restarts. " +
+      "To keep a name you gave it with /rename in the chat, save it here." }));
+  const mode = (value, label) => {
+    const input = el("input", { type: "radio", name: "rn-mode", value, checked: (value === "whole") === !!info.full_name });
+    return [input, el("label", { class: "rn-mode" }, input, el("span", { text: label }))];
+  };
+  const [byParts, byPartsLabel] = mode("parts", "Prefixes");
+  const [byWhole, byWholeLabel] = mode("whole", "Whole name");
   const preview = el("code", { class: "rn-preview" });
   const show = () => {
     const parts = [info.machine || "", rcPart(prefix.value) || info.prefix_default || "",
@@ -1433,22 +1446,32 @@ async function rcNameDialog(name, shown, button) {
   };
   for (const i of [prefix, own]) if (i) i.addEventListener("input", show);
   show();
+  const partsBox = el("div", {}, machine, prefixLabel, ownLabel,
+    el("p", { class: "rn-full" }, el("span", { class: "muted", text: "Name: " }), preview),
+    el("p", { class: "muted", text: "When another of your sessions has the same name, the copy's or group's own name is added to both." }));
+  const wholeMode = () => byWhole.checked;
+  const showMode = () => { partsBox.hidden = wholeMode(); wholeLabel.hidden = !wholeMode(); };
+  for (const r of [byParts, byWhole]) r.addEventListener("change", showMode);
+  showMode();
   const msg = el("div", { class: "msg bad", hidden: true });
   const save = el("button", { type: "submit", class: "primary", text: "Save" });
   const cancel = el("button", { type: "button", text: "Cancel" });
   cancel.addEventListener("click", () => d.close());
   const form = el("form", { method: "dialog" },
     el("h2", { id: "rn-title", text: `Remote Control name: ${shown}` }),
-    machine, prefixLabel, ownLabel,
-    el("p", { class: "rn-full" }, el("span", { class: "muted", text: "Name: " }), preview),
-    el("p", { class: "muted", text: "When another of your sessions has the same name, the copy's or group's own name is added to both." }),
+    el("div", { class: "rn-modes", role: "radiogroup", "aria-label": "How the name is made" }, byPartsLabel, byWholeLabel),
+    partsBox, wholeLabel,
+    el("p", { class: "muted", text: "The name applies to a session when it starts." }),
     msg,
     el("div", { class: "row" }, cancel, save));
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     save.disabled = true; save.textContent = "Saving…";
-    const body = group ? { name, group_prefix: rcPart(prefix.value) }
-      : { name, repo_prefix: rcPart(prefix.value), copy_name: rcPart(own.value) };
+    const full = rcPart(whole.value);
+    if (wholeMode() && !full) { save.disabled = false; save.textContent = "Save"; msg.textContent = "Type the session's name."; msg.hidden = false; return; }
+    const body = wholeMode() ? { name, full_name: full }
+      : group ? { name, group_prefix: rcPart(prefix.value), full_name: "" }
+        : { name, repo_prefix: rcPart(prefix.value), copy_name: rcPart(own.value), full_name: "" };
     const r = await api("/api/projects/rc-names", body);
     if (!r.ok) { save.disabled = false; save.textContent = "Save"; msg.textContent = r.error; msg.hidden = false; return; }
     d.close();
@@ -1458,7 +1481,7 @@ async function rcNameDialog(name, shown, button) {
   d.addEventListener("close", () => d.remove());
   document.body.append(d);
   d.showModal();
-  prefix.focus();
+  (wholeMode() ? whole : prefix).focus();
 }
 
 // Type-the-name confirmation (an in-page <dialog>, never a browser popup).

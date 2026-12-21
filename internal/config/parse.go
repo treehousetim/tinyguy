@@ -392,9 +392,18 @@ const RCPartMax = 40
 
 // RCPartOK: a part of a Remote Control session's name is one line of up to RCPartMax
 // characters, no control characters ("" = the default).
-func RCPartOK(value any) bool {
+func RCPartOK(value any) bool { return rcLineOK(value, RCPartMax) }
+
+// RCFullMax is the longest whole Remote Control session name that may be set.
+const RCFullMax = 64
+
+// RCFullOK: a whole session name is one line of up to RCFullMax characters, no control
+// characters ("" = none set).
+func RCFullOK(value any) bool { return rcLineOK(value, RCFullMax) }
+
+func rcLineOK(value any, max int) bool {
 	s, ok := value.(string)
-	if !ok || !utf8.ValidString(s) || utf8.RuneCountInString(s) > RCPartMax {
+	if !ok || !utf8.ValidString(s) || utf8.RuneCountInString(s) > max {
 		return false
 	}
 	for _, r := range s {
