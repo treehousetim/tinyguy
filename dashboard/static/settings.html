@@ -16,6 +16,7 @@
   <script src="/sshguide.js" defer></script>
   <script src="/sshkeys.js" defer></script>
   <script src="/apitokens.js" defer></script>
+  <script src="/mcp.js" defer></script>
   <!-- admin -->
   <script src="/system.js" defer></script>
   <script src="/catalog.js" defer></script>
@@ -197,6 +198,20 @@
             <button class="primary" type="submit">Make token</button>
           </form>
           <div class="msg" id="api-msg" hidden></div>
+        </section>
+      </div>
+
+      <div class="ptab" id="ptab-mcp" data-label="MCP">
+        <section class="card doppler-tokens" id="mcp">
+          <h2>MCP server</h2>
+          <p class="muted">A coding agent on your computer can use this Tiny Guy through its MCP server: make and remove
+            copies, run checks, start agents and move a chat to a copy
+            (<a href="/docs/api" target="_blank" rel="noopener">tools</a>). It signs in with an API token from
+            <a href="#api-tokens">API tokens</a> and reaches this machine over the tailnet.</p>
+          <label>Server name <input id="mcp-name" maxlength="60" autocomplete="off" spellcheck="false"></label>
+          <p class="muted" id="mcp-name-hint">The name the agent sees. Give each Tiny Guy you add its own.</p>
+          <p>Address: <code id="mcp-url"></code></p>
+          <div id="mcp-guides"></div>
         </section>
       </div>
     </div>

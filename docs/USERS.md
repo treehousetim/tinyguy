@@ -16,7 +16,7 @@ overrides it. A person's account is always named from their Tailscale login
 
 The **Settings** page is at `/settings`. Its **Personal** tab is everyone's: GitHub tokens, Doppler
 tokens, SSH keys, the name and email for your commits, and whether Claude is logged in. They are in four
-groups, shown one at a time: **Git and Claude**, **GitHub**, **Secrets** (Doppler tokens and secrets) and **SSH keys and API tokens**.
+groups, shown one at a time: **Git and Claude**, **GitHub**, **Secrets** (Doppler tokens and secrets), **SSH keys and API tokens** and **MCP**.
 The address names the group (`/settings#github`) or a section in it (`#doppler`, `#ssh-keys`, `#git`, `#claude`). A member sees only that, without the System tabs. Admins also get
 the **Catalog** tab (the repositories anyone can add: below) and the System tabs: **Machine** (its
 names and version), **DNS and certificates**, **Upgrades**,
@@ -374,6 +374,18 @@ API and MCP server (docs/API.md), with a personal API token from Settings → Pe
 - A token acts as you, with your copies. Revoking a person refuses their tokens.
 - **When an admin acted as you** through the API (Act-As, docs/API.md), the section shows the
   last time, which admin, and what was done. Each such call is also in the audit log.
+
+## MCP server
+
+Settings → Personal → **MCP** (`/settings#mcp`) shows how to add this Tiny Guy's MCP server
+(`https://<dashboard address>/mcp`) to a coding agent on your computer: the commands for
+Claude Code, Codex CLI, Cursor and Claude Desktop, with the server's name and address
+filled in. The name defaults to `tinyguy-` and the dashboard's address with its dots as dashes and
+without a leading `tinyguy` label (`tinyguy.example.com` gives `tinyguy-example-com`); edit
+it to any name of letters, digits and dashes. Give each Tiny Guy you add its own name: an
+agent tells the servers apart by it. The commands have a placeholder where the token goes; make
+the token under **API tokens**. The page never asks for one. Your computer must be on this
+machine's tailnet.
 
 ## Inviting someone
 

@@ -575,3 +575,40 @@ console.log(JSON.stringify({
 		t.Errorf("worst aspect ratio %v", got.Worst)
 	}
 }
+
+// ------------------------------------------------------------------ Settings → MCP
+
+func TestMCPSettingsCommands(t *testing.T) {
+	var got map[string][]string
+	runNode(t, `
+global.location = { protocol: "https:", host: "tinyguy.tailf2b70a.ts.net", hostname: "tinyguy.tailf2b70a.ts.net" };
+const input = { value: "", addEventListener(ev, f) { this.fire = f; } };
+const url = {};
+global.$ = (s) => ({ "#mcp-name": input, "#mcp-url": url, "#mcp-guides": { replaceChildren() {} } })[s];
+global.el = (tag, props = {}, ...kids) => ({ tag, props, kids });
+let out = [];
+global.sshCode = (t) => { out.push(t); return {}; };
+`+readStatic(t, "mcp.js")+`
+const first = { name: input.value, url: url.textContent, claude: out[0], codex: out[2], cursor: out[4] };
+out = []; input.value = "Home Box!"; input.fire();
+const renamed = { claude: out[0] };
+out = []; input.value = ""; input.fire();
+console.log(JSON.stringify({ first: [first.name, first.url, first.claude, first.codex, first.cursor], renamed: [renamed.claude], empty: [out[0]] }));
+`, &got)
+	if n := got["first"][0]; n != "tinyguy-tailf2b70a-ts-net" {
+		t.Errorf("name %q: the host, without its leading tinyguy label, after tinyguy-", n)
+	}
+	if !strings.Contains(got["first"][2], "claude mcp add --scope user --transport http tinyguy-tailf2b70a-ts-net https://tinyguy.tailf2b70a.ts.net/mcp") ||
+		!strings.Contains(got["first"][2], `Bearer tg_…`) {
+		t.Errorf("claude: %s", got["first"][2])
+	}
+	if !strings.Contains(got["first"][3], "[mcp_servers.tinyguy-tailf2b70a-ts-net]") || !strings.Contains(got["first"][4], `"tinyguy-tailf2b70a-ts-net"`) {
+		t.Errorf("codex %s cursor %s", got["first"][3], got["first"][4])
+	}
+	if !strings.Contains(got["renamed"][0], " http Home-Box https://") {
+		t.Errorf("a typed name is cleaned to letters, digits and dashes: %s", got["renamed"][0])
+	}
+	if !strings.Contains(got["empty"][0], " http tinyguy-tailf2b70a-ts-net https://") {
+		t.Errorf("an empty name goes back to the default: %s", got["empty"][0])
+	}
+}
