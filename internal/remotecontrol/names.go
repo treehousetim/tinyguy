@@ -249,6 +249,26 @@ func typedTitle(t map[string]any, pid int) (string, bool) {
 	return "", false
 }
 
+// userNamed is the name a person gave the running Claude pid by typing /rename into it, from
+// Claude Code's record of that session (~/.claude/sessions/<pid>.json: its "name" when its
+// "nameSource" is "user"). Claude Code records the names it derives itself there too, and
+// those are not what Remote Control shows, so they are left out.
+func userNamed(home string, pid int) (string, bool) {
+	b, err := os.ReadFile(filepath.Join(home, ".claude", "sessions", strconv.Itoa(pid)+".json"))
+	if err != nil {
+		return "", false
+	}
+	var d struct {
+		PID        int    `json:"pid"`
+		Name       string `json:"name"`
+		NameSource string `json:"nameSource"`
+	}
+	if json.Unmarshal(b, &d) != nil || d.PID != pid || d.NameSource != "user" || strings.TrimSpace(d.Name) == "" {
+		return "", false
+	}
+	return d.Name, true
+}
+
 func writeTyped(home string, typed map[string]map[string]any) {
 	f := typedFile(home)
 	if os.MkdirAll(filepath.Dir(f), 0o777) != nil {
@@ -469,10 +489,18 @@ func USync(home string, sp map[string]SpecEntry, doRename bool) map[string]*Sync
 			continue
 		}
 		now := proc.SessionName
-		if title, ok := typedTitle(typed[n], proc.PID); ok {
-			now = title
+		typedNow, wasTyped := typedTitle(typed[n], proc.PID)
+		if wasTyped {
+			now = typedNow
 		}
-		if now != out[n].Want {
+		// A name the person typed is theirs: it is reported as the name, and no other is
+		// typed over it.
+		custom := false
+		if name, ok := userNamed(home, proc.PID); ok {
+			now = name
+			custom = name != out[n].Want && !(wasTyped && name == typedNow)
+		}
+		if now != out[n].Want && !custom {
 			if doRename && safeToType(TmuxSession(n)) && rename(TmuxSession(n), out[n].Want) {
 				now = out[n].Want
 			} else {

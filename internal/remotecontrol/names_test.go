@@ -316,3 +316,56 @@ func TestTitleCommand(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+// sessionRecord writes Claude Code's record of the running session pid.
+func sessionRecord(t *testing.T, home string, pid int, name, source string) {
+	t.Helper()
+	dir := filepath.Join(home, ".claude", "sessions")
+	os.MkdirAll(dir, 0o755)
+	b, _ := json.Marshal(map[string]any{"pid": pid, "name": name, "nameSource": source})
+	os.WriteFile(filepath.Join(dir, strconv.Itoa(pid)+".json"), b, 0o644)
+}
+
+func TestSyncReportsAndKeepsANameThePersonTyped(t *testing.T) {
+	f := syncSetup(t)
+	want := "example · web · main"
+	// Claude's own derived name isn't what Remote Control shows: it is ignored.
+	sessionRecord(t, f.home, 11, "web-d3", "derived")
+	out := USync(f.home, f.sp, true)
+	same(t, *out["web"].Now, want)
+	same(t, len(f.typed), 2)
+
+	// The person types /rename in the chat: that is the name, at once, and nothing is typed
+	// over it, whether the window is quiet or not.
+	f.typed = nil
+	sessionRecord(t, f.home, 11, "my chat", "user")
+	out = USync(f.home, f.sp, true)
+	same(t, []any{*out["web"].Now, out["web"].Pending}, []any{"my chat", false})
+	same(t, len(f.typed), 0)
+	same(t, UFacts(f.home, []string{"web"})["web"].Process.SessionName, "my chat")
+
+	// They rename it again: the newest name is the one reported.
+	sessionRecord(t, f.home, 11, "my chat 2", "user")
+	same(t, *USync(f.home, f.sp, true)["web"].Now, "my chat 2")
+	same(t, len(f.typed), 0)
+
+	// A Claude started again (another pid) has its own record and starts with its own name.
+	f.procs[10] = &Process{PID: 12, SessionName: want, Started: i64(2)}
+	same(t, *USync(f.home, f.sp, true)["web"].Now, want)
+}
+
+func TestSyncOwnRenameIsNotTakenForThePersons(t *testing.T) {
+	f := syncSetup(t)
+	want := "example · web · main"
+	USync(f.home, f.sp, true) // typed /rename <want>: Claude records it as a name typed in
+	sessionRecord(t, f.home, 11, want, "user")
+	f.typed = nil
+	out := USync(f.home, f.sp, true)
+	same(t, []any{*out["web"].Now, out["web"].Pending, len(f.typed)}, []any{want, false, 0})
+	// The machine's prefix changes: that rename is still typed.
+	sp := Spec(aList(t), "other")
+	out = USync(f.home, sp, true)
+	if want2 := "other · web · main"; *out["web"].Now != want2 {
+		t.Fatal(*out["web"].Now)
+	}
+}

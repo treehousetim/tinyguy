@@ -479,6 +479,9 @@ func UFacts(home string, names []string) map[string]*Facts {
 				if title, ok := typedTitle(typed[n], proc.PID); ok {
 					proc.SessionName = title
 				}
+				if name, ok := userNamed(home, proc.PID); ok {
+					proc.SessionName = name
+				}
 				out[n].Process = proc
 				out[n].Pointer = pointer(home, filepath.Join(home, "projects", n))
 			}

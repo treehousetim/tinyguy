@@ -242,7 +242,9 @@ prefix in Settings → Machine; you set the others from the card's Remote Contro
 name added at the end. Claude takes the name when it starts. Saving a setting renames a
 running session by typing `/rename` into Claude when its prompt is empty; otherwise the
 session is renamed on a later check or at the next start. `session_name` is the running
-Claude's name; with none running, the name its next start gives.
+Claude's name, read each time it is asked for; with none running, the name its next start gives.
+A name you type with `/rename` in the chat is the name from then on, and Tiny Guy types no other
+over it while that Claude runs; a Claude started again takes the name its settings give.
 
 `GET /remote-control` lists every copy and group of yours with Remote Control on, each with
 its `name`, `kind` (`copy` or `group`) and the fields above. It lists only your own; an admin

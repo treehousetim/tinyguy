@@ -242,7 +242,10 @@ copy name defaults to the copy's checked-out branch. Set them from the card's Re
 **⋯** menu → **Name…**; an empty field is the default. When two of your sessions would have
 the same name, each gets its copy or group name added at the end. Saving a setting renames
 the running sessions by typing `/rename` into Claude when its prompt is empty; otherwise the
-session is renamed on a later check, or at its next start.
+session is renamed on a later check, or at its next start. A name you type with `/rename`
+in the chat is the session's name from then on: the card shows it the next time it refreshes,
+and Tiny Guy types no other over it while that Claude runs. A Claude started again takes the
+name its settings give.
 
 **Plugins' panels.** A turned-on plugin can add a button to the agent tab row (its panel
 opens beside the terminal, the whole screen on a phone; a number on the button counts what
