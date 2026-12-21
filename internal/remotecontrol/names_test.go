@@ -276,3 +276,58 @@ func TestWholeNameReplacesTheParts(t *testing.T) {
 		t.Fatal("no such copy")
 	}
 }
+
+func TestAClaudeWithoutRemoteControlIsReportedWithItsOwnName(t *testing.T) {
+	f := syncSetup(t)
+	f.procs = map[int]*Process{} // no Claude started with --remote-control
+	cp := ClaudeProcess
+	t.Cleanup(func() { ClaudeProcess = cp })
+	ClaudeProcess = func(pane int, _ map[int]ProcInfo, _, _ int64) *Process {
+		if pane != 10 {
+			return nil
+		}
+		return &Process{PID: 21, Started: i64(5), Local: true}
+	}
+	sessionRecord(t, f.home, 21, "macbook", "user")
+	out := USync(f.home, f.sp)
+	same(t, []any{*out["web"].Now, out["web"].Local}, []any{"macbook", true})
+
+	// A name Claude Code made up is still the Claude's name here: there is no other.
+	sessionRecord(t, f.home, 21, "web-d3", "derived")
+	same(t, *USync(f.home, f.sp)["web"].Now, "web-d3")
+
+	// UFacts and Describe say it runs, and isn't connected.
+	facts := UFacts(f.home, []string{"web"})["web"]
+	same(t, facts.Process.Local, true)
+	d := DescribeFacts("web", *facts, 100, "example · web · main")
+	st, _ := d.Get("state")
+	sn, _ := d.Get("session_name")
+	_, hasURL := d.Get("url")
+	same(t, []any{st, sn, hasURL}, []any{"local", "web-d3", false})
+
+	// No Claude at all: offline, with the name the next start gives.
+	ClaudeProcess = func(int, map[int]ProcInfo, int64, int64) *Process { return nil }
+	same(t, USync(f.home, f.sp)["web"].Now == nil, true)
+	facts = UFacts(f.home, []string{"web"})["web"]
+	st, _ = DescribeFacts("web", *facts, 100, "example · web · main").Get("state")
+	same(t, st, "offline")
+}
+
+func TestClaudeProcessFindsTheClaudeUnderThePane(t *testing.T) {
+	a := Argv
+	t.Cleanup(func() { Argv = a })
+	argv := map[int][]string{10: {"bash", "claude-shell"}, 11: {"/bin/bash", "-l"}, 12: {"/home/pat/.local/bin/claude", "--resume"},
+		13: {"claude", "--continue", "--remote-control", "x"}, 20: {"claude"}}
+	Argv = func(pid int) []string { return argv[pid] }
+	procs := map[int]ProcInfo{10: {1, 0}, 11: {10, 0}, 12: {11, 500}, 20: {1, 0}}
+	p := ClaudeProcess(10, procs, 1000, 100)
+	if p == nil || p.PID != 12 || !p.Local || p.Started == nil || *p.Started != 1005 {
+		t.Fatalf("%+v", p)
+	}
+	if ClaudeProcess(10, map[int]ProcInfo{10: {1, 0}, 11: {10, 0}}, 1000, 100) != nil {
+		t.Fatal("a Claude that isn't under the pane")
+	}
+	if ClaudeProcess(10, map[int]ProcInfo{10: {1, 0}}, 1000, 100) != nil {
+		t.Fatal("the pane's own process is the script, not a Claude")
+	}
+}

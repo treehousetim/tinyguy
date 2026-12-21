@@ -221,19 +221,31 @@ var Windows = func() map[string]int {
 // "nameSource" is "user"). Claude Code records the names it derives itself there too, and
 // those are not what Remote Control shows, so they are left out.
 func userNamed(home string, pid int) (string, bool) {
+	name, source := sessionRecordOf(home, pid)
+	return name, source == "user" && name != ""
+}
+
+// recordedName is the name Claude Code recorded for the running Claude pid, whoever gave
+// it ("" when there is none): the name of a Claude that runs without Remote Control.
+func recordedName(home string, pid int) string {
+	name, _ := sessionRecordOf(home, pid)
+	return name
+}
+
+func sessionRecordOf(home string, pid int) (name, source string) {
 	b, err := os.ReadFile(filepath.Join(home, ".claude", "sessions", strconv.Itoa(pid)+".json"))
 	if err != nil {
-		return "", false
+		return "", ""
 	}
 	var d struct {
 		PID        int    `json:"pid"`
 		Name       string `json:"name"`
 		NameSource string `json:"nameSource"`
 	}
-	if json.Unmarshal(b, &d) != nil || d.PID != pid || d.NameSource != "user" || strings.TrimSpace(d.Name) == "" {
-		return "", false
+	if json.Unmarshal(b, &d) != nil || d.PID != pid || strings.TrimSpace(d.Name) == "" {
+		return "", ""
 	}
-	return d.Name, true
+	return d.Name, d.NameSource
 }
 
 // SyncEntry is one session of USync's answer.
@@ -243,6 +255,8 @@ type SyncEntry struct {
 	On     bool   `json:"on"`
 	// Now: the running Claude's name (nil: none runs).
 	Now *string `json:"now,omitempty"`
+	// Local: that Claude runs without Remote Control.
+	Local bool `json:"local,omitempty"`
 }
 
 // USync runs as the person: for every name in Spec's answer, {"want": the name its settings
@@ -272,6 +286,9 @@ func USync(home string, sp map[string]SpecEntry) map[string]*SyncEntry {
 				now = name
 			}
 			out[n].Now = &now
+		} else if proc := ClaudeProcess(pane, procs, boot, tick); proc != nil {
+			now := recordedName(home, proc.PID)
+			out[n].Now, out[n].Local = &now, true
 		}
 	}
 	return out

@@ -113,3 +113,52 @@ func opChatImport(h *helper.Helper, req helper.Request) (any, error) {
 	}
 	return a.into(helper.Ok("name", p.Name)), nil
 }
+
+func init() {
+	helper.Register("chat_resume", helper.Changes, opChatResume)
+}
+
+// opChatResume makes the next start of the copy's Claude resume the conversation req.session
+// once (internal/cleanup, UResumeSet). With req.restart, and Remote Control on, that Claude
+// is restarted now: the work in it ends. Without Remote Control on there is nothing that
+// restarts it by itself, and the answer says so.
+func opChatResume(h *helper.Helper, req helper.Request) (any, error) {
+	u, p, _, err := myCopy(h, req)
+	if err != nil {
+		return nil, err
+	}
+	id := req.Str("session")
+	if p.RemovedAt != 0 {
+		return nil, helper.Refusedf("%s is removed: select Keep to use it again", p.Name)
+	}
+	if h.DryRun {
+		return helper.Ok("name", p.Name, "session", id, "restarted", false), nil
+	}
+	hm, err := home(h, u.Unix)
+	if err != nil {
+		return nil, err
+	}
+	a, err := call(u.Unix, "cleanup.u_resume_set", 60*time.Second, hm, p.Name, id)
+	if err != nil {
+		return nil, err
+	}
+	if !pystr.Truthy(a.get("ok")) {
+		return nil, helper.Refused(pystr.Str(a.get("error")))
+	}
+	out := helper.Ok("name", p.Name, "session", id, "restarted", false)
+	if !req.Bool("restart") {
+		return out.Set("note", "It is resumed the next time the copy's Claude starts: Restart on the copy's card, or restart: true."), nil
+	}
+	kinds, err := h.Kinds(u.Unix, []string{filepath.Join(hm, ".config", "tinyguy", "rc", p.Name)})
+	if err != nil {
+		return nil, err
+	}
+	if len(kinds) < 1 || kinds[0] != "file" {
+		return out.Set("note", "Remote Control is off for this copy, so nothing restarts its Claude by itself: "+
+			"turn Remote Control on, or restart Claude from the Agents tab. It is resumed when it starts."), nil
+	}
+	if _, err := rcOp(h, reqWith(req, "op", "rc", "name", p.Name, "on", "restart")); err != nil {
+		return nil, err
+	}
+	return out.Set("restarted", true), nil
+}

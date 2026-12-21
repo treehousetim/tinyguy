@@ -1366,14 +1366,18 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, memb
       state, "Remote Control: Grouped"));
     return;
   }
-  const line = el("span", { class: "rc-state" }, state,
-    `Remote Control: ${st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`);
+  const local = st === "active" && copy.rc_local;   // a Claude runs in the window without Remote Control
+  const line = el("span", { class: "rc-state" }, local ? dot("warn") : state,
+    `Remote Control: ${local ? "on, not connected in this Claude" : st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`);
   // The session's name in the Claude app and on claude.ai/code: the one it has running,
   // which its person may have typed in the chat.
   if (on && copy.rc_name) {
     line.append(" · ", trunc(el("span", { class: "rc-session", text: copy.rc_name,
       title: "The session's name in the Claude app and on claude.ai/code" })));
-    if (copy.rc_name_settings) {
+    if (local) {
+      line.append(" ", el("span", { class: "muted rc-renamed", text: "(started by hand)",
+        title: "This Claude wasn't started with Remote Control, so the Claude app can't reach it. Restart starts it under Remote Control and continues the folder's most recent conversation." }));
+    } else if (copy.rc_name_settings) {
       line.append(" ", el("span", { class: "muted rc-renamed", text: "(renamed)",
         title: `The name its settings give: ${copy.rc_name_settings}. Name… keeps the name it has.` }));
     }

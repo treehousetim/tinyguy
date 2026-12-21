@@ -17,8 +17,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/person"
@@ -31,14 +33,25 @@ const (
 )
 
 // ChatImportResult is {ok, error (why nothing was imported), sessions (conversations
-// imported), files, folder (where Claude Code keeps them), notes}.
+// imported), files, folder (where Claude Code keeps them), conversations (each one's id,
+// title and time), notes}.
 type ChatImportResult struct {
-	OK       bool     `json:"ok"`
-	Error    string   `json:"error"`
-	Sessions int      `json:"sessions"`
-	Files    int      `json:"files"`
-	Folder   string   `json:"folder"`
-	Notes    []string `json:"notes"`
+	OK            bool               `json:"ok"`
+	Error         string             `json:"error"`
+	Sessions      int                `json:"sessions"`
+	Files         int                `json:"files"`
+	Folder        string             `json:"folder"`
+	Conversations []ChatConversation `json:"conversations"`
+	Notes         []string           `json:"notes"`
+}
+
+// ChatConversation is one imported conversation: its id (what `claude --resume` takes), its
+// title (the name it was given, else its first message) and when it was last written (Unix
+// time, on the computer it came from).
+type ChatConversation struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Modified int64  `json:"modified"`
 }
 
 // UChatImport unpacks the archive (a gzipped tar with one folder in it: the folder of
@@ -46,7 +59,7 @@ type ChatImportResult struct {
 // in home. Nothing already there is replaced: when a conversation of the same name is
 // there, nothing is imported.
 func UChatImport(home, name, archive string) (ChatImportResult, error) {
-	res := ChatImportResult{Notes: []string{}}
+	res := ChatImportResult{Notes: []string{}, Conversations: []ChatConversation{}}
 	if !config.NameRE.MatchString(name) {
 		res.Error = fmt.Sprintf("%q isn't a name", name)
 		return res, nil
@@ -66,7 +79,8 @@ func UChatImport(home, name, archive string) (ChatImportResult, error) {
 	}
 	defer os.RemoveAll(stage)
 
-	skipped, err := unpackChat(archive, stage, &res)
+	mtimes := map[string]time.Time{}
+	skipped, err := unpackChat(archive, stage, &res, mtimes)
 	if err != nil {
 		res.Error = err.Error()
 		return res, nil
@@ -107,6 +121,21 @@ func UChatImport(home, name, archive string) (ChatImportResult, error) {
 	if err != nil {
 		return res, err
 	}
+	for rest, t := range mtimes { // the rewrite made them new: keep when each was last written
+		if !t.IsZero() {
+			os.Chtimes(filepath.Join(stage, filepath.FromSlash(rest)), t, t)
+		}
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
+			c := ChatConversation{ID: strings.TrimSuffix(e.Name(), ".jsonl"), Title: chatTitle(filepath.Join(stage, e.Name()))}
+			if fi, err := os.Stat(filepath.Join(stage, e.Name())); err == nil {
+				c.Modified = fi.ModTime().Unix()
+			}
+			res.Conversations = append(res.Conversations, c)
+		}
+	}
+	sort.Slice(res.Conversations, func(i, j int) bool { return res.Conversations[i].Modified > res.Conversations[j].Modified })
 	if changed == 0 {
 		res.Notes = append(res.Notes, "no folder paths were found in the conversations to change")
 	}
@@ -125,7 +154,7 @@ func UChatImport(home, name, archive string) (ChatImportResult, error) {
 // unpackChat writes the archive's files and folders under dir, with the archive's one
 // top folder taken off; it counts what it wrote in res and returns how many entries of
 // another kind (links, devices) it left out.
-func unpackChat(archive, dir string, res *ChatImportResult) (int, error) {
+func unpackChat(archive, dir string, res *ChatImportResult, mtimes map[string]time.Time) (int, error) {
 	f, err := os.Open(archive)
 	if err != nil {
 		return 0, err
@@ -197,6 +226,7 @@ func unpackChat(archive, dir string, res *ChatImportResult) (int, error) {
 			if cerr != nil {
 				return 0, cerr
 			}
+			mtimes[rest] = h.ModTime
 		default:
 			skipped++
 		}
@@ -205,6 +235,73 @@ func unpackChat(archive, dir string, res *ChatImportResult) (int, error) {
 		return 0, errors.New("the archive is empty")
 	}
 	return skipped, nil
+}
+
+// chatTitle is a conversation's name: the last one given with /rename, else its first
+// message (cut to 80 characters); "" when there is neither.
+func chatTitle(p string) string {
+	var named, first string
+	n := 0
+	eachLine(p, func(line []byte) error {
+		n++
+		if n > 5000 {
+			return io.EOF
+		}
+		isTitle := bytes.Contains(line, []byte(`"custom-title"`))
+		if !isTitle && (first != "" || !bytes.Contains(line, []byte(`"type":"user"`))) {
+			return nil
+		}
+		var d struct {
+			Type    string `json:"type"`
+			Title   string `json:"customTitle"`
+			IsMeta  bool   `json:"isMeta"`
+			Message struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &d) != nil {
+			return nil
+		}
+		switch {
+		case d.Type == "custom-title" && strings.TrimSpace(d.Title) != "":
+			named = d.Title
+		case d.Type == "user" && !d.IsMeta && first == "":
+			first = firstText(d.Message.Content)
+		}
+		return nil
+	})
+	t := strings.Join(strings.Fields(named), " ")
+	if t == "" {
+		t = strings.Join(strings.Fields(first), " ")
+	}
+	if r := []rune(t); len(r) > 80 {
+		t = string(r[:80])
+	}
+	return t
+}
+
+// firstText is the text of a user message's content (a string, or a list with text parts);
+// "" for what isn't a person's words (a tool's result, a command's wrapper).
+func firstText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		if strings.HasPrefix(strings.TrimSpace(s), "<") {
+			return ""
+		}
+		return s
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &parts) == nil {
+		for _, p := range parts {
+			if p.Type == "text" && !strings.HasPrefix(strings.TrimSpace(p.Text), "<") {
+				return p.Text
+			}
+		}
+	}
+	return ""
 }
 
 var cwdKey = []byte(`"cwd":"`)
@@ -366,5 +463,51 @@ func init() {
 			return nil, err
 		}
 		return UChatImport(home, name, archive)
+	})
+}
+
+var sessionIDRE = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
+
+// ResumeResult is {ok, error}.
+type ResumeResult struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error"`
+}
+
+// UResumeSet, as the person, makes the next start of the copy's Claude resume the
+// conversation id (once): ~/.config/tinyguy/resume/<name> holds the id, which bin/claude-shell
+// reads and removes. The conversation has to be one Claude Code keeps for the copy's folder.
+func UResumeSet(home, name, id string) (ResumeResult, error) {
+	var res ResumeResult
+	switch {
+	case !config.NameRE.MatchString(name):
+		res.Error = fmt.Sprintf("%q isn't a name", name)
+	case !sessionIDRE.MatchString(id):
+		res.Error = "that isn't a conversation id"
+	default:
+		file := filepath.Join(home, ".claude", "projects", claudeFolder(filepath.Join(home, "projects", name)), id+".jsonl")
+		if fi, err := os.Lstat(file); err != nil || !fi.Mode().IsRegular() {
+			res.Error = "the copy has no conversation " + id + " (import it first)"
+			return res, nil
+		}
+		dir := filepath.Join(home, ".config", "tinyguy", "resume")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return res, err
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(id+"\n"), 0o600); err != nil {
+			return res, err
+		}
+		res.OK = true
+	}
+	return res, nil
+}
+
+func init() {
+	person.Register("cleanup.u_resume_set", func(a []json.RawMessage) (any, error) {
+		var home, name, id string
+		if err := person.Args(a, &home, &name, &id); err != nil {
+			return nil, err
+		}
+		return UResumeSet(home, name, id)
 	})
 }

@@ -165,12 +165,29 @@ func Upload(token string, body io.Reader, length int64) (int, any) {
 	return 200, t.c.Answer(r, "ok", "error")
 }
 
+func chatResume(c *Ctx, params map[string]string, body map[string]any) (int, any, error) {
+	r, err := c.Helper(map[string]any{"op": "chat_resume", "name": params["name"], "session": str(body["session"]),
+		"restart": body["restart"] == true})
+	if err != nil {
+		return 0, nil, err
+	}
+	return 200, c.Answer(r, "ok"), nil
+}
+
 func registerChat() {
 	MustAdd(Route{Method: "POST", Path: "/copies/{name}/chat-history", Scope: "control", MCP: "import_chat_history",
 		Summary: "Move a coding chat to this copy: returns an upload address (works once, ten minutes). PUT the " +
 			"gzipped tar of the chat's folder of ~/.claude/projects to it (the command is in the answer); " +
-			"`claude --resume` in the copy then lists the conversations. Make the copy first with create_copy " +
-			"and wait for it to be cloned.",
+			"`claude --resume` in the copy then lists the conversations; the answer's conversations (id, title, time) " +
+			"are for resume_chat. Make the copy first with create_copy and wait for it to be cloned.",
 		Fn: chatHistory})
+	MustAdd(Route{Method: "POST", Path: "/copies/{name}/resume", Scope: "control", MCP: "resume_chat",
+		Summary: "Make the copy's Claude resume one conversation (an id from import_chat_history's conversations) " +
+			"the next time it starts, once, in place of the most recent one. With restart: true and Remote Control " +
+			"on, that Claude is restarted now, which ends the work in it.",
+		Body: []Field{
+			{"session", "string", true, "the conversation's id"},
+			{"restart", "boolean", false, "restart the copy's Claude now (default: wait for its next start)"},
+		}, Fn: chatResume})
 	dashboard.APIUpload = Upload
 }

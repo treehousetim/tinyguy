@@ -116,3 +116,27 @@ func TestChatUploadAddressesAreFew(t *testing.T) {
 }
 
 func js(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+func TestResumeChatSendsTheHelperOp(t *testing.T) {
+	a, _ := chatAPI(t)
+	st, out := a.call(t, "POST", "/copies/app/resume", map[string]any{"session": "11111111-aaaa", "restart": true}, "", "")
+	if st != 200 {
+		t.Fatal(st, out)
+	}
+	var op map[string]any
+	for _, c := range a.tb.Calls() {
+		if c["op"] == "chat_resume" {
+			op = c
+		}
+	}
+	if op["name"] != "app" || op["session"] != "11111111-aaaa" || op["restart"] != true {
+		t.Fatalf("%v", op)
+	}
+	if st, _ := a.call(t, "POST", "/copies/app/resume", map[string]any{}, "", ""); st != 400 {
+		t.Fatal("no session:", st)
+	}
+	ro := a.tb.Token("a@x.com", []string{"read"}, "ro", "", 0)
+	if st, _ := a.call(t, "POST", "/copies/app/resume", map[string]any{"session": "11111111-aaaa"}, ro, ""); st != 403 {
+		t.Fatal(st)
+	}
+}

@@ -162,6 +162,10 @@ type Process struct {
 	PID         int    `json:"pid"`
 	SessionName string `json:"session_name"`
 	Started     *int64 `json:"started"`
+	// Local: a Claude runs in the window but wasn't started with Remote Control (its person
+	// ran `claude --resume` in the window, for one); SessionName is the name Claude Code
+	// recorded for it.
+	Local bool `json:"local,omitempty"`
 }
 
 // Pointer is Claude Code's bridge pointer: the session's id and the pid of the Claude that
@@ -187,8 +191,10 @@ type Facts struct {
 // state: off (Remote Control isn't on); offline (it is on, and no Claude with Remote Control
 // runs in the agent terminal: it is starting, restarting, or stopped); connected (that
 // Claude runs and its screen changed in the last IdleAfter seconds); idle (it runs, and its
-// screen hasn't changed for longer). Times are seconds since 1970. session_name is the
-// running Claude's; with none running, want (Titles: the one the next start gives).
+// screen hasn't changed for longer); local (it is on, and the Claude in the agent terminal
+// runs without Remote Control, such as one its person resumed by hand: it isn't connected
+// to the Claude app). Times are seconds since 1970. session_name is the running Claude's;
+// with none running, want (Titles: the one the next start gives).
 func Describe(name string, facts map[string]any, now int64, want string) *pyjson.Ordered {
 	on := pystr.Truthy(facts["on"])
 	out := pyjson.NewOrdered("on", on, "state", "off", "session_name", want, "agent", Agent)
@@ -208,15 +214,20 @@ func Describe(name string, facts map[string]any, now int64, want string) *pyjson
 	if sn := proc["session_name"]; pystr.Truthy(sn) {
 		out.Set("session_name", sn)
 	}
+	local := pystr.Truthy(proc["local"])
 	if started, ok := asInt(proc["started"]); ok {
 		out.Set("started_at", started)
 	}
 	if active {
 		out.Set("last_activity", activity)
 	}
-	if active && now-activity >= IdleAfter {
+	switch {
+	case local:
+		out.Set("state", "local")
+		return out
+	case active && now-activity >= IdleAfter:
 		out.Set("state", "idle")
-	} else {
+	default:
 		out.Set("state", "connected")
 	}
 	ptr, _ := facts["pointer"].(map[string]any)
@@ -394,6 +405,38 @@ func rcProcess(panePID int, procs map[int]ProcInfo, boot, tick int64) *Process {
 	return nil
 }
 
+// ClaudeProcess is a Claude under a pane that wasn't started with --remote-control (tests
+// replace it); nil when none runs.
+var ClaudeProcess = claudeProcess
+
+func claudeProcess(panePID int, procs map[int]ProcInfo, boot, tick int64) *Process {
+	children := map[int][]int{}
+	for pid, p := range procs {
+		children[int(p.PPID)] = append(children[int(p.PPID)], pid)
+	}
+	todo, seen := []int{panePID}, map[int]bool{}
+	for len(todo) > 0 {
+		pid := todo[0]
+		todo = todo[1:]
+		if seen[pid] || len(seen) > 64 {
+			continue
+		}
+		seen[pid] = true
+		if argv := Argv(pid); len(argv) > 0 && pid != panePID && filepath.Base(argv[0]) == "claude" {
+			var started *int64
+			if p, in := procs[pid]; boot != 0 && in {
+				s := boot + p.Start/tick
+				started = &s
+			}
+			return &Process{PID: pid, Started: started, Local: true}
+		}
+		kids := append([]int{}, children[pid]...)
+		sort.Ints(kids)
+		todo = append(todo, kids...)
+	}
+	return nil
+}
+
 // pointer is Claude Code's bridge-pointer.json for a folder; nil when there is none.
 func pointer(home, folder string) *Pointer {
 	real, err := filepath.EvalSymlinks(folder)
@@ -471,7 +514,13 @@ func UFacts(home string, names []string) map[string]*Facts {
 		act := w.activity
 		out[n].Activity = &act
 		if len(procs) > 0 {
-			if proc := RCProcess(w.pane, procs, boot, tick); proc != nil {
+			proc := RCProcess(w.pane, procs, boot, tick)
+			if proc == nil {
+				if proc = ClaudeProcess(w.pane, procs, boot, tick); proc != nil {
+					proc.SessionName = recordedName(home, proc.PID)
+				}
+			}
+			if proc != nil {
 				if name, ok := userNamed(home, proc.PID); ok {
 					proc.SessionName = name
 				}

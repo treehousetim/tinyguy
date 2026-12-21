@@ -253,6 +253,13 @@ of a session that starts after it. You can rename a running session with `/renam
 chat; the card shows the name the session has, the next time it refreshes. Tiny Guy never
 types a name into a session.
 
+If the Claude in a copy's window wasn't started with Remote Control (you left the start script
+with Ctrl-C and ran `claude --resume` there, for one), the card says "Remote Control: on, not
+connected in this Claude" and shows the name that Claude has. **Restart** starts it under Remote
+Control again. To start a copy's Claude on a conversation you choose, an agent can call the MCP
+tool `resume_chat` with the conversation's id (`import_chat_history` lists them): the next start
+resumes it, once, and the start after continues the most recent conversation again.
+
 **Plugins' panels.** A turned-on plugin can add a button to the agent tab row (its panel
 opens beside the terminal, the whole screen on a phone; a number on the button counts what
 waits for you, such as unanswered asks) or under a copy's agent buttons. **Messages between

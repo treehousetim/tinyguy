@@ -174,6 +174,7 @@ All under `/api/v1`. The scope each needs is in brackets.
 | `POST /copies/{name}/agents/{agent}/prompt` [agents] | `{"text", "wait"?, "lines"?}` (above) |
 | `GET /copies/{name}/agents/{agent}/screen` [read] | the last lines of the agent's window, `?lines=80` |
 | `POST /copies/{name}/chat-history` [control] | an upload address for a coding chat's conversations (Chat history, below) |
+| `POST /copies/{name}/resume` [control] | `{"session", "restart"?}`: resume one imported conversation when the copy's Claude starts (Chat history, below) |
 | `PUT /chat-import/{token}` | the upload itself: no token header, the address is the credential |
 
 `{agent}` is `claude`, `codex`, `grok` or `agy`, among those an admin turned on.
@@ -196,10 +197,23 @@ is for the agent in that chat to call:
 COPYFILE_DISABLE=1 tar czf - -C ~/.claude/projects -Users-pat-dev-web | curl -fsS -T - "$UPLOAD_URL"
 ```
 
-The answer is `{"name", "sessions", "files", "folder", "notes"}`. The conversations' folder
-paths are changed to the copy's. Links and devices in the archive are left out. When a
+The answer is `{"name", "sessions", "files", "folder", "conversations", "notes"}`.
+`conversations` lists each one imported, newest first, as `{"id", "title", "modified"}`: its id
+(what `claude --resume` takes), its title (the name it was given with `/rename`, else its first
+message, up to 80 characters) and when it was last written on the other computer (seconds
+since 1970). The conversations' folder paths are changed to the copy's. Links and devices in the archive are left out. When a
 conversation of the same name is already in the copy, nothing is imported and the answer
 says which. The upload is kept only while it is imported.
+
+**Choosing the conversation.** The copy's Claude starts with `--continue`, the most recent
+conversation in the folder, which may not be the one that was moved. `resume_chat`
+(`POST /copies/{name}/resume`, `{"session": "<id>", "restart"?: true}`) makes the next start
+of that copy's Claude resume the conversation with that id instead, once; the start after it
+continues the most recent again. With `restart` and Remote Control on, the copy's Claude is
+restarted at once, under Remote Control, and the work in it ends. Without Remote Control on,
+nothing restarts it by itself: the answer says so, and the id is used when Claude next
+starts. The answer is `{"name", "session", "restarted", "note"?}`. The id has to be one of
+the copy's conversations (import it first).
 
 The copy is a clone from GitHub: commits and changes on the other computer that aren't on
 GitHub are not in it, although the conversations may discuss them. Conversations can hold
@@ -222,7 +236,7 @@ curl -s -H "$AUTH" $TG/copies/shop/rc
 | Field | |
 |---|---|
 | `on` | Remote Control is turned on for it |
-| `state` | `connected`: Claude runs with Remote Control and its screen changed in the last 5 minutes. `idle`: it runs and its screen hasn't changed for 5 minutes or more. `offline`: Remote Control is on and no Claude with Remote Control runs (it is starting, restarting after an exit, or stopped). `off`: Remote Control is off |
+| `state` | `connected`: Claude runs with Remote Control and its screen changed in the last 5 minutes. `idle`: it runs and its screen hasn't changed for 5 minutes or more. `offline`: Remote Control is on and no Claude runs in the agent terminal (it is starting, restarting after an exit, or stopped). `local`: Remote Control is on, and the Claude in the agent terminal runs without it (its person left the start script and ran `claude --resume` there, for one): the Claude app can't reach it, and `session_name` is the name Claude Code recorded for it. `off`: Remote Control is off |
 | `session_name` | the session's name in the Claude app: the running Claude's; with none running, the name its next start gives |
 | `agent` | `claude` |
 | `started_at` | when the running Claude started (seconds since 1970); left out when none runs |
@@ -426,3 +440,4 @@ Restart Claude Desktop after changing it.
 | `prompt_agent` | `POST /copies/{name}/agents/{agent}/prompt` | agents |
 | `read_agent_screen` | `GET /copies/{name}/agents/{agent}/screen` | read |
 | `import_chat_history` | `POST /copies/{name}/chat-history` | control |
+| `resume_chat` | `POST /copies/{name}/resume` | control |

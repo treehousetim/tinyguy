@@ -65,6 +65,17 @@ rc_args() {
   [ -n "$n" ] || n="tg-$(id -un)-$name"
   printf '%s\0' --remote-control "${n:0:64}"
 }
+# A conversation to resume at the next start, once: ~/.config/tinyguy/resume/<name> holds its id
+# (the resume_chat tool; chat_resume in the account helper). Read and removed here, so the start
+# after it continues the most recent conversation again.
+resume_args() {
+  local f="$HOME/.config/tinyguy/resume/$name" id
+  [ -f "$f" ] || return 0
+  id=$(head -c 80 "$f" | tr -d '[:space:]')
+  rm -f "$f"
+  [[ $id =~ ^[A-Za-z0-9-]{8,64}$ ]] && printf '%s\0' --resume "$id"
+  return 0
+}
 while true; do
   rc=()
   [ "$agent" = claude ] && mapfile -d '' rc < <(rc_args)
@@ -76,12 +87,19 @@ while true; do
     prompt=$("$here/bin/tinyguy" serve prompt "$name" 2>/dev/null) || prompt=''
     [ -n "$prompt" ] && sp=(--append-system-prompt "$prompt")
   fi
+  res=()
+  [ "$agent" = claude ] && mapfile -d '' res < <(resume_args)
   started=$(date +%s)
   # Always pick up this folder's last conversation, also on the first start
-  # (after a reboot or a closed session). With none to continue, --continue
-  # gives up at once: start a new one.
+  # (after a reboot or a closed session), or the one a person asked to resume. With none to
+  # continue, --continue gives up at once: start a new one.
   if [ "$agent" = claude ]; then
-    claude --continue "${rc[@]}" "${sp[@]}"
+    if [ ${#res[@]} -gt 0 ]; then
+      claude "${res[@]}" "${rc[@]}" "${sp[@]}"
+      [ $(( $(date +%s) - started )) -lt 3 ] && { started=$(date +%s); claude --continue "${rc[@]}" "${sp[@]}"; }
+    else
+      claude --continue "${rc[@]}" "${sp[@]}"
+    fi
     [ $(( $(date +%s) - started )) -lt 3 ] && { started=$(date +%s); claude "${rc[@]}" "${sp[@]}"; }
   else
     "${cmd[@]}"

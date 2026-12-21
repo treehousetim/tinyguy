@@ -446,3 +446,14 @@ func TestRCNamesWholeNameAndBackToParts(t *testing.T) {
 	}
 	f.refusedBy(with(pat, helper.Request{"op": "rc_names", "name": "lib", "full_name": "x"}))
 }
+
+func TestRCNamesIntoCopiesAClaudeWithoutRemoteControl(t *testing.T) {
+	f := rcSetup(t)
+	person.RunAs = func(string, string, []any, time.Duration) (json.RawMessage, error) {
+		return json.RawMessage(`{"web": {"want": "example · web · main", "now": "macbook", "local": true, "on": true}}`), nil
+	}
+	out := entry("web", entry("rc", "active"))
+	f.intoCopies(out)
+	eq(t, asJSON(t, out).(map[string]any)["web"], map[string]any{"rc": "active", "rc_local": true, "rc_name": "macbook",
+		"rc_name_settings": "example · web · main"})
+}
