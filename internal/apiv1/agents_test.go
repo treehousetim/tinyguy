@@ -305,7 +305,7 @@ func TestRouteOrder(t *testing.T) {
 		"list_branches", "create_branch", "checkout", "pull", "get_site", "set_site", "get_logs", "migrate",
 		"reset_data", "get_checks", "run_checks", "get_errors", "get_remote_control", "list_remote_control",
 		"set_remote_control", "list_agents", "start_stop_agent", "prompt_agent", "read_agent_screen",
-		"import_chat_history"}
+		"import_chat_history", "identify"}
 	if !reflect.DeepEqual(tools, want) {
 		t.Fatal(tools)
 	}

@@ -1821,6 +1821,58 @@
         "x-mcp-tool": "get_status"
       }
     },
+    "/api/v1/identify": {
+      "get": {
+        "operationId": "identify",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActAs"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result, as JSON."
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "read"
+            ]
+          }
+        ],
+        "summary": "Which Tiny Guy this is: its address (dashboard), domain, host name and version, and the name to give its MCP server. With more than one Tiny Guy connected, call it to tell them apart.",
+        "x-mcp-tool": "identify"
+      }
+    },
     "/api/v1/jobs/{id}": {
       "get": {
         "operationId": "get_job",

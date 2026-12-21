@@ -952,6 +952,7 @@ func init() {
 	registerSites()
 	registerAgents()
 	registerChat()
+	registerIdentify()
 	dashboard.APIDispatch = func(method, rawPath string, h http.Header, body []byte) (int, any) {
 		s, o := Dispatch(method, rawPath, h, body)
 		return s, o

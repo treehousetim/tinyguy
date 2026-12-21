@@ -147,6 +147,7 @@ All under `/api/v1`. The scope each needs is in brackets.
 | | |
 |---|---|
 | `GET /me` [read] | whom the call runs as: login, account (`unix`), role, `acting_as`, and the token's name, scopes, expiry (seconds since 1970) and person |
+| `GET /identify` [read] | which Tiny Guy this is: `dashboard` (its address), `domain`, `hostname`, `version` and `mcp_name` (the name to give its MCP server) |
 | `GET /jobs/{id}` [read] | a long job's state (Jobs, below) |
 | `GET /copies` [read] | `{"copies": [...]}`: repository, branch, uncommitted changes, commits not pushed, the last commit, the site, the group, Remote Control (`remote_control`, the fields of `GET /copies/{name}/rc`), and when a removed one was removed (the agents: `GET /copies/{name}/agents`) |
 | `GET /copies/{name}` [read] | one copy, with more detail |
@@ -326,6 +327,10 @@ The MCP server is `https://<dashboard_host>/mcp`: streamable HTTP, protocol vers
 
 The tool list holds only the tools the token's scopes allow. Each tool takes the endpoint's
 path, query and body fields as its arguments, plus `act_as` (a login) for an admin's token.
+
+Each Tiny Guy introduces itself when an agent connects: its server title is `Tiny Guy · <dashboard
+address>` and its instructions begin with the address and host name. The tool `identify` says it
+again, so an agent with several Tiny Guys connected can tell which one answered.
 A tool's result is the endpoint's JSON as text, starting with `(acting as <login>)` when
 `act_as` applied; an error comes back as a tool error with the error's message.
 
@@ -394,6 +399,7 @@ Restart Claude Desktop after changing it.
 | Tool | Endpoint | Scope |
 |---|---|---|
 | `whoami` | `GET /me` | read |
+| `identify` | `GET /identify` | read |
 | `get_job` | `GET /jobs/{id}` | read |
 | `list_copies` | `GET /copies` | read |
 | `get_copy` | `GET /copies/{name}` | read |

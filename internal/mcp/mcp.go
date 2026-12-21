@@ -383,7 +383,28 @@ func typeName(v any) string {
 	return strings.TrimPrefix(s, "*")
 }
 
+// serverTitle is "Tiny Guy" and the dashboard's address, so two Tiny Guys differ.
+func serverTitle(m apiv1.MachineInfo) string {
+	if m.Dashboard == "" {
+		return "Tiny Guy"
+	}
+	return "Tiny Guy · " + m.Dashboard
+}
+
+// introduction says which Tiny Guy this is, for the agent that has several.
+func introduction(m apiv1.MachineInfo) string {
+	if m.Dashboard == "" {
+		return ""
+	}
+	s := "This is the Tiny Guy at " + m.Dashboard
+	if m.Hostname != "" {
+		s += " (host name " + m.Hostname + ")"
+	}
+	return s + "; the identify tool says so again. "
+}
+
 func initialize(params *object, session map[string]string) *pyjson.Ordered {
+	m := apiv1.Machine()
 	asked, _ := params.get("protocolVersion")
 	session["Mcp-Session-Id"] = users.TokenURLSafe(24)
 	pv := Protocol
@@ -393,8 +414,8 @@ func initialize(params *object, session map[string]string) *pyjson.Ordered {
 	return pyjson.NewOrdered(
 		"protocolVersion", pv,
 		"capabilities", pyjson.NewOrdered("tools", pyjson.NewOrdered()),
-		"serverInfo", pyjson.NewOrdered("name", ServerName, "title", "Tiny Guy", "version", serverVersion()),
-		"instructions", "Tiny Guy's API: your copies of repositories, their branches, sites, checks, errors "+
+		"serverInfo", pyjson.NewOrdered("name", ServerName, "title", serverTitle(m), "version", serverVersion()),
+		"instructions", introduction(m)+"Tiny Guy's API: your copies of repositories, their branches, sites, checks, errors "+
 			"and coding agents. Each tool is one API v1 endpoint. A tool that starts a long job "+
 			"returns {\"job\": id}; get_job reports how it is going.",
 	)

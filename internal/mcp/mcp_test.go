@@ -183,6 +183,23 @@ func TestInitialize(t *testing.T) {
 	}
 }
 
+func TestInitializeSaysWhichTinyGuyThisIs(t *testing.T) {
+	old := apiv1.Machine
+	apiv1.Machine = func() apiv1.MachineInfo {
+		return apiv1.MachineInfo{Dashboard: "tinyguy.example.com", Hostname: "tinyguy"}
+	}
+	defer func() { apiv1.Machine = old }()
+	_, _, out := post(t, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+		"params": map[string]any{"protocolVersion": "2025-06-18"}}, "all", nil, nil)
+	r := out["result"].(map[string]any)
+	if r["serverInfo"].(map[string]any)["title"] != "Tiny Guy · tinyguy.example.com" {
+		t.Fatal(r["serverInfo"])
+	}
+	if in, _ := r["instructions"].(string); !strings.HasPrefix(in, "This is the Tiny Guy at tinyguy.example.com (host name tinyguy); the identify tool says so again. ") {
+		t.Fatal(in)
+	}
+}
+
 func TestInitializeAccepts20250326AndAnswersItsOwnForOthers(t *testing.T) {
 	for _, c := range []struct {
 		asked    any
