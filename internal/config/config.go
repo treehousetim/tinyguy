@@ -79,6 +79,9 @@ var (
 	// The catalog (the account helper writes it): one file per repository, one per group.
 	CatalogD       = env("TINYGUY_CATALOG_D", "/etc/tinyguy/catalog.d")
 	CatalogGroupsD = env("TINYGUY_CATALOG_GROUPS_D", "/etc/tinyguy/catalog-groups.d")
+	// ChatSpool is where the dashboard keeps an uploaded chat history until the account
+	// helper has imported it (the dashboard's StateDirectory).
+	ChatSpool = env("TINYGUY_CHAT_IMPORT", "/var/lib/tinyguy/chat-import")
 	// ProjectsDir is this account's ~/projects (each person's copies are in their own home).
 	ProjectsDir = env("TINYGUY_PROJECTS", filepath.Join(homeDir(), "projects"))
 )

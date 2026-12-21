@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -311,5 +312,34 @@ func TestOwnerAskedOnlyBeforeAnAdmin(t *testing.T) {
 		LoadRegistry: func() (*users.Registry, error) { return &users.Registry{}, nil }}
 	if a, _, _ := acc2.Decide("100.64.0.1", "/"); !a.Allowed || a.Role != "admin" || asked != 1 {
 		t.Fatal("the owner, before any admin", a, asked)
+	}
+}
+
+func TestChatUploadBodyIsStreamedPastTheAPILimit(t *testing.T) {
+	s, _ := testServer(t)
+	old := APIUpload
+	defer func() { APIUpload = old }()
+	var got string
+	var size int64
+	APIUpload = func(token string, body io.Reader, length int64) (int, any) {
+		n, _ := io.Copy(io.Discard, body)
+		got, size = token, n
+		return 200, map[string]any{"sessions": 1}
+	}
+	big := strings.NewReader(strings.Repeat("x", int(APIMaxBody)*4))
+	put := func(method, path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, big)
+		r.Header.Set("Content-Length", strconv.Itoa(big.Len()))
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w
+	}
+	if w := put("PUT", "/api/v1/chat-import/abc123"); w.Code != 200 || got != "abc123" || size != APIMaxBody*4 {
+		t.Fatal(w.Code, got, size)
+	}
+	// anything else under /api/v1 keeps the limit
+	big.Seek(0, io.SeekStart)
+	if w := put("PUT", "/api/v1/copies/app"); w.Code != 413 {
+		t.Fatal(w.Code)
 	}
 }

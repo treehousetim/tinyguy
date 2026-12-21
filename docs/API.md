@@ -172,8 +172,37 @@ All under `/api/v1`. The scope each needs is in brackets.
 | `POST /copies/{name}/agents/{agent}` [agents] | `{"action": "start"\|"stop"}` |
 | `POST /copies/{name}/agents/{agent}/prompt` [agents] | `{"text", "wait"?, "lines"?}` (above) |
 | `GET /copies/{name}/agents/{agent}/screen` [read] | the last lines of the agent's window, `?lines=80` |
+| `POST /copies/{name}/chat-history` [control] | an upload address for a coding chat's conversations (Chat history, below) |
+| `PUT /chat-import/{token}` | the upload itself: no token header, the address is the credential |
 
 `{agent}` is `claude`, `codex`, `grok` or `agy`, among those an admin turned on.
+
+## Chat history
+
+Claude Code's conversations for a project on your own computer can be moved to a copy on
+this machine, so `claude --resume` in the copy lists them. The MCP tool `import_chat_history`
+is for the agent in that chat to call:
+
+1. Make the copy with `create_copy` (a new checkout of the repository, on the branch the
+   chat worked on) and wait for its job to be done.
+2. `POST /copies/{name}/chat-history` answers `201` with `upload_url`, `method` (`PUT`),
+   `expires_in` (600 seconds), `max_bytes` (1 GiB) and a `command`. The address works once,
+   for that copy and that person. A person holds at most five at a time.
+3. Send the conversations to the address: a gzipped tar of the one folder of
+   `~/.claude/projects` Claude Code named for the project's path on that computer.
+
+```sh
+COPYFILE_DISABLE=1 tar czf - -C ~/.claude/projects -Users-pat-dev-web | curl -fsS -T - "$UPLOAD_URL"
+```
+
+The answer is `{"name", "sessions", "files", "folder", "notes"}`. The conversations' folder
+paths are changed to the copy's. Links and devices in the archive are left out. When a
+conversation of the same name is already in the copy, nothing is imported and the answer
+says which. The upload is kept only while it is imported.
+
+The copy is a clone from GitHub: commits and changes on the other computer that aren't on
+GitHub are not in it, although the conversations may discuss them. Conversations can hold
+keys and other secrets that were pasted or printed in them.
 
 ## Remote Control
 
@@ -389,3 +418,4 @@ Restart Claude Desktop after changing it.
 | `start_stop_agent` | `POST /copies/{name}/agents/{agent}` | agents |
 | `prompt_agent` | `POST /copies/{name}/agents/{agent}/prompt` | agents |
 | `read_agent_screen` | `GET /copies/{name}/agents/{agent}/screen` | read |
+| `import_chat_history` | `POST /copies/{name}/chat-history` | control |

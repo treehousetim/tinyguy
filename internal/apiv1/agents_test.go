@@ -295,7 +295,7 @@ func TestAgentRoutesRegistered(t *testing.T) {
 }
 
 func TestRouteOrder(t *testing.T) {
-	// The registry's order is the Python's import order: the framework's, copies, sites, agents
+	// The registry's order is the Python's import order: the framework's, copies, sites, agents, the chat import
 	// (the OpenAPI document and tools/list follow it).
 	var tools []string
 	for _, r := range apiv1.Routes() {
@@ -304,7 +304,8 @@ func TestRouteOrder(t *testing.T) {
 	want := []string{"whoami", "get_job", "list_copies", "get_copy", "create_copy", "remove_copy", "get_status",
 		"list_branches", "create_branch", "checkout", "pull", "get_site", "set_site", "get_logs", "migrate",
 		"reset_data", "get_checks", "run_checks", "get_errors", "get_remote_control", "list_remote_control",
-		"set_remote_control", "list_agents", "start_stop_agent", "prompt_agent", "read_agent_screen"}
+		"set_remote_control", "list_agents", "start_stop_agent", "prompt_agent", "read_agent_screen",
+		"import_chat_history"}
 	if !reflect.DeepEqual(tools, want) {
 		t.Fatal(tools)
 	}

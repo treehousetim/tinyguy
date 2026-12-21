@@ -859,6 +859,67 @@
         "x-mcp-tool": "create_branch"
       }
     },
+    "/api/v1/copies/{name}/chat-history": {
+      "post": {
+        "operationId": "import_chat_history",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActAs"
+          },
+          {
+            "description": "The copy's name, or a group's name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result, as JSON."
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "control"
+            ]
+          }
+        ],
+        "summary": "Move a coding chat to this copy: returns an upload address (works once, ten minutes). PUT the gzipped tar of the chat's folder of ~/.claude/projects to it (the command is in the answer); `claude --resume` in the copy then lists the conversations. Make the copy first with create_copy and wait for it to be cloned.",
+        "x-mcp-tool": "import_chat_history"
+      }
+    },
     "/api/v1/copies/{name}/checkout": {
       "post": {
         "operationId": "checkout",

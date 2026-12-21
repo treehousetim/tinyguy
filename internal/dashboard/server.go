@@ -337,11 +337,17 @@ var (
 	APIDispatch func(method, rawPath string, h http.Header, body []byte) (int, any)
 	// APIMaxBody is api_v1.MAX_BODY.
 	APIMaxBody int64 = 64 * 1024
+	// APIUpload answers PUT /api/v1/chat-import/<token>: the body is read from the
+	// request, not held, so it may be large. (status, the JSON object).
+	APIUpload func(token string, body io.Reader, length int64) (int, any)
 	// MCPHandle answers /mcp: (status, extra headers, the JSON object or nil for none).
 	MCPHandle func(method string, h http.Header, body []byte) (int, map[string]string, any)
 	// MCPMaxBody is mcp.MAX_BODY.
 	MCPMaxBody int64 = 1 << 20
 )
+
+// chatUploadPath is where apiv1's chat history uploads start.
+const chatUploadPath = "/api/v1/chat-import/"
 
 func (c *Ctx) sendAPI(status int, obj any) {
 	extra := map[string]string{"Cache-Control": "no-store"}
@@ -362,6 +368,11 @@ func (c *Ctx) apiEntry() bool {
 			return true
 		}
 		return false
+	}
+	if c.R.Method == "PUT" && APIUpload != nil && strings.HasPrefix(c.R.URL.Path, chatUploadPath) {
+		status, obj := APIUpload(strings.TrimPrefix(c.R.URL.Path, chatUploadPath), c.R.Body, c.R.ContentLength)
+		c.sendAPI(status, obj)
+		return true
 	}
 	mcp := strings.HasPrefix(CanonicalPath(raw), "/mcp")
 	limit := APIMaxBody
