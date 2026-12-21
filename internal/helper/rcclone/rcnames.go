@@ -52,9 +52,9 @@ func rcPart(req helper.Request, key string) (string, error) {
 }
 
 // RCSync is _rc_sync: remotecontrol.USync as the person, for every session on their list:
-// {name: {want, branch?, now?, pending?, on}}; rename: running sessions whose name differs
-// are renamed when it is safe. Empty in a dry run.
-func RCSync(h *helper.Helper, u *users.User, l lists.PersonalList, c *config.Config, rename bool) (map[string]*remotecontrol.SyncEntry, error) {
+// {name: {want, branch?, now?, on}}. It reads the running names and changes none. Empty in a
+// dry run.
+func RCSync(h *helper.Helper, u *users.User, l lists.PersonalList, c *config.Config) (map[string]*remotecontrol.SyncEntry, error) {
 	sp := remotecontrol.Spec(l, remotecontrol.MachinePrefix(c))
 	if h.DryRun || len(sp) == 0 {
 		return map[string]*remotecontrol.SyncEntry{}, nil
@@ -63,7 +63,7 @@ func RCSync(h *helper.Helper, u *users.User, l lists.PersonalList, c *config.Con
 	if err != nil {
 		return nil, err
 	}
-	out, err := person.Call[map[string]*remotecontrol.SyncEntry](u.Unix, "remotecontrol.u_sync", 60*time.Second, home, sp, rename)
+	out, err := person.Call[map[string]*remotecontrol.SyncEntry](u.Unix, "remotecontrol.u_sync", 60*time.Second, home, sp)
 	if err != nil {
 		return nil, err
 	}
@@ -74,12 +74,11 @@ func RCSync(h *helper.Helper, u *users.User, l lists.PersonalList, c *config.Con
 }
 
 // RCNamesInto is _rc_names_into, for copies: each copy's or group's entry of out with Remote
-// Control on gets "rc_name", the name its session has (the running one's, else the one it
-// starts with), and "rc_name_next" while the running session still has another one. Running
-// sessions are renamed here when it is safe (remotecontrol.USync, as the person). A failure
-// leaves the entries without names.
+// Control on gets "rc_name", the name its session has (the running one's, which its person
+// may have typed in the chat, else the one it starts with). No running session is renamed. A
+// failure leaves the entries without names.
 func RCNamesInto(h *helper.Helper, u *users.User, l lists.PersonalList, c *config.Config, out *pyjson.Ordered) {
-	sync, err := RCSync(h, u, l, c, true)
+	sync, err := RCSync(h, u, l, c)
 	if err != nil { // the copies are shown without the names
 		slog.Warn(fmt.Sprintf("Remote Control names for %s: %s", u.Unix, err))
 		return
@@ -99,9 +98,6 @@ func RCNamesInto(h *helper.Helper, u *users.User, l lists.PersonalList, c *confi
 			cp.Set("rc_name", now)
 		} else {
 			cp.Set("rc_name", s.Want)
-		}
-		if s.Pending || (now != "" && now != s.Want) {
-			cp.Set("rc_name_next", s.Want)
 		}
 	}
 }
@@ -147,9 +143,6 @@ func rcInfo(l lists.PersonalList, c *config.Config, name string, s *remotecontro
 	if s.Now != nil && *s.Now != "" {
 		info.Set("now", *s.Now)
 	}
-	if s.Pending {
-		info.Set("pending", true)
-	}
 	info.Set("on", s.On)
 	return info, nil
 }
@@ -174,7 +167,7 @@ func opRCNamesGet(h *helper.Helper, req helper.Request) (any, error) {
 	if _, err := rcTarget(l, name); err != nil {
 		return nil, err
 	}
-	sync, err := RCSync(h, u, l, c, false)
+	sync, err := RCSync(h, u, l, c)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +177,7 @@ func opRCNamesGet(h *helper.Helper, req helper.Request) (any, error) {
 // opRCNames sets the parts of a session's name the person sets, on their list. A copy
 // outside a group: repo_prefix (for every copy of its repository on their list) and
 // copy_name; a group: group_prefix. A key left out stays as it is; nil or "" is the
-// default. Then their running sessions are renamed, as them.
+// default. It applies to a session when it starts; a running one keeps its name.
 func opRCNames(h *helper.Helper, req helper.Request) (any, error) {
 	u, err := h.Active(req)
 	if err != nil {
@@ -253,11 +246,11 @@ func opRCNames(h *helper.Helper, req helper.Request) (any, error) {
 		said = append(said, k+"="+pystr.Repr(vals[k]))
 	}
 	audit.Log("rc", "names "+name+" "+strings.Join(said, " ")+" account="+u.Unix, u.Login)
-	sync, err := RCSync(h, u, saved, c, true)
+	sync, err := RCSync(h, u, saved, c)
 	var asUser *person.Error
 	var noCopy lists.ErrNoCopy
 	if err != nil && (errors.As(err, &asUser) || refused.Is(err) || errors.As(err, &noCopy)) {
-		// saved; renamed on the copies list's next look
+		// saved; the names are read on the copies list's next look
 		slog.Warn(fmt.Sprintf("Remote Control names for %s: %s", u.Unix, err))
 		sync, err = nil, nil
 	}
@@ -268,8 +261,7 @@ func opRCNames(h *helper.Helper, req helper.Request) (any, error) {
 }
 
 // opRCPrefix sets the machine prefix of every Remote Control session's name (Settings →
-// Machine); then each active person's running sessions are renamed, as them. One person's
-// failure doesn't stop the rest: "failed" counts them.
+// Machine). It applies to a session when it starts; a running one keeps its name.
 func opRCPrefix(h *helper.Helper, req helper.Request) (any, error) {
 	actor, err := h.Admin(req)
 	if err != nil {
@@ -280,9 +272,8 @@ func opRCPrefix(h *helper.Helper, req helper.Request) (any, error) {
 		return nil, err
 	}
 	var old string
-	var changed bool
 	if _, err := h.WithConfigLock(func() (any, error) {
-		old, changed, err = saveRCPrefix(h, prefix)
+		old, _, err = saveRCPrefix(h, prefix)
 		return nil, err
 	}); err != nil {
 		return nil, err
@@ -292,38 +283,8 @@ func opRCPrefix(h *helper.Helper, req helper.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	renamed, pending, failed := 0, 0, 0
-	if changed && !h.DryRun {
-		people, err := activePeople(h)
-		if err != nil {
-			return nil, err
-		}
-		for _, x := range people {
-			sync, err := func() (map[string]*remotecontrol.SyncEntry, error) {
-				l, err := h.List(x.Unix)
-				if err != nil {
-					return nil, err
-				}
-				return RCSync(h, x, l, c, true)
-			}()
-			if err != nil { // one person's trouble doesn't stop the rest
-				slog.Warn(fmt.Sprintf("Remote Control names for %s: %s", x.Unix, err))
-				failed++
-				continue
-			}
-			for _, s := range sync {
-				switch {
-				case s == nil || !s.On:
-				case s.Pending:
-					pending++
-				case s.Now != nil && *s.Now != "" && *s.Now == s.Want:
-					renamed++
-				}
-			}
-		}
-	}
 	return helper.Ok("prefix", c.RemoteControl.Prefix, "default", remotecontrol.DefaultPrefix(c.DashboardFQDN()),
-		"effective", remotecontrol.MachinePrefix(c), "renamed", renamed, "pending", pending, "failed", failed), nil
+		"effective", remotecontrol.MachinePrefix(c)), nil
 }
 
 // saveRCPrefix is _save_rc_prefix: [remote_control] prefix in the machine's config, the
@@ -380,19 +341,4 @@ func saveRCPrefix(h *helper.Helper, prefix string) (string, bool, error) {
 		}
 	}
 	return old.Prefix, newConf != oldConf, nil
-}
-
-// activePeople is _people: the active people with an account, in user-list order.
-func activePeople(h *helper.Helper) ([]*users.User, error) {
-	reg, err := h.Registry()
-	if err != nil {
-		return nil, err
-	}
-	var out []*users.User
-	for _, x := range reg.Users {
-		if x.Status == "active" && AccountExists(x.Unix) {
-			out = append(out, x)
-		}
-	}
-	return out, nil
 }

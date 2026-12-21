@@ -597,9 +597,9 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
   repository prefix (for every copy of that repository on their list), the copy name and
   the group prefix from the card's Remote Control **⋯** menu → **Name…**; an empty field
   is the default. When two of one person's sessions would have the same name, each gets its
-  copy or group name added at the end. Saving a setting renames the running sessions by
-  typing `/rename` into Claude when its prompt is empty; a session whose prompt has text, or
-  whose terminal someone is using, is renamed on a later check, or at the next start.
+  copy or group name added at the end. A session takes its name when it
+  starts. A running session keeps its name: its person can rename it with `/rename` in the
+  chat, and the card shows the name it has. Tiny Guy never types a name into a session.
 
 ### Groups: several copies, one Claude
 

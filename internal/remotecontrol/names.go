@@ -1,27 +1,21 @@
 package remotecontrol
 
 // Remote Control session names: the titles made from the machine's config and the person's
-// list, and renaming a running Claude (USync, as the person).
+// list, and the name a running Claude has (USync, as the person).
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"os"
 	"os/user"
 	"path/filepath"
-	"reflect"
-	"regexp"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/treehousetim/tinyguy/internal/cli"
 	"github.com/treehousetim/tinyguy/internal/config"
 	"github.com/treehousetim/tinyguy/internal/lists"
-	"github.com/treehousetim/tinyguy/internal/pyjson"
 )
 
 func init() {
@@ -192,7 +186,7 @@ func Titles(home string, sp map[string]SpecEntry) map[string]*Title {
 	return out
 }
 
-// ----------------------------------------------------------------- renaming, as the person
+// ----------------------------------------------------------------- the running name, as the person
 
 // Windows is {tmux session: its "claude" window's pane pid} (tests replace it).
 var Windows = func() map[string]int {
@@ -210,43 +204,6 @@ var Windows = func() map[string]int {
 		}
 	}
 	return out
-}
-
-func typedFile(home string) string {
-	return filepath.Join(home, ".config", "tinyguy", "rc-titles.json")
-}
-
-// readTyped is the titles USync typed: {name: {"pid": int, "title": str}}.
-func readTyped(home string) map[string]map[string]any {
-	b, err := os.ReadFile(typedFile(home))
-	if err != nil {
-		return map[string]map[string]any{}
-	}
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.UseNumber()
-	var d map[string]any
-	if dec.Decode(&d) != nil {
-		return map[string]map[string]any{}
-	}
-	out := map[string]map[string]any{}
-	for k, v := range d {
-		if m, ok := v.(map[string]any); ok {
-			out[k] = m
-		}
-	}
-	return out
-}
-
-// typedTitle is the title typed into the process pid, from readTyped's entry.
-func typedTitle(t map[string]any, pid int) (string, bool) {
-	title, ok := t["title"].(string)
-	if !ok {
-		return "", false
-	}
-	if n, isInt := asInt(t["pid"]); isInt && n == int64(pid) {
-		return title, true
-	}
-	return "", false
 }
 
 // userNamed is the name a person gave the running Claude pid by typing /rename into it, from
@@ -269,198 +226,20 @@ func userNamed(home string, pid int) (string, bool) {
 	return d.Name, true
 }
 
-func writeTyped(home string, typed map[string]map[string]any) {
-	f := typedFile(home)
-	if os.MkdirAll(filepath.Dir(f), 0o777) != nil {
-		return
-	}
-	b, err := pyjson.Dumps(typed, pyjson.Options{Indent: 1, SortKeys: true})
-	if err != nil {
-		return
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(f), ".rc-titles.")
-	if err != nil {
-		return
-	}
-	_, werr := tmp.Write(b)
-	cerr := tmp.Close()
-	if werr != nil || cerr != nil || os.Rename(tmp.Name(), f) != nil {
-		os.Remove(tmp.Name())
-	}
-}
-
-var escRE = regexp.MustCompile(`^\x1b(?:\[([0-9;:?]*)([@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])`)
-
-var sgrSepRE = regexp.MustCompile(`[;:]`)
-
-const box = "│┃|"
-
-type cell struct {
-	ch       rune
-	dim, rev bool
-}
-
-// cells is the screen's lines as cells (character, dim, reverse), from tmux capture-pane
-// -e: SGR 2 starts dim and 22 or 0 ends it, 7 starts reverse and 27 or 0 ends it; other
-// escapes are left out.
-func cells(screen string) [][]cell {
-	lines := [][]cell{{}}
-	dim, rev := false, false
-	for i := 0; i < len(screen); {
-		if screen[i] == '\x1b' {
-			m := escRE.FindStringSubmatchIndex(screen[i:])
-			if m == nil {
-				i++
-				continue
-			}
-			if m[4] >= 0 && screen[i+m[4]:i+m[5]] == "m" {
-				params := "0"
-				if m[3] > m[2] {
-					params = screen[i+m[2] : i+m[3]]
-				}
-				var ps []int
-				for _, x := range sgrSepRE.Split(params, -1) {
-					n := 0
-					if digits(x) {
-						if v, err := strconv.Atoi(x); err == nil {
-							n = v
-						} else {
-							n = -1 // too large to be one of the codes read here
-						}
-					}
-					ps = append(ps, n)
-				}
-				for j := 0; j < len(ps); {
-					switch p := ps[j]; p {
-					case 38, 48, 58: // a color: 5;n or 2;r;g;b follows
-						if j+1 < len(ps) && ps[j+1] == 5 {
-							j += 3
-						} else {
-							j += 5
-						}
-						continue
-					case 0:
-						dim, rev = false, false
-					case 2:
-						dim = true
-					case 22:
-						dim = false
-					case 7:
-						rev = true
-					case 27:
-						rev = false
-					}
-					j++
-				}
-			}
-			i += m[1]
-			continue
-		}
-		r, size := utf8.DecodeRuneInString(screen[i:])
-		if r == '\n' {
-			lines = append(lines, []cell{})
-		} else if r >= ' ' {
-			lines[len(lines)-1] = append(lines[len(lines)-1], cell{r, dim, rev})
-		}
-		i += size
-	}
-	return lines
-}
-
-func isSpace(r rune) bool { return unicode.IsSpace(r) }
-
-// PromptEmpty is whether a Claude window's screen (tmux capture-pane -p -e) shows Claude's
-// prompt with nothing typed in it: the last line that starts (after box edges and spaces)
-// with ">" or "❯" and a space has only spaces and dim text (the placeholder) after it. One
-// reverse-video cell right after the marker is the cursor: a space, dim, or followed by dim
-// text (the placeholder's first letter). A menu line ("❯ 1. Yes") or a draft is not empty.
-func PromptEmpty(screen string) bool {
-	ls := cells(screen)
-	for i := len(ls) - 1; i >= 0; i-- {
-		line := ls[i]
-		a, b := 0, len(line)
-		for a < b && (isSpace(line[a].ch) || strings.ContainsRune(box, line[a].ch)) {
-			a++
-		}
-		for b > a && (isSpace(line[b-1].ch) || strings.ContainsRune(box, line[b-1].ch)) {
-			b--
-		}
-		cs := line[a:b]
-		if len(cs) == 0 || (cs[0].ch != '>' && cs[0].ch != '❯') {
-			continue
-		}
-		if len(cs) > 1 && !isSpace(cs[1].ch) {
-			continue
-		}
-		var rest []cell
-		if len(cs) > 2 {
-			rest = cs[2:]
-		}
-		if len(rest) > 0 && rest[0].rev {
-			c := rest[0]
-			if !(isSpace(c.ch) || c.dim || (len(rest) > 1 && rest[1].dim)) {
-				return false
-			}
-			rest = rest[1:]
-		}
-		for _, c := range rest {
-			if !isSpace(c.ch) && !c.dim {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
-
-// TimeNow is the time in seconds (tests replace it).
-var TimeNow = func() float64 { return float64(time.Now().UnixNano()) / 1e9 }
-
-// safeToType: nobody used a terminal attached to session in the last TypingWindow seconds,
-// and its Claude window shows an empty prompt.
-func safeToType(session string) bool {
-	code, stdout, err := Tmux("list-clients", "-t", "="+session, "-F", "#{client_activity}")
-	if err != nil || code != 0 {
-		return false
-	}
-	now := TimeNow()
-	for _, x := range strings.Fields(stdout) {
-		if digits(x) {
-			if n, err := strconv.ParseFloat(x, 64); err == nil && now-n < TypingWindow {
-				return false
-			}
-		}
-	}
-	code, stdout, err = Tmux("capture-pane", "-p", "-e", "-t", "="+session+":"+Agent)
-	return err == nil && code == 0 && PromptEmpty(stdout)
-}
-
-// rename types /rename <title> and Enter into session's Claude window.
-func rename(session, title string) bool {
-	target := "=" + session + ":" + Agent
-	if code, _, err := Tmux("send-keys", "-t", target, "-l", "/rename "+title); err != nil || code != 0 {
-		return false
-	}
-	code, _, err := Tmux("send-keys", "-t", target, "Enter")
-	return err == nil && code == 0
-}
-
 // SyncEntry is one session of USync's answer.
 type SyncEntry struct {
-	Want    string `json:"want"`
-	Branch  string `json:"branch,omitempty"`
-	On      bool   `json:"on"`
-	Pending bool   `json:"pending,omitempty"`
-	// Now: the running Claude's title (nil: none runs).
+	Want   string `json:"want"`
+	Branch string `json:"branch,omitempty"`
+	On     bool   `json:"on"`
+	// Now: the running Claude's name (nil: none runs).
 	Now *string `json:"now,omitempty"`
 }
 
-// USync runs as the person: for every name in Spec's answer, {"want": its title,
-// "branch"?, "now"?: the running Claude's title, "pending"?: true, "on": the mark exists}.
-// With rename, a running Claude whose title isn't want is renamed (/rename typed into its
-// window) when that is safe (safeToType); otherwise, or without rename, it is "pending".
-// The titles typed are kept per process in ~/.config/tinyguy/rc-titles.json.
-func USync(home string, sp map[string]SpecEntry, doRename bool) map[string]*SyncEntry {
+// USync runs as the person: for every name in Spec's answer, {"want": the name its settings
+// give, "branch"?, "now"?: the running Claude's name, "on": the mark exists}. It only
+// reads: a running Claude's name is the one it started with, or the one its person typed
+// with /rename in the chat, and Tiny Guy never types a name into it.
+func USync(home string, sp map[string]SpecEntry) map[string]*SyncEntry {
 	want := Titles(home, sp)
 	out := map[string]*SyncEntry{}
 	for n, t := range want {
@@ -468,76 +247,24 @@ func USync(home string, sp map[string]SpecEntry, doRename bool) map[string]*Sync
 		out[n] = &SyncEntry{Want: t.Title, Branch: t.Branch, On: err == nil && st.Mode().IsRegular()}
 	}
 	windows := Windows()
-	panes := map[string]int{}
-	for n := range out {
-		if pid, ok := windows[TmuxSession(n)]; ok {
-			panes[n] = pid
-		}
-	}
-	if len(panes) == 0 {
+	procs, boot, tick := Procs(), BootTime(), ClockTick
+	if len(procs) == 0 {
 		return out
 	}
-	procs, boot, tick := Procs(), BootTime(), ClockTick
-	typed := readTyped(home)
-	kept := map[string]map[string]any{}
-	for n, pane := range panes {
-		if len(procs) == 0 {
+	for n := range out {
+		pane, ok := windows[TmuxSession(n)]
+		if !ok {
 			continue
 		}
-		proc := RCProcess(pane, procs, boot, tick)
-		if proc == nil {
-			continue
-		}
-		now := proc.SessionName
-		typedNow, wasTyped := typedTitle(typed[n], proc.PID)
-		if wasTyped {
-			now = typedNow
-		}
-		// A name the person typed is theirs: it is reported as the name, and no other is
-		// typed over it.
-		custom := false
-		if name, ok := userNamed(home, proc.PID); ok {
-			now = name
-			custom = name != out[n].Want && !(wasTyped && name == typedNow)
-		}
-		if now != out[n].Want && !custom {
-			if doRename && safeToType(TmuxSession(n)) && rename(TmuxSession(n), out[n].Want) {
-				now = out[n].Want
-			} else {
-				out[n].Pending = true
+		if proc := RCProcess(pane, procs, boot, tick); proc != nil {
+			now := proc.SessionName
+			if name, ok := userNamed(home, proc.PID); ok {
+				now = name
 			}
+			out[n].Now = &now
 		}
-		if now != proc.SessionName {
-			kept[n] = map[string]any{"pid": proc.PID, "title": now}
-		}
-		out[n].Now = &now
-	}
-	mine := map[string]map[string]any{}
-	for n, v := range typed {
-		if _, ok := out[n]; ok {
-			mine[n] = v
-		}
-	}
-	if !sameJSON(kept, mine) {
-		all := map[string]map[string]any{}
-		for n, v := range typed {
-			if _, ok := out[n]; !ok {
-				all[n] = v
-			}
-		}
-		for n, v := range kept {
-			all[n] = v
-		}
-		writeTyped(home, all)
 	}
 	return out
-}
-
-// sameJSON compares two records as JSON (a pid read from the file is a json.Number).
-func sameJSON(a, b any) bool {
-	x, err1 := pyjson.Dumps(a, pyjson.Options{SortKeys: true})
-	y, err2 := pyjson.Dumps(b, pyjson.Options{SortKeys: true})
-	return err1 == nil && err2 == nil && reflect.DeepEqual(x, y)
 }
 
 // Main is `tinyguy remotecontrol title <name>`, run by bin/claude-shell as the person: the

@@ -34,9 +34,8 @@ var (
 )
 
 type syncCall struct {
-	unix   string
-	sp     map[string]remotecontrol.SpecEntry
-	rename bool
+	unix string
+	sp   map[string]remotecontrol.SpecEntry
 }
 
 // rcCase: pat's list: web and web-2 (acme/web), api (acme/api), and the group g (label
@@ -112,8 +111,10 @@ func rcSetup(t *testing.T) *rcCase {
 		if f.broken[unix] {
 			return nil, &person.Error{Msg: "no tmux"}
 		}
-		rename := args[2].(bool)
-		f.calls = append(f.calls, syncCall{unix, sp, rename})
+		if len(args) != 2 {
+			t.Fatal("u_sync takes the home and the spec: it renames nothing", args)
+		}
+		f.calls = append(f.calls, syncCall{unix, sp})
 		out := map[string]map[string]any{}
 		for n, e := range sp {
 			parts := append([]string(nil), e.Parts...)
@@ -131,13 +132,7 @@ func rcSetup(t *testing.T) *rcCase {
 				out[n]["branch"] = "main"
 			}
 			if _, ok := f.running[n]; ok {
-				if rename {
-					f.running[n] = out[n]["want"].(string)
-				}
 				out[n]["now"] = f.running[n]
-				if out[n]["now"] != out[n]["want"] {
-					out[n]["pending"] = true
-				}
 			}
 		}
 		return json.Marshal(out)
@@ -193,7 +188,6 @@ func TestRCNamesGetCopy(t *testing.T) {
 		"prefix": "", "prefix_default": "web", "copy_name": "", "copy_default": "main",
 		"title": "example · web · main", "on": true})
 	eq(t, len(f.calls), 1)
-	eq(t, f.calls[0].rename, false)
 	if m, _ := helper.ModeOf("rc_names_get"); m != helper.ReadOnly {
 		t.Fatal("rc_names_get is read-only")
 	}
@@ -207,7 +201,7 @@ func TestRCNamesGetGroupAndRunning(t *testing.T) {
 	f.running["g"] = "tg-pat-g"
 	r := f.do(with(pat, helper.Request{"op": "rc_names_get", "name": "g"}))
 	eq(t, r, map[string]any{"ok": true, "name": "g", "kind": "group", "machine": "example", "prefix": "",
-		"prefix_default": "Shop", "title": "example · Shop", "now": "tg-pat-g", "pending": true, "on": true})
+		"prefix_default": "Shop", "title": "example · Shop", "now": "tg-pat-g", "on": true})
 	eq(t, f.running["g"], "tg-pat-g", "nothing renamed")
 }
 
@@ -232,12 +226,11 @@ func TestRCNamesCopyParts(t *testing.T) {
 	web2, _ := l.Copy("web-2")
 	eq(t, []string{web.RCName, web2.RCName}, []string{"fix", ""})
 	eq(t, []any{r["prefix"], r["copy_name"], r["copy_default"]}, []any{"Shop front", "fix", "main"})
-	eq(t, []any{r["title"], r["now"], r["on"]}, []any{"example · Shop front · fix", "example · Shop front · fix", true})
+	eq(t, []any{r["title"], r["now"], r["on"]}, []any{"example · Shop front · fix", "tg-pat-web", true}, "a running session keeps its name")
 	if _, ok := r["pending"]; ok {
 		t.Fatal(r)
 	}
 	last := f.calls[len(f.calls)-1]
-	eq(t, last.rename, true)
 	eq(t, last.sp["web-2"].Parts, []string{"example", "Shop front", ""}, "every copy of the repository")
 	if _, ok := last.sp["lib"]; ok {
 		t.Fatal("a group member has none")
@@ -313,8 +306,7 @@ func TestRCPrefixSetAndBackToDefault(t *testing.T) {
 	f := rcSetup(t)
 	f.running["web"] = "example · web · main"
 	r := f.do(with(admin, helper.Request{"op": "rc_prefix", "prefix": " home  lab "}))
-	eq(t, r, map[string]any{"ok": true, "prefix": "home lab", "default": "example", "effective": "home lab",
-		"renamed": float64(1), "pending": float64(0), "failed": float64(0)})
+	eq(t, r, map[string]any{"ok": true, "prefix": "home lab", "default": "example", "effective": "home lab"})
 	b, _ := os.ReadFile(f.conf)
 	if !strings.HasPrefix(string(b), confText) { // the rest of the file stays
 		t.Fatal(string(b))
@@ -325,9 +317,8 @@ func TestRCPrefixSetAndBackToDefault(t *testing.T) {
 	}
 	bak, _ := os.ReadFile(f.conf + ".bak")
 	eq(t, string(bak), confText)
-	eq(t, f.running["web"], "home lab · web · main")
-	eq(t, len(f.calls), 1)
-	eq(t, []any{f.calls[0].unix, f.calls[0].rename}, []any{"pat", true})
+	eq(t, f.running["web"], "example · web · main", "a running session keeps its name")
+	eq(t, len(f.calls), 0)
 	if !strings.Contains(strings.Join(f.audited, "\n"), "prefix 'home lab' (was '')") {
 		t.Fatal(f.audited)
 	}
@@ -341,31 +332,13 @@ func TestRCPrefixSetAndBackToDefault(t *testing.T) {
 func TestRCPrefixDefaultWritesNothing(t *testing.T) {
 	f := rcSetup(t)
 	r := f.do(with(admin, helper.Request{"op": "rc_prefix", "prefix": nil}))
-	eq(t, []any{r["prefix"], r["renamed"]}, []any{"", float64(0)})
+	eq(t, r["prefix"], "")
 	b, _ := os.ReadFile(f.conf)
 	eq(t, string(b), confText)
 	if _, err := os.Stat(f.conf + ".bak"); err == nil {
 		t.Fatal("a backup without a change")
 	}
 	eq(t, len(f.calls), 0)
-}
-
-func TestRCPrefixOneFailureIsCounted(t *testing.T) {
-	f := rcSetup(t)
-	reg, err := users.Load(f.h.RegistryPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reg.Users = append(reg.Users, &users.User{Login: "sam@example.com", Unix: "sam", Role: "member", Status: "active"})
-	if err := reg.Save(); err != nil {
-		t.Fatal(err)
-	}
-	lists.Save(lists.PersonalList{Unix: "sam", Copies: []config.Project{{Name: "web", Repo: "acme/web", Label: "web"}}}, f.h.ListsDir)
-	f.broken["pat"] = true
-	r := f.do(with(admin, helper.Request{"op": "rc_prefix", "prefix": "lab"}))
-	eq(t, r["failed"], float64(1))
-	eq(t, len(f.calls), 1)
-	eq(t, f.calls[0].unix, "sam")
 }
 
 func TestRCPrefixRefused(t *testing.T) {
@@ -406,20 +379,19 @@ func TestRCNamesIntoCopies(t *testing.T) {
 		"lib", entry("exists", false), "g", entry("rc", "active"))
 	f.intoCopies(out)
 	got := asJSON(t, out).(map[string]any)
-	eq(t, got["web"], map[string]any{"rc": "active", "rc_name": "example · web · main"}, "renamed")
+	eq(t, got["web"], map[string]any{"rc": "active", "rc_name": "tg-pat-web"}, "the running name")
 	eq(t, got["g"], map[string]any{"rc": "active", "rc_name": "example · Shop"})
 	eq(t, []any{got["web-2"], got["api"]}, []any{map[string]any{"rc": "off"}, map[string]any{"rc": "off"}})
 }
 
-func TestRCNamesIntoCopiesPending(t *testing.T) {
+func TestRCNamesIntoCopiesNamedByThePerson(t *testing.T) {
 	f := rcSetup(t)
 	person.RunAs = func(string, string, []any, time.Duration) (json.RawMessage, error) {
-		return json.RawMessage(`{"web": {"want": "example · web · main", "now": "tg-pat-web", "pending": true, "on": true}}`), nil
+		return json.RawMessage(`{"web": {"want": "example · web · main", "now": "my chat", "on": true}}`), nil
 	}
 	out := entry("web", entry("rc", "active"))
 	f.intoCopies(out)
-	eq(t, asJSON(t, out).(map[string]any)["web"], map[string]any{"rc": "active", "rc_name": "tg-pat-web",
-		"rc_name_next": "example · web · main"})
+	eq(t, asJSON(t, out).(map[string]any)["web"], map[string]any{"rc": "active", "rc_name": "my chat"})
 }
 
 func TestRCNamesIntoCopiesFailure(t *testing.T) {
@@ -438,7 +410,6 @@ func TestRCStatusNames(t *testing.T) {
 	eq(t, []any{lib["session_name"], lib["group"]}, []any{"example · Shop", "g"}, "the group's")
 	eq(t, s["g"].(map[string]any)["session_name"], "example · Shop")
 	eq(t, len(f.calls), 1)
-	eq(t, f.calls[0].rename, false)
 }
 
 func TestRCStatusNamesFailure(t *testing.T) {

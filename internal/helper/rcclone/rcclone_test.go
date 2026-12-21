@@ -91,8 +91,8 @@ func setup(t *testing.T) *fx {
 			t.Fatalf("run as %s %s %v", unix, fn, args)
 		}
 		if fn == "remotecontrol.u_sync" { // the titles: "want-<name>" stands for each one
-			if args[2] != false {
-				t.Fatal("rc_status renames nothing")
+			if len(args) != 2 {
+				t.Fatal("u_sync takes the home and the spec: it renames nothing")
 			}
 			out := map[string]any{}
 			for n := range args[1].(map[string]remotecontrol.SpecEntry) {

@@ -155,81 +155,17 @@ func TestCutToNameMax(t *testing.T) {
 	same(t, out["w"].Title, strings.Repeat("a", 62))
 }
 
-// Screens as `tmux capture-pane -p -e` gives them (SGR 2 dim, 7 reverse; 38;5 / 38;2 colors).
-var (
-	rule             = "\x1b[38;5;244m" + strings.Repeat("─", 60) + "\x1b[39m"
-	emptyPlaceholder = strings.Join([]string{"\x1b[1m⏺\x1b[0m Done. The tests pass.", "", rule,
-		"❯ \x1b[7mT\x1b[27m\x1b[2mry \"write a test for login.py\"\x1b[22m", rule,
-		"  \x1b[2m? for shortcuts\x1b[22m                                  \x1b[38;2;153;153;153m◯ /ide\x1b[39m", ""}, "\n")
-	emptyBoxed = strings.Join([]string{"\x1b[38;5;246m╭" + strings.Repeat("─", 58) + "╮\x1b[39m",
-		"\x1b[38;5;246m│\x1b[39m > \x1b[7m \x1b[27m" + strings.Repeat(" ", 54) + "\x1b[38;5;246m│\x1b[39m",
-		"\x1b[38;5;246m╰" + strings.Repeat("─", 58) + "╯\x1b[39m", "  \x1b[2m? for shortcuts\x1b[0m", ""}, "\n")
-	draft = strings.Join([]string{rule, "❯ fix the login redirect\x1b[7m \x1b[27m", rule,
-		"  \x1b[2m? for shortcuts\x1b[22m", ""}, "\n")
-	draftCursorAtStart = strings.Join([]string{rule, "❯ \x1b[7mf\x1b[27mix it", rule, ""}, "\n")
-	oneLetter          = strings.Join([]string{rule, "❯ \x1b[7mx\x1b[27m", rule, ""}, "\n")
-	grayText           = strings.Join([]string{rule, "❯ \x1b[38;2;2;2;2mtyped in a color\x1b[39m", rule, ""}, "\n")
-	permission         = strings.Join([]string{"\x1b[1m⏺\x1b[0m \x1b[1mUpdate\x1b[0m(login.py)", "",
-		"\x1b[38;5;174m╭" + strings.Repeat("─", 58) + "╮\x1b[39m",
-		"\x1b[38;5;174m│\x1b[39m Do you want to make this edit to \x1b[1mlogin.py\x1b[22m?" + strings.Repeat(" ", 9) + "\x1b[38;5;174m│\x1b[39m",
-		"\x1b[38;5;174m│\x1b[39m \x1b[38;5;153m❯ 1. Yes\x1b[39m" + strings.Repeat(" ", 48) + "\x1b[38;5;174m│\x1b[39m",
-		"\x1b[38;5;174m│\x1b[39m   2. Yes, allow all edits during this session (shift+tab) \x1b[38;5;174m│\x1b[39m",
-		"\x1b[38;5;174m│\x1b[39m   3. No, and tell Claude what to do differently (\x1b[1mesc\x1b[22m)  \x1b[38;5;174m│\x1b[39m",
-		"\x1b[38;5;174m╰" + strings.Repeat("─", 58) + "╯\x1b[39m", ""}, "\n")
-	shell = strings.Join([]string{"Claude exited. Restarting in 3s, continuing the conversation.",
-		"Press Ctrl-C now for a shell instead (type 'exit' there to come back).", "pat@box:~/projects/web$ ", ""}, "\n")
-	workingWithQuote = strings.Join([]string{"> a quoted line in Claude's answer",
-		"\x1b[38;5;174m✻\x1b[39m Thinking… \x1b[2m(12s · esc to interrupt)\x1b[22m", rule, "❯ \x1b[7m \x1b[27m", rule, ""}, "\n")
-)
-
-func TestPromptEmpty(t *testing.T) {
-	for name, screen := range map[string]string{"placeholder": emptyPlaceholder, "boxed": emptyBoxed,
-		"working": workingWithQuote, "bare": "❯\n", "ascii": "> \n"} {
-		if !PromptEmpty(screen) {
-			t.Error(name)
-		}
-	}
-	for name, screen := range map[string]string{"draft": draft, "cursor at start": draftCursorAtStart,
-		"one letter": oneLetter, "color with a 2 in it": grayText, "permission menu": permission, "no prompt": shell,
-		"nothing": "", "no space after the marker": "❯x\n", "draft, then a quote": "> \n❯ hi\n"} {
-		if PromptEmpty(screen) {
-			t.Error(name)
-		}
-	}
-}
-
-// Prompt lines captured from Claude Code 2.1 in tmux: the marker is followed by a no-break
-// space, and the placeholder is dim.
-func TestPromptEmptyClaudeCode21(t *testing.T) {
-	r := "\x1b[38;5;245m" + strings.Repeat("─", 40)
-	if !PromptEmpty(strings.Join([]string{r, "\x1b[39m❯ \x1b[2mTry \"how do I log an error?\"\x1b[0m", r, ""}, "\n")) {
-		t.Error("empty")
-	}
-	if PromptEmpty(strings.Join([]string{r, "\x1b[39m❯ hello draft", r, ""}, "\n")) {
-		t.Error("draft")
-	}
-}
-
-func TestPromptEmptyDimResetBy0(t *testing.T) {
-	if PromptEmpty("❯ \x1b[2mTry\x1b[0m typed\n") || !PromptEmpty("❯ \x1b[2;38;5;8mTry\x1b[0m   \n") {
-		t.Fatal()
-	}
-}
-
 // syncFx is USync with tmux and /proc given.
 type syncFx struct {
-	home     string
-	sp       map[string]SpecEntry
-	running  map[string]int
-	procs    map[int]*Process
-	screen   string
-	activity string
-	typed    [][]string
+	home    string
+	sp      map[string]SpecEntry
+	running map[string]int
+	procs   map[int]*Process
 }
 
 func syncSetup(t *testing.T) *syncFx {
 	f := &syncFx{home: t.TempDir(), running: map[string]int{"claude-web": 10},
-		procs: map[int]*Process{10: {PID: 11, SessionName: "tg-pat-web", Started: i64(1)}}, screen: emptyPlaceholder, activity: "0"}
+		procs: map[int]*Process{10: {PID: 11, SessionName: "tg-pat-web", Started: i64(1)}}}
 	head(t, f.home, "web", "ref: refs/heads/main\n")
 	os.MkdirAll(filepath.Join(f.home, ".config", "tinyguy", "rc"), 0o755)
 	os.WriteFile(filepath.Join(f.home, ".config", "tinyguy", "rc", "web"), nil, 0o644)
@@ -246,59 +182,57 @@ func syncSetup(t *testing.T) *syncFx {
 		return nil
 	}
 	Tmux = func(args ...string) (int, string, error) {
-		switch args[0] {
-		case "list-clients":
-			return 0, f.activity + "\n", nil
-		case "capture-pane":
-			return 0, f.screen, nil
-		case "list-windows": // u_facts
+		if args[0] == "list-windows" { // u_facts
 			return 0, "claude-web\tclaude\t5\t10\n", nil
 		}
-		f.typed = append(f.typed, args)
+		t.Fatalf("Tiny Guy ran tmux %v: it only reads names", args)
 		return 0, "", nil
 	}
 	return f
 }
 
-func TestSyncRenamesWhenSafe(t *testing.T) {
+// sessionRecord writes Claude Code's record of the running session pid.
+func sessionRecord(t *testing.T, home string, pid int, name, source string) {
+	t.Helper()
+	dir := filepath.Join(home, ".claude", "sessions")
+	os.MkdirAll(dir, 0o755)
+	b, _ := json.Marshal(map[string]any{"pid": pid, "name": name, "nameSource": source})
+	os.WriteFile(filepath.Join(dir, strconv.Itoa(pid)+".json"), b, 0o644)
+}
+
+func TestSyncReportsTheRunningName(t *testing.T) {
 	f := syncSetup(t)
 	want := "example · web · main"
-	out := USync(f.home, f.sp, true)
-	same(t, *out["web"], SyncEntry{Want: want, Branch: "main", On: true, Now: &want})
+	// A Claude that started under another name has it: nothing is typed to change it.
+	out := USync(f.home, f.sp)
+	same(t, *out["web"], SyncEntry{Want: want, Branch: "main", On: true, Now: s("tg-pat-web")})
 	same(t, *out["shop"], SyncEntry{Want: "example · Shop"})
-	same(t, f.typed, [][]string{{"send-keys", "-t", "=claude-web:claude", "-l", "/rename " + want},
-		{"send-keys", "-t", "=claude-web:claude", "Enter"}})
-	rec, _ := os.ReadFile(filepath.Join(f.home, ".config", "tinyguy", "rc-titles.json"))
-	var d map[string]any
-	json.Unmarshal(rec, &d)
-	same(t, d, map[string]any{"web": map[string]any{"pid": float64(11), "title": want}})
-	// The same Claude: its title is the one typed; nothing more is typed.
-	f.typed = nil
-	same(t, *USync(f.home, f.sp, true)["web"].Now, want)
-	same(t, len(f.typed), 0)
-	// UFacts reports the typed title for that process.
-	facts := UFacts(f.home, []string{"web"})
-	same(t, facts["web"].Process.SessionName, want)
-	// A Claude started again (another pid) has the name it started with.
+
+	// Claude's own derived name isn't what Remote Control shows: it is ignored.
+	sessionRecord(t, f.home, 11, "web-d3", "derived")
+	same(t, *USync(f.home, f.sp)["web"].Now, "tg-pat-web")
+
+	// The person types /rename in the chat: that is the name, as soon as it is asked for.
+	sessionRecord(t, f.home, 11, "my chat", "user")
+	same(t, *USync(f.home, f.sp)["web"].Now, "my chat")
+	same(t, UFacts(f.home, []string{"web"})["web"].Process.SessionName, "my chat")
+
+	// They rename it again: the newest name is the one reported.
+	sessionRecord(t, f.home, 11, "my chat 2", "user")
+	same(t, *USync(f.home, f.sp)["web"].Now, "my chat 2")
+
+	// A Claude started again (another pid) has its own record: the name it started with.
 	f.procs[10] = &Process{PID: 12, SessionName: want, Started: i64(2)}
-	same(t, *USync(f.home, f.sp, true)["web"].Now, want)
-	rec, _ = os.ReadFile(filepath.Join(f.home, ".config", "tinyguy", "rc-titles.json"))
-	if strings.Trim(string(rec), "{}\n ") != "" {
-		t.Fatal(string(rec))
+	same(t, *USync(f.home, f.sp)["web"].Now, want)
+
+	// No Claude runs: no name.
+	delete(f.procs, 10)
+	if USync(f.home, f.sp)["web"].Now != nil {
+		t.Fatal("a name with no Claude")
 	}
 }
 
-func TestSyncPendingWhileTypingOrAskedNotTo(t *testing.T) {
-	f := syncSetup(t)
-	f.activity = strconv.FormatInt(int64(TimeNow())-3, 10)
-	out := USync(f.home, f.sp, true)
-	same(t, []any{*out["web"].Now, out["web"].Pending}, []any{"tg-pat-web", true})
-	f.activity, f.screen = "0", draft
-	same(t, USync(f.home, f.sp, true)["web"].Pending, true)
-	f.screen = emptyPlaceholder
-	same(t, USync(f.home, f.sp, false)["web"].Pending, true)
-	same(t, len(f.typed), 0)
-}
+func s(v string) *string { return &v }
 
 func TestDescribeUsesWantWithoutAClaude(t *testing.T) {
 	same(t, DescribeFacts("web", Facts{On: true}, 0, "example · web · main").Keys()[2], "session_name")
@@ -314,58 +248,5 @@ func TestTitleCommand(t *testing.T) {
 	var out, errs strings.Builder
 	if Main([]string{"nope"}, &out, &errs) != 1 || out.Len() != 0 {
 		t.Fatal(out.String())
-	}
-}
-
-// sessionRecord writes Claude Code's record of the running session pid.
-func sessionRecord(t *testing.T, home string, pid int, name, source string) {
-	t.Helper()
-	dir := filepath.Join(home, ".claude", "sessions")
-	os.MkdirAll(dir, 0o755)
-	b, _ := json.Marshal(map[string]any{"pid": pid, "name": name, "nameSource": source})
-	os.WriteFile(filepath.Join(dir, strconv.Itoa(pid)+".json"), b, 0o644)
-}
-
-func TestSyncReportsAndKeepsANameThePersonTyped(t *testing.T) {
-	f := syncSetup(t)
-	want := "example · web · main"
-	// Claude's own derived name isn't what Remote Control shows: it is ignored.
-	sessionRecord(t, f.home, 11, "web-d3", "derived")
-	out := USync(f.home, f.sp, true)
-	same(t, *out["web"].Now, want)
-	same(t, len(f.typed), 2)
-
-	// The person types /rename in the chat: that is the name, at once, and nothing is typed
-	// over it, whether the window is quiet or not.
-	f.typed = nil
-	sessionRecord(t, f.home, 11, "my chat", "user")
-	out = USync(f.home, f.sp, true)
-	same(t, []any{*out["web"].Now, out["web"].Pending}, []any{"my chat", false})
-	same(t, len(f.typed), 0)
-	same(t, UFacts(f.home, []string{"web"})["web"].Process.SessionName, "my chat")
-
-	// They rename it again: the newest name is the one reported.
-	sessionRecord(t, f.home, 11, "my chat 2", "user")
-	same(t, *USync(f.home, f.sp, true)["web"].Now, "my chat 2")
-	same(t, len(f.typed), 0)
-
-	// A Claude started again (another pid) has its own record and starts with its own name.
-	f.procs[10] = &Process{PID: 12, SessionName: want, Started: i64(2)}
-	same(t, *USync(f.home, f.sp, true)["web"].Now, want)
-}
-
-func TestSyncOwnRenameIsNotTakenForThePersons(t *testing.T) {
-	f := syncSetup(t)
-	want := "example · web · main"
-	USync(f.home, f.sp, true) // typed /rename <want>: Claude records it as a name typed in
-	sessionRecord(t, f.home, 11, want, "user")
-	f.typed = nil
-	out := USync(f.home, f.sp, true)
-	same(t, []any{*out["web"].Now, out["web"].Pending, len(f.typed)}, []any{want, false, 0})
-	// The machine's prefix changes: that rename is still typed.
-	sp := Spec(aList(t), "other")
-	out = USync(f.home, sp, true)
-	if want2 := "other · web · main"; *out["web"].Now != want2 {
-		t.Fatal(*out["web"].Now)
 	}
 }

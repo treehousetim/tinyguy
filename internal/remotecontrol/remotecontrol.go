@@ -14,8 +14,9 @@ package remotecontrol
 // repository prefix, the copy name and the group prefix are on the person's list
 // (lists.PersonalList RepoNames, RCName), and default to the repository's name, the copy's
 // checked-out branch and the group's label. When two of a person's sessions would have the
-// same title, each gets ` · <its copy or group name>` added. A running Claude is renamed by
-// typing `/rename <title>` into its window (USync), only while nobody is typing there.
+// same title, each gets ` · <its copy or group name>` added. A running Claude keeps its
+// name: Tiny Guy reads it (USync) and never types a name into it, so its person can rename it
+// in the chat.
 //
 // What is read, as the person (UFacts, through the account helper's run-as):
 //
@@ -23,7 +24,7 @@ package remotecontrol
 //   - the "claude" window of the tmux session: when its screen last changed, and its pane's
 //     process;
 //   - under that pane, the Claude process started with --remote-control: its session name
-//     (the title USync last typed into that same process, else its command line's) and when
+//     (the name its person typed with /rename in the chat, else its command line's) and when
 //     it started (/proc);
 //   - Claude Code's bridge-pointer.json for the folder (~/.claude/projects/<folder key>/),
 //     which holds the Remote Control session's id while that Claude runs: the session's
@@ -63,9 +64,6 @@ const (
 	KeyMax = 200
 	// Sep is between the parts of a session name.
 	Sep = " · "
-	// TypingWindow is the seconds since a terminal attached to the session was last used:
-	// no renaming within it.
-	TypingWindow = 20
 )
 
 var idRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
@@ -82,11 +80,10 @@ func init() {
 	person.Register("remotecontrol.u_sync", func(a []json.RawMessage) (any, error) {
 		var home string
 		var sp map[string]SpecEntry
-		var rename bool
-		if err := person.Args(a, &home, &sp, &rename); err != nil {
+		if err := person.Args(a, &home, &sp); err != nil {
 			return nil, err
 		}
-		return USync(home, sp, rename), nil
+		return USync(home, sp), nil
 	})
 }
 
@@ -466,7 +463,6 @@ func UFacts(home string, names []string) map[string]*Facts {
 		procs = Procs()
 	}
 	boot, tick := BootTime(), ClockTick
-	typed := readTyped(home)
 	for _, n := range names {
 		w, ok := windows[TmuxSession(n)]
 		if !out[n].On || !ok {
@@ -476,9 +472,6 @@ func UFacts(home string, names []string) map[string]*Facts {
 		out[n].Activity = &act
 		if len(procs) > 0 {
 			if proc := RCProcess(w.pane, procs, boot, tick); proc != nil {
-				if title, ok := typedTitle(typed[n], proc.PID); ok {
-					proc.SessionName = title
-				}
 				if name, ok := userNamed(home, proc.PID); ok {
 					proc.SessionName = name
 				}

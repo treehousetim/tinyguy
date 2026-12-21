@@ -239,12 +239,11 @@ gives `example`), the repository prefix is the repository's name, the copy name 
 copy's checked-out branch, the group prefix is the group's name. An admin sets the machine
 prefix in Settings → Machine; you set the others from the card's Remote Control menu →
 **Name…**. When two of your sessions would have the same name, each gets its copy or group
-name added at the end. Claude takes the name when it starts. Saving a setting renames a
-running session by typing `/rename` into Claude when its prompt is empty; otherwise the
-session is renamed on a later check or at the next start. `session_name` is the running
-Claude's name, read each time it is asked for; with none running, the name its next start gives.
-A name you type with `/rename` in the chat is the name from then on, and Tiny Guy types no other
-over it while that Claude runs; a Claude started again takes the name its settings give.
+name added at the end. Claude takes the name when it starts, and keeps it: saving a setting changes
+the name of a session that starts after it. `session_name` is the running Claude's name, read
+each time it is asked for, and it is the name its person gave it with `/rename` in the chat
+when they did. With none running, it is the name its next start gives. Tiny Guy reports the
+name and never types one into a session.
 
 `GET /remote-control` lists every copy and group of yours with Remote Control on, each with
 its `name`, `kind` (`copy` or `group`) and the fields above. It lists only your own; an admin

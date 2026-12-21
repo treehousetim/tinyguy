@@ -336,7 +336,7 @@ func opRCStatus(h *helper.Helper, req helper.Request) (any, error) {
 	}
 	sync := map[string]*remotecontrol.SyncEntry{}
 	if len(names) > 0 {
-		if sync, err = RCSync(h, u, l, c, false); err != nil { // described without the name it gets
+		if sync, err = RCSync(h, u, l, c); err != nil { // described without the name it gets
 			slog.Warn(fmt.Sprintf("Remote Control names for %s: %s", u.Unix, err))
 			sync = map[string]*remotecontrol.SyncEntry{}
 		}

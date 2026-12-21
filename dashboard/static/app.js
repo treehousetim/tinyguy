@@ -1368,15 +1368,11 @@ function renderRc(box, c, m = c.members.length === 1 ? c.members[0] : null, memb
   }
   const line = el("span", { class: "rc-state" }, state,
     `Remote Control: ${st === "active" ? "on" : st === "inactive" ? "on, Claude not running" : "off"}`);
-  // The session's name in the Claude app and on claude.ai/code; a rename waiting for the
-  // agent terminal to be idle shows the name it gets.
+  // The session's name in the Claude app and on claude.ai/code: the one it has running,
+  // which its person may have typed in the chat.
   if (on && copy.rc_name) {
     line.append(" · ", trunc(el("span", { class: "rc-session", text: copy.rc_name,
       title: "The session's name in the Claude app and on claude.ai/code" })));
-    if (copy.rc_name_next && copy.rc_name_next !== copy.rc_name) {
-      line.append(" ", el("span", { class: "muted rc-next", text: `(renaming to ${copy.rc_name_next})`,
-        title: "Renamed when nobody is typing in this Claude" }));
-    }
   }
   box.append(line);
   box.title = "The same Claude as the Claude tab of Agents, also in the Claude app and on claude.ai/code";
