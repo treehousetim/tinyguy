@@ -17,6 +17,7 @@ import (
 	_ "github.com/treehousetim/tinyguy/internal/apiv1"
 	_ "github.com/treehousetim/tinyguy/internal/aptjob"
 	_ "github.com/treehousetim/tinyguy/internal/audit"
+	_ "github.com/treehousetim/tinyguy/internal/changes"
 	_ "github.com/treehousetim/tinyguy/internal/cleanup"
 	_ "github.com/treehousetim/tinyguy/internal/config"
 	_ "github.com/treehousetim/tinyguy/internal/copygit"
