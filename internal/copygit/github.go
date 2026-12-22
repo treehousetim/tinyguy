@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -80,11 +81,39 @@ func remote(copy, token string, limit time.Duration, args ...string) (string, in
 // fetchedFile is the mark of the copy's last fetch by Tiny Guy, in its git folder.
 const fetchedFile = "tinyguy-fetched" // what went wrong, empty when nothing did
 
+// fetching is what the mark says while a fetch runs (and after one that was stopped midway).
+const fetching = "fetching"
+
 // FailedMaxAge is how long a failed fetch stands before another is tried.
 const FailedMaxAge = time.Minute
 
-// Fetch gets origin's branches into the copy's refs/remotes. FETCH_HEAD is left alone: an
-// agent in the copy may be about to use its own. maxAge: not when one was tried within it (a
+// remotes is where the copy's branches on GitHub are: origin, and the remote its current
+// branch follows when that is another one.
+func remotes(copy string) ([]string, error) {
+	out := []string{"origin"}
+	br, err := current(copy)
+	if err != nil || br == "" {
+		return out, err
+	}
+	b, err := cleanup.Git(copy, []int{0, 1}, 0, "config", "--get", "branch."+br+".remote")
+	if err != nil {
+		return nil, err
+	}
+	to := pystr.Strip(cleanup.Text(b))
+	if to == "" || to == "origin" {
+		return out, nil
+	}
+	if b, err = git(copy, "remote"); err != nil {
+		return nil, err
+	}
+	if slices.Contains(strings.Split(cleanup.Text(b), "\n"), to) {
+		out = append(out, to)
+	}
+	return out, nil
+}
+
+// Fetch gets the branches of remotes into the copy's refs/remotes. FETCH_HEAD is left alone:
+// an agent in the copy may be about to use its own. maxAge: not when one was tried within it (a
 // failed one, within FailedMaxAge): what that one came to. limit: how long it may take.
 func Fetch(copy, token string, maxAge, limit time.Duration) error {
 	b, err := git(copy, "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -98,19 +127,33 @@ func Fetch(copy, token string, maxAge, limit time.Duration) error {
 			return nil
 		}
 		if time.Since(st.ModTime()) < FailedMaxAge {
+			if string(b) == fetching {
+				return nil
+			}
 			return gitErr("%s", string(b))
 		}
 	}
-	if err := os.WriteFile(mark, nil, 0o644); err != nil {
+	from, err := remotes(copy)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(mark, []byte(fetching), 0o644); err != nil {
 		return gitErr("%s", err)
 	}
-	tail, code, err := remote(copy, token, limit, "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--quiet", "--no-write-fetch-head", "origin")
-	if err == nil && code != 0 {
-		err = gitErr("git fetch: %s", pystr.Tail(or(tail, "failed"), 300))
+	came, until := "", time.Now().Add(limit)
+	for _, r := range from {
+		var tail string
+		var code int
+		tail, code, err = remote(copy, token, time.Until(until), "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--quiet", "--no-write-fetch-head", r)
+		if err == nil && code != 0 {
+			err = gitErr("git fetch: %s", pystr.Tail(or(tail, "failed"), 300))
+		}
+		if err != nil {
+			came = err.Error()
+			break
+		}
 	}
-	if err != nil {
-		os.WriteFile(mark, []byte(err.Error()), 0o644)
-	}
+	os.WriteFile(mark, []byte(came), 0o644)
 	return err
 }
 
@@ -152,6 +195,24 @@ func UFetch(home string, tokens map[string]string, maxAge int) (map[string]strin
 
 func skipped(why string) (any, error) {
 	return pyjson.NewOrdered("updated", false, "commits", 0, "skipped", why), nil
+}
+
+// inTheWay is a file GitHub's version adds that is in the copy's folder already ("" for
+// none): in a copy without changed files, one git ignores.
+func inTheWay(copy string) (string, error) {
+	b, err := git(copy, "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "HEAD", "@{upstream}")
+	if err != nil {
+		return "", err
+	}
+	for _, p := range strings.Split(cleanup.Text(b), "\x00") {
+		if p == "" {
+			continue
+		}
+		if st, err := os.Lstat(filepath.Join(copy, p)); err == nil && !st.IsDir() {
+			return p, nil
+		}
+	}
+	return "", nil
 }
 
 // UUpdate brings the copy's branch up to GitHub's when that only adds commits to it:
@@ -200,7 +261,14 @@ func UUpdate(home, name, token, session string, agents map[string]string) (any, 
 		return skipped("it has " + plural(st.Ahead, "commit") + " that GitHub doesn't have")
 	}
 	if st.Behind > 0 {
-		if _, err := cleanup.Git(copy, nil, left(start), "merge", "--ff-only", "--quiet", "@{upstream}"); err != nil {
+		own, err := inTheWay(copy)
+		if err != nil {
+			return errorAnswer(err)
+		}
+		if own != "" {
+			return skipped("GitHub's version adds " + own + ", and a file git ignores has that name here. Move or rename it first")
+		}
+		if _, err := cleanup.Git(copy, nil, left(start), "merge", "--ff-only", "--no-overwrite-ignore", "--quiet", "@{upstream}"); err != nil {
 			return errorAnswer(err)
 		}
 	}
@@ -266,8 +334,50 @@ func CommitMessage(message string) (string, error) {
 	return m, nil
 }
 
+// Merging reports whether a merge is under way (its commit is made from MERGE_MSG).
+func Merging(copy string) bool {
+	b, err := git(copy, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD")
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(pystr.Strip(cleanup.Text(b)))
+	return err == nil
+}
+
+// StageAll stages every changed file. Repositories of their own inside the copy, which it
+// doesn't track, are left out (git would record only a commit's name): their paths.
+func StageAll(copy string) (repos []string, err error) {
+	b, err := git(copy, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, e := range strings.Split(cleanup.Text(b), "\x00") {
+		if len(e) < 4 || e[1] == ' ' {
+			continue
+		}
+		if strings.HasSuffix(e, "/") {
+			repos = append(repos, e[3:])
+		} else {
+			paths = append(paths, e[3:])
+		}
+	}
+	// a tracked file that such a repository, or a folder with one, took the place of
+	paths = slices.DeleteFunc(paths, func(p string) bool {
+		return slices.ContainsFunc(repos, func(r string) bool { return strings.HasPrefix(r, p+"/") })
+	})
+	for part := range slices.Chunk(paths, 200) { // a command line has a longest length
+		if _, err := git(copy, append([]string{"add", "--all", "--"}, part...)...); err != nil {
+			return nil, err
+		}
+	}
+	return repos, nil
+}
+
 // USend commits every changed file with message (none changed: no commit) and pushes the
-// branch: {branch, committed}. The files stay committed when the push fails.
+// branch: {branch, committed}. Changes that can't be in a commit of this copy (StageAll's
+// repositories, files edited in a submodule) stay; with nothing else to send, that is said.
+// The files stay committed when the push fails.
 func USend(home, name, token, message string) (any, error) {
 	start := time.Now()
 	copy, err := open(home, name)
@@ -285,6 +395,7 @@ func USend(home, name, token, message string) (any, error) {
 	if err != nil {
 		return errorAnswer(err)
 	}
+	committed := 0
 	if len(st) > 0 {
 		m, err := CommitMessage(message)
 		if err != nil {
@@ -297,20 +408,33 @@ func USend(home, name, token, message string) (any, error) {
 		if len(b) > 0 {
 			return fail("this copy is in the middle of a merge with conflicts: ask an agent in it to finish the merge")
 		}
-		if _, err := git(copy, "add", "--all"); err != nil {
+		if _, err := StageAll(copy); err != nil {
 			return errorAnswer(err)
 		}
-		if _, err := cleanup.Git(copy, nil, left(start), "commit", "--quiet", "--cleanup=whitespace", "-m", m); err != nil {
+		if b, err = git(copy, "diff", "--cached", "--name-only", "--no-renames", "-z"); err != nil {
 			return errorAnswer(err)
+		}
+		committed = strings.Count(string(b), "\x00")
+		if committed > 0 || Merging(copy) {
+			if _, err := cleanup.Git(copy, nil, left(start), "commit", "--quiet", "--cleanup=whitespace", "-m", m); err != nil {
+				return errorAnswer(err)
+			}
+		} else if cleanup.HasCommit(copy, "HEAD") {
+			if b, err = git(copy, "rev-list", "--count", "HEAD", "--not", "--remotes"); err != nil {
+				return errorAnswer(err)
+			}
+			if pystr.Strip(cleanup.Text(b)) == "0" {
+				return fail("the changes are in a repository of its own inside this copy (" + strings.TrimSuffix(st[0].Path, "/") + "): commit and send them there")
+			}
 		}
 	}
 	if br, err = Push(copy, token, left(start)); err != nil {
-		if len(st) > 0 && cleanup.IsGitError(err) {
-			return fail(plural(len(st), "file") + " committed in this copy, but not sent. " + err.Error())
+		if committed > 0 && cleanup.IsGitError(err) {
+			return fail(plural(committed, "file") + " committed in this copy, but not sent. " + err.Error())
 		}
 		return errorAnswer(err)
 	}
-	return pyjson.NewOrdered("branch", br, "committed", len(st)), nil
+	return pyjson.NewOrdered("branch", br, "committed", committed), nil
 }
 
 func init() {

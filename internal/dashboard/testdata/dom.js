@@ -59,6 +59,6 @@ const document = { on: {}, body: new Node_("body"), hidden: false, title: "", ac
   querySelector: (s) => document.body.querySelector(s), querySelectorAll: (s) => document.body.querySelectorAll(s),
   elementFromPoint: () => document.under, addEventListener(e, f) { (this.on[e] = this.on[e] || []).push(f); } };
 const innerWidth = 1400, localStorage = { getItem: () => null, setItem() {} };
-const addEventListener = () => {}, setInterval = () => 0;
+const intervals = [], addEventListener = () => {}, setInterval = (f) => intervals.push(f);
 class IntersectionObserver { constructor(f) { this.f = f; } observe(n) { setImmediate(() => this.f([{ target: n, isIntersecting: true }])); } unobserve() {} }
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };

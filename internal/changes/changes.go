@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -206,17 +205,7 @@ func State(copy string) (any, error) {
 	}
 	n := len(fs)
 	return pyjson.NewOrdered("branch", branch, "head", head, "upstream", upstream, "ahead", ahead, "behind", behind,
-		"files", fs[:min(n, FilesLimit)], "changed", n, "refs", rs, "merging", merging(copy)), nil
-}
-
-// merging reports whether a merge is under way (its commit is made from MERGE_MSG).
-func merging(copy string) bool {
-	b, err := git(copy, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD")
-	if err != nil {
-		return false
-	}
-	_, err = os.Stat(text(b))
-	return err == nil
+		"files", fs[:min(n, FilesLimit)], "changed", n, "refs", rs, "merging", copygit.Merging(copy)), nil
 }
 
 // ---------------------------------------------------------------- commits
@@ -472,8 +461,8 @@ func Diff(copy string, a Ask) (any, error) {
 // ---------------------------------------------------------------- committing
 
 // Make commits what is chosen for the next commit. amend: into the last commit, which must
-// not be on GitHub.
-func Make(copy, message string, amend bool) (any, error) {
+// not be on GitHub and, when head isn't "", must still be that one.
+func Make(copy, message string, amend bool, head string) (any, error) {
 	m, err := copygit.CommitMessage(message)
 	if err != nil {
 		return nil, err
@@ -491,13 +480,18 @@ func Make(copy, message string, amend bool) (any, error) {
 			staged++
 		}
 	}
-	if staged == 0 && !amend && !merging(copy) {
+	if staged == 0 && !amend && !copygit.Merging(copy) {
 		return nil, refused("nothing is staged for this commit")
 	}
 	args := []string{"commit", "--quiet", "--cleanup=whitespace", "-m", m}
 	if amend {
 		if !cleanup.HasCommit(copy, "HEAD") {
 			return nil, refused("this copy has no commits")
+		}
+		if b, err := git(copy, "rev-parse", "HEAD"); err != nil {
+			return nil, err
+		} else if head != "" && text(b) != head {
+			return nil, refused("there is a newer commit: look at it before adding to it")
 		}
 		b, err := git(copy, "rev-list", "--count", "HEAD", "--not", "--remotes")
 		if err != nil {
@@ -568,7 +562,7 @@ func Do(home, name, action string, o Order) (any, error) {
 			err = Files(copy, action, o.Paths)
 		}
 	case "commit":
-		_, err = Make(copy, o.Message, o.Amend)
+		_, err = Make(copy, o.Message, o.Amend, o.Head)
 	default:
 		err = refused("that can't be done")
 	}
@@ -587,6 +581,7 @@ type Order struct {
 	Digest  string   `json:"digest"`
 	Message string   `json:"message"`
 	Amend   bool     `json:"amend"`
+	Head    string   `json:"head"` // the last commit the person saw, for Amend
 }
 
 func init() {

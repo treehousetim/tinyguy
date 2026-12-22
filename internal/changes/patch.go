@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/treehousetim/tinyguy/internal/cleanup"
+	"github.com/treehousetim/tinyguy/internal/copygit"
 	"github.com/treehousetim/tinyguy/internal/pystr"
 )
 
@@ -32,6 +33,13 @@ func Files(copy, action string, paths []string) error {
 	}
 	paths, err := conflicts(copy, action, paths)
 	if err != nil {
+		return err
+	}
+	if action == "stage" && len(paths) == 1 && paths[0] == "." {
+		_, err := copygit.StageAll(copy)
+		return err
+	}
+	if err := possible(copy, action, paths); err != nil {
 		return err
 	}
 	// in parts: a command line has a longest length
@@ -80,6 +88,58 @@ func conflicts(copy, action string, paths []string) ([]string, error) {
 	return paths, nil
 }
 
+// possible refuses what git would do nothing about, or would lose other files over: a
+// repository inside the copy, and discarding a file whose place something else has taken.
+func possible(copy, action string, paths []string) error {
+	if action == "unstage" {
+		return nil
+	}
+	for _, p := range paths {
+		if strings.HasSuffix(p, "/") {
+			return refused(strings.TrimSuffix(p, "/") + " is a repository of its own: its files can't be " + action + "d here")
+		}
+	}
+	if action != "discard" {
+		return nil
+	}
+	for part := range slices.Chunk(paths, 200) {
+		b, err := git(copy, append([]string{"ls-files", "--stage", "-z", "--"}, part...)...)
+		if err != nil {
+			return err
+		}
+		for _, e := range fields(b) {
+			if _, p, ok := strings.Cut(e, "\t"); ok && strings.HasPrefix(e, "160000 ") {
+				return refused(p + " is a repository of its own: its files can't be discarded here")
+			}
+		}
+	}
+	for _, p := range paths {
+		if at := instead(copy, p); at != "" {
+			return refused(p + " can't be put back while " + at + " is in its place: move or remove that first")
+		}
+	}
+	return nil
+}
+
+// instead is what has taken the place of the file p: a folder of its name, or a file or
+// link where one of its folders was. "" for nothing.
+func instead(copy, p string) string {
+	for i, c := range p {
+		if c != '/' {
+			continue
+		}
+		if st, err := os.Lstat(filepath.Join(copy, p[:i])); err != nil {
+			return ""
+		} else if !st.IsDir() {
+			return p[:i]
+		}
+	}
+	if st, err := os.Lstat(filepath.Join(copy, p)); err == nil && st.IsDir() {
+		return "the folder " + p
+	}
+	return ""
+}
+
 // marked reports whether a file has the lines git marks a conflict with.
 func marked(path string) bool {
 	st, err := os.Lstat(path)
@@ -109,13 +169,21 @@ func someFiles(copy, action string, paths []string) error {
 		if cleanup.HasCommit(copy, "HEAD") {
 			return run([]string{"reset", "--quiet", "HEAD"}, paths)
 		}
-		return run([]string{"rm", "--cached", "--quiet", "-r"}, paths)
+		return run([]string{"rm", "--cached", "--force", "--quiet", "-r"}, paths)
 	}
-	var tracked, new []string
+	var tracked, new, added []string
 	for _, p := range paths {
 		u, err := untracked(copy, p)
 		if err != nil {
 			return err
+		}
+		if !u {
+			if u, err = onlyNamed(copy, p); err != nil {
+				return err
+			}
+			if u {
+				added = append(added, p)
+			}
 		}
 		if u {
 			new = append(new, p)
@@ -126,7 +194,17 @@ func someFiles(copy, action string, paths []string) error {
 	if err := run([]string{"restore", "--worktree"}, tracked); err != nil {
 		return err
 	}
+	if err := run([]string{"rm", "--cached", "--force", "--quiet"}, added); err != nil {
+		return err
+	}
 	return run([]string{"clean", "--force", "--quiet"}, new)
+}
+
+// onlyNamed reports whether git has been told of the file (git add -N) but has nothing of
+// what is in it.
+func onlyNamed(copy, path string) (bool, error) {
+	b, err := git(copy, "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", "--", path)
+	return err == nil && slices.Contains(fields(b), path), err
 }
 
 // Lines stages, unstages or discards the lines of o's diff at o.Lines.
@@ -157,6 +235,11 @@ func Lines(copy, action string, o Order) error {
 		new, err := untracked(copy, o.Path)
 		if err != nil {
 			return err
+		}
+		if !new {
+			if new, err = onlyNamed(copy, o.Path); err != nil {
+				return err
+			}
 		}
 		if new && bytes.Contains(p, []byte("\n+++ /dev/null\n")) {
 			return Files(copy, action, []string{o.Path})
@@ -218,6 +301,9 @@ func Patch(d []byte, chosen map[int]bool, reverse bool) ([]byte, error) {
 		for i++; i < len(lines) && !bytes.HasPrefix(lines[i], []byte("@@ ")); i++ {
 			l := lines[i]
 			c := l[0]
+			if bytes.HasPrefix(l, []byte("diff --git ")) { // a file that became a link, or the other way
+				return nil, refused("this is another kind of file than before: take the whole file")
+			}
 			if c == '\\' {
 				continue
 			}

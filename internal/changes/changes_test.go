@@ -404,7 +404,8 @@ func TestARepositoryWithoutCommits(t *testing.T) {
 	if s := okay(t, home, "stage", Order{Paths: []string{"a"}}); s != "a[A|]" {
 		t.Fatal(s)
 	}
-	if s := okay(t, home, "unstage", Order{Paths: []string{"a"}}); s != "a[|?]" {
+	cleanuptest.Write(t, filepath.Join(c, "a"), "2\n") // edited since it was staged
+	if s := okay(t, home, "unstage", Order{Paths: []string{"a"}}); s != "a[|?]" || read(t, filepath.Join(c, "a")) != "2\n" {
 		t.Fatal(s)
 	}
 	if v, err := Log(c, "", "", 0, 5); err != nil || pyjson.String(v) != `{"commits": [], "more": false}` {
@@ -412,4 +413,97 @@ func TestARepositoryWithoutCommits(t *testing.T) {
 	}
 	okay(t, home, "stage", Order{Paths: []string{"a"}})
 	okay(t, home, "commit", Order{Message: "First"})
+}
+
+func TestAFolderInAFilesPlaceIsKept(t *testing.T) {
+	home, c := setup(t, map[string]string{"a": "1\n", "d/b": "1\n"})
+	os.Remove(filepath.Join(c, "a"))
+	cleanuptest.Write(t, filepath.Join(c, "a/new"), "work\n")
+	os.RemoveAll(filepath.Join(c, "d"))
+	cleanuptest.Write(t, filepath.Join(c, "d"), "work\n")
+	if e := refusal(t, home, "discard", Order{Paths: []string{"a"}}); !strings.Contains(e, "while the folder a is in its place") {
+		t.Fatal(e)
+	}
+	if e := refusal(t, home, "discard", Order{Paths: []string{"d/b"}}); !strings.Contains(e, "while d is in its place") {
+		t.Fatal(e)
+	}
+	if s := read(t, filepath.Join(c, "a/new")) + read(t, filepath.Join(c, "d")); s != "work\nwork\n" {
+		t.Fatal(s)
+	}
+}
+
+func TestDiscardAFileGitHasOnlyTheNameOf(t *testing.T) {
+	home, c := setup(t, map[string]string{"a": "1\n"})
+	file := filepath.Join(c, "new")
+	cleanuptest.Write(t, file, "one\ntwo\n")
+	cleanuptest.Git(t, c, "add", "-N", "new")
+	a := Ask{Kind: "unstaged", Path: "new", Context: 3}
+	d, digest := ask(t, c, a)
+	at, _ := changed(d)
+	okay(t, home, "discard", Order{Ask: a, Digest: digest, Lines: at[:1]})
+	if s := read(t, file); s != "two\n" {
+		t.Fatal(s)
+	}
+	if s := okay(t, home, "discard", Order{Paths: []string{"new"}}); s != "" {
+		t.Fatal(s)
+	}
+	if _, err := os.Stat(file); err == nil {
+		t.Fatal("an empty file was left")
+	}
+}
+
+func TestAmendOnlyTheCommitThatWasSeen(t *testing.T) {
+	home, c := setup(t, map[string]string{"a": "1\n"})
+	cleanuptest.Write(t, filepath.Join(c, "a"), "2\n")
+	cleanuptest.Git(t, c, "commit", "-qam", "mine")
+	seen := strings.TrimSpace(cleanuptest.Git(t, c, "rev-parse", "HEAD"))
+	cleanuptest.Write(t, filepath.Join(c, "a"), "3\n")
+	cleanuptest.Git(t, c, "commit", "-qam", "an agent's")
+	if e := refusal(t, home, "commit", Order{Message: "mine", Amend: true, Head: seen}); !strings.Contains(e, "there is a newer commit") {
+		t.Fatal(e)
+	}
+	seen = strings.TrimSpace(cleanuptest.Git(t, c, "rev-parse", "HEAD"))
+	okay(t, home, "commit", Order{Message: "ours", Amend: true, Head: seen})
+	if s := cleanuptest.Git(t, c, "log", "--format=%s"); s != "ours\nmine\nfirst\n" {
+		t.Fatal(s)
+	}
+}
+
+func TestARepositoryInsideTheCopy(t *testing.T) {
+	home, c := setup(t, map[string]string{"a": "1\n"})
+	cleanuptest.Write(t, filepath.Join(c, "tools/x/f"), "1\n")
+	cleanuptest.Git(t, filepath.Join(c, "tools/x"), "init", "-q") // without commits, git add fails on it
+	cleanuptest.Write(t, filepath.Join(c, "a"), "2\n")
+	if s := okay(t, home, "stage", Order{All: true}); s != "a[M|] tools/x/[|?]" {
+		t.Fatal(s)
+	}
+	for _, action := range []string{"stage", "discard"} {
+		if e := refusal(t, home, action, Order{Paths: []string{"tools/x/"}}); !strings.Contains(e, "tools/x is a repository of its own") {
+			t.Fatal(e)
+		}
+	}
+	// one that the copy tracks (a submodule)
+	cleanuptest.Git(t, filepath.Join(c, "tools/x"), "add", "f")
+	cleanuptest.Git(t, filepath.Join(c, "tools/x"), "commit", "-qm", "f")
+	cleanuptest.Git(t, c, "add", "tools/x")
+	cleanuptest.Git(t, c, "commit", "-qm", "with it")
+	cleanuptest.Write(t, filepath.Join(c, "tools/x/f"), "2\n")
+	if e := refusal(t, home, "discard", Order{Paths: []string{"tools/x"}}); !strings.Contains(e, "can't be discarded here") {
+		t.Fatal(e)
+	}
+}
+
+func TestAFileThatBecameALink(t *testing.T) {
+	home, c := setup(t, map[string]string{"a": "1\n"})
+	os.Remove(filepath.Join(c, "a"))
+	os.Symlink("b", filepath.Join(c, "a"))
+	a := Ask{Kind: "unstaged", Path: "a", Context: 3}
+	d, digest := ask(t, c, a)
+	at, _ := changed(d)
+	if e := refusal(t, home, "stage", Order{Ask: a, Digest: digest, Lines: at}); !strings.Contains(e, "take the whole file") {
+		t.Fatal(e)
+	}
+	if s := okay(t, home, "stage", Order{Paths: []string{"a"}}); s != "a[T|]" {
+		t.Fatal(s)
+	}
 }

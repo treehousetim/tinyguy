@@ -55,12 +55,14 @@ Each project on your list has a card, and each of your copies of it is a row on 
 - **"8 updates available"** means GitHub has 8 commits on the copy's branch that the copy
   doesn't. **Update** gets them. **Update all**, on the card's header, does it for every copy
   on the card that has updates. A copy is left alone, and its row says why, when it has
-  changed files, commits of its own that GitHub doesn't have, or an agent at work in it, or
-  when its branch isn't on GitHub. The dashboard asks GitHub about your copies every 10
+  changed files, commits of its own that GitHub doesn't have, or an agent at work in it,
+  when its branch isn't on GitHub, or when GitHub's version adds a file where the copy has one
+  that git ignores (a `.env`, say). The dashboard asks GitHub about your copies every 10
   minutes or so while it is open.
 - **"5 files not on GitHub"** counts the changed files in the copy, and the commits that are on
   no branch on GitHub. **Send to GitHub** asks what you changed, commits the changed files with that
-  message, and pushes the branch. Click the text to see the changes first.
+  message, and pushes the branch. Click the text to see the changes first. A folder in the copy
+  that is a repository of its own is left out: commit and send its files from there.
 - **Open site** opens the copy's dev site; it is **Start site** while the site is off.
 - **The ⋯ menu** has the rest: Terminal, Checks, the branch, the note and the name, Site
   options, Restart site, Stop site, Site logs, Site errors, Run migrations, Reset data and Remove my

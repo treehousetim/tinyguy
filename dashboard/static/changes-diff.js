@@ -4,12 +4,13 @@
 
 // ---------------------------------------------------------------- reading a diff
 
-// parseDiff reads git's diff of one file: {notes, binary, combined, hunks: [{head, at, lines:
+// parseDiff reads git's diff of one file: {notes, binary, combined, split, hunks: [{head, at, lines:
 // [{kind: " " "+" "-", text, at, old, no, end}]}]}. at is a line's place in the whole text, from 0
 // (how the account helper is told which lines); old and no are its line numbers; end: false
-// marks a last line without a line end.
+// marks a last line without a line end. split: the file became another kind (a link, say), and
+// the diff is of one file deleted and one made.
 function parseDiff(text) {
-  const out = { notes: [], binary: false, combined: false, hunks: [] };
+  const out = { notes: [], binary: false, combined: false, split: false, hunks: [] };
   const lines = String(text || "").split("\n");
   if (lines[lines.length - 1] === "") lines.pop();
   let hunk = null, old = 0, no = 0;
@@ -23,6 +24,9 @@ function parseDiff(text) {
       out.combined = true;
       hunk = { head: "", at, lines: [] };
       out.hunks.push(hunk);
+    } else if (hunk && !out.combined && l.startsWith("diff --git ")) {
+      out.split = true;
+      hunk = null;
     } else if (!hunk) {
       if (/^Binary files /.test(l) || l === "GIT binary patch") out.binary = true;
       const mode = /^(old|new) mode (\d+)$/.exec(l);

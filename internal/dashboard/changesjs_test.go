@@ -15,12 +15,14 @@ func TestChangesReadDiff(t *testing.T) {
 const d = parseDiff("diff --git a/x b/x\nold mode 100644\nnew mode 100755\n--- a/x\n+++ b/x\n@@ -4,3 +4,3 @@ func a()\n one\n-two\n+2\n three\n\\ No newline at end of file\n");
 const bin = parseDiff("diff --git a/p b/p\nBinary files a/p and b/p differ\n");
 const both = parseDiff("diff --cc x\n@@@ -1,1 -1,1 +1,3 @@@\n++<<<<<<< ours\n +a\n- b\n");
+const link = parseDiff("diff --git a/x b/x\ndeleted file mode 100644\n--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-one\ndiff --git a/x b/x\nnew file mode 120000\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+y\n");
 const removed = parseDiff("--- a/x\n+++ b/x\n@@ -1,2 +0,0 @@\n--- a line that starts with dashes\n-b\n");
 console.log(JSON.stringify({
   notes: d.notes, head: d.hunks[0].head, at: d.hunks[0].at,
   lines: d.hunks[0].lines.map((l) => [l.kind, l.text, l.at, l.old, l.no, l.end]),
   binary: bin.binary, none: parseDiff("").hunks.length,
   combined: both.combined, kinds: both.hunks[0].lines.map((l) => l.kind).join(""),
+  link: [link.split, link.hunks.map((h) => h.lines.map((l) => l.kind + l.text))],
   dashes: removed.hunks[0].lines[0].text,
   ranges: ranges([9, 3, 4, 5, 11]),
 }));`, &got)
@@ -29,6 +31,7 @@ console.log(JSON.stringify({
 	sameJSON(t, "lines", got["lines"], `[[" ","one",6,4,4,true],["-","two",7,5,0,true],["+","2",8,0,5,true],[" ","three",9,6,6,false]]`)
 	sameJSON(t, "binary, empty", []any{got["binary"], got["none"]}, `[true,0]`)
 	sameJSON(t, "a conflict", []any{got["combined"], got["kinds"]}, `[true,"++-"]`)
+	sameJSON(t, "a file that became a link", got["link"], `[true,[["-one"],["+y"]]]`)
 	sameJSON(t, "a removed line of dashes", got["dashes"], `"-- a line that starts with dashes"`)
 	sameJSON(t, "ranges", got["ranges"], `[[3,5],[9,9],[11,11]]`)
 }
@@ -109,8 +112,8 @@ func TestChangesPage(t *testing.T) {
 const location = { search: "?name=web" };
 let typing = null;
 const H = (c) => c.repeat(40), posts = [], asks = [];
-let files = [{ path: "src/a.js", x: "", y: "M" }, { path: "new.txt", x: "", y: "?" }], ahead = 1;
-const state = () => ({ ok: true, branch: "main", head: H("a"), upstream: "origin/main", ahead, behind: 2, files, changed: files.length,
+let files = [{ path: "src/a.js", x: "", y: "M" }, { path: "new.txt", x: "", y: "?" }], ahead = 1, head = H("a");
+const state = () => ({ ok: true, branch: "main", head, upstream: "origin/main", ahead, behind: 2, files, changed: files.length,
   refs: [{ name: "main", kind: "branch", hash: H("a") }, { name: "origin/main", kind: "remote", hash: H("b") }] });
 const diff = "--- a/src/a.js\n+++ b/src/a.js\n@@ -1,3 +1,3 @@\n one\n-let two = 2;\n+let two = 3;\n three\n@@ -9,1 +9,2 @@\n nine\n+ten\n";
 const answers = {
@@ -177,6 +180,16 @@ async function fetch(path, opts) {
   out.commit = posts.shift();
   out.typed = box.value;
   out.clean = !body.querySelector(".ch-clean").hidden;
+  const tick = all("input").find((n) => n.getAttribute("type") === "checkbox");
+  box.value = "";
+  tick.checked = true; tick.fire("change");
+  await settle();
+  out.last = box.value;
+  head = H("c");                            // an agent commits
+  intervals[0]();
+  await settle();
+  out.newer = [tick.checked, box.value, body.querySelector("#ch-msg").textContent];
+  head = H("a");
   const pick = all("select")[0];
   pick.value = "remote:origin/main";
   pick.fire("change");
@@ -208,7 +221,9 @@ async function fetch(path, opts) {
 	sameJSON(t, "stage a line", []any{got["lines"], got["line"]}, `[true,["/api/changes/do","stage",{"kind":"unstaged","path":"src/a.js","context":3,"digest":"d1","ranges":[[9,9]]}]]`)
 	sameJSON(t, "discard asks first", []any{got["asked"], got["kept"]}, `["Discard the changes in src/a.js?This can't be undone.CancelDiscard",0]`)
 	sameJSON(t, "S on a block without its spaces", got["spaces"], `[0,"Blocks can't be staged or discarded while space changes are hidden."]`)
-	sameJSON(t, "commit", []any{got["shut"], got["commit"], got["clean"]}, `[true,["/api/changes/do","commit",{"message":"Third","amend":false}],true]`)
+	sameJSON(t, "commit", []any{got["shut"], got["commit"], got["clean"]}, `[true,["/api/changes/do","commit",{"message":"Third","amend":false,"head":""}],true]`)
+	sameJSON(t, "adding to the last commit when a newer one comes", []any{got["last"], got["newer"]},
+		`["Second\n\nwhy",[false,"","There is a newer commit: look at it before adding to it."]]`)
 	sameJSON(t, "a message written while the commit ran", got["typed"], `"Written meanwhile"`)
 	sameJSON(t, "a commit", got["detail"], `["Second","why",6]`)
 	sameJSON(t, "two columns", got["two"], `5`)

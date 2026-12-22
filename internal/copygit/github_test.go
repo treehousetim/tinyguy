@@ -207,3 +207,73 @@ func TestACallKeepsToItsTime(t *testing.T) {
 		t.Fatal("a copy left for the next call wasn't fetched by it")
 	}
 }
+
+func TestUpdateKeepsAFileGitIgnores(t *testing.T) {
+	noAgents(t)
+	home, c := setup(t)
+	elsewhere(t, home, "2\n")
+	other := filepath.Join(home, "other")
+	cleanuptest.Write(t, filepath.Join(other, ".env"), "theirs\n")
+	cleanuptest.Git(t, other, "add", "-f", ".env")
+	cleanuptest.Git(t, other, "commit", "-qm", "settings")
+	cleanuptest.Git(t, other, "push", "-q", "origin", "HEAD:main")
+	cleanuptest.Write(t, filepath.Join(c, ".git", "info", "exclude"), ".env\n")
+	cleanuptest.Write(t, filepath.Join(c, ".env"), "mine\n")
+	if r := update(t, home); !strings.Contains(r, "GitHub's version adds .env") {
+		t.Fatal(r)
+	}
+	if b, _ := os.ReadFile(filepath.Join(c, ".env")); string(b) != "mine\n" {
+		t.Fatal(string(b))
+	}
+}
+
+func TestUpdateFromAnotherRemote(t *testing.T) {
+	noAgents(t)
+	home, c := setup(t)
+	origin := filepath.Join(home, "projects", ".origins", "app.git")
+	fork := filepath.Join(home, "projects", ".origins", "fork.git")
+	cleanuptest.Git(t, home, "clone", "-q", "--bare", origin, fork)
+	cleanuptest.Git(t, c, "remote", "add", "fork", fork)
+	cleanuptest.Git(t, c, "fetch", "-q", "fork")
+	cleanuptest.Git(t, c, "branch", "-q", "-u", "fork/main")
+	elsewhere(t, home, "2\n")
+	cleanuptest.Git(t, filepath.Join(home, "other"), "push", "-q", fork, "HEAD:main")
+	if r := update(t, home); r != `{"updated": true, "commits": 1, "skipped": ""}` {
+		t.Fatal(r)
+	}
+}
+
+func TestAFetchThatWasStoppedIsTriedAgain(t *testing.T) {
+	home, c := setup(t)
+	elsewhere(t, home, "2\n")
+	mark := filepath.Join(c, ".git", "tinyguy-fetched")
+	cleanuptest.Write(t, mark, "fetching")
+	if r, err := copygit.UFetch(home, map[string]string{"app": ""}, 600); err != nil || len(r) != 0 || status(t, home, "app").Behind != 0 {
+		t.Fatal("fetched while another fetch runs", r, err)
+	}
+	was := time.Now().Add(-2 * time.Minute)
+	os.Chtimes(mark, was, was)
+	copygit.UFetch(home, map[string]string{"app": ""}, 600)
+	if s := status(t, home, "app"); s.Behind != 1 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestSendLeavesOutARepositoryInsideTheCopy(t *testing.T) {
+	home, c := setup(t)
+	inside := filepath.Join(c, "tools", "x")
+	cleanuptest.Write(t, filepath.Join(inside, "f"), "1\n")
+	cleanuptest.Git(t, inside, "init", "-q")
+	cleanuptest.Git(t, inside, "add", "f")
+	cleanuptest.Git(t, inside, "commit", "-qm", "f")
+	if r, err := copygit.USend(home, "app", "", "Mine"); err != nil || !strings.Contains(str(r), "a repository of its own inside this copy (tools/x)") {
+		t.Fatal(str(r), err)
+	}
+	cleanuptest.Write(t, filepath.Join(c, "a"), "2\n")
+	if r, err := copygit.USend(home, "app", "", "Mine"); err != nil || str(r) != `{"branch": "main", "committed": 1}` {
+		t.Fatal(str(r), err)
+	}
+	if got := cleanuptest.Git(t, c, "ls-files"); strings.Contains(got, "tools") {
+		t.Fatal(got)
+	}
+}

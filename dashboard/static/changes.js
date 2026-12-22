@@ -106,7 +106,7 @@
 
   const refPick = el("select", { "aria-label": "Branch", onchange: () => {
     const r = refAt(refPick.value);
-    if (r && r.kind === "stash") { refPick.value = ""; S.ref = ""; loadLog().then(() => select(r.hash)); return; }
+    if (r && r.kind === "stash") { refPick.value = ""; S.ref = ""; loadLog().then(() => { select(r.hash); root.classList.add("show-detail"); }); return; }
     S.ref = refPick.value;
     loadLog();
   } });
@@ -235,7 +235,8 @@
   // panel is one file: where is "unstaged", "staged" or a commit's hash.
   function panel(where, file, open) {
     const kind = where === "unstaged" || where === "staged" ? where : "commit";
-    const p = { where, kind, path: file.path, file, open, near: false, diff: null, digest: "", context: 3, all: false, picked: new Set(), turn: 0, last: -1 };
+    const p = { where, kind, path: file.path, file, open, near: false, diff: null, digest: "", context: 3, all: false, picked: new Set(), turn: 0, last: -1,
+      repo: file.path.endsWith("/") };       // a repository of its own inside the copy
     const body = el("div", { class: "ch-diff" }), acts = el("span", { class: "ch-acts" });
     const label = el("span", { class: "ch-path" }), state = el("span", { class: "ch-status" });
     const toggle = el("button", { type: "button", class: "ch-toggle ch-stop", onclick: () => p.toggle() }, label, state);
@@ -245,7 +246,7 @@
 
     p.set = (f) => {
       p.file = f;
-      const cut = f.path.lastIndexOf("/") + 1, s = f.conflict ? "U" : f.status || (kind === "staged" ? f.x : f.y);
+      const cut = f.path.lastIndexOf("/", f.path.length - 2) + 1, s = f.conflict ? "U" : f.status || (kind === "staged" ? f.x : f.y);
       p.whole = ["A", "D", "?"].includes(s);     // the diff has every line of the file
       label.replaceChildren(el("span", { class: "muted", text: (f.old ? `${f.old} → ` : "") + f.path.slice(0, cut) }), el("b", { text: f.path.slice(cut) }));
       state.textContent = STATUS[s] || "";
@@ -258,7 +259,7 @@
     // The buttons are for the chosen lines when there are any, else for the whole file.
     p.drawActs = () => {
       const n = p.picked.size;
-      if (kind === "commit") { acts.replaceChildren(); return; }
+      if (kind === "commit" || p.repo) { acts.replaceChildren(); return; }
       const what = n ? ` ${plural(n, "line")}` : "";
       const list = kind === "staged" ? [button(`Unstage${what}`, () => p.act("unstage"))]
         : [button(`Discard${what}`, () => p.act("discard"), { class: "danger" }), button(`Stage${what}`, () => p.act("stage"))];
@@ -307,7 +308,8 @@
     p.draw = () => {
       if (!p.diff) return;
       const d = p.diff, note = (text) => el("p", { class: "muted ch-note", text }), kids = d.notes.map((t) => note(t));
-      if (d.binary) kids.push(note("This file isn't text, so its changes can't be shown."));
+      if (p.repo) kids.push(note("This folder is a repository of its own: its files aren't part of this copy's commits."));
+      else if (d.binary) kids.push(note("This file isn't text, so its changes can't be shown."));
       else if (!d.hunks.length && !d.notes.length) kids.push(note(space ? "Only spaces differ." : "This file is empty."));
       const two = columns === 2 && !d.combined && !narrow();
       d.hunks.forEach((h, i) => kids.push(drawHunk(p, h, i, two)));
@@ -328,7 +330,7 @@
       const lines = places || (p.picked.size ? [...p.picked] : null);
       const seen = p.shown;                  // the diff the places are in: it may be read again while the person is asked
       if (what === "discard" && !(await sure(lines ? `Discard ${lines === places ? "this block" : plural(lines.length, "line")} in ${p.path}?` : `Discard the changes in ${p.path}?`,
-        p.file.y === "?" && !lines ? "The file isn't in any commit: it is deleted. This can't be undone." : "This can't be undone."))) return;
+        (p.file.y === "?" || p.file.y === "A") && !lines ? "The file isn't in any commit: it is deleted. This can't be undone." : "This can't be undone."))) return;
       await change(what, lines ? { kind, path: p.path, ...seen, ranges: ranges(lines) } : { paths: [p.path] }, p.path);
     };
     p.show(open);
@@ -338,7 +340,7 @@
 
   function drawHunk(p, h, i, two) {
     const places = h.lines.filter((l) => l.kind !== " ").map((l) => l.at);
-    const can = p.kind !== "commit" && !space && !p.diff.combined;
+    const can = p.kind !== "commit" && !space && !p.diff.combined && !p.diff.split;
     const head = el("div", { class: "ch-hunk-head ch-stop", tabindex: "-1" },
       el("span", { class: "ch-hunk-name", text: h.head || (h.lines[0] && !p.diff.combined ? `Line ${h.lines[0].no || h.lines[0].old}` : "") }),
       i === 0 && p.context < 1000000 && !p.diff.combined && !p.whole ? button(p.context < 25 ? "More lines" : "Whole file", () => p.wider(), { title: "Show more of the file around the changes (E)" }) : null,
@@ -397,12 +399,14 @@
   const panels = new Map();
   const message = el("textarea", { rows: "3", placeholder: "What changed, for the commit", "aria-label": "Commit message", oninput: () => drawCommit() });
   let last = "";                          // the last commit's message, put in the box to add to it
+  let adding = "";                        // the last commit when the box was ticked
   const amend = el("input", { type: "checkbox", onchange: async () => {
     if (!amend.checked && last && message.value === last) message.value = "";
+    const to = adding = S.state.head;
     drawCommit();
     if (!amend.checked || message.value.trim()) return;
-    const r = await read("commit", { ref: S.state.head });     // the message it has
-    if (r.ok && amend.checked && !message.value.trim()) { message.value = last = r.message; drawCommit(); }
+    const r = await read("commit", { ref: to });     // the message it has
+    if (r.ok && amend.checked && adding === to && !message.value.trim()) { message.value = last = r.message; drawCommit(); }
   } });
   const commitBtn = button("Commit", commit, { class: "primary", title: "Ctrl+Enter or ⌘Enter in the message" });
   const amendRow = el("label", { class: "ch-amend" }, amend, "Add to the last commit");
@@ -426,7 +430,9 @@
   function drawCommit() {
     const s = S.state, n = s ? s.files.filter((f) => f.x).length : 0;
     amendRow.hidden = !s || !s.head || !s.ahead;
-    if (amendRow.hidden && amend.checked) {
+    const newer = !amendRow.hidden && s.head !== adding;
+    if (amend.checked && (amendRow.hidden || newer)) {
+      if (newer) tell("There is a newer commit: look at it before adding to it.", "warn");
       amend.checked = false;
       if (last && message.value === last) message.value = "";
     }
@@ -508,7 +514,7 @@
   async function commit() {
     if (commitBtn.disabled) return;
     const text = message.value;
-    const r = await busily(commitBtn, "Committing…", () => api("/api/changes/do", { name, do: "commit", ask: { message: text, amend: amend.checked } }));
+    const r = await busily(commitBtn, "Committing…", () => api("/api/changes/do", { name, do: "commit", ask: { message: text, amend: amend.checked, head: amend.checked ? adding : "" } }));
     if (!r) return;
     if (!r.ok) { tell(r.error, "bad"); drawCommit(); return; }
     if (message.value === text) message.value = "";      // (not what was written meanwhile)
@@ -586,7 +592,7 @@
     if (!p || p.kind === "commit") return;
     if (what === "stage" && p.kind === "staged") what = "unstage";
     if (what === "discard" && p.kind === "staged") return;
-    const block = !p.picked.size && stop.places && !(p.diff && p.diff.combined);
+    const block = !p.picked.size && stop.places && !(p.diff && (p.diff.combined || p.diff.split));
     if (block && space) { tell("Blocks can't be staged or discarded while space changes are hidden.", "warn"); return; }
     if (block && !p.diff) return;            // it is being read again
     p.act(what, block ? stop.places : undefined);
