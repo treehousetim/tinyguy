@@ -79,6 +79,10 @@ func (a *copiesAPI) fake(p map[string]any) map[string]any {
 		return map[string]any{"ok": true, "repo": p["repo"], "default": "main", "branches": []any{map[string]any{"name": "main"}}}
 	case "git_branch", "git_checkout":
 		return map[string]any{"ok": true, "branch": p["branch"]}
+	case "git_update":
+		return j(`{"ok": true, "updated": false, "commits": 0, "skipped": "it has 1 changed file"}`)
+	case "git_send":
+		return j(`{"ok": true, "branch": "main", "committed": 2}`)
 	case "git_pull":
 		return j(`{"ok": true, "branch": "main", "changed": true, "output": "Fast-forward"}`)
 	}
@@ -423,5 +427,20 @@ func TestSetNote(t *testing.T) {
 	}
 	if st, out := a.call(t, "POST", "/copies/app/note", map[string]any{}, "", ""); st != 400 {
 		t.Fatal(st, out)
+	}
+}
+
+func TestUpdateAndSend(t *testing.T) {
+	a := newCopiesAPI(t)
+	st, b := a.call(t, "POST", "/copies/app/update", map[string]any{}, "", "")
+	if st != 200 || b["updated"] != false || b["skipped"] != "it has 1 changed file" {
+		t.Fatal(st, b)
+	}
+	st, b = a.call(t, "POST", "/copies/app/send", map[string]any{"message": "Two files"}, "", "")
+	if st != 200 || b["branch"] != "main" || n(b["committed"]) != 2 {
+		t.Fatal(st, b)
+	}
+	if st, _ = a.call(t, "POST", "/copies/app/send", map[string]any{"message": "x"}, a.admin, "a@x.com"); st != 403 {
+		t.Fatal(st)
 	}
 }

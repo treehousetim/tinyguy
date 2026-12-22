@@ -5,7 +5,9 @@ import "github.com/treehousetim/tinyguy/internal/pystr"
 // OwnPosts are changes only the person makes, never an admin viewing the dashboard as them
 // (View as): what the refusal says they can't do.
 var OwnPosts = map[string]string{"/api/ssh/keys/add": "add or remove their SSH keys", "/api/ssh/keys/remove": "add or remove their SSH keys",
-	"/api/tokens/create": "make or revoke their API tokens", "/api/tokens/revoke": "make or revoke their API tokens"}
+	"/api/tokens/create": "make or revoke their API tokens", "/api/tokens/revoke": "make or revoke their API tokens",
+	"/api/projects/send": "send this copy's work to GitHub", "/api/projects/push": "send this copy's work to GitHub",
+	"/api/changes/read": "see what this copy holds", "/api/changes/do": "change what this copy holds"}
 
 // b.get(k, def): the body's value as sent.
 func bget(b map[string]any, k string, def any) any {
@@ -126,6 +128,19 @@ func posts() map[string]postMake {
 		"/api/projects/keep":        mine("copy_keep", "name"),
 		"/api/projects/rename-copy": mine("copy_rename", "name", "to"),
 		"/api/projects/note":        mine("copy_note", "name", "note"),
+		"/api/projects/update":      mine("git_update", "name"),
+		"/api/projects/send":        mine("git_send", "name", "message"),
+		"/api/projects/push":        mine("git_push", "name"),
+		"/api/projects/fetch": func(c *Ctx, b map[string]any) map[string]any {
+			return map[string]any{"op": "git_fetch", "login": c.Login(), "name": bs(b, "name"), "now": bbool(b, "now")}
+		},
+		// The Changes page.
+		"/api/changes/read": func(c *Ctx, b map[string]any) map[string]any {
+			return map[string]any{"op": "changes_read", "login": c.Login(), "name": bs(b, "name"), "what": bs(b, "what"), "ask": bnil(b, "ask")}
+		},
+		"/api/changes/do": func(c *Ctx, b map[string]any) map[string]any {
+			return map[string]any{"op": "changes_do", "login": c.Login(), "name": bs(b, "name"), "do": bs(b, "do"), "ask": bnil(b, "ask")}
+		},
 		"/api/admin/cleanup/settings": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "cleanup_settings", "on", bnil(b, "on"), "grace_days", bnil(b, "grace_days"))
 		},

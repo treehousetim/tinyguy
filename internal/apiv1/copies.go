@@ -72,6 +72,9 @@ func entry(name string, item, live, git map[string]any, group string) *pyjson.Or
 	if group != "" {
 		out.Set("group", group)
 	}
+	if v, ok := live["behind"]; ok {
+		out.Set("behind", v)
+	}
 	if v := item["note"]; pystr.Truthy(v) {
 		out.Set("note", v)
 	}
@@ -357,6 +360,23 @@ func pull(c *Ctx, params map[string]string, body map[string]any) (int, any, erro
 		"output", getOr(r, "output", "")), nil
 }
 
+func update(c *Ctx, params map[string]string, body map[string]any) (int, any, error) {
+	r, err := c.Helper(map[string]any{"op": "git_update", "name": params["name"]})
+	if err != nil {
+		return 0, nil, err
+	}
+	return 200, pyjson.NewOrdered("updated", pystr.Truthy(r["updated"]), "commits", getOr(r, "commits", 0),
+		"skipped", getOr(r, "skipped", "")), nil
+}
+
+func send(c *Ctx, params map[string]string, body map[string]any) (int, any, error) {
+	r, err := c.Helper(map[string]any{"op": "git_send", "name": params["name"], "message": str(body["message"])})
+	if err != nil {
+		return 0, nil, err
+	}
+	return 200, pyjson.NewOrdered("branch", getOr(r, "branch", ""), "committed", getOr(r, "committed", 0)), nil
+}
+
 func setNote(c *Ctx, params map[string]string, body map[string]any) (int, any, error) {
 	r, err := c.Helper(map[string]any{"op": "copy_note", "name": params["name"], "note": str(body["note"])})
 	if err != nil {
@@ -397,6 +417,12 @@ func registerCopies() {
 		Body:    []Field{{"branch", "string", true, "the branch"}}, Fn: checkout})
 	MustAdd(Route{Method: "POST", Path: "/copies/{name}/pull", Scope: "control", MCP: "pull",
 		Summary: "git pull --ff-only in a copy, with your GitHub access", Fn: pull})
+	MustAdd(Route{Method: "POST", Path: "/copies/{name}/update", Scope: "control", MCP: "update_copy",
+		Summary: "Fetch a copy's branch from GitHub and bring the copy up to it by fast-forward. Left alone, saying why, " +
+			"with changed files, commits of its own or an agent at work in it", Fn: update})
+	MustAdd(Route{Method: "POST", Path: "/copies/{name}/send", Scope: "control", MCP: "send_to_github",
+		Summary: "Commit every changed file in a copy and push its branch to GitHub, with your GitHub access",
+		Body:    []Field{{"message", "string", false, "what changed, for the commit; required when files have changed"}}, Fn: send})
 	MustAdd(Route{Method: "POST", Path: "/copies/{name}/note", Scope: "control", MCP: "set_note",
 		Summary: "Set a copy's note: a short line saying what the copy is for, shown as its title on the dashboard",
 		Body:    []Field{{"note", "string", true, "up to 80 characters; an empty text removes the note"}}, Fn: setNote})

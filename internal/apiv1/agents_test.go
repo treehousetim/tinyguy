@@ -302,7 +302,7 @@ func TestRouteOrder(t *testing.T) {
 		tools = append(tools, r.MCP)
 	}
 	want := []string{"whoami", "get_job", "list_copies", "get_copy", "create_copy", "remove_copy", "get_status",
-		"list_branches", "create_branch", "checkout", "pull", "set_note", "get_site", "set_site", "get_logs", "migrate",
+		"list_branches", "create_branch", "checkout", "pull", "update_copy", "send_to_github", "set_note", "get_site", "set_site", "get_logs", "migrate",
 		"reset_data", "get_checks", "run_checks", "get_errors", "get_remote_control", "list_remote_control",
 		"set_remote_control", "list_agents", "start_stop_agent", "prompt_agent", "read_agent_screen",
 		"import_chat_history", "resume_chat", "identify"}

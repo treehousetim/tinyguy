@@ -253,7 +253,10 @@ func opProjectRemove(h *helper.Helper, req helper.Request) (any, error) {
 
 // CopyScript prints, as the person, a line per copy or group: what is in their
 // ~/projects (a clone: its branch, changed files and last commit; a group's folder), its
-// Remote Control and its site's unit.
+// Remote Control and its site's unit. A clone's line ends with how it compares with GitHub
+// as last fetched: commits GitHub's branch has and it doesn't ("" when its branch has none
+// there), commits on no branch of GitHub's, its last commit's time and the repository's
+// main branch.
 const CopyScript = `
 for n in "$@"; do
   d="$HOME/projects/$n"
@@ -273,7 +276,11 @@ for n in "$@"; do
     elif tmux has-session -t "=$s" 2>/dev/null; then r=active
     else r=inactive; fi
     v=$(systemctl --user is-active "tinyguy-serve@$n.service" 2>/dev/null); v=${v:-inactive}
-    printf '%s\t1\t%s\t%s\t%s\t%s\t%s\n' "$n" "$b" "$c" "$l" "$r" "$v"
+    g=$(git -C "$d" rev-list --count 'HEAD..@{upstream}' 2>/dev/null)
+    a=$(git -C "$d" rev-list --count HEAD --not --remotes 2>/dev/null)
+    t=$(git -C "$d" log -1 --format=%ct 2>/dev/null)
+    m=$(git -C "$d" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
+    printf '%s\t1\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$b" "$c" "$l" "$r" "$v" "$g" "$a" "$t" "${m#origin/}"
   else
     printf '%s\t0\t\t\t\t\n' "$n"
   fi
@@ -384,8 +391,19 @@ func opCopies(h *helper.Helper, req helper.Request) (any, error) {
 				if len(x) > 6 {
 					serve = x[6]
 				}
-				out.Set(x[0], pyjson.NewOrdered("exists", true, "ref", x[2], "changed", changed, "commit", x[4],
-					"rc", rc, "serve", serve))
+				e := pyjson.NewOrdered("exists", true, "ref", x[2], "changed", changed, "commit", x[4],
+					"rc", rc, "serve", serve)
+				for i, k := range []string{"behind", "ahead", "commit_at"} { // left out when git has no answer
+					if len(x) > 7+i {
+						if n, err := pyInt(x[7+i]); err == nil {
+							e.Set(k, n)
+						}
+					}
+				}
+				if len(x) > 10 && x[10] != "" {
+					e.Set("main_branch", x[10])
+				}
+				out.Set(x[0], e)
 			}
 		}
 		db, err := ServeDB(h)

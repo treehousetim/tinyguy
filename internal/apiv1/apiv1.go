@@ -13,8 +13,8 @@
 // another admin, a revoked person or someone without an account is refused. The helper
 // records each such call in its audit log and in the person's "acted as you" list; the
 // answer carries "acting_as". The person's own things stay theirs: their SSH keys, their
-// API tokens, the removal drill-down (copy_check, copy_files, copy_diff) and setting
-// secret values (PersonOnlyOps).
+// API tokens, the removal drill-down (copy_check, copy_files, copy_diff), sending a
+// copy's work to GitHub and setting secret values (PersonOnlyOps).
 //
 // A file adds its endpoints with MustAdd (in this package's init, in the Python's import
 // order: the framework's, copies, sites, agents):
@@ -84,7 +84,8 @@ var Status = map[string]int{"bad_request": 400, "unauthorized": 401, "forbidden"
 // PersonOnlyOps are the person's own, never done while an admin acts as them (the
 // browser's View as refuses the same ones).
 var PersonOnlyOps = map[string]bool{"ssh_keys": true, "ssh_key_add": true, "ssh_key_remove": true,
-	"copy_check": true, "copy_files": true, "copy_diff": true, "secrets_set": true, "secrets_remove": true,
+	"copy_check": true, "copy_files": true, "copy_diff": true, "git_send": true, "git_push": true,
+	"changes_read": true, "changes_do": true, "secrets_set": true, "secrets_remove": true,
 	"secrets_share": true, "api_tokens": true, "api_token_create": true, "api_token_revoke": true,
 	"github_add": true, "github_remove": true, "github_share": true}
 

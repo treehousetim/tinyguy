@@ -1785,6 +1785,83 @@
         "x-mcp-tool": "resume_chat"
       }
     },
+    "/api/v1/copies/{name}/send": {
+      "post": {
+        "operationId": "send_to_github",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActAs"
+          },
+          {
+            "description": "The copy's name, or a group's name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "message": {
+                    "description": "what changed, for the commit; required when files have changed",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result, as JSON."
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "control"
+            ]
+          }
+        ],
+        "summary": "Commit every changed file in a copy and push its branch to GitHub, with your GitHub access",
+        "x-mcp-tool": "send_to_github"
+      }
+    },
     "/api/v1/copies/{name}/site": {
       "get": {
         "operationId": "get_site",
@@ -1983,6 +2060,67 @@
         ],
         "summary": "A copy's changed files with their status, unpushed commits per branch and stash count",
         "x-mcp-tool": "get_status"
+      }
+    },
+    "/api/v1/copies/{name}/update": {
+      "post": {
+        "operationId": "update_copy",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActAs"
+          },
+          {
+            "description": "The copy's name, or a group's name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result, as JSON."
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "control"
+            ]
+          }
+        ],
+        "summary": "Fetch a copy's branch from GitHub and bring the copy up to it by fast-forward. Left alone, saying why, with changed files, commits of its own or an agent at work in it",
+        "x-mcp-tool": "update_copy"
       }
     },
     "/api/v1/identify": {
