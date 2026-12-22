@@ -1,0 +1,320 @@
+package copygit
+
+// A copy and GitHub: fetching what is there, bringing the copy up to date, sending its work.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/treehousetim/tinyguy/internal/cleanup"
+	"github.com/treehousetim/tinyguy/internal/person"
+	"github.com/treehousetim/tinyguy/internal/pyjson"
+	"github.com/treehousetim/tinyguy/internal/pystr"
+	"github.com/treehousetim/tinyguy/internal/remotecontrol"
+)
+
+// MessageMax is the longest commit message taken.
+const MessageMax = 10_000
+
+func or(s, other string) string {
+	if s == "" {
+		return other
+	}
+	return s
+}
+
+// plural is "1 commit", "3 commits".
+func plural(n int, one string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %ss", n, one)
+}
+
+// remote runs a git command that talks to GitHub, with access through gh's credential
+// helper (token as GH_TOKEN when one was given): the last lines it printed and its exit
+// status.
+func remote(copy, token string, args ...string) (string, int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), PullTimeout)
+	defer cancel()
+	cmd := cleanup.GitCmd(ctx, copy, nil, append([]string{"-c", "credential.helper=",
+		"-c", "credential.helper=!gh auth git-credential"}, args...)...)
+	if token != "" {
+		cmd.Env = append(cmd.Env, "GH_TOKEN="+token)
+	}
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	if ctx.Err() == context.DeadlineExceeded {
+		return "", 0, gitErr("%s", cleanup.TimedOut(cmd.Args, PullTimeout))
+	}
+	code := 0
+	if err != nil {
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) {
+			return "", 0, gitErr("%s", err)
+		}
+		code = ee.ExitCode()
+	}
+	lines := pystr.SplitLines(pystr.Strip(cleanup.Text(out.Bytes())+cleanup.Text(errb.Bytes())), false)
+	return strings.Join(lines[max(0, len(lines)-8):], "\n"), code, nil
+}
+
+// fetchedFile is the mark of the copy's last fetch by Tiny Guy, in its git folder.
+const fetchedFile = "tinyguy-fetched"
+
+// Fetch gets origin's branches into the copy's refs/remotes. FETCH_HEAD is left alone: an
+// agent in the copy may be about to use its own. maxAge: not when one was tried within it.
+func Fetch(copy, token string, maxAge time.Duration) error {
+	b, err := git(copy, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return err
+	}
+	mark := filepath.Join(pystr.Strip(cleanup.Text(b)), fetchedFile)
+	if st, err := os.Stat(mark); err == nil && maxAge > 0 && time.Since(st.ModTime()) < maxAge {
+		return nil
+	}
+	if err := os.WriteFile(mark, nil, 0o644); err != nil {
+		return gitErr("%s", err)
+	}
+	tail, code, err := remote(copy, token, "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--quiet", "--no-write-fetch-head", "origin")
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return gitErr("git fetch: %s", pystr.Tail(or(tail, "failed"), 300))
+	}
+	return nil
+}
+
+// FetchAtOnce is how many copies are fetched at the same time.
+const FetchAtOnce = 4
+
+// UFetch fetches each copy in tokens ({name: its GitHub token or ""}) not fetched in the
+// last maxAge seconds: {name: what went wrong} for those that couldn't be.
+func UFetch(home string, tokens map[string]string, maxAge int) (map[string]string, error) {
+	out := map[string]string{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, FetchAtOnce)
+	for name, token := range tokens {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			copy, err := open(home, name)
+			if err == nil {
+				err = Fetch(copy, token, time.Duration(maxAge)*time.Second)
+			}
+			if err != nil {
+				mu.Lock()
+				out[name] = err.Error()
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return out, nil
+}
+
+func skipped(why string) (any, error) {
+	return pyjson.NewOrdered("updated", false, "commits", 0, "skipped", why), nil
+}
+
+// UUpdate brings the copy's branch up to GitHub's when that only adds commits to it:
+// {updated, commits, skipped (why it was left alone, "" when it wasn't)}. Left alone: a
+// copy with changed files, with commits of its own, or with an agent at work in session
+// (the copy's or its group's name). agents: the other agents' ids and names.
+func UUpdate(home, name, token, session string, agents map[string]string) (any, error) {
+	copy, err := open(home, name)
+	if err != nil {
+		return errorAnswer(err)
+	}
+	st, err := StatusOf(copy)
+	if err != nil {
+		return errorAnswer(err)
+	}
+	switch {
+	case st.Detached:
+		return skipped("it isn't on a branch")
+	case st.Upstream == "":
+		return skipped("its branch " + st.Branch + " isn't on GitHub")
+	case st.Changed > 0:
+		return skipped("it has " + plural(st.Changed, "changed file"))
+	}
+	ids := make([]string, 0, len(agents))
+	for id := range agents {
+		ids = append(ids, id)
+	}
+	if at := remotecontrol.Working(home, session, ids); len(at) > 0 {
+		who := agents[at[0]]
+		if at[0] == remotecontrol.Agent {
+			who = "Claude"
+		}
+		return skipped(who + " is working in it")
+	}
+	if err := Fetch(copy, token, 0); err != nil {
+		return errorAnswer(err)
+	}
+	if st, err = StatusOf(copy); err != nil {
+		return errorAnswer(err)
+	}
+	if st.Behind > 0 && st.Ahead > 0 {
+		return skipped("it has " + plural(st.Ahead, "commit") + " that GitHub doesn't have")
+	}
+	if st.Behind > 0 {
+		if _, err := cleanup.Git(copy, nil, PullTimeout, "merge", "--ff-only", "--quiet", "@{upstream}"); err != nil {
+			return errorAnswer(err)
+		}
+	}
+	return pyjson.NewOrdered("updated", st.Behind > 0, "commits", st.Behind, "skipped", ""), nil
+}
+
+// Push sends the copy's branch to the branch of the same name on its remote, which becomes
+// its upstream.
+func Push(copy, token string) (string, error) {
+	br, err := current(copy)
+	if err != nil {
+		return "", err
+	}
+	if br == "" {
+		return "", gitErr("this copy isn't on a branch: switch to one first")
+	}
+	if !cleanup.HasCommit(copy, "HEAD") {
+		return "", gitErr("this copy has no commits")
+	}
+	b, err := cleanup.Git(copy, []int{0, 1}, 0, "config", "--get", "branch."+br+".remote")
+	if err != nil {
+		return "", err
+	}
+	to := pystr.Strip(cleanup.Text(b))
+	if to == "" || to == "." || strings.HasPrefix(to, "-") {
+		to = "origin"
+	}
+	tail, code, err := remote(copy, token, "push", "--set-upstream", to, "refs/heads/"+br+":refs/heads/"+br)
+	if err != nil {
+		return "", err
+	}
+	if code != 0 {
+		if strings.Contains(tail, "fetch first") || strings.Contains(tail, "non-fast-forward") {
+			return "", gitErr("GitHub has commits on %s that this copy doesn't have. Ask an agent in this copy to pull and merge them, then send again", br)
+		}
+		return "", gitErr("git push: %s", pystr.Tail(or(tail, "failed"), 600))
+	}
+	return br, nil
+}
+
+// UPush is Push: {branch}.
+func UPush(home, name, token string) (any, error) {
+	copy, err := open(home, name)
+	if err != nil {
+		return errorAnswer(err)
+	}
+	br, err := Push(copy, token)
+	if err != nil {
+		return errorAnswer(err)
+	}
+	return pyjson.NewOrdered("branch", br), nil
+}
+
+// CommitMessage is message trimmed, when it is one a commit can have.
+func CommitMessage(message string) (string, error) {
+	m := pystr.Strip(strings.ReplaceAll(message, "\r\n", "\n"))
+	if m == "" {
+		return "", gitErr("write a short message saying what changed")
+	}
+	if len(m) > MessageMax || strings.ContainsRune(m, 0) {
+		return "", gitErr("a commit message is text of up to %d characters", MessageMax)
+	}
+	return m, nil
+}
+
+// USend commits every changed file with message (none changed: no commit) and pushes the
+// branch: {branch, committed}. The files stay committed when the push fails.
+func USend(home, name, token, message string) (any, error) {
+	copy, err := open(home, name)
+	if err != nil {
+		return errorAnswer(err)
+	}
+	br, err := current(copy)
+	if err != nil {
+		return errorAnswer(err)
+	}
+	if br == "" {
+		return fail("this copy isn't on a branch: switch to one first")
+	}
+	st, err := cleanup.Status(copy)
+	if err != nil {
+		return errorAnswer(err)
+	}
+	if len(st) > 0 {
+		m, err := CommitMessage(message)
+		if err != nil {
+			return errorAnswer(err)
+		}
+		b, err := git(copy, "ls-files", "--unmerged", "-z")
+		if err != nil {
+			return errorAnswer(err)
+		}
+		if len(b) > 0 {
+			return fail("this copy is in the middle of a merge with conflicts: ask an agent in it to finish the merge")
+		}
+		if _, err := git(copy, "add", "--all"); err != nil {
+			return errorAnswer(err)
+		}
+		if _, err := cleanup.Git(copy, nil, PullTimeout, "commit", "--quiet", "--cleanup=whitespace", "-m", m); err != nil {
+			return errorAnswer(err)
+		}
+	}
+	if br, err = Push(copy, token); err != nil {
+		if len(st) > 0 && cleanup.IsGitError(err) {
+			return fail(plural(len(st), "file") + " committed in this copy, but not sent. " + err.Error())
+		}
+		return errorAnswer(err)
+	}
+	return pyjson.NewOrdered("branch", br, "committed", len(st)), nil
+}
+
+func init() {
+	person.Register("copygit.u_fetch", func(a []json.RawMessage) (any, error) {
+		var home string
+		var tokens map[string]string
+		var maxAge int
+		if err := person.Args(a, &home, &tokens, &maxAge); err != nil {
+			return nil, err
+		}
+		return UFetch(home, tokens, maxAge)
+	})
+	person.Register("copygit.u_update", func(a []json.RawMessage) (any, error) {
+		var home, name, token, session string
+		var agents map[string]string
+		if err := person.Args(a, &home, &name, &token, &session, &agents); err != nil {
+			return nil, err
+		}
+		return UUpdate(home, name, token, session, agents)
+	})
+	person.Register("copygit.u_push", func(a []json.RawMessage) (any, error) {
+		var home, name, token string
+		if err := person.Args(a, &home, &name, &token); err != nil {
+			return nil, err
+		}
+		return UPush(home, name, token)
+	})
+	person.Register("copygit.u_send", func(a []json.RawMessage) (any, error) {
+		var home, name, token, message string
+		if err := person.Args(a, &home, &name, &token, &message); err != nil {
+			return nil, err
+		}
+		return USend(home, name, token, message)
+	})
+}

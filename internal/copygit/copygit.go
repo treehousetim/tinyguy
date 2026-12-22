@@ -9,12 +9,8 @@ package copygit
 // and git is always given the name after `--` or as a ref it was verified to be.
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strings"
 	"time"
@@ -288,7 +284,7 @@ func UCheckout(home, name string, branch any) (any, error) {
 	return branchAnswer(copy)
 }
 
-// PullTimeout is how long git pull may take.
+// PullTimeout is how long a git command that talks to GitHub may take.
 var PullTimeout = 600 * time.Second
 
 // UPull is git pull --ff-only, with GitHub access through gh's credential helper (with
@@ -313,38 +309,12 @@ func UPull(home, name, token string) (any, error) {
 	if err != nil {
 		return errorAnswer(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), PullTimeout)
-	defer cancel()
-	cmd := cleanup.GitCmd(ctx, copy, nil, "-c", "credential.helper=",
-		"-c", "credential.helper=!gh auth git-credential", "pull", "--ff-only", "--no-rebase")
-	if token != "" {
-		cmd.Env = append(cmd.Env, "GH_TOKEN="+token)
+	tail, code, err := remote(copy, token, "pull", "--ff-only", "--no-rebase")
+	if err != nil {
+		return errorAnswer(err)
 	}
-	var out, errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	runErr := cmd.Run()
-	if ctx.Err() == context.DeadlineExceeded {
-		return fail(cleanup.TimedOut(cmd.Args, PullTimeout))
-	}
-	code := 0
-	if runErr != nil {
-		var ee *exec.ExitError
-		if !errors.As(runErr, &ee) {
-			return fail(runErr.Error())
-		}
-		code = ee.ExitCode()
-	}
-	lines := pystr.SplitLines(pystr.Strip(cleanup.Text(out.Bytes())+cleanup.Text(errb.Bytes())), false)
-	if len(lines) == 0 {
-		lines = []string{""}
-	}
-	tail := strings.Join(lines[max(0, len(lines)-8):], "\n")
 	if code != 0 {
-		t := tail
-		if t == "" {
-			t = "failed"
-		}
-		return fail("git pull: " + pystr.Tail(t, 300))
+		return fail("git pull: " + pystr.Tail(or(tail, "failed"), 300))
 	}
 	after, err := head()
 	if err != nil {
