@@ -166,6 +166,7 @@ func TestCopiesCreateRunsAJob(t *testing.T) {
 	if st != 202 || out["name"] != "app-2" || out["job"] == nil {
 		t.Fatal(st, out)
 	}
+	waitJob(t, "/api/v1/jobs/"+out["job"].(string), a.tok) // its calls stay in this test
 	var add map[string]any
 	for _, c := range a.tb.Calls() {
 		if c["op"] == "project_add" {
