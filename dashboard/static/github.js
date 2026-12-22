@@ -29,7 +29,7 @@ function ghHowto(s) {
         el("li", {}, b("Workflows"), ": Read and write (without it GitHub refuses any push that changes ",
           el("code", { text: ".github/workflows/" }), ")"),
         perm("Commit statuses", "Read-only (CI results on commits and pull requests)"))),
-    el("li", {}, b("To create repositories from here"), " (Add repository → New repository): make the token for your own account, with ",
+    el("li", {}, b("To create repositories from here"), " (Add project → New repository): make the token for your own account, with ",
       b("Resource owner"), " your own account, ", b("Repository access"), " All repositories, and one more permission, ",
       b("Administration"), ": Read and write. GitHub refuses to create a repository with a token made for selected repositories."),
     el("li", {}, b("Generate token"), ", copy it, paste it here. If it says \"pending\", an organization owner has to approve it first."));

@@ -300,7 +300,7 @@ func (r *Routes) getRoutes() {
 		return map[string]any{"op": "agents_session", "login": c.Login(), "name": q1(c, "name")}
 	})
 	r.mine("/api/projects/repos", "repos")
-	r.mine("/api/catalog", "catalog")                                    // the catalog, for Add repository (anyone signed in)
+	r.mine("/api/catalog", "catalog")                                    // the catalog, for Add project (anyone signed in)
 	r.adminOp("/api/admin/catalog", "catalog_admin")                     // Settings → Catalog: every entry, removed ones too
 	r.helperGet("/api/admin/catalog/give", func(c *Ctx) map[string]any { // Give…'s dialog: the people, and what of it each has
 		return with(c.Actor(), "op", "give_people", "repo", q1(c, "repo"), "group", q1(c, "group"))

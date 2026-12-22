@@ -158,6 +158,8 @@ All under `/api/v1`. The scope each needs is in brackets.
 | `POST /copies/{name}/branches` [control] | `{"branch", "from"?}`: make a branch and switch to it |
 | `POST /copies/{name}/checkout` [control] | `{"branch"}`: switch branches |
 | `POST /copies/{name}/pull` [control] | pull the current branch |
+| `POST /copies/{name}/update` [control] | get the branch's commits from GitHub, by fast-forward: `{"updated", "commits", "skipped"}`; `skipped` says why a copy was left alone (changed files, commits of its own, an agent at work in it) |
+| `POST /copies/{name}/send` [control] | `{"message"}`: commit every changed file and push the branch, with your GitHub access; `message` is needed only when files have changed |
 | `POST /copies/{name}/note` [control] | set the copy's note (`note`, up to 80 characters; "" removes it), the title it has on the dashboard |
 | `GET /copies/{name}/site` [read] | the site's state, address, health and ports |
 | `POST /copies/{name}/site` [control] | `{"action": "start"\|"stop"\|"restart"}` |
@@ -425,6 +427,8 @@ Restart Claude Desktop after changing it.
 | `create_branch` | `POST /copies/{name}/branches` | control |
 | `checkout` | `POST /copies/{name}/checkout` | control |
 | `pull` | `POST /copies/{name}/pull` | control |
+| `update_copy` | `POST /copies/{name}/update` | control |
+| `send_to_github` | `POST /copies/{name}/send` | control |
 | `set_note` | `POST /copies/{name}/note` | control |
 | `get_site` | `GET /copies/{name}/site` | read |
 | `set_site` | `POST /copies/{name}/site` | control |

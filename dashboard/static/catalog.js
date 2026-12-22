@@ -1,5 +1,5 @@
 // Settings → Catalog, for admins (settings.html loads this file for admins only): the
-// repositories anyone with an account here can add to their own list (Add repository on the
+// repositories anyone with an account here can add to their own list (Add project on the
 // dashboard). Add checks the repository with the admin's own GitHub access; Edit changes its
 // label and the branch copies start on; Remove leaves a tombstone: nobody can add it from the
 // catalog, and the copies people have keep working. Groups: catalog entries worked on
@@ -260,7 +260,7 @@
     busy(btn, false);
     if (!r.ok) { tell(r.error); return; }
     form.reset();
-    tell(`Added ${r.entry.repo}. Anyone here can add it to their list with Add repository.`, true);
+    tell(`Added ${r.entry.repo}. Anyone here can add it to their list with Add project.`, true);
     load();
   });
 

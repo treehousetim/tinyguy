@@ -91,19 +91,22 @@ const scrollBehavior = () => (matchMedia("(prefers-reduced-motion: reduce)").mat
 // ---------------------------------------------------------------- row actions
 // On a narrow screen (style.css: .desk-only, .phone-only) a row's secondary buttons move
 // into a ⋯ menu, which opens as a sheet at the bottom of the screen; a primary action stays
-// a button. items: [{text, title, run(button), primary, disabled, href}].
+// a button. items: [{text, title, run(button), primary, disabled, href, cls}], or "-" for a
+// line between items. always: the menu is there on a wide screen too.
 const ICON_MORE = '<svg class="filled" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
-function moreMenu(label, items) {
-  const wrap = el("div", { class: "menu-wrap more-wrap phone-only" });
+function moreMenu(label, items, always = false) {
+  const wrap = el("div", { class: `menu-wrap more-wrap${always ? "" : " phone-only"}` });
   const btn = el("button", { type: "button", class: "icon-btn more-btn", title: label, "aria-label": label });
   btn.innerHTML = ICON_MORE;
   const menu = el("div", { class: "who-menu more-menu" });
   for (const it of items) {
+    if (it === "-") { menu.append(el("div", { class: "menu-sep", role: "separator" })); continue; }
     const name = el("span", { class: "menu-item-name", text: it.text });
+    const cls = `menu-item${it.cls ? ` ${it.cls}` : ""}`;
     const item = it.href
-      ? el("a", { role: "menuitem", class: "menu-item", href: it.href, target: "_blank", rel: "noopener", title: it.title || "" }, name)
-      : el("button", { type: "button", role: "menuitem", class: "menu-item", title: it.title || "", disabled: !!it.disabled }, name);
-    if (it.title && !it.href) item.append(el("span", { class: "menu-item-desc", text: it.title }));
+      ? el("a", { role: "menuitem", class: cls, href: it.href, target: it.href.startsWith("/") ? null : "_blank", rel: "noopener", title: it.title || "" }, name)
+      : el("button", { type: "button", role: "menuitem", class: cls, title: it.title || "", disabled: !!it.disabled }, name);
+    if (it.title) item.append(el("span", { class: "menu-item-desc", text: it.title }));
     if (it.run) item.addEventListener("click", () => it.run(btn));
     menu.append(item);
   }
@@ -209,7 +212,8 @@ function refocus(f) {
   if (found) found.focus({ preventScroll: true });
 }
 function renderProjects(state, force = false) {
-  const key = JSON.stringify([state.sessions, state.projects, state.error, copies, claudeReady, [...cloning.keys()]]);
+  const key = JSON.stringify([state.sessions, state.projects, state.error, copies, claudeReady, [...cloning.keys()],
+    [...updating], [...rowNotes], fetchErrors]);
   if (!force && key === shownKey) return;
   if (draggingRepo) { pendingRedraw = true; return; }      // after the drop
   if (!force && holdRedraw()) {                              // a moment later, with the newest state
@@ -294,6 +298,7 @@ async function whoami() {
   $("#add-project").hidden = false;
   $("#new-group").hidden = false;
   loadCopies();
+  fetchCopies();
   const bar = $("#account-buttons");
   bar.replaceChildren();
   bar.append(terminalMenu(w));
@@ -326,10 +331,10 @@ async function loadCopies() {
 // The clone runs on the server as its own job; the card follows its progress
 // (git's phases and percentages), also after a reload or from another device.
 function cloneText(st) {
-  if (!st || !st.cloning) return "Cloning…";
+  if (!st || !st.cloning) return "Copying…";
   const phase = { "Receiving objects": "Downloading", "Resolving deltas": "Unpacking", "Updating files": "Writing files",
     "Checking out files": "Writing files", "Counting objects": "Preparing", "Enumerating objects": "Preparing",
-    "Compressing objects": "Preparing" }[st.phase] || st.phase || "Cloning";
+    "Compressing objects": "Preparing" }[st.phase] || st.phase || "Copying";
   return st.pct != null ? `${phase} ${st.pct}%` : `${phase}…`;
 }
 async function getCopies(members) {
@@ -350,27 +355,21 @@ setInterval(() => {
 
 // ---------------------------------------------------------------- repositories
 // One card per repository on your list; each of your copies of it (web, web-2,
-// web-PROJ-116-…) is a row: its branch and changes, its Remote Control, and Claude /
-// terminal / Remove (a copy not cloned yet). The card's header: New copy, and the
-// repository's serve settings (one recipe per repository, shared by all its copies).
-const openRecipes = new Set();   // repositories whose serve settings are open
+// web-PROJ-116-…) is a row: its note, how it compares with GitHub, its site and its agents,
+// and everything else in its ⋯ menu. The card's header: Update all, New copy, and a ⋯ menu
+// with the repository's site settings (one recipe per repository, shared by all its copies).
+const openRecipes = new Set();   // repositories whose site settings are open
 // Your order of the repository cards (drag a card by its title, or Alt+arrow keys on its
 // collapse button) and which are collapsed: kept in this browser.
 const ORDER_KEY = "tinyguy.repoOrder", COLLAPSED_KEY = "tinyguy.repoCollapsed", MAX_KEY = "tinyguy.repoMaximized";
-const MAX_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg>';
-const RESTORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6M14 10l6.5-6.5M10 14l-6.5 6.5"/></svg>';
-// Maximized: the card takes the full width, its copies side by side.
+// Maximized: the card takes the full width, nothing in it cut short.
 function setMaximized(card, repo, on) {
   const set = new Set(store.get(MAX_KEY, []));
   on ? set.add(repo) : set.delete(repo);
   store.set(MAX_KEY, [...set]);
-  card.classList.toggle("maximized", on);
-  const b = $(".maximize", card);
-  b.innerHTML = on ? RESTORE_ICON : MAX_ICON;
-  b.title = on ? "Back to normal width" : "Full width";
-  b.setAttribute("aria-pressed", String(on));
   if (on && card.classList.contains("collapsed")) setCollapsed(card, repo, false);
-  if (on) card.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
+  renderProjects(lastState, true);
+  if (on) cardOf(card.dataset.key)?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
 }
 function repoRank(repos) {
   const saved = store.get(ORDER_KEY, []);
@@ -612,36 +611,31 @@ function renderRepoGroups(state, list) {
         el("span", { class: "repo-owner", "aria-hidden": "true", text: `${owner}/` }),
         el("span", { class: "repo-short", "aria-hidden": "true", text: name }))), count),
       el("div", { class: "card-actions" }));
-    const gh = el("a", { class: "icon-btn button desk-only", href: `https://github.com/${repo}`, target: "_blank", rel: "noopener",
-      title: `Open ${repo} on GitHub`, "aria-label": `Open ${repo} on GitHub` });
-    gh.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
-    const add = el("button", { type: "button", class: "icon-btn new-copy desk-only", title: `New copy of ${repo}: another copy on your list, on a branch you pick; it is cloned when you add it`,
-      "aria-label": `New copy of ${repo}` });
-    // A git branch with a plus: another checkout of this repository.
-    add.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="15" cy="9" r="2"/><path d="M6 7v10M15 11c0 3-4 3.5-8.2 6.4"/><path d="M19.5 15.5v6M16.5 18.5h6"/></svg>';
+    const add = el("button", { type: "button", class: "small desk-only", text: "New copy", title: `Another copy of ${repo}, on a branch you pick` });
     add.addEventListener("click", () => openAddPanel(repo));
-    const serve = el("button", { type: "button", class: "icon-btn desk-only", title: "Serve settings: how this repository runs (worked out from it)", "aria-label": "Serve settings" });
-    serve.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></svg>';
     const big = maximized.has(repo);
-    const max = el("button", { type: "button", class: "icon-btn maximize desk-only", title: big ? "Back to normal width" : "Full width",
-      "aria-label": `Full width: ${repo}`, "aria-pressed": String(big) });
-    max.innerHTML = big ? RESTORE_ICON : MAX_ICON;
-    const toggleServe = () => { openRecipes.has(repo) ? openRecipes.delete(repo) : openRecipes.add(repo); toggleRecipe(card, repo); };
-    // (a phone: these in a ⋯ menu; full width is the only width there)
+    const names = cards.filter(({ m }) => !m.removed_at).map(({ m }) => m.name);
+    const behind = names.filter((n) => ((copies || {})[n] || {}).behind > 0);
+    let all = null;
+    if (names.length > 1 && behind.length) {
+      all = el("button", { type: "button", class: "small", text: "Update all", title: `Bring your copies of ${repo} up to date with GitHub` });
+      if (behind.every((n) => updating.has(n))) { all.disabled = true; all.classList.add("loading"); all.textContent = "Updating…"; }
+      all.addEventListener("click", () => updateCopies(behind));
+    }
     const more = moreMenu(`More for ${repo}`, [
-      { text: "New copy", title: "Another clone, on a branch you pick", run: () => openAddPanel(repo) },
+      { text: "New copy", title: "On a branch you pick", cls: "phone-only", run: () => openAddPanel(repo) },
       { text: "Open on GitHub", href: `https://github.com/${repo}` },
-      { text: "Serve settings", title: "How this repository runs", run: toggleServe },
-    ]);
-    $(".card-actions", head).append(add, gh, serve, max, more);
+      { text: "Site settings", title: "How this project's site runs",
+        run: () => { openRecipes.has(repo) ? openRecipes.delete(repo) : openRecipes.add(repo); toggleRecipe(card, repo); } },
+      { text: big ? "Normal width" : "Full width", cls: "desk-only", run: () => setMaximized(card, repo, !big) },
+    ], true);
+    $(".card-actions", head).append(...(all ? [all] : []), add, more);
     const rows = el("div", { class: "copies" });
     for (const { c, m } of cards) rows.append(renderCopyRow(c, m));
     const card = el("article", { class: `card repo-card${collapsed.has(repo) ? " collapsed" : ""}${big ? " maximized" : ""}`, "data-repo": repo,
       "data-key": key, "data-projects": JSON.stringify(cards.map((x) => x.m.name)) }, head, rows);
-    max.addEventListener("click", () => setMaximized(card, repo, !card.classList.contains("maximized")));
     fold.addEventListener("click", () => setCollapsed(card, repo, !card.classList.contains("collapsed")));
     makeDraggable(card, $(".card-title", head), fold, key);
-    serve.addEventListener("click", toggleServe);
     if (openRecipes.has(repo) && recipePanels.has(repo)) rows.before(recipePanels.get(repo));   // the same panel, not rebuilt
     built.set(key, card);
   }
@@ -663,7 +657,7 @@ function renderRepoGroups(state, list) {
     if (inp) { inp.focus(); inp.select(); }
   }
   if (!groups.size && !state.error && !filtered) {
-    list.append(el("p", { class: "muted empty-list", text: "Nothing on your list. Add repository adds one from the catalog or from your GitHub." }));
+    list.append(el("p", { class: "muted empty-list", text: "Nothing on your list. Add project adds one from the catalog or from your GitHub." }));
   }
   forgetMergedTabs(state);
 }
@@ -675,26 +669,21 @@ function givenBy(m) {
   return origin.startsWith("given:") ? el("span", { class: "muted given-by", text: `Given by ${origin.slice(6)}` }) : null;
 }
 
-// A copy's name, edited in place: Enter renames the copy (its folder, its site's address and
-// its settings follow; its site and Claude restart), Escape or leaving the field keeps the name.
-function editCopyName(m, nameB) {
-  const input = el("input", { class: "copy-name-edit", value: m.name, maxlength: "63", spellcheck: "false", autocapitalize: "off",
-    autocomplete: "off", enterkeyhint: "done", "aria-label": `New name for ${m.name}`,
-    title: "Enter renames it: its folder and its site's address follow, and its site and Claude restart. Escape keeps the name." });
-  const fit = () => { input.size = Math.max(6, input.value.length + 1); };
+// A name or a note edited in place, instead of node: Enter saves it (save(text) is the
+// server's answer), Escape keeps what it was. onBlur: leaving the field saves too.
+function editInPlace(node, { value, max, label, title = "", placeholder = "", empty = false, onBlur = false, save }) {
+  const input = el("input", { class: "copy-name-edit", value, maxlength: String(max), placeholder, autocomplete: "off",
+    enterkeyhint: "done", "aria-label": label, title });
+  const fit = () => { input.size = Math.max(6, (input.value || placeholder).length + 1); };
   let sent = false, gone = false;
   // once: taking the field out makes it lose the focus, which asks for this again
-  const back = () => { if (!gone && input.isConnected) { gone = true; input.replaceWith(nameB); } };
-  input.addEventListener("input", fit);
-  input.addEventListener("click", (e) => e.stopPropagation());
-  input.addEventListener("blur", () => { if (!sent) back(); });
-  input.addEventListener("keydown", async (e) => {
-    if (e.key === "Escape") { back(); return; }
-    if (e.key !== "Enter" || sent) return;
+  const back = () => { if (!gone && input.isConnected) { gone = true; input.replaceWith(node); } };
+  const send = async () => {
+    if (sent || gone) return;
     const to = input.value.trim();
-    if (!to || to === m.name) { back(); return; }
+    if ((!to && !empty) || to === value) { back(); return; }
     sent = true; input.readOnly = true; input.classList.add("saving");
-    const r = await api("/api/projects/rename-copy", { name: m.name, to });
+    const r = await save(to);
     if (!r.ok) {
       sent = false; input.readOnly = false; input.classList.remove("saving");
       showError(r.error); input.focus();
@@ -704,86 +693,205 @@ function editCopyName(m, nameB) {
     input.blur();
     await refresh();
     if (lastState) renderProjects(lastState, true);
-  });
-  nameB.replaceWith(input);
+  };
+  input.addEventListener("input", fit);
+  input.addEventListener("click", (e) => e.stopPropagation());
+  input.addEventListener("blur", () => { if (onBlur) send(); else if (!sent) back(); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Escape") back(); else if (e.key === "Enter") send(); });
+  node.replaceWith(input);
   fit(); input.focus(); input.select();
 }
+// A copy's name: its folder, its site's address and its settings follow; its site and Claude restart.
+function editCopyName(m, nameB) {
+  editInPlace(nameB, { value: m.name, max: 63, label: `New name for ${m.name}`,
+    title: "Enter renames it: its folder and its site's address follow, and its site and Claude restart. Escape keeps the name.",
+    save: (to) => api("/api/projects/rename-copy", { name: m.name, to }) });
+}
+// A copy's note, a short line saying what it is for: the title of its row.
+function editCopyNote(m, titleB) {
+  editInPlace(titleB, { value: m.note || "", max: 80, label: `Note for ${m.name}`, placeholder: "What this copy is for", empty: true, onBlur: true,
+    title: "Enter saves it. Empty, the row shows the copy's name.", save: (note) => api("/api/projects/note", { name: m.name, note }) });
+}
+// node, clicked (or Enter on it), edits in place.
+function editable(node, label, edit) {
+  node.classList.add("copy-name");
+  node.tabIndex = 0;
+  node.setAttribute("role", "button");
+  node.setAttribute("aria-label", label);
+  node.addEventListener("click", (e) => { e.stopPropagation(); edit(); });
+  node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); edit(); } });
+}
+
+// ---------------------------------------------------------------- a copy and GitHub
+const updating = new Set();      // copies being updated
+const rowNotes = new Map();      // copy -> what its last action came to, on its row
+let fetchErrors = {};            // copy -> why GitHub couldn't be asked about it
+const FETCH_MS = 5 * 60 * 1000;  // (the server asks GitHub about a copy at most every 10 minutes)
+let fetching = false;
+async function fetchCopies() {
+  if (fetching) return;
+  fetching = true;
+  const r = await api("/api/projects/fetch", { name: "" });
+  fetching = false;
+  if (r.ok === false) return;
+  fetchErrors = r.errors || {};
+  loadCopies();
+}
+function rowNote(name, text, ms = 0) {
+  if (text) rowNotes.set(name, text); else rowNotes.delete(name);
+  if (ms) setTimeout(() => { if (rowNotes.get(name) === text) rowNote(name, ""); }, ms);
+  if (lastState) renderProjects(lastState);
+}
+// Update: a copy gets GitHub's commits when nothing of its own is in the way; otherwise its
+// row says why it was left alone.
+async function updateCopies(names) {
+  showError("");
+  const todo = names.filter((n) => !updating.has(n));
+  for (const n of todo) { updating.add(n); rowNotes.delete(n); }
+  if (lastState) renderProjects(lastState);
+  await Promise.all(todo.map(async (n) => {
+    const r = await api("/api/projects/update", { name: n });
+    updating.delete(n);
+    if (!r.ok) rowNotes.set(n, `Not updated: ${r.error}`);
+    else if (r.skipped) rowNotes.set(n, `Not updated: ${r.skipped}`);
+  }));
+  await loadCopies();
+  if (lastState) renderProjects(lastState);
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const notOnGitHub = (copy) => [copy.changed > 0 && plural(copy.changed, "file", "files"), copy.ahead > 0 && plural(copy.ahead, "commit", "commits")]
+  .filter(Boolean).join(" and ");
+const changesPage = (name) => `/changes?name=${encodeURIComponent(name)}`;
+// Send to GitHub: the changed files as one commit with the person's message, then the branch.
+// Without changed files there is nothing to describe, and the commits go at once.
+async function sendCopy(m, copy, b) {
+  showError("");
+  if (!copy.changed) {
+    working(b, true, "Sending…");
+    const r = await api("/api/projects/push", { name: m.name });
+    working(b, false);
+    if (!r.ok) showError(`${m.name}: ${r.error}`);
+    loadCopies();
+    return;
+  }
+  const d = el("dialog", { class: "confirm-dialog send-dialog", "aria-labelledby": "send-title" });
+  const input = el("input", { type: "text", maxlength: "200", required: "", autocomplete: "off", enterkeyhint: "send" });
+  const msg = el("div", { class: "msg bad", hidden: true });
+  const cancel = el("button", { type: "button", text: "Cancel" });
+  const ok = el("button", { type: "submit", class: "primary", text: "Send" });
+  const form = el("form", { method: "dialog" }, el("h2", { id: "send-title", text: "Send to GitHub" }),
+    el("p", {}, `${notOnGitHub(copy)} in ${m.name} will be sent to the branch ${copy.ref}. `, el("a", { href: changesPage(m.name), text: "See the changes" })),
+    el("label", {}, "What did you change?", input), msg, el("div", { class: "row" }, cancel, ok));
+  cancel.addEventListener("click", () => d.close());
+  d.addEventListener("close", () => d.remove());
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const message = input.value.trim();
+    if (!message || ok.disabled) return;
+    busy(ok, true, "Sending…");
+    const r = await api("/api/projects/send", { name: m.name, message });
+    busy(ok, false);
+    loadCopies();
+    if (r.ok) d.close(); else say(msg, r.error, "bad");
+  });
+  d.append(form);
+  document.body.append(d);
+  d.showModal();
+  input.focus();
+}
+// How the copy compares with GitHub: a line per thing to do about it, none when they match.
+// An admin viewing as the person can update it; what is in it is only the person's to read or send.
+function gitHubLines(m, copy) {
+  const lines = [];
+  const line = (text, b) => lines.push(el("div", { class: "copy-line copy-todo" }, text, b));
+  if (copy.behind > 0) {
+    const b = el("button", { type: "button", class: "small", text: "Update", title: `Get GitHub's newest version into ${m.name}` });
+    if (updating.has(m.name)) { b.textContent = "Updating…"; b.disabled = true; b.classList.add("loading"); }
+    b.addEventListener("click", () => updateCopies([m.name]));
+    line(el("span", { text: `${plural(copy.behind, "update", "updates")} available` }), b);
+  }
+  const mine = notOnGitHub(copy);
+  if (mine) {
+    const text = `${mine} not on GitHub`;
+    if (me.actor) line(el("span", { text }), null);
+    else {
+      const b = el("button", { type: "button", class: "small", text: "Send to GitHub" });
+      b.addEventListener("click", () => sendCopy(m, copy, b));
+      line(el("a", { href: changesPage(m.name), text, title: "See the changes" }), b);
+    }
+  }
+  if (rowNotes.has(m.name)) lines.push(el("div", { class: "rc-note", role: "status", text: rowNotes.get(m.name) }));
+  if (fetchErrors[m.name]) lines.push(trunc(el("div", { class: "rc-note", text: `Can't check GitHub for updates: ${fetchErrors[m.name]}` })));
+  return lines;
+}
+// A day as people write it: the year only when it isn't this one.
+function dayText(t) {
+  const d = new Date(t * 1000);
+  return d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+}
+const onMain = (copy) => (copy.main_branch ? copy.ref === copy.main_branch : ["main", "master"].includes(copy.ref));
 
 function renderCopyRow(c, m = c.members[0]) {
   if (m.removed_at) return renderRemovedRow(m);
   const copy = (copies || {})[m.name] || {};
   const g = copyAsGit(copy);
   const row = el("div", { class: "copy-row", "data-name": m.name });
-  const nameB = el("b", { text: m.name });
-  const title = trunc(el("div", { class: "copy-title", title: m.branch ? `${m.name}: new copies start on ${m.branch}` : m.name },
-    nameB));
-  const actions = el("div", { class: "card-actions" });
-  const more = [];              // a narrow screen's ⋯ menu
-  const line = el("div", { class: "copy-line" });
   const busyNow = cloning.has(m.name) || (copy.clone || {}).cloning;
-  let agents = null;            // the agent buttons, under the name (a copy that exists)
+  const here = g.exists && !busyNow;
+  // The title is the copy's note, its name under it; without a note, its name.
+  const nameB = el(m.note ? "span" : "b", { text: m.name });
+  const titleB = m.note ? el("b", { text: m.note }) : nameB;
+  const title = trunc(el("div", { class: "copy-title", title: m.note || m.name }, titleB));
+  const actions = el("div", { class: "card-actions" });
+  const about = el("div", { class: "copy-line copy-about muted" });
+  const fact = (...kids) => { if (about.childElementCount) about.append(el("span", { "aria-hidden": "true", text: "·" })); about.append(...kids); };
+  if (m.note) fact(nameB);
+  const main = el("div", { class: "copy-main" });        // its site, then the agent buttons
+  const sv = el("div", { class: "rc serve" });
+  const more = [];
+  const renames = here && !c.workspace;
+  if (renames) editable(nameB, `${m.name}: rename`, () => editCopyName(m, nameB));
+  if (m.note) editable(titleB, `${m.note}: edit the note`, () => editCopyNote(m, titleB));
+  const names = [
+    { text: m.note ? "Edit note…" : "Add a note…", title: m.note ? "" : "What this copy is for", run: () => editCopyNote(m, titleB) },
+    ...(renames ? [{ text: "Rename…", title: "Its folder and its site's address follow", run: () => editCopyName(m, nameB) }] : []),
+  ];
   if (busyNow) {
     const b = el("button", { type: "button", class: "primary open-claude loading", text: cloneText(copy.clone) });
-    b.disabled = true; b.title = "Cloning continues if you close this page";
+    b.disabled = true; b.title = "This continues if you close the page";
     actions.append(b);
-    line.append(el("code", { text: `cloning into ~/projects/${m.name}…` }));
-    if (givenBy(m)) line.append(givenBy(m));
+    fact(el("span", { text: "Copying from GitHub…" }));
+    if (givenBy(m)) fact(givenBy(m));
   } else if (!g.exists) {
-    const b = el("button", { type: "button", class: "primary", text: "Get my copy", title: "Clone into your ~/projects with your own GitHub login" });
+    const b = el("button", { type: "button", class: "primary", text: "Get my copy", title: "Copies it from GitHub into your ~/projects" });
     b.addEventListener("click", () => getCopies([m]));
     actions.append(b);
-    line.append(el("span", { class: "muted", text: copy.clone && copy.clone.failed ? `the last clone failed: ${copy.clone.failed}` : "you have no copy yet" }));
-    if (givenBy(m)) line.append(givenBy(m));
+    if (copy.clone && copy.clone.failed) fact(el("span", { text: `The last try failed: ${copy.clone.failed}` }));
+    if (givenBy(m)) fact(givenBy(m));
+    more.push(...names);
+    // nothing in ~/projects yet: it can come off the list
+    if (!c.workspace && copies !== null) more.push("-", { text: "Remove from my list…", run: () => removeCopy(m) });
   } else {
-    const ic = (cls, label, svg, fn) => {
-      const b = el("button", { type: "button", class: `icon-btn ${cls}`, title: label, "aria-label": label });
-      b.innerHTML = svg; b.addEventListener("click", fn); return b;
-    };
-    agents = agentButtons(c.name, c.workspace ? c.label : m.name);
-    actions.append(
-      ic("btn-shell", "A terminal in this copy's folder",
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></svg>',
-        () => openTerminal(`~sh:${m.name}`, `${m.name} · terminal`)));
-    const opts = ic("btn-options desk-only", "Options this copy's site starts with",
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
-      () => toggleOptions(row, m.name));
-    actions.append(opts);
-    more.push({ text: "Options", title: "Settings this copy's site starts with", run: () => toggleOptions(row, m.name) });
-    if (copy.checks && copy.checks.checks.length) {
-      actions.append(ic("btn-checks desk-only", "Checks: this copy's tests and other checks",
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5l2 2 3.5-3.5M4 15.5l2 2 3.5-3.5M13 7h7M13 16h7"/></svg>',
-        () => toggleChecks(row, m.name)));
-      more.push({ text: "Checks", title: "This copy's tests and other checks", run: () => toggleChecks(row, m.name) });
+    if (!onMain(copy)) fact(trunc(el("code", { class: "ref", text: g.ref || "?", title: `On the branch ${g.ref || "?"}` })));
+    if (copy.commit_at) {
+      fact(el("span", { text: `changed ${dayText(copy.commit_at)}`, title: g.commit ? `${g.commit.subject} · ${g.commit.when}` : "" }));
     }
-    line.append(trunc(el("code", { class: "ref", text: g.ref || "?", title: g.ref || "" })));
-    if (g.changed) line.append(el("span", { class: "badge warn", text: `${g.changed} changed` }));
-    if (g.commit) line.append(trunc(el("span", { class: "muted commit-inline", text: `${g.commit.sha} ${g.commit.subject}`, title: `${g.commit.sha} ${g.commit.subject} · ${g.commit.when}` })));
+    const site = siteActions(row, m, copy);
+    if (site.main) main.append(site.main);
+    main.append(agentButtons(c.name, c.workspace ? c.label : m.name));
+    renderServe(sv, row, m, copy);
+    more.push({ text: "Terminal", title: "In this copy's folder", run: () => openTerminal(`~sh:${m.name}`, `${m.name} · terminal`) });
+    if (copy.checks && copy.checks.checks.length) more.push({ text: "Checks", title: "This copy's tests and other checks", run: () => toggleChecks(row, m.name) });
+    more.push({ text: `Branch: ${g.ref || "?"}${g.commit ? ` (${g.commit.sha})` : ""}`,
+      ...(me.actor ? { disabled: true } : { title: "Its commits and changes", href: changesPage(m.name) }) });
+    more.push("-", ...names);
+    if (site.items.length) more.push("-", ...site.items);
+    // (its dialog checks first what would be lost)
+    if (!c.workspace) more.push("-", { text: "Remove my copy…", title: "Checks first that all of it is on GitHub", run: () => removeMyCopy(m) });
   }
-  // The name of a cloned copy outside a group: click it (or Enter on it) to rename the copy.
-  if (g.exists && !busyNow && !c.workspace) {
-    nameB.classList.add("copy-name");
-    nameB.tabIndex = 0;
-    nameB.setAttribute("role", "button");
-    nameB.setAttribute("aria-label", `${m.name}: rename`);
-    nameB.addEventListener("click", (e) => { e.stopPropagation(); editCopyName(m, nameB); });
-    nameB.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); editCopyName(m, nameB); } });
-  }
-  // Remove from my list: a copy not cloned (nothing in ~/projects yet), not cloning, not in a group.
-  const removable = !g.exists && !busyNow && !c.workspace && copies !== null;
-  if (removable) {
-    actions.append(removeButton(m));
-    more.push({ text: "Remove from my list…", title: "Nothing is cloned yet, so nothing in your ~/projects changes", run: () => removeCopy(m) });
-  }
-  // Remove my copy: a cloned copy outside a group (its dialog checks what would be lost first).
-  if (g.exists && !busyNow && !c.workspace) {
-    actions.append(removeButton(m, `Remove my copy ${m.name}`, () => removeMyCopy(m)));
-    more.push({ text: "Remove my copy…", title: "Checks what would be lost first", run: () => removeMyCopy(m) });
-  }
-  if (more.length) actions.append(moreMenu(`More for ${m.name}`, more));
+  if (more.length) actions.append(moreMenu(`More for ${m.name}`, more, true));
   const rc = el("div", { class: "rc" });
   renderRc(rc, c, m, true);
-  const sv = el("div", { class: "rc serve" });
-  renderServe(sv, m, copy);
   const ck = el("div", { class: "rc checks-line" });
   renderChecksLine(ck, row, m, copy);
   // Declared secrets with no value (yours, a shared one, or your Doppler token's): set in Settings → Secrets.
@@ -791,7 +899,8 @@ function renderCopyRow(c, m = c.members[0]) {
     ? el("div", { class: "rc-note sec-missing" }, el("a", { href: "/settings#secrets",
       text: `Missing secrets: ${copy.missing_secrets.join(", ")}`, title: "Set them in Settings → Secrets" }))
     : null;
-  row.append(el("div", { class: "copy-head" }, title, actions), ...(agents ? [agents] : []), line, ...(missing ? [missing] : []), rc, sv, ck);
+  row.append(...[el("div", { class: "copy-head" }, title, actions), about.childElementCount ? about : null, ...(here ? gitHubLines(m, copy) : []),
+    here ? main : null, missing, sv.childElementCount ? sv : null, rc, ck].filter(Boolean));
   if (optionPanels.has(m.name)) row.append(optionPanels.get(m.name));   // the same panel, not rebuilt
   if (checkPanels.has(m.name)) row.append(checkPanels.get(m.name));
   if (errorPanels.has(m.name)) row.append(errorPanels.get(m.name));
@@ -809,60 +918,66 @@ function siteLinks(site, links) {
 }
 
 // The copy's dev site: https://<copy>-<you>.<domain>, run by tinyguy-serve@<copy>.
-function renderServe(box, m, copy) {
-  if (!copy.exists) { box.hidden = true; return; }
-  if (copy.serve_kind === "none") {
-    box.append(el("span", { class: "rc-state" }, dot(""), "Site: not served (no .tinyguy.toml; see Serve settings)"));
-    return;
-  }
+// Its state: sick is running without an answer (its health path, or any page when it has none).
+function siteState(copy) {
   const st = copy.serve || "inactive";
-  const running = st === "active" || st === "activating" || st === "reloading";
-  // running, and does it answer? (its health path, or any page when it has none)
-  const sick = st === "active" && copy.health === "bad";
-  const label = sick ? (copy.health_path ? `not responding (${copy.health_path})` : "not responding")
-    : { active: "running", activating: "starting", reloading: "starting", failed: "failed", deactivating: "stopping" }[st] || "off";
-  box.append(el("span", { class: "rc-state" }, dot(st === "active" && !sick ? "ok" : st === "failed" ? "bad" : running ? "warn" : ""), `Site: ${label}`));
-  const links = copy.links || [];
-  if (copy.site && running) {
-    // the address opens the first link (the repository's main entry point), else the site's root
-    const first = links.length ? links[0][0] : "/";
-    const address = copy.site.replace(/^https:\/\//, "");
-    box.append(" ", el("a", { href: copy.site + first, target: "_blank", rel: "noopener", class: "site-link",
-      text: address, title: links.length ? `${address}${first} (${links[0][1]})` : address }));
-  }
+  return { st, running: ["active", "activating", "reloading"].includes(st), sick: st === "active" && copy.health === "bad" };
+}
+// Its button on the row (Open site, or Start site), and the rest for the row's ⋯ menu.
+function siteActions(row, m, copy) {
+  if (copy.serve_kind === "none") return { main: null, items: [] };
+  const { st, running } = siteState(copy);
   const serve = (on, label) => async (b) => {
     working(b, true, label);
     const r = await api("/api/projects/serve", { name: m.name, on });
     working(b, false);
     if (!r.ok) showError(r.error); else loadCopies();
   };
-  const items = [];
-  if (running) items.push({ text: "Stop", run: serve("off", "Stop…") }, { text: "Restart", run: serve("restart", "Restart…") });
+  let main = null;
+  if (st === "active") {
+    // the first link (the repository's main entry point), else the site's root
+    if (copy.site) {
+      main = el("a", { class: "button small", href: copy.site + ((copy.links || [])[0] || ["/"])[0], target: "_blank", rel: "noopener",
+        text: "Open site", title: copy.site.replace(/^https:\/\//, "") });
+    }
+  } else if (running || st === "deactivating") {
+    main = el("button", { type: "button", class: "small loading", disabled: true, text: running ? "Starting…" : "Stopping…" });
+  } else {
+    main = el("button", { type: "button", class: "small", text: "Start site" });
+    main.addEventListener("click", () => serve("on", "Starting…")(main));
+  }
+  const items = [{ text: "Site options", title: "Settings this copy's site starts with", run: () => toggleOptions(row, m.name) }];
+  if (running) items.push({ text: "Restart site", run: serve("restart", "Restarting…") }, { text: "Stop site", run: serve("off", "Stopping…") });
+  items.push({ text: "Site logs", run: () => openTerminal(`~log:${m.name}`, `${m.name} · site log`) });
+  if (copy.errors_declared) items.push({ text: "Site errors", title: "Read from its logs", run: () => toggleErrors(row, m.name) });
   if (running && copy.migrate) {
-    items.push({ text: "Migrate", title: `Run ${copy.migrate}`, run: async (b) => {
-      working(b, true, "Migrating…");
+    items.push({ text: "Run migrations", title: copy.migrate, run: async (b) => {
+      working(b, true);
       const r = await api("/api/projects/migrate", { name: m.name });
       working(b, false);
-      if (!r.ok) { showError(`${m.name}: ${r.error}`); return; }
-      showError("");
-      if (!b.classList.contains("more-btn")) { b.textContent = "Migrated"; setTimeout(() => { b.textContent = "Migrate"; }, 3000); }
+      showError(r.ok ? "" : `${m.name}: ${r.error}`);
+      if (r.ok) rowNote(m.name, "Migrations finished", 5000);
     } });
   }
   if (copy.reset) {
     const now = resetting.has(m.name);
-    items.push({ text: now ? "Resetting data…" : "Reset data…", disabled: now,
-      title: `Replace this copy's data: run ${copy.reset}`, run: (b) => resetData(b, m, copy, running) });
+    items.push({ text: now ? "Resetting data…" : "Reset data…", disabled: now, title: copy.reset, run: (b) => resetData(b, m, copy, running) });
   }
-  if (!running) items.push({ text: "Start", title: "Start this copy's dev site (its own ports and address)", primary: true, run: serve("on", "Start…") });
-  items.push({ text: "Logs", title: "Follow this copy's site log", run: () => openTerminal(`~log:${m.name}`, `${m.name} · site log`) });
-  const showErrors = () => toggleErrors(box.closest(".copy-row"), m.name);
-  if (copy.errors_declared) items.push({ text: "Errors", title: "This copy's errors, read from its logs now", run: showErrors });
-  box.append(actionRow(`Site: ${m.name}`, items));
-  if (copy.site && running && links.length) box.append(siteLinks(copy.site, links));
+  return { main, items };
+}
+// What the row says about the site: its links while it runs, and what is wrong with it.
+function renderServe(box, row, m, copy) {
+  if (copy.serve_kind === "none") { box.append(el("span", { class: "muted", text: "This project has no site" })); return; }
+  const { st, running, sick } = siteState(copy);
+  const button = (text, run) => { const b = el("button", { type: "button", class: "errors-link", text }); b.addEventListener("click", run); return b; };
+  if (sick || st === "failed") {
+    const why = st === "failed" ? "The site stopped with an error" : `The site isn't responding${copy.health_path ? ` (${copy.health_path})` : ""}`;
+    box.append(el("div", { class: "rc-state" }, dot(sick ? "warn" : "bad"), `${why} `,
+      button("Show the log", () => openTerminal(`~log:${m.name}`, `${m.name} · site log`))));
+  }
+  if (copy.site && running && (copy.links || []).length) box.append(siteLinks(copy.site, copy.links));
   if (copy.errors > 0) {        // errors since the copy last started; no line when there are none
-    const b = el("button", { type: "button", class: "errors-link", text: `Errors: ${copy.errors} since it started` });
-    b.addEventListener("click", showErrors);
-    box.append(el("div", { class: "errors-line" }, dot("bad"), b));
+    box.append(el("div", { class: "errors-line" }, dot("bad"), button(`Errors: ${copy.errors} since it started`, () => toggleErrors(row, m.name))));
   }
   if (copy.serve_note && st !== "active") box.append(el("div", { class: "rc-note", text: copy.serve_note }));
 }
@@ -1228,7 +1343,7 @@ async function fillOptions(panel, name, note) {
   panel.append(f, msg);
 }
 
-// The repository's serve settings: what was worked out, and from what. Read-only;
+// The repository's site settings: what was worked out, and from what. Read-only;
 // a repository pins it down with a .tinyguy.toml (shown, ready to copy).
 // Open panels are kept (not rebuilt) across the dashboard's redraws, so what you're
 // typing stays put; they're read again only when opened, or after you save.
@@ -1265,13 +1380,13 @@ async function toggleRecipe(card, repo, reload = false) {
     return [el("p", { class: "muted", text: `Checks (each copy's Checks button runs them, in this order, in ${rc.dir === "." ? "the top-level folder" : rc.dir}):` }), ul];
   };
   if (!d.configured) {
-    panel.append(el("h3", { text: "Serve settings · not served" }),
+    panel.append(el("h3", { text: "Site settings · not served" }),
       el("p", {}, `${rc.source}. Copies of it work as code (clone, Claude, terminal) without a site. To serve it, the repository commits a `,
         el("code", { text: ".tinyguy.toml" }), " (", specLink(), ")."), ...checksList(), ...otherHosts());
     return;
   }
   const kinds = { scripts: "its own scripts (Docker)", compose: "Docker Compose", command: "a dev server" };
-  panel.append(el("h3", { text: `Serve settings · ${kinds[rc.kind] || rc.kind}` }),
+  panel.append(el("h3", { text: `Site settings · ${kinds[rc.kind] || rc.kind}` }),
     el("p", { class: "muted" }, d.from_file ? `From the repository's .tinyguy.toml (in your copy ${r.from}; ` :
       `No .tinyguy.toml, so the built-in ${rc.source} (in your copy ${r.from}; `, specLink(),
       "). Every copy of this repository runs the same way, each on its own ports and address."));
@@ -1518,16 +1633,10 @@ function confirmTyped({ title, body, word, action = "Remove" }) {
   });
 }
 
-function removeButton(m, label = `Remove ${m.name} from my list`, run = () => removeCopy(m)) {
-  const b = el("button", { type: "button", class: "icon-btn remove desk-only", title: label, "aria-label": label });
-  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>';
-  b.addEventListener("click", run);
-  return b;
-}
 async function removeCopy(m) {
   const yes = await confirmTyped({
     title: `Remove ${m.name} from your list?`,
-    body: `It isn't cloned, so nothing in your ~/projects changes. You can add ${m.repo} again with Add repository.`,
+    body: `It isn't cloned, so nothing in your ~/projects changes. You can add ${m.repo} again with Add project.`,
     word: m.name,
   });
   if (!yes) return;
@@ -1558,7 +1667,6 @@ function renderRemovedRow(m) {
     el("div", { class: "copy-line" }, el("span", { class: "muted", text })));
 }
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const shortDate = (t) => (t ? new Date(t * 1000).toLocaleDateString([], { dateStyle: "medium" }) : "");
 function changeText(f) {
   if (f.binary) return "binary";
@@ -1714,7 +1822,7 @@ let repoList = [];
 let addSession = 0;    // reopening the panel abandons the previous round of checks
 let shownRepos = [];   // what the list shows right now (after the search)
 let activeIdx = -1;    // keyboard position in shownRepos
-let addSource = "catalog";   // Add repository's source: "catalog", "github" or "new" (made on GitHub)
+let addSource = "catalog";   // Add project's source: "catalog", "github" or "new" (made on GitHub)
 
 // The repository picker: a search box over a list of rows (name, label or description, private,
 // and the names of your copies of it). Type to filter, ↑ ↓ to move, Enter or a click to pick.
@@ -1846,7 +1954,7 @@ $("#ap-filter").addEventListener("keydown", (e) => {
     e.preventDefault(); e.target.value = ""; activeIdx = -1; fillRepos();
   }
 });
-let addFor = "";       // "": Add repository; "owner/repo": New copy of that repository
+let addFor = "";       // "": Add project; "owner/repo": New copy of that repository
 function openAddPanel(repo) {
   addFor = repo;
   addSession += 1;
@@ -1882,7 +1990,7 @@ function showNewFields(on) {
   $("#ap-submit").textContent = on ? "Create" : "Add";
 }
 $("#ap-new-name").addEventListener("input", suggestName);
-// Add repository's source: the catalog (from /api/catalog), or your GitHub (the repositories your
+// Add project's source: the catalog (from /api/catalog), or your GitHub (the repositories your
 // token was given, the public ones checked one by one as /api/projects/repo-check answers).
 async function showSource(source, focus) {
   addSource = source;
@@ -1963,7 +2071,7 @@ $("#add-project").addEventListener("click", () => {
   const panel = $("#add-panel");
   if (!panel.hidden && !addFor) { panel.hidden = true; addSession += 1; return; }
   addFor = "";
-  $("h2", panel).textContent = "Add a repository";
+  $("h2", panel).textContent = "Add a project";
   $("#ap-sources").hidden = false;
   $("#ap-intro").hidden = false;
   $("#ap-new-name").value = ""; $("#ap-new-desc").value = ""; $("#ap-new-private").checked = true;
@@ -2559,4 +2667,5 @@ whoami();
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
 setInterval(() => { if (!document.hidden && me.login) loadCopies(); }, 3 * REFRESH_MS);
+setInterval(() => { if (!document.hidden && me.login) fetchCopies(); }, FETCH_MS);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

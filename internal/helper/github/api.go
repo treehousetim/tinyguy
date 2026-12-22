@@ -264,7 +264,7 @@ func GithubAdd(h *helper.Helper, u *users.User, token, name string, shared bool)
 	covered := granted(cov)
 	report.Set("repos", reposOut)
 	// A token that covers none of this server's repositories yet is fine: its owner may be
-	// about to add their own (Add repository), and it starts covering it then.
+	// about to add their own (Add project), and it starts covering it then.
 	sum := sha256.Sum256([]byte(token))
 	tid := hex.EncodeToString(sum[:])[:12]
 	entry := map[string]any{"name": name, "login": login, "repos": covered, "added": Now().Unix(), "expires": expires}

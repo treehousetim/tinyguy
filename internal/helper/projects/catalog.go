@@ -147,7 +147,7 @@ func sortedEntries(es []config.CatalogEntry, withRemoved bool) []config.CatalogE
 	return out
 }
 
-// opCatalog is the catalog, for Add repository: the entries not removed, each with the
+// opCatalog is the catalog, for Add project: the entries not removed, each with the
 // names of the person's copies of it.
 func opCatalog(h *helper.Helper, req helper.Request) (any, error) {
 	u, err := h.Active(req)

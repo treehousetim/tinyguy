@@ -25,7 +25,7 @@ The first that matches:
    (see [One Docker, two copies](#one-docker-two-copies)), and Doppler `project/config` pairs
    from `doppler … --project X --config Y` lines in that folder's scripts (and one level
    below). An `install` / `install.sh` script in that folder runs before `up` on every start (dependencies, e.g. `composer install`), and a
-   `migrate` / `migrate.sh` script after `up`, and from the copy's **Migrate** button. Without an
+   `migrate` / `migrate.sh` script after `up`, and from **Run migrations** in the copy's ⋯ menu. Without an
    `install` script, a **Composer project** (`composer.json` at the top level or in `src/`) gets
    `composer install` before `up` when its `vendor/` is missing: through a `composer` script in
    that folder if there is one, else Composer's official image (`composer:2`).
@@ -104,9 +104,9 @@ What kind of setup it is comes from the keys:
 | `command` / `up` / `down` | As above. `down` defaults to `docker compose down`. |
 | `health` | A path on the site that answers **200–399** when it's working, e.g. `"/api/health"`. The dashboard shows *running* only while it does, else *not responding*. Without it, any answer below 500 counts. |
 | `prepare` | Runs before starting: a build, dependencies. **When:** Docker setups, on every start (the build cache makes an unchanged rebuild quick, and the build includes code changes); a Node dev server, when `node_modules` is missing; otherwise every start. |
-| `migrate` | Runs after `up` on every start (a failure fails the start), and from the copy's **Migrate** button. |
+| `migrate` | Runs after `up` on every start (a failure fails the start), and from **Run migrations** in the copy's ⋯ menu. |
 | `seed` | Fills a copy's data the first time it starts: after `migrate` (after `up` when there is no `migrate`), on a start when the copy has no seed marker. See Seed data, below. |
-| `reset` | Puts the copy's data back to how it was just after `seed`, only when someone asks (the copy's **Reset data**). |
+| `reset` | Puts the copy's data back to how it was just after `seed`, only when someone asks (**Reset data** in the copy's ⋯ menu). |
 | `doppler` | `["project/config", …]` its scripts read; each person adds a token for them under **Doppler tokens**. |
 | `dir` | The folder the commands run in, inside the repository (default `.`). |
 | `notes` | `["…"]`: shown on the repository card. |
@@ -595,7 +595,7 @@ reset = 'docker compose rm -s -f db && docker volume rm "${COMPOSE_PROJECT_NAME}
   **Replace** and **Remove**. A file can be up to 5 GB, and an upload must leave 1 GB of disk
   free. It goes to the disk as it arrives, and replaces the old file only once all of it is
   there.
-- **Reset data** is on the copy's Site line (or its ⋯ menu) when the file has `reset`. It asks
+- **Reset data** is in the copy's ⋯ menu when the file has `reset`. It asks
   for the copy's name in the page, saying that the copy's data is replaced; then it starts the
   copy if it isn't running, runs `reset`, and sets the marker.
 

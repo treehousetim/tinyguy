@@ -43,13 +43,44 @@ the admins control.
 (as admin, working as `admin_account`). Their first job: invite themselves as admin,
 so they get a personal account.
 
+## A copy's card
+
+Each project on your list has a card, and each of your copies of it is a row on that card:
+
+- **Its title** is its note, a short line (up to 80 characters) saying what the copy is for,
+  with the copy's name under it. Without a note the title is the name. **Add a note…** in the
+  row's ⋯ menu writes one; click a note to change it, and empty it to remove it.
+- **Its branch** is shown when it isn't the repository's main one, and the day of its last
+  commit is always shown.
+- **"8 updates available"** means GitHub has 8 commits on the copy's branch that the copy
+  doesn't. **Update** gets them. **Update all**, on the card's header, does it for every copy
+  on the card that has updates. A copy is left alone, and its row says why, when it has
+  changed files, commits of its own that GitHub doesn't have, or an agent at work in it, or
+  when its branch isn't on GitHub. The dashboard asks GitHub about your copies every 10
+  minutes or so while it is open.
+- **"5 files not on GitHub"** counts the changed files in the copy, and the commits that are on
+  no branch on GitHub. **Send to GitHub** asks what you changed, commits the changed files with that
+  message, and pushes the branch. Click the text to see the changes first.
+- **Open site** opens the copy's dev site; it is **Start site** while the site is off.
+- **The ⋯ menu** has the rest: Terminal, Checks, the branch, the note and the name, Site
+  options, Restart site, Stop site, Site logs, Site errors, Run migrations, Reset data and Remove my
+  copy. The card's own ⋯ menu has Open on GitHub, Site settings and Full width.
+
+### Changes
+
+"5 files not on GitHub" on a row, or the branch in its ⋯ menu, opens the **Changes** page: the
+copy's commits, each one's files and differences, and the changed files. There you can stage,
+discard and commit changes by file, by block or by line, and **Pull** and **Push** the branch.
+Only you can open it for your copies: an admin viewing the dashboard as you can update a copy,
+but can't send it, or read its changes there.
+
 ## Your list and the catalog
 
 Each person has **their own list**: the copies they work on, each `~/projects/<name>` in their
 account. The dashboard shows only your list. Someone who hasn't added anything sees "Nothing on
-your list" and **Add repository**.
+your list" and **Add project**.
 
-- **Add repository** has three sources. **Catalog** (the default): the repositories an admin
+- **Add project** has three sources. **Catalog** (the default): the repositories an admin
   added for everyone here, each showing the names of your copies of it. **From GitHub**: the
   repositories your GitHub tokens can push to, or any repository your own GitHub access can
   read (type its address or `owner/name`); only you see a repository added from GitHub. Pick
@@ -61,7 +92,7 @@ your list" and **Add repository**.
 - **New copy** on a repository's card adds another copy of it (a branch, say), with no
   GitHub check while the repository is in the catalog, and through your own GitHub access
   when it isn't.
-- **Remove from my list** is on a copy that isn't cloned yet (and isn't cloning or in a
+- **Remove from my list** is in the ⋯ menu of a copy that isn't cloned yet (and isn't cloning or in a
   group). A cloned copy is removed with **Remove my copy** (below).
 - **The catalog** is Settings → **Catalog** (admins): **Add** a repository (owner/name or its
   GitHub address, which the admin's own GitHub access must be able to read), with a label and
@@ -75,7 +106,7 @@ your list" and **Add repository**.
 - **Give to…** is on each catalog entry and each catalog group (admins). It lists the people
   with an active account, each with a checkbox; someone whose list has a copy of that
   repository already shows "already has it" and can't be picked. **Give** puts a copy on
-  each picked person's list (named like Add repository names it, with "Given by" and the
+  each picked person's list (named like Add project names it, with "Given by" and the
   admin's login on its card until it is cloned) and starts its clone, with their own GitHub
   token or a shared one that covers it, or their `gh` login. A group gives a copy of each of
   its repositories they don't have yet, in a group of their own with the catalog group's
@@ -127,8 +158,8 @@ time you open it. A bookmark of the old address needs the new
 one. Containers you started by hand with the old folder mounted keep pointing at the old
 path: start them again.
 
-**Remove my copy** is on each cloned copy of yours that isn't in a group (the trash button;
-on a phone, the copy's ⋯ menu). Only you can remove your copy. Its dialog first checks the
+**Remove my copy** is on each cloned copy of yours that isn't in a group (in
+its ⋯ menu). Only you can remove your copy. Its dialog first checks the
 copy, as you, for work that isn't on GitHub. Any of these blocks removing it:
 
 - changes in its working folder: modified, added, deleted and untracked files (files git
@@ -414,7 +445,7 @@ and the wizard walks them through:
    organization, or themselves), Contents, Pull requests, Issues, Actions and Workflows read and write,
    Commit statuses read. The wizard shows the exact settings and which of the server's
    repositories the token reaches. A token that reaches none of them is accepted; they can add
-   their own repositories with **Add repository**. Creating a repository there (**New repository**)
+   their own repositories with **Add project**. Creating a repository there (**New repository**)
    needs a token for their own account with All repositories access and one more permission,
    Administration read and write; the wizard and Settings → GitHub tokens say so. More tokens, one per owner: Settings → GitHub tokens.
    A person with no token of their own for a repository uses a shared token (below) that covers it.
@@ -611,7 +642,7 @@ Control name (`<machine prefix> · <group prefix>`; the group prefix is the grou
 you set one from the card's Remote Control menu → **Name…**). Groups are on each person's own list: making, renaming or
 ungrouping one moves only your own copies.
 
-- **Make one** on the dashboard: **New group** (beside Add repository), then a name and two or
+- **Make one** on the dashboard: **New group** (beside Add project), then a name and two or
   more of your copies. Or drag a repository's card by its title onto the **middle** of
   another's ("Drop to make a group"). Drop more cards in to add them; drag a card out to take
   it out. A group keeps at least one copy.

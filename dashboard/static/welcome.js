@@ -127,7 +127,7 @@ $("#f-github").addEventListener("submit", async (e) => {
     editing.delete("s-github");
     const covers = Object.entries(r.repos || {}).filter(([, v]) => v === "read and write").length;
     say($("#m-github"), covers ? `GitHub knows you as ${r.user}. All set.`
-      : `GitHub knows you as ${r.user}. Your token doesn't reach any repository on this server. After setup, use Add repository on the dashboard to pick one it can reach.`, "ok");
+      : `GitHub knows you as ${r.user}. Your token doesn't reach any repository on this server. After setup, use Add project on the dashboard to pick one it can reach.`, "ok");
   }
   else say($("#m-github"), r.error || "The token works, but it can't write to every project: fix the repositories or permissions on GitHub and paste a new one.", "bad");
   refresh();
