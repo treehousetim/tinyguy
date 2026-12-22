@@ -308,7 +308,7 @@ func TestReleaseNotesAreReadWhenOpened(t *testing.T) {
 		avail = append(avail, pyjson.NewOrdered("tag", "v1.0."+n, "name", "v1.0."+n, "url", "", "date", "", "notes", "notes "+n))
 	}
 	old := UpgradeReadState
-	UpgradeReadState = func() *pyjson.Ordered { return pyjson.NewOrdered("available", avail) }
+	UpgradeReadState = func() *pyjson.Ordered { return pyjson.NewOrdered("available", avail, "installed", avail[4:]) }
 	defer func() { UpgradeReadState = old }()
 	got := decode(t, get(s, "/api/upgrade", admin))["available"].([]any)
 	if len(got) != 7 || got[0].(map[string]any)["tag"] != "v1.0.7" {
@@ -319,7 +319,15 @@ func TestReleaseNotesAreReadWhenOpened(t *testing.T) {
 			t.Fatal("notes in the list")
 		}
 	}
-	w := get(s, "/api/upgrade/notes?start=5&count=5", admin)
+	installed := decode(t, get(s, "/api/upgrade", admin))["installed"].([]any)
+	if _, ok := installed[0].(map[string]any)["notes"]; ok || len(installed) != 3 {
+		t.Fatal(installed)
+	}
+	w := get(s, "/api/upgrade/notes?list=installed&count=1", admin)
+	if w.Body.String() != `{"ok": true, "total": 3, "releases": [{"tag": "v1.0.3", "notes": "notes 3"}]}` {
+		t.Fatal(w.Body.String())
+	}
+	w = get(s, "/api/upgrade/notes?start=5&count=5", admin)
 	if w.Body.String() != `{"ok": true, "total": 7, "releases": [{"tag": "v1.0.2", "notes": "notes 2"}, {"tag": "v1.0.1", "notes": "notes 1"}]}` {
 		t.Fatal(w.Body.String())
 	}

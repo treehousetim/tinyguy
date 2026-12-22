@@ -147,7 +147,8 @@ Admins also see these tabs (`/admin/system#<tab>` goes to `/settings#<tab>`):
   visible); **Upgrade to vX.Y.Z** when a newer release is available; the `[upgrade]`
   settings (**Install new releases automatically** is `auto`, **Follow** is `channel`),
   saved to the config file with the previous file kept as `config.toml.bak` (root, 600);
-  and the last upgrade: when it finished, and on failure its error and output.
+  the last upgrade: when it finished, and on failure its error and output; and the release
+  notes of the last three versions installed on this machine.
 - **Email**: whether alert mail is set up, the sending address and the recipients (never
   the key), and **Send a test**. Setting it up stays in the terminal: `dev mail setup`.
 

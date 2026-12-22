@@ -10,8 +10,9 @@
 //
 // `check` (daily, tinyguy-upgrade.timer, through `auto`) asks GitHub for the repository's
 // releases and writes /var/lib/tinyguy/upgrade.json: this machine's version, the newest
-// release, and the notes of every release between them. The dashboard shows admins a
-// banner from that file.
+// release, the notes of every release between them, and the last three versions installed
+// here with their notes (Settings → Upgrades). The dashboard shows admins a banner from
+// that file.
 //
 // `run` installs one (as root, from the account helper, the timer, or `dev upgrade`):
 //  1. note the commit the machine is on;
@@ -500,7 +501,94 @@ func Check(releasesFor ReleasesFor) (*pyjson.Ordered, error) {
 	st.Set("current_tag", v.Tag)
 	st.Set("latest", latest)
 	st.Set("available", avail)
+	if !truthy(get(st, "running")) { // a running upgrade may still go back
+		st.Set("installed", installedNow(st, v.Tag, rel))
+	}
 	return st, WriteState(st)
+}
+
+// Installed is how many of the versions installed on this machine are kept with their notes.
+const Installed = 3
+
+// installedTag is one version installed here, and when (0: not known).
+type installedTag struct {
+	tag string
+	at  int64
+}
+
+// headMovesFn is the checkout's record of where HEAD moved, newest first, one
+// "HEAD@{<unix time>}|<what>" per line (tests replace it).
+var headMovesFn = func() string {
+	return version.Git("log", "-g", "--date=unix", "--format=%gd|%gs", "HEAD")
+}
+
+var (
+	movedToTag    = regexp.MustCompile(`^HEAD@\{(\d+)\}\|checkout: moving from \S+ to refs/tags/(\S+)$`)
+	movedToCommit = regexp.MustCompile(`^HEAD@\{\d+\}\|checkout: moving from \S+ to [0-9a-f]{40}$`)
+)
+
+// installsFromGit is the releases the upgrader switched the checkout to, newest first. One
+// followed by a move to a commit failed and went back (Run), so it isn't listed.
+func installsFromGit() []installedTag {
+	out := []installedTag{}
+	wentBack := false
+	for _, line := range strings.Split(headMovesFn(), "\n") {
+		if m := movedToTag.FindStringSubmatch(line); m != nil {
+			if _, ok := ParseTag(m[2]); ok && !wentBack {
+				at, _ := strconv.ParseInt(m[1], 10, 64)
+				out = append(out, installedTag{m[2], at})
+			}
+		}
+		wentBack = movedToCommit.MatchString(line)
+	}
+	return out
+}
+
+// installedNow is upgrade.json's "installed": the last Installed versions installed here,
+// newest first, each release's fields and "installed" (when, 0 when not known). What was
+// recorded stays, with the notes as GitHub has them; current goes in front when it isn't
+// there. Nothing recorded: the checkout's own record of its releases says what came before.
+func installedNow(st *pyjson.Ordered, current string, rel []Release) []any {
+	kept := map[string]Release{}
+	var list []installedTag
+	recorded, _ := get(st, "installed").([]any)
+	for _, x := range recorded {
+		if o, ok := x.(*pyjson.Ordered); ok {
+			s := func(k string) string { v, _ := get(o, k).(string); return v }
+			kept[s("tag")] = Release{Tag: s("tag"), Name: s("name"), Notes: s("notes"), URL: s("url"), Date: s("date")}
+			list = append(list, installedTag{s("tag"), intOf(get(o, "installed"))})
+		}
+	}
+	if current != "" && (len(list) == 0 || list[0].tag != current) {
+		moves := installsFromGit()
+		next := installedTag{tag: current}
+		if len(moves) > 0 && moves[0].tag == current {
+			next.at = moves[0].at
+		} else if len(list) > 0 {
+			next.at = time.Now().Unix()
+		}
+		if len(list) == 0 {
+			list = moves
+		}
+		list = append([]installedTag{next}, list...)
+	}
+	for _, r := range rel {
+		kept[r.Tag] = r
+	}
+	out := []any{}
+	seen := map[string]bool{}
+	for _, i := range list {
+		if seen[i.tag] || len(out) == Installed {
+			continue
+		}
+		seen[i.tag] = true
+		r, ok := kept[i.tag]
+		if !ok {
+			r = Release{Tag: i.tag, Name: i.tag}
+		}
+		out = append(out, r.ordered().Set("installed", i.at))
+	}
+	return out
 }
 
 var checkFn = func() (*pyjson.Ordered, error) { return Check(nil) }

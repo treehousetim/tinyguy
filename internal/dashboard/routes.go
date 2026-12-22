@@ -527,9 +527,10 @@ func (r *Routes) updatesStatus(c *Ctx) {
 	c.JSON(resp, code)
 }
 
-// availableReleases is upgrade.json's "available" list, its objects only.
-func availableReleases(st *pyjson.Ordered) []any {
-	v, _ := st.Get("available")
+// releasesIn is one of upgrade.json's lists of releases ("available", "installed"), its
+// objects only.
+func releasesIn(st *pyjson.Ordered, key string) []any {
+	v, _ := st.Get(key)
 	list, _ := v.([]any)
 	out := []any{}
 	for _, x := range list {
@@ -547,7 +548,8 @@ func getOr(d any, k string, def any) any {
 	return def
 }
 
-// upgradeNotes is admins: the notes of releases start..start+count of /api/upgrade's list.
+// upgradeNotes is admins: the notes of releases start..start+count of /api/upgrade's
+// "available", or with list=installed, of its "installed".
 func (r *Routes) upgradeNotes(c *Ctx) {
 	if !c.admin() {
 		c.JSON(orderedOK("releases", []any{}), 200)
@@ -560,7 +562,11 @@ func (r *Routes) upgradeNotes(c *Ctx) {
 		return
 	}
 	start, count = max(0, start), min(50, max(1, count))
-	avail := availableReleases(UpgradeReadState())
+	key := "available"
+	if q1Or(c, "list", "") == "installed" {
+		key = "installed"
+	}
+	avail := releasesIn(UpgradeReadState(), key)
 	out := []*pyjson.Ordered{}
 	for i := start; i < start+count && i < int64(len(avail)); i++ {
 		out = append(out, pyjson.NewOrdered("tag", getOr(avail[i], "tag", ""), "notes", getOr(avail[i], "notes", "")))
@@ -568,23 +574,10 @@ func (r *Routes) upgradeNotes(c *Ctx) {
 	c.JSON(orderedOK("total", len(avail), "releases", out), 200)
 }
 
-// upgrade is releases and the last upgrade (admins see it all), and the coding agents and
-// plugins with a newer version (the daily check's files).
-func (r *Routes) upgrade(c *Ctx) {
-	if !c.admin() {
-		c.JSON(map[string]any{"ok": true}, 200)
-		return
-	}
-	index := plugins.ReadJSON(plugins.Index)
-	st := okWith(UpgradeReadState())
-	// without each release's notes: the page asks /api/upgrade/notes when they're opened
+// withoutNotes is releases without their notes.
+func withoutNotes(list []any) []any {
 	stripped := []any{}
-	stv, _ := st.Get("available")
-	list, _ := stv.([]any)
 	for _, x := range list {
-		if !isDict(x) {
-			continue
-		}
 		o := pyjson.NewOrdered()
 		switch d := x.(type) {
 		case *pyjson.Ordered:
@@ -603,7 +596,21 @@ func (r *Routes) upgrade(c *Ctx) {
 		}
 		stripped = append(stripped, o)
 	}
-	st.Set("available", stripped)
+	return stripped
+}
+
+// upgrade is releases and the last upgrade (admins see it all), and the coding agents and
+// plugins with a newer version (the daily check's files).
+func (r *Routes) upgrade(c *Ctx) {
+	if !c.admin() {
+		c.JSON(map[string]any{"ok": true}, 200)
+		return
+	}
+	index := plugins.ReadJSON(plugins.Index)
+	st := okWith(UpgradeReadState())
+	// without each release's notes: the page asks /api/upgrade/notes when they're opened
+	st.Set("available", withoutNotes(releasesIn(st, "available")))
+	st.Set("installed", withoutNotes(releasesIn(st, "installed")))
 	set := upgrade.ReadSettings("")
 	st.Set("channel", set.Channel).Set("auto", set.Auto)
 	st.Set("agent_updates", agentUpdates(agents.ReadVersions("")))

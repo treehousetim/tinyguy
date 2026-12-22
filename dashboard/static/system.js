@@ -189,6 +189,31 @@ let tgAddSystemTab = null;
       s.output ? more : null, out);
   }
 
+  // One release: its name (a link to GitHub), after, and its notes from /api/upgrade/notes' answer.
+  function releaseNotes(r, got, text, after) {
+    const md = got.ok ? (text || "(no notes)") : `(couldn't read the notes: ${got.error || "no answer"})`;
+    return el("div", {}, el("h4", {}, r.url ? el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name }) : r.name, after),
+      typeof tgMarkdown === "function" ? tgMarkdown(md) : el("pre", { text: md }));
+  }
+
+  // The last versions installed on this machine, newest first, with their notes. Read again
+  // only when the list changes, or when the notes couldn't be read.
+  let installedFor = "";
+  async function showInstalled(s) {
+    const list = s.installed || [];
+    $("#upgrade-installed").hidden = !list.length;
+    const sig = list.map((r) => `${r.tag} ${r.installed}`).join(" ");
+    if (sig === installedFor) return;
+    installedFor = sig;
+    if (!list.length) return;
+    const got = await api(`/api/upgrade/notes?list=installed&count=${list.length}`);
+    if (installedFor !== sig) return;                      // a later list is being read
+    if (!got.ok) installedFor = "";
+    const text = Object.fromEntries((got.releases || []).map((n) => [n.tag, n.notes]));
+    $("#upgrade-installed-notes").replaceChildren(...list.map((r) => releaseNotes(r, got, text[r.tag],
+      r.installed ? el("span", { class: "muted", text: ` installed ${fmtTime(r.installed)}` }) : null)));
+  }
+
   function showUpgrade(s, version) {
     const avail = s.available || [];
     facts($("#upgrade-facts"), [
@@ -220,9 +245,7 @@ let tgAddSystemTab = null;
         const got = await api(`/api/upgrade/notes?start=${shown}&count=${PAGE}`);
         const text = Object.fromEntries((got.releases || []).map((n) => [n.tag, n.notes]));
         for (const r of avail.slice(shown, shown + PAGE)) {
-          const md = got.ok ? (text[r.tag] || "(no notes)") : `(couldn't read the notes: ${got.error || "no answer"})`;
-          list.append(el("div", {}, el("h4", {}, el("a", { href: r.url, target: "_blank", rel: "noopener", text: r.name })),
-            typeof tgMarkdown === "function" ? tgMarkdown(md) : el("pre", { text: md })));
+          list.append(releaseNotes(r, got, text[r.tag]));
         }
         shown = Math.min(avail.length, shown + PAGE);
         if (shown < avail.length) { more.textContent = `More (${avail.length - shown})`; list.append(more); }
@@ -241,6 +264,7 @@ let tgAddSystemTab = null;
     for (const r of document.querySelectorAll("#f-upgrade [name=channel]")) r.checked = r.value === (s.channel || "release");
     $("#up-main-warn").hidden = s.channel !== "main";
     showLast(s);
+    showInstalled(s);
     if (s.running && !following) follow(null);
   }
 

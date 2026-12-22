@@ -3,6 +3,7 @@ package upgrade
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -392,6 +393,60 @@ func TestCheck(t *testing.T) {
 	if strings.Join(keys[:3], ",") != "checked,check_error,repo" {
 		t.Fatal(keys)
 	}
+}
+
+// Check keeps the last three versions installed here with their notes: from the checkout's
+// record at first (without the ones that failed and went back), then one at a time.
+func TestCheckKeepsInstalledVersions(t *testing.T) {
+	seams(t)
+	oldCur, oldRepo, oldMoves := currentFn, githubRepoFn, headMovesFn
+	t.Cleanup(func() { currentFn, githubRepoFn, headMovesFn = oldCur, oldRepo, oldMoves })
+	_ = os.Remove(StatePath)
+	tag := "v0.5.0"
+	currentFn = func() version.Info { return version.Info{Version: tag, Tag: tag} }
+	githubRepoFn = func() (string, error) { return "o/r", nil }
+	settingsFn = func() Settings { return Settings{"release", false} }
+	sha := strings.Repeat("a", 40)
+	to := func(at, where string) string {
+		return "HEAD@{" + at + "}|checkout: moving from " + sha + " to " + where
+	}
+	moves := []string{to("50", "refs/tags/v0.5.0"), to("41", sha), to("40", "refs/tags/v0.4.0"), "HEAD@{35}|commit: x",
+		to("30", "refs/tags/v0.3.0"), to("20", "refs/tags/v0.2.0"), to("10", "refs/tags/v0.1.0")}
+	headMovesFn = func() string { return strings.Join(moves, "\n") }
+	check := func(want string, rel ...Release) {
+		t.Helper()
+		if _, err := Check(func(string) ([]Release, error) { return rel, nil }); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		list, _ := get(ReadState(), "installed").([]any)
+		for _, x := range list {
+			o := x.(*pyjson.Ordered)
+			got = append(got, fmt.Sprintf("%v@%d:%v", get(o, "tag"), intOf(get(o, "installed")), get(o, "notes")))
+		}
+		if strings.Join(got, " ") != want {
+			t.Fatalf("got %v, want %s", got, want)
+		}
+	}
+	check("v0.5.0@50:five v0.3.0@30:three v0.2.0@20:", Release{Tag: "v0.5.0", Notes: "five"}, Release{Tag: "v0.4.0"}, Release{Tag: "v0.3.0", Notes: "three"})
+	// notes stay when GitHub's list hasn't the release, and follow it when it has
+	check("v0.5.0@50:FIVE v0.3.0@30:three v0.2.0@20:", Release{Tag: "v0.5.0", Notes: "FIVE"})
+	tag = "v0.6.0"
+	moves = append([]string{to("60", "refs/tags/v0.6.0")}, moves...)
+	st := ReadState()
+	st.Set("running", true)
+	if err := WriteState(st); err != nil {
+		t.Fatal(err)
+	}
+	check("v0.5.0@50:FIVE v0.3.0@30:three v0.2.0@20:") // still running: it may go back
+	st.Set("running", false)
+	if err := WriteState(st); err != nil {
+		t.Fatal(err)
+	}
+	check("v0.6.0@60:six v0.5.0@50:FIVE v0.3.0@30:three", Release{Tag: "v0.6.0", Notes: "six"})
+	tag = "v0.5.0" // back to an earlier one
+	moves = append([]string{to("70", "refs/tags/v0.5.0")}, moves...)
+	check("v0.5.0@70:FIVE v0.6.0@60:six v0.3.0@30:three")
 }
 
 // ---------------------------------------------------------------- test_agents.py

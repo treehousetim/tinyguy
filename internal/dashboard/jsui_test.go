@@ -8,6 +8,7 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"reflect"
 	"regexp"
@@ -611,4 +612,53 @@ console.log(JSON.stringify({ first: [first.name, first.url, first.claude, first.
 	if !strings.Contains(got["empty"][0], " http tinyguy-tail1234-ts-net https://") {
 		t.Errorf("an empty name goes back to the default: %s", got["empty"][0])
 	}
+}
+
+// ------------------------------------------------------------------ Settings → Upgrades
+
+// The installed versions show with their notes and when each was installed, are read once
+// for a list, and are asked for again when they couldn't be read.
+func TestInstalledVersionsShowTheirNotes(t *testing.T) {
+	src := readStatic(t, "system.js")
+	from, to := strings.Index(src, "  function releaseNotes("), strings.Index(src, "  function showUpgrade(")
+	if from < 0 || to < from {
+		t.Fatal("system.js: releaseNotes to showUpgrade")
+	}
+	dom, err := os.ReadFile("testdata/dom.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []any
+	runNode(t, string(dom)+`
+const $ = (s) => document.querySelector(s);
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (k === "text") n.textContent = v; else n.setAttribute(k, v);
+  n.append(...kids.filter((k) => k != null));
+  return n;
+}
+const fmtTime = (t) => "at " + t;
+const asked = [];
+let answer = { ok: false, error: "busy" };
+const api = async (path) => { asked.push(path); return answer; };
+document.body.append(el("div", { id: "upgrade-installed", hidden: "" }, el("div", { id: "upgrade-installed-notes" })));
+`+src[from:to]+`
+(async () => {
+  const out = [], box = $("#upgrade-installed"), text = () => $("#upgrade-installed-notes").children.map((k) => k.textContent);
+  await showInstalled({});
+  out.push(box.hidden, asked.length);
+  const s = { installed: [{ tag: "v2", name: "v2", url: "https://example.com/v2", installed: 20 }, { tag: "v1", name: "v1", url: "", installed: 0 }] };
+  await showInstalled(s);
+  out.push(box.hidden, text());
+  answer = { ok: true, releases: [{ tag: "v2", notes: "two" }, { tag: "v1", notes: "" }] };
+  await showInstalled(s);
+  await showInstalled(s);
+  out.push(text(), asked);
+  console.log(JSON.stringify(out));
+})();
+`, &got)
+	ask := `"/api/upgrade/notes?list=installed&count=2"`
+	sameJSON(t, "installed versions", any(got), `[true, 0, false,
+		["v2 installed at 20(couldn't read the notes: busy)", "v1(couldn't read the notes: busy)"],
+		["v2 installed at 20two", "v1(no notes)"], [`+ask+`, `+ask+`]]`)
 }
