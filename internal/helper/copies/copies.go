@@ -33,6 +33,7 @@ func init() {
 	helper.Register("copy_remove", helper.Changes, opCopyRemove)
 	helper.Register("copy_rename", helper.Changes, opCopyRename)
 	helper.Register("copy_keep", helper.Changes, opCopyKeep)
+	helper.Register("copy_note", helper.Changes, opCopyNote)
 	helper.Register("copies_git", helper.ReadOnly, opCopiesGit)
 	helper.Register("git_status", helper.ReadOnly, opGitStatus)
 	helper.Register("git_branch", helper.Unlocked, opGitBranch)
@@ -297,6 +298,36 @@ func opCopyRemove(h *helper.Helper, req helper.Request) (any, error) {
 	}
 	audit.Log("copy-remove", fmt.Sprintf("name=%s repo=%s account=%s", p.Name, p.Repo, u.Unix), u.Login)
 	return helper.Ok("removed_at", at, "cleanup", cleanupPublic(h, at)), nil
+}
+
+// opCopyNote sets the copy's note, its person's own line about what it is for ("" = none).
+func opCopyNote(h *helper.Helper, req helper.Request) (any, error) {
+	u, p, _, err := myCopy(h, req)
+	if err != nil {
+		return nil, err
+	}
+	var value any = ""
+	if v := req.Get("note"); v != nil {
+		value = v
+	}
+	note := ""
+	err = h.ChangeList(u.Unix, func(l lists.PersonalList) (lists.PersonalList, error) {
+		l, err := l.WithNote(p.Name, value)
+		if err != nil {
+			return l, helper.Refused(err.Error())
+		}
+		q, err := l.Copy(p.Name)
+		if err != nil {
+			return l, helper.Refused(err.Error())
+		}
+		note = q.Note
+		return l, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	audit.Log("copy-note", fmt.Sprintf("name=%s account=%s", p.Name, u.Unix), u.Login)
+	return helper.Ok("name", p.Name, "note", note), nil
 }
 
 // opCopyRename gives their copy another name: {name, to}. Its folder, its settings, its

@@ -821,7 +821,7 @@ func TestAChangeToTheListIsShownAtOnce(t *testing.T) {
 	if strings.Join(*asked, " ") != "alice@example.com bob@example.com alice@example.com" {
 		t.Fatal(*asked)
 	}
-	for _, op := range []string{"project_add", "project_remove", "group_create", "group_update", "group_remove", "copy_rename", "rc_names"} {
+	for _, op := range []string{"project_add", "project_remove", "group_create", "group_update", "group_remove", "copy_rename", "copy_note", "rc_names"} {
 		if !ListOps[op] {
 			t.Fatal(op)
 		}

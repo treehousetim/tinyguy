@@ -72,6 +72,9 @@ func entry(name string, item, live, git map[string]any, group string) *pyjson.Or
 	if group != "" {
 		out.Set("group", group)
 	}
+	if v := item["note"]; pystr.Truthy(v) {
+		out.Set("note", v)
+	}
 	if v := item["removed_at"]; pystr.Truthy(v) {
 		out.Set("removed_at", v)
 	}
@@ -354,6 +357,14 @@ func pull(c *Ctx, params map[string]string, body map[string]any) (int, any, erro
 		"output", getOr(r, "output", "")), nil
 }
 
+func setNote(c *Ctx, params map[string]string, body map[string]any) (int, any, error) {
+	r, err := c.Helper(map[string]any{"op": "copy_note", "name": params["name"], "note": str(body["note"])})
+	if err != nil {
+		return 0, nil, err
+	}
+	return 200, pyjson.NewOrdered("name", params["name"], "note", getOr(r, "note", "")), nil
+}
+
 func registerCopies() {
 	MustAdd(Route{Method: "GET", Path: "/copies", Scope: "read", MCP: "list_copies",
 		Summary: "Your copies: repository, branch, changes, commits ahead, last commit, site and Remote Control",
@@ -386,4 +397,7 @@ func registerCopies() {
 		Body:    []Field{{"branch", "string", true, "the branch"}}, Fn: checkout})
 	MustAdd(Route{Method: "POST", Path: "/copies/{name}/pull", Scope: "control", MCP: "pull",
 		Summary: "git pull --ff-only in a copy, with your GitHub access", Fn: pull})
+	MustAdd(Route{Method: "POST", Path: "/copies/{name}/note", Scope: "control", MCP: "set_note",
+		Summary: "Set a copy's note: a short line saying what the copy is for, shown as its title on the dashboard",
+		Body:    []Field{{"note", "string", true, "up to 80 characters; an empty text removes the note"}}, Fn: setNote})
 }

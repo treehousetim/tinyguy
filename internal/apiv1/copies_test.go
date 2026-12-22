@@ -415,3 +415,13 @@ func TestHelperBadAnswers(t *testing.T) {
 		t.Fatalf("%d %q", st, msg)
 	}
 }
+
+func TestSetNote(t *testing.T) {
+	a := newCopiesAPI(t)
+	if st, out := a.call(t, "POST", "/copies/app/note", map[string]any{"note": "For reviews"}, "", ""); st != 200 || out["name"] != "app" {
+		t.Fatal(st, out)
+	}
+	if st, out := a.call(t, "POST", "/copies/app/note", map[string]any{}, "", ""); st != 400 {
+		t.Fatal(st, out)
+	}
+}

@@ -154,6 +154,8 @@ type Project struct {
 	// RCFull: on a person's list, the whole of its Remote Control session's name ("" = made
 	// from the parts); it replaces the machine prefix, the repository prefix and RCName.
 	RCFull string
+	// Note: on a person's list, their own short line about what the copy is for ("" = none).
+	Note string
 }
 
 // Path is this account's copy (each person's is in their own home).

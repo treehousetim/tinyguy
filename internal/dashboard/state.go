@@ -174,6 +174,9 @@ func BuildState(c *config.Config, l lists.PersonalList) *pyjson.Ordered {
 		}
 		d := pyjson.NewOrdered("name", p.Name, "label", p.Label, "repo", p.Repo, "github", p.GitHub(),
 			"branch", p.Branch, "origin", p.Origin, "session", session)
+		if p.Note != "" {
+			d.Set("note", p.Note)
+		}
 		if p.RemovedAt != 0 { // Remove my copy: deleted by cleanup on delete_on (when cleanup is on)
 			due := cleanup.DeleteOn(p.RemovedAt, sweep)
 			var on int64

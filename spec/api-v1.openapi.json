@@ -1341,6 +1341,86 @@
         "x-mcp-tool": "migrate"
       }
     },
+    "/api/v1/copies/{name}/note": {
+      "post": {
+        "operationId": "set_note",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActAs"
+          },
+          {
+            "description": "The copy's name, or a group's name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "note": {
+                    "description": "up to 80 characters; an empty text removes the note",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "note"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The result, as JSON."
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "control"
+            ]
+          }
+        ],
+        "summary": "Set a copy's note: a short line saying what the copy is for, shown as its title on the dashboard",
+        "x-mcp-tool": "set_note"
+      }
+    },
     "/api/v1/copies/{name}/pull": {
       "post": {
         "operationId": "pull",

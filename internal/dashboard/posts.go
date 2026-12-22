@@ -125,6 +125,7 @@ func posts() map[string]postMake {
 		"/api/projects/remove-copy": mine("copy_remove", "name"),
 		"/api/projects/keep":        mine("copy_keep", "name"),
 		"/api/projects/rename-copy": mine("copy_rename", "name", "to"),
+		"/api/projects/note":        mine("copy_note", "name", "note"),
 		"/api/admin/cleanup/settings": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "cleanup_settings", "on", bnil(b, "on"), "grace_days", bnil(b, "grace_days"))
 		},

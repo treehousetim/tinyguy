@@ -401,6 +401,13 @@ const RCFullMax = 64
 // characters ("" = none set).
 func RCFullOK(value any) bool { return rcLineOK(value, RCFullMax) }
 
+// NoteMax is the longest note a person may set on a copy.
+const NoteMax = 80
+
+// NoteOK: a copy's note is one line of up to NoteMax characters, no control characters
+// ("" = none).
+func NoteOK(value any) bool { return rcLineOK(value, NoteMax) }
+
 func rcLineOK(value any, max int) bool {
 	s, ok := value.(string)
 	if !ok || !utf8.ValidString(s) || utf8.RuneCountInString(s) > max {

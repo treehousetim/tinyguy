@@ -158,6 +158,7 @@ All under `/api/v1`. The scope each needs is in brackets.
 | `POST /copies/{name}/branches` [control] | `{"branch", "from"?}`: make a branch and switch to it |
 | `POST /copies/{name}/checkout` [control] | `{"branch"}`: switch branches |
 | `POST /copies/{name}/pull` [control] | pull the current branch |
+| `POST /copies/{name}/note` [control] | set the copy's note (`note`, up to 80 characters; "" removes it), the title it has on the dashboard |
 | `GET /copies/{name}/site` [read] | the site's state, address, health and ports |
 | `POST /copies/{name}/site` [control] | `{"action": "start"\|"stop"\|"restart"}` |
 | `GET /copies/{name}/logs` [read] | the site's log, `?lines=200` |
@@ -424,6 +425,7 @@ Restart Claude Desktop after changing it.
 | `create_branch` | `POST /copies/{name}/branches` | control |
 | `checkout` | `POST /copies/{name}/checkout` | control |
 | `pull` | `POST /copies/{name}/pull` | control |
+| `set_note` | `POST /copies/{name}/note` | control |
 | `get_site` | `GET /copies/{name}/site` | read |
 | `set_site` | `POST /copies/{name}/site` | control |
 | `get_logs` | `GET /copies/{name}/logs` | read |

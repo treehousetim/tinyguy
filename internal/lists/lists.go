@@ -37,7 +37,8 @@
 // (per repository, compared without regard to case): the parts of Remote Control session
 // names their person set (internal/remotecontrol), each at most config.RCPartMax characters
 // (config.RCPartOK); left out when they are the default. Earlier releases read the file and
-// leave them out when they write it.
+// leave them out when they write it. note (a copy's, config.NoteOK): its person's own line
+// about what the copy is for; left out when there is none.
 package lists
 
 import (
@@ -327,6 +328,23 @@ func (l PersonalList) WithRCFull(name string, value any) (PersonalList, error) {
 	})
 }
 
+// WithNote is the list with the copy's note set to value (whitespace runs made one space; ""
+// = none). ErrNoCopy when there is no copy called name; an Error when value isn't a note.
+func (l PersonalList) WithNote(name string, value any) (PersonalList, error) {
+	if !config.NoteOK(value) {
+		return l, errorf("a note is one line of up to %d characters", config.NoteMax)
+	}
+	v := strings.Join(strings.Fields(value.(string)), " ")
+	if _, err := l.Copy(name); err != nil {
+		return l, err
+	}
+	return l.withRC(name, func(p *config.Project, _ *config.Workspace) {
+		if p != nil {
+			p.Note = v
+		}
+	})
+}
+
 // withRC is the list with set run on the group called name, or on the copy called name (and
 // on its entries as a group's member).
 func (l PersonalList) withRC(name string, set func(*config.Project, *config.Workspace)) (PersonalList, error) {
@@ -379,6 +397,13 @@ func rcName(x map[string]any) string {
 
 func rcFull(x map[string]any) string {
 	if v, ok := x["rc_full"].(string); ok && config.RCFullOK(v) {
+		return v
+	}
+	return ""
+}
+
+func note(x map[string]any) string {
+	if v, ok := x["note"].(string); ok && config.NoteOK(v) {
 		return v
 	}
 	return ""
@@ -515,6 +540,7 @@ type copyJSON struct {
 	RemovedAt int64  `json:"removed_at,omitempty"`
 	RCName    string `json:"rc_name,omitempty"`
 	RCFull    string `json:"rc_full,omitempty"`
+	Note      string `json:"note,omitempty"`
 }
 
 type groupJSON struct {
@@ -532,7 +558,7 @@ type groupJSON struct {
 func (l PersonalList) Dict() *pyjson.Ordered {
 	copies := make([]copyJSON, 0, len(l.Copies))
 	for _, p := range l.Copies {
-		copies = append(copies, copyJSON{p.Name, p.Repo, p.Branch, p.Label, p.Origin, p.Added, p.RemovedAt, p.RCName, p.RCFull})
+		copies = append(copies, copyJSON{p.Name, p.Repo, p.Branch, p.Label, p.Origin, p.Added, p.RemovedAt, p.RCName, p.RCFull, p.Note})
 	}
 	groups := make([]groupJSON, 0, len(l.Groups))
 	for _, w := range l.Groups {
@@ -580,7 +606,7 @@ func copyFrom(x map[string]any) config.Project {
 	name := pystr.Str(x["name"])
 	return config.Project{Name: name, Repo: pystr.Str(getOr(x, "repo", "")), Label: strOr(x["label"], name),
 		Branch: strOr(x["branch"], ""), Origin: pystr.Str(getOr(x, "origin", "")), Added: when(getOr(x, "added", 0.0)),
-		RemovedAt: when(getOr(x, "removed_at", 0.0)), RCName: rcName(x), RCFull: rcFull(x)}
+		RemovedAt: when(getOr(x, "removed_at", 0.0)), RCName: rcName(x), RCFull: rcFull(x), Note: note(x)}
 }
 
 func getOr(m map[string]any, k string, def any) any {

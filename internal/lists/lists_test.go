@@ -317,6 +317,35 @@ func TestWithRenamed(t *testing.T) {
 	}
 }
 
+func TestNoteIsKeptInTheFile(t *testing.T) {
+	dir := t.TempDir()
+	web := config.Project{Name: "web", Repo: "o/web", Label: "web"}
+	l := PersonalList{Unix: "pat", Copies: []config.Project{web}}
+	l, err := l.WithNote("web", " Clean main  for reviews ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Save(l, dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Load("pat", dir); err != nil || got.Copies[0].Note != "Clean main for reviews" {
+		t.Fatal(got, err)
+	}
+	for _, bad := range []any{strings.Repeat("x", 81), "two\nlines", 3} {
+		if _, err := l.WithNote("web", bad); err == nil {
+			t.Fatal(bad)
+		}
+	}
+	if _, err := l.WithNote("nothing", "x"); err == nil {
+		t.Fatal("no such copy")
+	}
+	l, _ = l.WithNote("web", "")
+	Save(l, dir)
+	if b, _ := os.ReadFile(filepath.Join(dir, "pat.json")); strings.Contains(string(b), "note") {
+		t.Fatal("an empty note is written", string(b))
+	}
+}
+
 func TestRCFullIsKeptInTheFile(t *testing.T) {
 	dir := t.TempDir()
 	l := PersonalList{Unix: "pat", Copies: []config.Project{{Name: "web", Repo: "o/web", Label: "web"}}}

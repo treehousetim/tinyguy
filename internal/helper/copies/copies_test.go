@@ -823,3 +823,24 @@ func TestRenameIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNote(t *testing.T) {
+	f := newFixture(t)
+	f.copy("web", 0, nil)
+	r, err := f.ask("copy_note", "web", "note", "  Clean main  for reviews ")
+	if err != nil || r["ok"] != true || r["note"] != "Clean main for reviews" {
+		t.Fatal(r, err)
+	}
+	if p, err := f.list("pat").Copy("web"); err != nil || p.Note != "Clean main for reviews" {
+		t.Fatal(p, err)
+	}
+	if r, err := f.ask("copy_note", "web", "note", strings.Repeat("x", 81)); err == nil {
+		t.Fatal(r)
+	}
+	if r, err := f.ask("copy_note", "web", "note", ""); err != nil || r["note"] != "" {
+		t.Fatal(r, err)
+	}
+	if r, err := f.ask("copy_note", "nothing", "note", "x"); err == nil {
+		t.Fatal(r)
+	}
+}
