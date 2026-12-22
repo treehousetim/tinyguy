@@ -77,6 +77,13 @@ func init() {
 		}
 		return UFacts(home, names), nil
 	})
+	person.Register("remotecontrol.u_claude", func(a []json.RawMessage) (any, error) {
+		var home, name string
+		if err := person.Args(a, &home, &name); err != nil {
+			return nil, err
+		}
+		return UClaude(home, name), nil
+	})
 	person.Register("remotecontrol.u_sync", func(a []json.RawMessage) (any, error) {
 		var home string
 		var sp map[string]SpecEntry

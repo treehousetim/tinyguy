@@ -55,10 +55,17 @@ Each project on your list has a card, and each of your copies of it is a row on 
 - **"8 updates available"** means GitHub has 8 commits on the copy's branch that the copy
   doesn't. **Update** gets them. **Update all**, on the card's header, does it for every copy
   on the card that has updates. A copy is left alone, and its row says why, when it has
-  changed files, commits of its own that GitHub doesn't have, or an agent at work in it,
+  changed files, commits of its own that GitHub doesn't have (merges git made of work that is
+  all on GitHub don't count, and are dropped), or an agent at work in it,
   when its branch isn't on GitHub, or when GitHub's version adds a file where the copy has one
   that git ignores (a `.env`, say). The dashboard asks GitHub about your copies every 10
   minutes or so while it is open.
+- **"8 updates available, 5 files not on GitHub"** means both sides have work the other doesn't.
+  **Combine** adds GitHub's updates to the copy and keeps the copy's own work; changed files are
+  committed first, with the message you write. Nothing is sent: **Send to GitHub** follows on
+  the row. When GitHub and the copy changed the same lines, nothing is combined and the row names
+  the files. **Resolve with Claude** then asks the copy's Claude to combine them, and opens its
+  terminal: Claude asks you when both can't be kept, commits the result and doesn't send it.
 - **"5 files not on GitHub"** counts the changed files in the copy, and the commits that are on
   no branch on GitHub. **Send to GitHub** asks what you changed, commits the changed files with that
   message, and pushes the branch. Click the text to see the changes first. A folder in the copy
@@ -73,6 +80,7 @@ Each project on your list has a card, and each of your copies of it is a row on 
 "5 files not on GitHub" on a row, or the branch in its ⋯ menu, opens the **Changes** page: the
 copy's commits, each one's files and differences, and the changed files. There you can stage,
 discard and commit changes by file, by block or by line, and **Pull** and **Push** the branch.
+**Pull** combines, as **Combine** does, when the copy has commits of its own.
 Only you can open it for your copies: an admin viewing the dashboard as you can update a copy,
 but can't send it, or read its changes there.
 

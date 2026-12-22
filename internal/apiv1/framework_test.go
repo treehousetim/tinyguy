@@ -209,7 +209,7 @@ func TestPersonOnlyOpsUnderActAs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, op := range []string{"ssh_key_add", "copy_check", "copy_diff", "git_send", "secrets_set", "api_token_create"} {
+	for _, op := range []string{"ssh_key_add", "copy_check", "copy_diff", "git_send", "git_combine", "git_resolve", "secrets_set", "api_token_create"} {
 		_, err := c.Helper(map[string]any{"op": op})
 		var ae *apiv1.ApiError
 		if !errors.As(err, &ae) || ae.Status != 403 {

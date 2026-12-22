@@ -21,6 +21,7 @@ import (
 func init() {
 	helper.Register("git_fetch", helper.Unlocked, opGitFetch)
 	helper.Register("git_update", helper.Unlocked, opGitUpdate)
+	helper.Register("git_combine", helper.Unlocked, opGitCombine)
 	helper.Register("git_push", helper.Unlocked, opGitPush)
 	helper.Register("git_send", helper.Unlocked, opGitSend)
 	helper.Register("changes_read", helper.ReadOnly, opChangesRead)
@@ -121,6 +122,24 @@ func withGitHub(h *helper.Helper, u *users.User, p config.Project, hm, fn string
 	return out, r, err
 }
 
+// agentsIn is what the person-side functions need to tell whether an agent is at work in a
+// copy: its session's name (its group's, in one) and the other agents' names by id.
+func agentsIn(h *helper.Helper, u *users.User, name string) (string, map[string]string, error) {
+	lst, err := h.List(u.Unix)
+	if err != nil {
+		return "", nil, err
+	}
+	session := name
+	if w := lst.WorkspaceOf(name); w != nil {
+		session = w.Name
+	}
+	others := map[string]string{}
+	for _, id := range agents.Optional {
+		others[id] = agents.Agents[id].Label
+	}
+	return session, others, nil
+}
+
 // opGitUpdate brings a copy up to GitHub's when nothing in it would change besides:
 // {updated, commits, skipped (why it was left alone)}.
 func opGitUpdate(h *helper.Helper, req helper.Request) (any, error) {
@@ -131,17 +150,9 @@ func opGitUpdate(h *helper.Helper, req helper.Request) (any, error) {
 	if h.DryRun {
 		return helper.Ok("updated", false, "commits", 0, "skipped", ""), nil
 	}
-	lst, err := h.List(u.Unix)
+	session, others, err := agentsIn(h, u, p.Name)
 	if err != nil {
 		return nil, err
-	}
-	session := p.Name
-	if w := lst.WorkspaceOf(p.Name); w != nil {
-		session = w.Name
-	}
-	others := map[string]string{}
-	for _, id := range agents.Optional {
-		others[id] = agents.Agents[id].Label
 	}
 	out, r, err := withGitHub(h, u, p, hm, "copygit.u_update", session, others)
 	if err != nil {
@@ -150,6 +161,28 @@ func opGitUpdate(h *helper.Helper, req helper.Request) (any, error) {
 	if pystr.Truthy(r.get("updated")) {
 		audit.Log("git-update", fmt.Sprintf("name=%s account=%s", p.Name, u.Unix), u.Login)
 	}
+	return out, nil
+}
+
+// opGitCombine merges GitHub's version of the copy's branch into it, its changed files
+// committed first with message: {combined, commits, committed, conflicts, skipped}.
+func opGitCombine(h *helper.Helper, req helper.Request) (any, error) {
+	u, p, hm, err := gitCopy(h, req)
+	if err != nil {
+		return nil, err
+	}
+	if h.DryRun {
+		return helper.Ok("combined", false, "commits", 0, "committed", 0, "conflicts", []string{}, "skipped", ""), nil
+	}
+	session, others, err := agentsIn(h, u, p.Name)
+	if err != nil {
+		return nil, err
+	}
+	out, _, err := withGitHub(h, u, p, hm, "copygit.u_combine", req.Str("message"), session, others)
+	if err != nil {
+		return nil, err
+	}
+	audit.Log("git-combine", fmt.Sprintf("name=%s account=%s", p.Name, u.Unix), u.Login)
 	return out, nil
 }
 

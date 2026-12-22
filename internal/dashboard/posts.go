@@ -7,6 +7,7 @@ import "github.com/treehousetim/tinyguy/internal/pystr"
 var OwnPosts = map[string]string{"/api/ssh/keys/add": "add or remove their SSH keys", "/api/ssh/keys/remove": "add or remove their SSH keys",
 	"/api/tokens/create": "make or revoke their API tokens", "/api/tokens/revoke": "make or revoke their API tokens",
 	"/api/projects/send": "send this copy's work to GitHub", "/api/projects/push": "send this copy's work to GitHub",
+	"/api/projects/combine": "combine this copy's work with GitHub's", "/api/projects/resolve": "combine this copy's work with GitHub's",
 	"/api/changes/read": "see what this copy holds", "/api/changes/do": "change what this copy holds"}
 
 // b.get(k, def): the body's value as sent.
@@ -129,6 +130,8 @@ func posts() map[string]postMake {
 		"/api/projects/rename-copy": mine("copy_rename", "name", "to"),
 		"/api/projects/note":        mine("copy_note", "name", "note"),
 		"/api/projects/update":      mine("git_update", "name"),
+		"/api/projects/combine":     mine("git_combine", "name", "message"),
+		"/api/projects/resolve":     mine("git_resolve", "name"),
 		"/api/projects/send":        mine("git_send", "name", "message"),
 		"/api/projects/push":        mine("git_push", "name"),
 		"/api/projects/fetch": func(c *Ctx, b map[string]any) map[string]any {

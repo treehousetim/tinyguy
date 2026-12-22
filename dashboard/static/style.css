@@ -483,9 +483,9 @@ button.rc-switch { font-size: 12px; padding: 1px 8px; margin-left: 6px; }
 
 /* Repository cards: copies as rows */
 .repo-card .copies { display: grid; grid-template-columns: minmax(0, 1fr); }
-.copy-row { padding: 12px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.copy-row + .copy-row { border-top: 1px solid var(--border); }
-.copy-row:last-child { padding-bottom: 2px; }
+.copy-row { margin: 0 -8px; padding: 12px 8px; border-radius: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.copy-row:nth-child(even) { background: color-mix(in srgb, var(--chip) 60%, var(--panel)); }
+.copy-row:last-child:nth-child(odd) { padding-bottom: 2px; }
 .copy-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .copy-title { flex: 1 1 10em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copy-title b { font-weight: 600; }
@@ -1004,7 +1004,7 @@ td[data-label]::before { content: none; }
   .repo-card > header .card-title { min-width: 0; }
   .repo-card .card-title h2.label { font-size: 17px; }
   .repo-card .copy-count { font-size: 14px; }
-  .copy-row { padding: 14px 0; gap: 8px; }
+  .copy-row { padding: 14px 8px; gap: 8px; }
   .copy-head { flex-wrap: nowrap; }
   .copy-title { font-size: 17px; }
   .copy-line { font-size: 14px; }

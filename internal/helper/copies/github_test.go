@@ -65,6 +65,18 @@ func TestUpdateSendAndPush(t *testing.T) {
 	}
 }
 
+func TestCombine(t *testing.T) {
+	f, web, other := githubFixture(t)
+	cleanuptest.Write(t, filepath.Join(other, "a.txt"), "two\n")
+	cleanuptest.Git(t, other, "commit", "-qam", "Two")
+	cleanuptest.Git(t, other, "push", "-q")
+	cleanuptest.Write(t, filepath.Join(web, "b.txt"), "new\n")
+	r, err := f.ask("git_combine", "web", "message", "Add b")
+	if err != nil || r["combined"] != true || js(r["committed"]) != "1" || !f.audited("git-combine") {
+		t.Fatal(js(r), err)
+	}
+}
+
 func TestFetchSaysWhatWentWrong(t *testing.T) {
 	f, _, _ := githubFixture(t)
 	set(t, &ghReady, func(*helper.Helper, *users.User, string) (map[string]string, error) {

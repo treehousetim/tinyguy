@@ -129,7 +129,7 @@ async function fetch(path, opts) {
   posts.push([path, b.do || b.name, b.ask]);
   if (b.do === "stage") files = [{ path: "src/a.js", x: "M", y: "M" }, files[1]];
   if (b.do === "commit") { files = []; ahead = 2; }
-  const more = path === "/api/changes/do" ? state() : path === "/api/projects/fetch" ? { errors: {} } : path === "/api/projects/update" ? { updated: false, skipped: "an agent is running" } : { branch: "main" };
+  const more = path === "/api/changes/do" ? state() : path === "/api/projects/fetch" ? { errors: {} } : path === "/api/projects/combine" ? { combined: false, conflicts: [], skipped: "an agent is running" } : { branch: "main" };
   return { ok: true, json: async () => ({ ok: true, ...more }) };
 }
 `+readStatic(t, "accounts.js")+readStatic(t, "changes-diff.js")+readStatic(t, "changes.js")+`

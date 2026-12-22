@@ -90,6 +90,80 @@ func TestUpdateFastForwardsOrSaysWhyNot(t *testing.T) {
 	}
 }
 
+func combine(t *testing.T, home, message string) string {
+	t.Helper()
+	r, err := copygit.UCombine(home, "app", "", message, "app", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return str(r)
+}
+
+func TestCombine(t *testing.T) {
+	noAgents(t)
+	home, c := setup(t)
+	if r := combine(t, home, ""); !strings.Contains(r, `"combined": false, "commits": 0, "committed": 0, "conflicts": [], "skipped": ""`) {
+		t.Fatal(r)
+	}
+	elsewhere(t, home, "2\n")
+	cleanuptest.Write(t, filepath.Join(c, "b"), "x\n")
+	if r := combine(t, home, " "); !strings.Contains(r, "write a short message") {
+		t.Fatal(r)
+	}
+	if r := combine(t, home, "Mine"); !strings.Contains(r, `"combined": true, "commits": 1, "committed": 1, "conflicts": []`) {
+		t.Fatal(r)
+	}
+	if b, _ := os.ReadFile(filepath.Join(c, "a")); string(b) != "2\n" {
+		t.Fatal(string(b))
+	}
+	if s := status(t, home, "app"); s.Behind != 0 || s.Ahead != 2 {
+		t.Fatalf("%+v", s)
+	}
+	// both changed the same line: the copy's files and branch stay as they are
+	elsewhere(t, home, "3\n")
+	cleanuptest.Write(t, filepath.Join(c, "a"), "mine\n")
+	if r := combine(t, home, "Mine too"); !strings.Contains(r, `"combined": false, "commits": 0, "committed": 1, "conflicts": ["a"]`) {
+		t.Fatal(r)
+	}
+	if b, _ := os.ReadFile(filepath.Join(c, "a")); string(b) != "mine\n" || copygit.Merging(c) {
+		t.Fatal(string(b))
+	}
+}
+
+func TestMergesOfWorkThatIsOnGitHubAreDropped(t *testing.T) {
+	noAgents(t)
+	home, c := setup(t)
+	// the copy merged a branch that is on GitHub, and main then got the same work
+	merged := func(edit bool) {
+		cleanuptest.Git(t, c, "switch", "-qC", "side", "origin/main")
+		cleanuptest.Write(t, filepath.Join(c, "side"), time.Now().String())
+		cleanuptest.Git(t, c, "add", "side")
+		cleanuptest.Git(t, c, "commit", "-qm", "side")
+		cleanuptest.Git(t, c, "push", "-q", "origin", "side:main")
+		cleanuptest.Git(t, c, "switch", "-q", "main")
+		cleanuptest.Git(t, c, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
+		if edit {
+			cleanuptest.Write(t, filepath.Join(c, "side"), "by hand\n")
+			cleanuptest.Git(t, c, "commit", "-qa", "--amend", "--no-edit")
+		}
+	}
+	merged(false)
+	cleanuptest.Git(t, filepath.Dir(c), "clone", "-q", filepath.Join(home, "projects", ".origins", "app.git"), filepath.Join(home, "other"))
+	elsewhere(t, home, "2\n")
+	if r := update(t, home); r != `{"updated": true, "commits": 1, "skipped": ""}` {
+		t.Fatal(r)
+	}
+	if s := status(t, home, "app"); s.Ahead != 0 || s.Behind != 0 {
+		t.Fatalf("%+v", s)
+	}
+	merged(true) // a merge edited by hand holds work of its own
+	cleanuptest.Git(t, filepath.Join(home, "other"), "pull", "-q")
+	elsewhere(t, home, "3\n")
+	if r := update(t, home); !strings.Contains(r, "it has 1 commit that GitHub doesn't have") {
+		t.Fatal(r)
+	}
+}
+
 func TestUpdateLeavesACopyAnAgentWorksIn(t *testing.T) {
 	home, _ := setup(t)
 	elsewhere(t, home, "2\n")

@@ -398,6 +398,11 @@ What it doesn't protect against:
   a repository to the catalog or gives it to someone decides this for everyone who copies it.
   A repository a person adds from GitHub keeps the prompt. Tiny Guy never removes an answer it
   recorded, so a copy stays trusted after its entry is removed from the catalog.
+- **Resolve with Claude.** The button types one fixed request into the person's Claude session
+  in the copy, and starts the session first when none runs. The request holds the copy's name
+  and nothing from the repository (no branch, file or commit names). It is typed only while
+  Claude Code has recorded that it is idle, so it can't answer a question Claude asks, such as
+  whether to trust the folder. Only the person can use it for their copies.
 - **A compromised GitHub account.** Upgrades trust what the repository's GitHub account
   publishes as a release (on `main`); release tags aren't signed. Machines with
   `[upgrade] auto = true` (the Settings page's **Install new releases automatically**) install a

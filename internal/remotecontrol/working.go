@@ -60,11 +60,7 @@ func Working(home, name string, others []string) []string {
 	procs, boot, tick := Procs(), BootTime(), ClockTick
 	var out []string
 	if pane, ok := panes[Agent]; ok {
-		proc := RCProcess(pane, procs, boot, tick)
-		if proc == nil {
-			proc = ClaudeProcess(pane, procs, boot, tick)
-		}
-		if proc != nil && sessionStatus(home, proc.PID) != "idle" {
+		if proc := claudeIn(pane, procs, boot, tick); proc != nil && sessionStatus(home, proc.PID) != "idle" {
 			out = append(out, Agent)
 		}
 	}
@@ -74,6 +70,28 @@ func Working(home, name string, others []string) []string {
 		}
 	}
 	return out
+}
+
+// claudeIn is the Claude under a pane, with Remote Control or without (nil: none).
+func claudeIn(pane int, procs map[int]ProcInfo, boot, tick int64) *Process {
+	if proc := RCProcess(pane, procs, boot, tick); proc != nil {
+		return proc
+	}
+	return ClaudeProcess(pane, procs, boot, tick)
+}
+
+// UClaude is what the Claude in the session of the copy or group called name recorded it is
+// doing (sessionStatus); "" when none runs, or it has recorded nothing yet.
+func UClaude(home, name string) string {
+	pane, ok := AgentPanes()[TmuxSession(name)][Agent]
+	if !ok {
+		return ""
+	}
+	proc := claudeIn(pane, Procs(), BootTime(), ClockTick)
+	if proc == nil {
+		return ""
+	}
+	return sessionStatus(home, proc.PID)
 }
 
 // runs reports whether a program called id (or an interpreter running one) is among pane's

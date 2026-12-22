@@ -40,6 +40,7 @@ func TestCopyRow(t *testing.T) {
 let me = { login: "pat" }, lastState = {}, copies = {}, posts = [], opened = [], answers = {}, errors = [];
 const cloning = new Map(), optionPanels = new Map(), checkPanels = new Map(), errorPanels = new Map(), resetting = new Set();
 const trunc = (n) => n, givenBy = () => null, renderRc = () => {}, renderChecksLine = () => {}, renderRemovedRow = () => null, siteLinks = () => el("span", {});
+const agentsInfo = { agents: [{ id: "claude" }] }, agentInstalled = {}, agentSignedIn = {}, openSignin = () => {}, openAgent = (n, l, id) => opened.push(n + ":" + id);
 const agentButtons = () => el("div", { class: "agent-btns" }), tgDropMenu = () => {}, showError = (x) => { if (x) errors.push(x); };
 const openTerminal = (n) => opened.push(n), refresh = async () => {}, renderProjects = () => {}, loadCopies = async () => {};
 const working = () => {}, busy = (b, on) => { b.disabled = on; }, say = (m, text) => { m.hidden = false; m.textContent = text; };
@@ -77,6 +78,35 @@ const item = (n, name) => n.querySelectorAll(".menu-item").find((b) => b.querySe
   await settle();
   out.skipped = text(row({ behind: 3 }), ".rc-note");
   out.over = text(row({}), ".rc-note");
+
+  posts.length = 0;
+  const both = { behind: 3, ahead: 1 };
+  out.both = text(row(both), ".copy-todo button");
+  answers["/api/projects/combine"] = { combined: false, conflicts: ["a", "b", "c", "d"], skipped: "" };
+  button(row(both), "Combine").click();
+  await settle();
+  out.conflicts = [[...posts], text(row(both), ".rc-note"), text(row({ ahead: 1 }), ".rc-note")];
+  answers["/api/projects/resolve"] = { sent: false, session: "web" };
+  button(row(both), "Resolve with Claude").click();
+  await settle();
+  out.question = [errors.splice(0).length, opened.splice(0), text(row(both), ".copy-todo button")];
+  answers["/api/projects/resolve"] = { sent: true, session: "web" };
+  button(row(both), "Resolve with Claude").click();
+  await settle();
+  out.resolved = [errors.length, opened.splice(0), text(row(both), ".copy-todo button")];
+  posts.length = 0;
+  answers["/api/projects/combine"] = { combined: true, commits: 3, conflicts: [], skipped: "" };
+  button(row({ behind: 3, changed: 2 }), "Combine").click();
+  const ask = document.body.querySelector("form");
+  ask.querySelector("input").value = "Mine";
+  ask.fire("submit");
+  await settle();
+  out.combined = [[...posts], text(row({ ahead: 1 }), ".rc-note"), document.body.querySelectorAll("dialog").length];
+  rowNote("web", "");
+  answers["/api/projects/combine"] = { combined: false, conflicts: [], skipped: "Claude is working in it" };
+  button(row(both), "Combine").click();
+  await settle();
+  out.busyCopy = text(row(both), ".rc-note");
 
   posts.length = 0;
   button(row({ ahead: 2 }), "Send to GitHub").click();
@@ -137,7 +167,7 @@ const item = (n, name) => n.querySelectorAll(".menu-item").find((b) => b.querySe
 	sameJSON(t, "a copy that matches GitHub", got["plain"], `[["web"],["changed Jan 5"],[],["Start site"],[]]`)
 	sameJSON(t, "its menu", got["menu"], `["Terminal","Branch: main (a1b2c3d)","Add a note…","Rename…","Site options","Site logs","Remove my copy…"]`)
 	sameJSON(t, "a copy with a note, on a branch", got["noted"],
-		`[["Trying the chat feature"],["web"],["chat"],["8 updates available"],["5 files and 1 commit not on GitHub"]]`)
+		`[["Trying the chat feature"],["web"],["chat"],["8 updates available, 5 files and 1 commit not on GitHub"],["5 files and 1 commit not on GitHub"]]`)
 	sameJSON(t, "its site's link", got["open"], `"https://web-pat.example.com/admin"`)
 	sameJSON(t, "its changes", got["changes"], `"/changes?name=web"`)
 	sameJSON(t, "its menu, site on", got["notedMenu"], `["Terminal","Checks","Branch: chat (a1b2c3d)","Edit note…","Rename…","Site options","Restart site","Stop site","Site logs","Site errors","Run migrations","Reset data…","Remove my copy…"]`)
@@ -150,6 +180,12 @@ const item = (n, name) => n.querySelectorAll(".menu-item").find((b) => b.querySe
 	sameJSON(t, "nothing left to update", got["over"], `[]`)
 	sameJSON(t, "refused after the dialog was closed", got["late"], `["web: GitHub refused it"]`)
 	sameJSON(t, "leaving a note that couldn't be saved", got["left"], `[1,["no"],["Old"]]`)
+	sameJSON(t, "updates and commits of its own", got["both"], `["Combine"]`)
+	sameJSON(t, "conflicts", got["conflicts"], `[[["/api/projects/combine",{"name":"web","message":""}]],["Not combined: GitHub and this copy changed the same lines in a, b, c and 1 more."],[]]`)
+	sameJSON(t, "Claude asks something first", got["question"], `[1,["web:claude"],["Combine","Resolve with Claude"]]`)
+	sameJSON(t, "handed to Claude", got["resolved"], `[0,["web:claude"],["Combine"]]`)
+	sameJSON(t, "combined", got["combined"], `[[["/api/projects/combine",{"name":"web","message":"Mine"}]],["3 updates from GitHub combined with this copy."],0]`)
+	sameJSON(t, "not combined", got["busyCopy"], `["Not combined: Claude is working in it"]`)
 	sameJSON(t, "commits only", got["push"], `[[["/api/projects/push",{"name":"web"}]],0]`)
 	sameJSON(t, "refused", got["refused"], `[["GitHub refused it"],1]`)
 	sameJSON(t, "sent", got["sent"], `[["/api/projects/send",{"name":"web","message":"Fix the header"}],2,0]`)

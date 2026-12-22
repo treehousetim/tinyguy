@@ -213,7 +213,7 @@ function refocus(f) {
 }
 function renderProjects(state, force = false) {
   const key = JSON.stringify([state.sessions, state.projects, state.error, copies, claudeReady, [...cloning.keys()],
-    [...updating], [...rowNotes], [...notUpdated], fetchErrors]);
+    [...updating], [...rowNotes], [...notUpdated], [...conflicts], fetchErrors]);
   if (!force && key === shownKey) return;
   if (draggingRepo) { pendingRedraw = true; return; }      // after the drop
   if (!force && holdRedraw()) {                              // a moment later, with the newest state
@@ -726,6 +726,7 @@ function editable(node, label, edit) {
 const updating = new Set();      // copies being updated
 const rowNotes = new Map();      // copy -> what its last action came to, on its row
 const notUpdated = new Map();    // copy -> why its last Update brought nothing
+const conflicts = new Map();     // copy -> the files its last Combine stopped at
 let fetchErrors = {};            // copy -> why GitHub couldn't be asked about it
 const FETCH_MS = 5 * 60 * 1000;  // (the server asks GitHub about a copy at most every 10 minutes)
 let fetching = false;
@@ -763,26 +764,16 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const notOnGitHub = (copy) => [copy.changed > 0 && plural(copy.changed, "file", "files"), copy.ahead > 0 && plural(copy.ahead, "commit", "commits")]
   .filter(Boolean).join(" and ");
 const changesPage = (name) => `/changes?name=${encodeURIComponent(name)}`;
-// Send to GitHub: the changed files as one commit with the person's message, then the branch.
-// Without changed files there is nothing to describe, and the commits go at once.
-async function sendCopy(m, copy, b) {
-  showError("");
-  notUpdated.delete(m.name);
-  if (!copy.changed) {
-    working(b, true, "Sending…");
-    const r = await api("/api/projects/push", { name: m.name });
-    working(b, false);
-    if (!r.ok) showError(`${m.name}: ${r.error}`);
-    loadCopies();
-    return;
-  }
+// Asks what changed in the copy, for the commit that run makes; run's refusal is shown in
+// the dialog, or on the page once the dialog is closed.
+function askMessage(m, copy, { title, text, action, doing, run }) {
   const d = el("dialog", { class: "confirm-dialog send-dialog", "aria-labelledby": "send-title" });
   const input = el("input", { type: "text", maxlength: "200", required: "", autocomplete: "off", enterkeyhint: "send" });
   const msg = el("div", { class: "msg bad", hidden: true });
   const cancel = el("button", { type: "button", text: "Cancel" });
-  const ok = el("button", { type: "submit", class: "primary", text: "Send" });
-  const form = el("form", { method: "dialog" }, el("h2", { id: "send-title", text: "Send to GitHub" }),
-    el("p", {}, `${notOnGitHub(copy)} in ${m.name} will be sent to the branch ${copy.ref}. `, el("a", { href: changesPage(m.name), text: "See the changes" })),
+  const ok = el("button", { type: "submit", class: "primary", text: action });
+  const form = el("form", { method: "dialog" }, el("h2", { id: "send-title", text: title }),
+    el("p", {}, `${text} `, el("a", { href: changesPage(m.name), text: "See the changes" })),
     el("label", {}, "What did you change?", input), msg, el("div", { class: "row" }, cancel, ok));
   cancel.addEventListener("click", () => d.close());
   d.addEventListener("close", () => d.remove());
@@ -790,10 +781,9 @@ async function sendCopy(m, copy, b) {
     e.preventDefault();
     const message = input.value.trim();
     if (!message || ok.disabled) return;
-    busy(ok, true, "Sending…");
-    const r = await api("/api/projects/send", { name: m.name, message });
+    busy(ok, true, doing);
+    const r = await run(message);
     busy(ok, false);
-    loadCopies();
     if (r.ok) d.close();
     else if (d.isConnected) say(msg, r.error, "bad");
     else showError(`${m.name}: ${r.error}`);
@@ -803,20 +793,94 @@ async function sendCopy(m, copy, b) {
   d.showModal();
   input.focus();
 }
+// Send to GitHub: the changed files as one commit with the person's message, then the branch.
+// Without changed files there is nothing to describe, and the commits go at once.
+async function sendCopy(m, copy, b) {
+  showError("");
+  notUpdated.delete(m.name);
+  if (copy.changed) {
+    askMessage(m, copy, { title: "Send to GitHub", text: `${notOnGitHub(copy)} in ${m.name} will be sent to the branch ${copy.ref}.`,
+      action: "Send", doing: "Sending…", run: async (message) => {
+        const r = await api("/api/projects/send", { name: m.name, message });
+        loadCopies();
+        return r;
+      } });
+    return;
+  }
+  working(b, true, "Sending…");
+  const r = await api("/api/projects/push", { name: m.name });
+  working(b, false);
+  if (!r.ok) showError(`${m.name}: ${r.error}`);
+  loadCopies();
+}
+// Combine: GitHub's commits and the copy's own, merged in the copy. Nothing is sent. When
+// both changed the same thing nothing is merged, and the row says in which files.
+async function combineCopy(m, copy) {
+  showError("");
+  const run = async (message) => {
+    updating.add(m.name);
+    notUpdated.delete(m.name);
+    conflicts.delete(m.name);
+    rowNote(m.name, "");
+    const r = await api("/api/projects/combine", { name: m.name, message });
+    updating.delete(m.name);
+    if (r.ok && r.skipped) notUpdated.set(m.name, r.skipped);
+    if (r.ok && (r.conflicts || []).length) conflicts.set(m.name, r.conflicts);
+    await loadCopies();
+    rowNote(m.name, r.ok && r.combined ? `${plural(r.commits, "update", "updates")} from GitHub combined with this copy.` : "", 10000);
+    return r;
+  };
+  if (copy.changed) {
+    askMessage(m, copy, { title: "Combine with GitHub's version", action: "Combine", doing: "Combining…", run,
+      text: `${plural(copy.changed, "changed file", "changed files")} in ${m.name} will be committed, then GitHub's updates are added. Nothing is sent to GitHub.` });
+    return;
+  }
+  const r = await run("");
+  if (!r.ok) showError(`${m.name}: ${r.error}`);
+}
+// Hands the conflicts to the copy's Claude, and opens its terminal to follow it.
+async function resolveCopy(m, b) {
+  if (agentSignedIn.claude === false) { openSignin("claude"); return; }
+  showError("");
+  working(b, true, "Asking Claude…");
+  const r = await api("/api/projects/resolve", { name: m.name });
+  working(b, false);
+  if (!r.ok) { showError(`${m.name}: ${r.error}`); return; }
+  if (r.sent) { conflicts.delete(m.name); renderProjects(); }
+  else showError(`${m.name}: Claude has a question for you first. Answer it in its terminal, then choose Resolve with Claude again.`);
+  openAgent(r.session, r.session, "claude");
+}
+// The files a Combine stopped at.
+function conflictNote(m) {
+  const files = conflicts.get(m.name), shown = files.slice(0, 3).join(", ") + (files.length > 3 ? ` and ${files.length - 3} more` : "");
+  const claude = agentsInfo.agents.some((a) => a.id === "claude") && agentInstalled.claude !== false;
+  const b = claude ? el("button", { type: "button", class: "small", text: "Resolve with Claude", title: "Claude combines them and shows you the result; nothing is sent to GitHub" }) : null;
+  if (b) b.addEventListener("click", () => resolveCopy(m, b));
+  return el("div", { class: "copy-line copy-todo" },
+    el("span", { class: "rc-note", role: "status", text: `Not combined: GitHub and this copy changed the same lines in ${shown}.` }), b);
+}
 // How the copy compares with GitHub: a line per thing to do about it, none when they match.
 // An admin viewing as the person can update it; what is in it is only the person's to read or send.
 function gitHubLines(m, copy) {
   const lines = [];
   const line = (text, b) => lines.push(el("div", { class: "copy-line copy-todo" }, text, b));
-  if (copy.behind > 0) {
+  const mine = notOnGitHub(copy);
+  const both = copy.behind > 0 && mine && !me.actor;      // neither Update nor Send works before they are combined
+  if (both) {
+    const b = el("button", { type: "button", class: "small", text: "Combine", title: `Add GitHub's updates to ${m.name} and keep its own work` });
+    if (updating.has(m.name)) { b.textContent = "Combining…"; b.disabled = true; b.classList.add("loading"); }
+    b.addEventListener("click", () => combineCopy(m, copy));
+    line(el("span", {}, `${plural(copy.behind, "update", "updates")} available, `,
+      el("a", { href: changesPage(m.name), text: `${mine} not on GitHub`, title: "See the changes" })), b);
+    if (conflicts.has(m.name)) lines.push(conflictNote(m));
+  } else if (copy.behind > 0) {
     const b = el("button", { type: "button", class: "small", text: "Update", title: `Get GitHub's newest version into ${m.name}` });
     if (updating.has(m.name)) { b.textContent = "Updating…"; b.disabled = true; b.classList.add("loading"); }
     b.addEventListener("click", () => updateCopies([m.name]));
     line(el("span", { text: `${plural(copy.behind, "update", "updates")} available` }), b);
   }
-  if (copy.behind > 0 && notUpdated.has(m.name)) lines.push(el("div", { class: "rc-note", role: "status", text: `Not updated: ${notUpdated.get(m.name)}` }));
-  const mine = notOnGitHub(copy);
-  if (mine) {
+  if (copy.behind > 0 && notUpdated.has(m.name)) lines.push(el("div", { class: "rc-note", role: "status", text: `${both ? "Not combined" : "Not updated"}: ${notUpdated.get(m.name)}` }));
+  if (mine && !both) {
     const text = `${mine} not on GitHub`;
     if (me.actor) line(el("span", { text }), null);
     else {

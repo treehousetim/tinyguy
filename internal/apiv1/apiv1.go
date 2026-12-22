@@ -85,6 +85,7 @@ var Status = map[string]int{"bad_request": 400, "unauthorized": 401, "forbidden"
 // browser's View as refuses the same ones).
 var PersonOnlyOps = map[string]bool{"ssh_keys": true, "ssh_key_add": true, "ssh_key_remove": true,
 	"copy_check": true, "copy_files": true, "copy_diff": true, "git_send": true, "git_push": true,
+	"git_combine": true, "git_resolve": true,
 	"changes_read": true, "changes_do": true, "secrets_set": true, "secrets_remove": true,
 	"secrets_share": true, "api_tokens": true, "api_token_create": true, "api_token_revoke": true,
 	"github_add": true, "github_remove": true, "github_share": true}

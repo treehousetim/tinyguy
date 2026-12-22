@@ -62,11 +62,13 @@
   }
 
   async function pull() {
-    const r = await busily(pullBtn, "Pulling…", () => api("/api/projects/update", { name }));
+    const s = S.state, both = s && s.ahead && s.behind && !s.changed;     // GitHub's commits are merged with the copy's
+    const r = await busily(pullBtn, "Pulling…", () => api(both ? "/api/projects/combine" : "/api/projects/update", { name }));
     if (!r) return;
     if (!r.ok) tell(r.error, "bad");
+    else if ((r.conflicts || []).length) tell(`Nothing was pulled: GitHub and this copy changed the same lines in ${r.conflicts.join(", ")}. Combine on the copy's card can hand them to Claude.`, "warn");
     else if (r.skipped) tell(`This copy was left alone: ${r.skipped}.`, "warn");
-    else tell(r.updated ? `Pulled ${plural(r.commits, "commit")}.` : "GitHub has nothing this copy doesn't have.", "ok");
+    else tell(r.updated || r.combined ? `Pulled ${plural(r.commits, "commit")}.` : "GitHub has nothing this copy doesn't have.", "ok");
     await reload();
   }
   async function push() {
