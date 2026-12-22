@@ -76,6 +76,7 @@ const item = (n, name) => n.querySelectorAll(".menu-item").find((b) => b.querySe
   out.busy = text(row({ behind: 3 }), ".loading");
   await settle();
   out.skipped = text(row({ behind: 3 }), ".rc-note");
+  out.over = text(row({}), ".rc-note");
 
   posts.length = 0;
   button(row({ ahead: 2 }), "Send to GitHub").click();
@@ -95,6 +96,15 @@ const item = (n, name) => n.querySelectorAll(".menu-item").find((b) => b.querySe
   await settle();
   out.sent = [posts[posts.length - 1], posts.length, document.body.querySelectorAll("dialog").length];
 
+  answers["/api/projects/send"] = { ok: false, error: "GitHub refused it" };
+  button(row({ changed: 2 }), "Send to GitHub").click();
+  const shut = document.body.querySelector("dialog"), late = shut.querySelector("form");
+  late.querySelector("input").value = "Later";
+  late.fire("submit");
+  shut.close();
+  await settle();
+  out.late = errors.splice(0);
+
   posts.length = 0;
   const edit = row({});
   document.body.append(edit);
@@ -107,7 +117,19 @@ const item = (n, name) => n.querySelectorAll(".menu-item").find((b) => b.querySe
   document.body.append(keep);
   item(keep, "Edit note…").click();
   keep.querySelector("input").fire("keydown", { key: "Escape" });
-  out.note = [[...posts], text(keep, ".copy-title"), errors];
+  out.note = [[...posts], text(keep, ".copy-title"), errors.splice(0)];
+  posts.length = 0;
+  const bad = row({}, { note: "Old" });
+  document.body.append(bad);
+  item(bad, "Edit note…").click();
+  answers["/api/projects/note"] = { ok: false, error: "no" };
+  const field = bad.querySelector("input");
+  field.value = "Longer";
+  field.fire("blur");
+  await settle();
+  field.fire("blur");
+  await settle();
+  out.left = [posts.length, errors.splice(0), text(bad, ".copy-title")];
   item(row({}), "Terminal").click();
   out.opened = opened;
   console.log(JSON.stringify(out));
@@ -125,6 +147,9 @@ const item = (n, name) => n.querySelectorAll(".menu-item").find((b) => b.querySe
 	sameJSON(t, "an admin viewing as the person", got["viewed"], `[true,false,0]`)
 	sameJSON(t, "updating", got["busy"], `["Updating…"]`)
 	sameJSON(t, "left alone", got["skipped"], `["Not updated: it has 2 changed files"]`)
+	sameJSON(t, "nothing left to update", got["over"], `[]`)
+	sameJSON(t, "refused after the dialog was closed", got["late"], `["web: GitHub refused it"]`)
+	sameJSON(t, "leaving a note that couldn't be saved", got["left"], `[1,["no"],["Old"]]`)
 	sameJSON(t, "commits only", got["push"], `[[["/api/projects/push",{"name":"web"}]],0]`)
 	sameJSON(t, "refused", got["refused"], `[["GitHub refused it"],1]`)
 	sameJSON(t, "sent", got["sent"], `[["/api/projects/send",{"name":"web","message":"Fix the header"}],2,0]`)

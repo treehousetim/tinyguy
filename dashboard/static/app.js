@@ -213,7 +213,7 @@ function refocus(f) {
 }
 function renderProjects(state, force = false) {
   const key = JSON.stringify([state.sessions, state.projects, state.error, copies, claudeReady, [...cloning.keys()],
-    [...updating], [...rowNotes], fetchErrors]);
+    [...updating], [...rowNotes], [...notUpdated], fetchErrors]);
   if (!force && key === shownKey) return;
   if (draggingRepo) { pendingRedraw = true; return; }      // after the drop
   if (!force && holdRedraw()) {                              // a moment later, with the newest state
@@ -675,17 +675,17 @@ function editInPlace(node, { value, max, label, title = "", placeholder = "", em
   const input = el("input", { class: "copy-name-edit", value, maxlength: String(max), placeholder, autocomplete: "off",
     enterkeyhint: "done", "aria-label": label, title });
   const fit = () => { input.size = Math.max(6, (input.value || placeholder).length + 1); };
-  let sent = false, gone = false;
+  let sent = false, gone = false, refused = null;
   // once: taking the field out makes it lose the focus, which asks for this again
   const back = () => { if (!gone && input.isConnected) { gone = true; input.replaceWith(node); } };
-  const send = async () => {
+  const send = async (leaving) => {
     if (sent || gone) return;
     const to = input.value.trim();
-    if ((!to && !empty) || to === value) { back(); return; }
+    if ((!to && !empty) || to === value || (leaving && to === refused)) { back(); return; }
     sent = true; input.readOnly = true; input.classList.add("saving");
     const r = await save(to);
     if (!r.ok) {
-      sent = false; input.readOnly = false; input.classList.remove("saving");
+      sent = false; refused = to; input.readOnly = false; input.classList.remove("saving");
       showError(r.error); input.focus();
       return;
     }
@@ -696,7 +696,7 @@ function editInPlace(node, { value, max, label, title = "", placeholder = "", em
   };
   input.addEventListener("input", fit);
   input.addEventListener("click", (e) => e.stopPropagation());
-  input.addEventListener("blur", () => { if (onBlur) send(); else if (!sent) back(); });
+  input.addEventListener("blur", () => { if (onBlur) send(true); else if (!sent) back(); });
   input.addEventListener("keydown", (e) => { if (e.key === "Escape") back(); else if (e.key === "Enter") send(); });
   node.replaceWith(input);
   fit(); input.focus(); input.select();
@@ -725,6 +725,7 @@ function editable(node, label, edit) {
 // ---------------------------------------------------------------- a copy and GitHub
 const updating = new Set();      // copies being updated
 const rowNotes = new Map();      // copy -> what its last action came to, on its row
+const notUpdated = new Map();    // copy -> why its last Update brought nothing
 let fetchErrors = {};            // copy -> why GitHub couldn't be asked about it
 const FETCH_MS = 5 * 60 * 1000;  // (the server asks GitHub about a copy at most every 10 minutes)
 let fetching = false;
@@ -747,13 +748,13 @@ function rowNote(name, text, ms = 0) {
 async function updateCopies(names) {
   showError("");
   const todo = names.filter((n) => !updating.has(n));
-  for (const n of todo) { updating.add(n); rowNotes.delete(n); }
+  for (const n of todo) { updating.add(n); notUpdated.delete(n); }
   if (lastState) renderProjects(lastState);
   await Promise.all(todo.map(async (n) => {
     const r = await api("/api/projects/update", { name: n });
     updating.delete(n);
-    if (!r.ok) rowNotes.set(n, `Not updated: ${r.error}`);
-    else if (r.skipped) rowNotes.set(n, `Not updated: ${r.skipped}`);
+    if (!r.ok) notUpdated.set(n, r.error);
+    else if (r.skipped) notUpdated.set(n, r.skipped);
   }));
   await loadCopies();
   if (lastState) renderProjects(lastState);
@@ -766,6 +767,7 @@ const changesPage = (name) => `/changes?name=${encodeURIComponent(name)}`;
 // Without changed files there is nothing to describe, and the commits go at once.
 async function sendCopy(m, copy, b) {
   showError("");
+  notUpdated.delete(m.name);
   if (!copy.changed) {
     working(b, true, "Sending…");
     const r = await api("/api/projects/push", { name: m.name });
@@ -792,7 +794,9 @@ async function sendCopy(m, copy, b) {
     const r = await api("/api/projects/send", { name: m.name, message });
     busy(ok, false);
     loadCopies();
-    if (r.ok) d.close(); else say(msg, r.error, "bad");
+    if (r.ok) d.close();
+    else if (d.isConnected) say(msg, r.error, "bad");
+    else showError(`${m.name}: ${r.error}`);
   });
   d.append(form);
   document.body.append(d);
@@ -810,6 +814,7 @@ function gitHubLines(m, copy) {
     b.addEventListener("click", () => updateCopies([m.name]));
     line(el("span", { text: `${plural(copy.behind, "update", "updates")} available` }), b);
   }
+  if (copy.behind > 0 && notUpdated.has(m.name)) lines.push(el("div", { class: "rc-note", role: "status", text: `Not updated: ${notUpdated.get(m.name)}` }));
   const mine = notOnGitHub(copy);
   if (mine) {
     const text = `${mine} not on GitHub`;

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -282,6 +283,60 @@ func TestCommitAndAmend(t *testing.T) {
 	}
 }
 
+func TestAMergeConflict(t *testing.T) {
+	home, c := setup(t, map[string]string{"a": "1\n", "b": "1\n"})
+	cleanuptest.Git(t, c, "switch", "-qc", "side")
+	cleanuptest.Write(t, filepath.Join(c, "a"), "2\n")
+	cleanuptest.Git(t, c, "commit", "-qam", "two")
+	cleanuptest.Git(t, c, "switch", "-q", "main")
+	cleanuptest.Write(t, filepath.Join(c, "a"), "3\n")
+	cleanuptest.Git(t, c, "commit", "-qam", "three")
+	if _, err := git(c, "merge", "-q", "side"); err == nil {
+		t.Fatal("the merge had no conflict")
+	}
+	cleanuptest.Write(t, filepath.Join(c, "b"), "2\n")
+	for _, o := range []Order{{All: true}, {Paths: []string{"a"}}} {
+		if e := refusal(t, home, "stage", o); !strings.Contains(e, "a still has the marks of its merge conflict") {
+			t.Fatal(e)
+		}
+	}
+	if e := refusal(t, home, "discard", Order{Paths: []string{"a"}}); !strings.Contains(e, "fix it and stage it") {
+		t.Fatal(e)
+	}
+	okay(t, home, "stage", Order{Paths: []string{"b"}})
+	if s := okay(t, home, "unstage", Order{All: true}); s != "a[|U] b[|M]" {
+		t.Fatal(s)
+	}
+	cleanuptest.Write(t, filepath.Join(c, "a"), "4\n")
+	if s := okay(t, home, "stage", Order{Paths: []string{"a"}}); s != "a[M|] b[|M]" {
+		t.Fatal(s)
+	}
+}
+
+func TestTheCurrentBranchIsAlwaysListed(t *testing.T) {
+	home, c := setup(t, map[string]string{"a": "1\n"})
+	cleanuptest.Git(t, c, "switch", "-qc", "old")
+	cleanuptest.Write(t, filepath.Join(c, "a"), "2\n")
+	t.Setenv("GIT_COMMITTER_DATE", "2001-01-01T00:00:00Z")
+	cleanuptest.Git(t, c, "commit", "-qam", "old")
+	in, main := "", cleanuptest.Git(t, c, "rev-parse", "main")
+	for i := range RefsLimit {
+		in += fmt.Sprintf("create refs/tags/t%d %s", i, main)
+	}
+	cmd := exec.Command("git", "-C", c, "update-ref", "--stdin")
+	cmd.Stdin = strings.NewReader(in)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(string(b))
+	}
+	rs, err := refs(c, "old")
+	if err != nil || rs[0].Name != "old" {
+		t.Fatal(rs[0], err)
+	}
+	if e := refusal(t, home, "stage", Order{Ask: Ask{Kind: "unstaged", Path: "a"}, Ranges: [][2]int{{0, DiffLimitAll}}}); e == "" {
+		t.Fatal("too many lines")
+	}
+}
+
 func TestLogRefsAndACommit(t *testing.T) {
 	_, c := setup(t, map[string]string{"a": "1\n2\n3\n4\n", "b": "x\n"})
 	cleanuptest.Git(t, c, "tag", "-a", "v1", "-m", "one")
@@ -320,7 +375,7 @@ func TestLogRefsAndACommit(t *testing.T) {
 	if m, _ := v.(*pyjson.Ordered).Get("message"); m != "Move a\n\nWhy." {
 		t.Fatal(m)
 	}
-	rs, err := refs(c)
+	rs, err := refs(c, "main")
 	if err != nil {
 		t.Fatal(err)
 	}

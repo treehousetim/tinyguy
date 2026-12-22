@@ -6,7 +6,10 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +30,10 @@ func Files(copy, action string, paths []string) error {
 			return err
 		}
 	}
+	paths, err := conflicts(copy, action, paths)
+	if err != nil {
+		return err
+	}
 	// in parts: a command line has a longest length
 	for len(paths) > 0 {
 		n := min(len(paths), 200)
@@ -36,6 +43,55 @@ func Files(copy, action string, paths []string) error {
 		paths = paths[n:]
 	}
 	return nil
+}
+
+// conflicts leaves the files with a merge conflict out of an unstage of everything, and
+// refuses to stage one that still has the marks of its conflict or to discard one.
+func conflicts(copy, action string, paths []string) ([]string, error) {
+	fs, err := files(copy)
+	if err != nil {
+		return nil, err
+	}
+	all, some := len(paths) == 1 && paths[0] == ".", false
+	var staged []string
+	for _, f := range fs {
+		if f.X != "" {
+			staged = append(staged, f.Path)
+		}
+		if !f.Conflict {
+			continue
+		}
+		some = true
+		if !all && !slices.Contains(paths, f.Path) {
+			continue
+		}
+		switch {
+		case action == "discard":
+			return nil, refused(f.Path + " has a merge conflict: fix it and stage it")
+		case action == "stage" && marked(filepath.Join(copy, f.Path)):
+			return nil, refused(f.Path + " still has the marks of its merge conflict (<<<<<<<): fix it first")
+		case action == "unstage" && !all:
+			return nil, refused(f.Path + " has a merge conflict: nothing of it is staged")
+		}
+	}
+	if action == "unstage" && all && some {
+		return staged, nil
+	}
+	return paths, nil
+}
+
+// marked reports whether a file has the lines git marks a conflict with.
+func marked(path string) bool {
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	b = append([]byte("\n"), b...)
+	return bytes.Contains(b, []byte("\n<<<<<<< ")) && bytes.Contains(b, []byte("\n>>>>>>> "))
 }
 
 func someFiles(copy, action string, paths []string) error {

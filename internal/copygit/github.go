@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/treehousetim/tinyguy/internal/cleanup"
 	"github.com/treehousetim/tinyguy/internal/person"
@@ -70,10 +71,14 @@ func remote(copy, token string, args ...string) (string, int, error) {
 }
 
 // fetchedFile is the mark of the copy's last fetch by Tiny Guy, in its git folder.
-const fetchedFile = "tinyguy-fetched"
+const fetchedFile = "tinyguy-fetched" // what went wrong, empty when nothing did
+
+// FailedMaxAge is how long a failed fetch stands before another is tried.
+const FailedMaxAge = time.Minute
 
 // Fetch gets origin's branches into the copy's refs/remotes. FETCH_HEAD is left alone: an
-// agent in the copy may be about to use its own. maxAge: not when one was tried within it.
+// agent in the copy may be about to use its own. maxAge: not when one was tried within it (a
+// failed one, within FailedMaxAge): what that one came to.
 func Fetch(copy, token string, maxAge time.Duration) error {
 	b, err := git(copy, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
@@ -81,19 +86,25 @@ func Fetch(copy, token string, maxAge time.Duration) error {
 	}
 	mark := filepath.Join(pystr.Strip(cleanup.Text(b)), fetchedFile)
 	if st, err := os.Stat(mark); err == nil && maxAge > 0 && time.Since(st.ModTime()) < maxAge {
-		return nil
+		b, _ := os.ReadFile(mark)
+		if len(b) == 0 {
+			return nil
+		}
+		if time.Since(st.ModTime()) < FailedMaxAge {
+			return gitErr("%s", string(b))
+		}
 	}
 	if err := os.WriteFile(mark, nil, 0o644); err != nil {
 		return gitErr("%s", err)
 	}
 	tail, code, err := remote(copy, token, "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--quiet", "--no-write-fetch-head", "origin")
+	if err == nil && code != 0 {
+		err = gitErr("git fetch: %s", pystr.Tail(or(tail, "failed"), 300))
+	}
 	if err != nil {
-		return err
+		os.WriteFile(mark, []byte(err.Error()), 0o644)
 	}
-	if code != 0 {
-		return gitErr("git fetch: %s", pystr.Tail(or(tail, "failed"), 300))
-	}
-	return nil
+	return err
 }
 
 // FetchAtOnce is how many copies are fetched at the same time.
@@ -169,6 +180,9 @@ func UUpdate(home, name, token, session string, agents map[string]string) (any, 
 	if st, err = StatusOf(copy); err != nil {
 		return errorAnswer(err)
 	}
+	if st.Upstream == "" {
+		return skipped("its branch " + st.Branch + " isn't on GitHub")
+	}
 	if st.Behind > 0 && st.Ahead > 0 {
 		return skipped("it has " + plural(st.Ahead, "commit") + " that GitHub doesn't have")
 	}
@@ -233,7 +247,7 @@ func CommitMessage(message string) (string, error) {
 	if m == "" {
 		return "", gitErr("write a short message saying what changed")
 	}
-	if len(m) > MessageMax || strings.ContainsRune(m, 0) {
+	if utf8.RuneCountInString(m) > MessageMax || strings.ContainsRune(m, 0) {
 		return "", gitErr("a commit message is text of up to %d characters", MessageMax)
 	}
 	return m, nil

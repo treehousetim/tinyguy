@@ -506,7 +506,7 @@ button.small, a.button.small { font-size: 13px; padding: 4px 11px; white-space: 
 .copy-name-edit.saving { opacity: 0.6; }
 .copy-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
 .copy-row .rc { font-size: 12.5px; }
-.copy-row .icon-btn { width: 30px; height: 30px; }
+.copy-row .icon-btn, .repo-card > header .icon-btn { width: 30px; height: 30px; }
 /* A copy's (or group's) agent buttons, on their own line under its name: 22px marks (with
    their border) and a 28px hit area each (the ::before), 6px apart so the hit areas don't overlap. */
 .agent-btns { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; padding: 3px; margin: -3px 0 0 -3px; }
@@ -550,7 +550,7 @@ a.icon-btn.button { color: var(--text); text-decoration: none; padding: 0; displ
 .confirm-dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 button.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 600; }
 button.danger-solid:disabled { opacity: .45; cursor: not-allowed; }
-.repo-card > header { flex-wrap: wrap; }   /* a long name pushes the buttons onto the next line */
+.repo-card > header { flex-wrap: wrap; align-items: center; }   /* a long name pushes the buttons onto the next line */
 .repo-card > header .card-title { flex: 1 1 auto; min-width: min-content; max-width: 100%; }
 .rc .dot, .copy-row .dot { margin-right: 6px; }
 
@@ -945,7 +945,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 td[data-label]::before { content: none; }
 
 @media (pointer: coarse) {
-  .icon-btn, .reload, .avatar-btn, .nav-close, .copy-row .icon-btn, .top .icon-btn { width: 44px; height: 44px; }
+  .icon-btn, .reload, .avatar-btn, .nav-close, .copy-row .icon-btn, .repo-card > header .icon-btn, .top .icon-btn { width: 44px; height: 44px; }
   .icon-btn svg { width: 22px; height: 22px; }
   .avatar-btn { font-size: 17px; }
   .repo-card .collapse { width: 36px; height: 44px; }
@@ -957,7 +957,7 @@ td[data-label]::before { content: none; }
   .admin-nav a { display: inline-flex; align-items: center; }
   /* agent buttons: 30 px marks, each with a 46 px hit area (::before), 16 px apart */
   .agent-btns { gap: 16px; padding: 8px; margin: -4px 0 -4px -8px; }
-  .agent-btn { width: 30px; height: 30px; border-radius: 8px; }
+  .agent-btns .agent-btn { width: 30px; height: 30px; min-height: 0; border-radius: 8px; }
   .agent-btn::before { inset: -8px; }
   .agent-btn svg { width: 18px; height: 18px; }
   .agent-btn.signed-out::after { width: 9px; height: 9px; }
@@ -1000,7 +1000,8 @@ td[data-label]::before { content: none; }
   .section-head .add-project { margin-left: auto; min-height: 44px; }
   .section-head .all-projects { order: 2; margin: 0; }
   .card { padding: 12px; }
-  .repo-card > header { align-items: center; }
+  .repo-card > header { flex-wrap: nowrap; }          /* a long name is cut short: ⋯ stays beside it */
+  .repo-card > header .card-title { min-width: 0; }
   .repo-card .card-title h2.label { font-size: 17px; }
   .repo-card .copy-count { font-size: 14px; }
   .copy-row { padding: 14px 0; gap: 8px; }

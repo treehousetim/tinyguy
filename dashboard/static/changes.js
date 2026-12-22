@@ -9,8 +9,11 @@
   const name = new URLSearchParams(location.search).get("name") || "";
   const listBox = $("#ch-list"), detail = $("#ch-detail"), msg = $("#ch-msg");
   const WORK = "work";                    // the row of what isn't committed
-  const ROW = 30, LANE = 14, LANES_MAX = 12, PAGE = 200, OPEN_MAX = 40;
-  const S = { state: null, ref: "", find: "", commits: [], more: false, lanes: [], sel: WORK, log: 0, show: 0, acting: 0 };
+  const LANE = 14, LANES_MAX = 12, PAGE = 200, OPEN_MAX = 40;
+  // ref: the branch picked, as the picker's value; at: the commit it was at when the list was read.
+  const S = { state: null, ref: "", at: "", find: "", commits: [], more: false, lanes: [], sel: WORK, log: 0, show: 0, acting: 0, turn: 0 };
+  const narrow = () => innerWidth <= 760;
+  const rowHeight = () => narrow() ? 40 : 30;   // .ch-row in changes.css
 
   const keep = {
     get(k) { try { return localStorage.getItem(`tg-changes-${k}`); } catch { return null; } },
@@ -50,12 +53,12 @@
     columns = n;
     keep.set("columns", String(n));
     colBtn.setAttribute("aria-pressed", String(n === 2));
-    for (const p of shownPanels()) p.draw();
+    for (const p of allPanels()) p.draw();
   }
   function setSpace(on) {
     space = on;
     spaceBtn.setAttribute("aria-pressed", String(on));
-    for (const p of shownPanels()) p.reload();
+    for (const p of allPanels()) p.again();
   }
 
   async function pull() {
@@ -78,6 +81,7 @@
   async function busily(btn, label, run) {
     if (S.acting) return null;
     S.acting++;
+    S.turn++;                             // a read begun before this shows what was there before it
     if (btn) busy(btn, true, label);
     try { return await run(); } finally {
       S.acting--;
@@ -100,11 +104,13 @@
   // ---------------------------------------------------------------- the commits
 
   const refPick = el("select", { "aria-label": "Branch", onchange: () => {
-    const [kind, hash] = [refPick.value.slice(0, 1), refPick.value.slice(1)];
-    if (kind === "s") { refPick.value = ""; S.ref = ""; loadLog().then(() => select(hash)); return; }
-    S.ref = hash || "";
+    const r = refAt(refPick.value);
+    if (r && r.kind === "stash") { refPick.value = ""; S.ref = ""; loadLog().then(() => select(r.hash)); return; }
+    S.ref = refPick.value;
     loadLog();
   } });
+  const refKey = (r) => `${r.kind}:${r.kind === "stash" ? r.hash : r.name}`;
+  const refAt = (key) => (S.state.refs || []).find((r) => refKey(r) === key);
   let finding = 0;
   const findBox = el("input", { type: "search", placeholder: "Search commit messages", "aria-label": "Search commit messages", oninput: () => {
     clearTimeout(finding);
@@ -120,21 +126,21 @@
 
   function drawRefs() {
     const refs = S.state.refs || [], groups = { branch: "Branches", remote: "On GitHub", tag: "Tags", stash: "Stashes" };
-    const was = refPick.value;
     refPick.replaceChildren(el("option", { value: "", text: "All branches" }));
     for (const [kind, label] of Object.entries(groups)) {
       const some = refs.filter((r) => r.kind === kind);
       if (!some.length) continue;
-      refPick.append(el("optgroup", { label }, ...some.map((r) => el("option", { value: (kind === "stash" ? "s" : "r") + r.hash,
+      refPick.append(el("optgroup", { label }, ...some.map((r) => el("option", { value: refKey(r),
         text: r.name + (r.ahead ? ` ↑${r.ahead}` : "") + (r.behind ? ` ↓${r.behind}` : "") }))));
     }
-    refPick.value = was;
-    if (refPick.selectedIndex < 0) refPick.value = "";
+    if (S.ref && !refAt(S.ref)) S.ref = "";
+    refPick.value = S.ref;
   }
 
   async function loadLog() {
     const turn = ++S.log;
-    const r = await read("log", { ref: S.ref, find: S.find, skip: 0, limit: PAGE });
+    S.at = S.ref ? refAt(S.ref).hash : "";
+    const r = await read("log", { ref: S.at, find: S.find, skip: 0, limit: PAGE });
     if (turn !== S.log) return;
     if (!r.ok) { tell(r.error, "bad"); return; }
     S.commits = r.commits; S.more = r.more; S.lanes = [];
@@ -144,13 +150,13 @@
     rows.scrollTop = top;
     markRow();
   }
-  let loadingMore = false;
+  let loadingMore = 0;
   async function moreLog() {
-    if (loadingMore) return;
-    loadingMore = true;
     const turn = S.log;
-    const r = await read("log", { ref: S.ref, find: S.find, skip: S.commits.length, limit: PAGE });
-    loadingMore = false;
+    if (loadingMore === turn) return;
+    loadingMore = turn;
+    const r = await read("log", { ref: S.at, find: S.find, skip: S.commits.length, limit: PAGE });
+    if (loadingMore === turn) loadingMore = 0;
     if (turn !== S.log || !r.ok) return;
     S.commits.push(...r.commits); S.more = r.more;
     rows.append(...commitRows(r.commits));
@@ -180,7 +186,7 @@
     });
   }
   function drawGraph(g) {
-    const x = (i) => 8 + Math.min(i, LANES_MAX) * LANE, mid = ROW / 2;
+    const ROW = rowHeight(), x = (i) => 8 + Math.min(i, LANES_MAX) * LANE, mid = ROW / 2;
     const path = ([from, to, half, color]) => {
       const [y0, y1] = half === "top" ? [0, mid] : half === "bottom" ? [mid, ROW] : [0, ROW], m = (y0 + y1) / 2;
       const d = from === to ? `M${x(from)} ${y0}V${y1}` : `M${x(from)} ${y0}C${x(from)} ${m} ${x(to)} ${m} ${x(to)} ${y1}`;
@@ -257,11 +263,21 @@
       if (n) list.unshift(button("Clear", () => p.pick([])));
       acts.replaceChildren(...list);
     };
-    p.toggle = (on = !p.open) => {
+    p.show = (on) => {
       p.open = on;
       toggle.setAttribute("aria-expanded", String(on));
       body.hidden = !on;
-      if (on && !p.diff) p.reload();
+    };
+    p.toggle = () => {
+      p.show(!p.open);
+      if (p.open && !p.diff) p.reload();
+    };
+    // again reads the diff afresh, at once when it is in view and else when it is.
+    p.again = () => {
+      p.pick([]);
+      if (p.open && p.near) { p.reload(); return; }
+      p.turn++;
+      p.diff = null;
     };
     p.reload = async (quiet) => {
       const turn = ++p.turn;
@@ -280,6 +296,7 @@
         colorLines(lang, h.lines);
       }
       p.picked.clear();
+      p.last = -1;
       p.drawActs();
       p.draw();
     };
@@ -288,7 +305,7 @@
       const d = p.diff, note = (text) => el("p", { class: "muted ch-note", text }), kids = d.notes.map((t) => note(t));
       if (d.binary) kids.push(note("This file isn't text, so its changes can't be shown."));
       else if (!d.hunks.length && !d.notes.length) kids.push(note(space ? "Only spaces differ." : "This file is empty."));
-      const two = columns === 2 && !d.combined && innerWidth > 760;
+      const two = columns === 2 && !d.combined && !narrow();
       d.hunks.forEach((h, i) => kids.push(drawHunk(p, h, i, two)));
       if (p.truncated) kids.push(el("p", { class: "ch-note" }, el("span", { class: "muted", text: "This is the first part of a large diff. " }),
         button("Show all of it", (b) => { busy(b, true, "Loading…"); p.all = true; p.reload(); })));
@@ -302,14 +319,14 @@
       for (const n of body.querySelectorAll("[data-at]")) n.classList.toggle("picked", p.picked.has(+n.dataset.at));
       p.drawActs();
     };
-    // act stages, unstages or discards the chosen lines, one block's (places), or the file.
+    // act stages, unstages or discards one block's lines (places), the chosen ones, or the file.
     p.act = async (what, places) => {
-      const lines = p.picked.size ? [...p.picked] : places;
+      const lines = places || (p.picked.size ? [...p.picked] : null);
       if (what === "discard" && !(await sure(lines ? `Discard ${lines === places ? "this block" : plural(lines.length, "line")} in ${p.path}?` : `Discard the changes in ${p.path}?`,
         p.file.y === "?" && !lines ? "The file isn't in any commit: it is deleted. This can't be undone." : "This can't be undone."))) return;
       await change(what, lines ? { kind, path: p.path, context: p.context, digest: p.digest, ranges: ranges(lines) } : { paths: [p.path] }, p.path);
     };
-    p.toggle(open);
+    p.show(open);
     p.set(file);
     return p;
   }
@@ -368,12 +385,20 @@
   }
 
   const shownPanels = () => [...detail.querySelectorAll(".ch-file")].map((n) => n.panel);
+  const allPanels = () => new Set([...panels.values(), ...shownPanels()]);
 
   // ---------------------------------------------------------------- what isn't committed
 
   const panels = new Map();
   const message = el("textarea", { rows: "3", placeholder: "What changed, for the commit", "aria-label": "Commit message", oninput: () => drawCommit() });
-  const amend = el("input", { type: "checkbox", onchange: () => drawCommit() });
+  let last = "";                          // the last commit's message, put in the box to add to it
+  const amend = el("input", { type: "checkbox", onchange: async () => {
+    if (!amend.checked && last && message.value === last) message.value = "";
+    drawCommit();
+    if (!amend.checked || message.value.trim()) return;
+    const r = await read("commit", { ref: S.state.head });     // the message it has
+    if (r.ok && amend.checked && !message.value.trim()) { message.value = last = r.message; drawCommit(); }
+  } });
   const commitBtn = button("Commit", commit, { class: "primary", title: "Ctrl+Enter or ⌘Enter in the message" });
   const amendRow = el("label", { class: "ch-amend" }, amend, "Add to the last commit");
   const commitBox = el("div", { class: "ch-commit" }, message, el("div", { class: "ch-commit-row" }, amendRow, commitBtn));
@@ -442,7 +467,7 @@
     if (!r) return null;
     if (!r.ok) {
       tell(r.error, "bad");
-      for (const p of panels.values()) if (!path || p.path === path) p.reload(true);
+      for (const p of panels.values()) if (p.diff && (!path || p.path === path)) p.reload(true);
       return r;
     }
     say(msg, "");
@@ -464,6 +489,7 @@
     message.value = "";
     amend.checked = false;
     S.state = r;
+    shown = refsOf(r);
     tell("Committed.", "ok");
     drawAll();
     await loadLog();
@@ -530,7 +556,8 @@
     if (!p || p.kind === "commit") return;
     if (what === "stage" && p.kind === "staged") what = "unstage";
     if (what === "discard" && p.kind === "staged") return;
-    p.act(what, stop && stop.places && !space && !p.diff.combined ? stop.places : undefined);
+    const block = !p.picked.size && stop.places && !space && p.diff && !p.diff.combined;
+    p.act(what, block ? stop.places : undefined);
   }
 
   const KEYS = [
@@ -559,8 +586,8 @@
     if (e.key === "Escape") { for (const p of shownPanels()) if (p.picked.size) p.pick([]); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); step(e.key === "ArrowDown" ? 1 : -1); return; }
     const key = e.key.length === 1 ? e.key : "";
-    if (key === "j" || key === "k") { e.preventDefault(); jump(key === "j" ? 1 : -1); return; }
-    const named = /[A-Z]/.test(key) ? `Shift+${key}` : key.toUpperCase();
+    const letter = key.toLowerCase() !== key.toUpperCase(), named = (letter && e.shiftKey ? "Shift+" : "") + key.toUpperCase();
+    if (named === "J" || named === "K") { e.preventDefault(); jump(named === "J" ? 1 : -1); return; }
     const k = key && KEYS.find((x) => x[2] && x[0] === named);
     if (k) { e.preventDefault(); k[2](); }
   });
@@ -568,12 +595,13 @@
   // ---------------------------------------------------------------- keeping up
 
   function drawAll() { drawTools(); drawRefs(); drawWork(); }
+  const refsOf = (s) => JSON.stringify([s.head, s.refs]);
   let shown = "";
   async function refresh(quiet) {
-    const r = await read("state");
+    const turn = ++S.turn, r = await read("state");
+    if (S.acting || turn !== S.turn) return true;
     if (!r.ok) { if (!quiet) tell(r.error, "bad"); return false; }
-    if (S.acting) return true;
-    const refs = JSON.stringify([r.head, r.refs]), moved = shown !== refs;
+    const refs = refsOf(r), moved = shown !== refs;
     shown = refs;
     S.state = r;
     if (moved) { drawAll(); await loadLog(); } else { drawTools(); drawWork(); }
@@ -585,25 +613,32 @@
   async function look() {
     if (document.hidden || S.acting || looking || !S.state) return;
     looking = true;
-    await refresh(true);
-    if (S.sel === WORK) {
+    try {
+      await refresh(true);
+      if (S.sel !== WORK) return;
       const open = shownPanels().filter((p) => p.open && p.near && p.diff && !p.picked.size).slice(0, 6);
       await Promise.all(open.map((p) => p.reload(true)));
-    }
-    looking = false;
+    } finally { looking = false; }
   }
 
   async function start() {
     if (!name) { tell("Open this page from a copy on the dashboard.", "warn"); return; }
     $("#ch-title").textContent = name;
     if (!(await refresh())) return;
-    if (S.sel === WORK && !S.state.changed && S.commits.length && innerWidth > 760) select(S.commits[0].hash);
+    if (S.sel === WORK && !S.state.changed && S.commits.length && !narrow()) select(S.commits[0].hash);
     const f = await api("/api/projects/fetch", { name });     // for Pull's count; at most every 10 minutes
     const why = f.ok ? (f.errors || {})[name] : f.error;
     if (why) tell(`GitHub couldn't be asked for changes: ${why}`, "warn");
     await refresh(true);
     setInterval(look, 5000);
     addEventListener("focus", look);
+    let was = narrow();
+    addEventListener("resize", () => {
+      if (was === narrow()) return;
+      was = narrow();
+      loadLog();
+      for (const p of allPanels()) p.draw();
+    });
   }
   start();
 })();

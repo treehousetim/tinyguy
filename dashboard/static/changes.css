@@ -116,7 +116,6 @@ button.ch-link { border: 0; padding: 0; background: none; color: var(--accent); 
   .ch-main.show-detail .ch-list, .ch-main:not(.show-detail) .ch-detail { display: none; }
   .ch-list { border-right: 0; }
   .ch-row { height: 40px; }
-  .ch-row .ch-graph { align-self: center; }
   .ch-author, .ch-wide-only { display: none; }
   .ch-back { display: inline-block; }
   .ch-detail { padding: 0 10px 40px; }

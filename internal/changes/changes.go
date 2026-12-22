@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -108,10 +109,10 @@ type Ref struct {
 	Behind   int    `json:"behind,omitempty"`
 }
 
-func refs(copy string) ([]Ref, error) {
-	b, err := git(copy, "for-each-ref", "--sort=-committerdate", "--count="+strconv.Itoa(RefsLimit),
-		"--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(symref)",
-		"refs/heads", "refs/remotes", "refs/tags")
+// refsIn is the branches and tags in, the ones with the newest commits first.
+func refsIn(copy string, in ...string) ([]Ref, error) {
+	b, err := git(copy, append([]string{"for-each-ref", "--sort=-committerdate", "--count=" + strconv.Itoa(RefsLimit),
+		"--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(symref)"}, in...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -135,11 +136,31 @@ func refs(copy string) ([]Ref, error) {
 				r.Ahead, _ = strconv.Atoi(n)
 			} else if n, ok := strings.CutPrefix(t, "behind "); ok {
 				r.Behind, _ = strconv.Atoi(n)
+			} else if t == "gone" { // its branch on GitHub is
+				r.Upstream = ""
 			}
 		}
 		out = append(out, r)
 	}
-	if b, err = git(copy, "stash", "list", "--format=%H%x00%gs"); err != nil {
+	return out, nil
+}
+
+// refs is the copy's branches, tags and stash entries: always with branch, the current one.
+func refs(copy, branch string) ([]Ref, error) {
+	out, err := refsIn(copy, "refs/heads", "refs/remotes", "refs/tags")
+	if err != nil {
+		return nil, err
+	}
+	here := func(r Ref) bool { return r.Kind == "branch" && r.Name == branch }
+	if branch != "" && !slices.ContainsFunc(out, here) {
+		more, err := refsIn(copy, "refs/heads/"+branch)
+		if err != nil {
+			return nil, err
+		}
+		out = append(more, out...)
+	}
+	b, err := git(copy, "stash", "list", "--format=%H%x00%gs")
+	if err != nil {
 		return nil, err
 	}
 	for _, line := range strings.Split(cleanup.Text(b), "\n") {
@@ -156,15 +177,15 @@ func State(copy string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rs, err := refs(copy)
-	if err != nil {
-		return nil, err
-	}
 	b, err := git(copy, "branch", "--show-current")
 	if err != nil {
 		return nil, err
 	}
 	branch, head := text(b), ""
+	rs, err := refs(copy, branch)
+	if err != nil {
+		return nil, err
+	}
 	if cleanup.HasCommit(copy, "HEAD") {
 		if b, err = git(copy, "rev-parse", "HEAD"); err != nil {
 			return nil, err
@@ -531,7 +552,7 @@ func Do(home, name, action string, o Order) (any, error) {
 	switch action {
 	case "stage", "unstage", "discard":
 		for _, r := range o.Ranges {
-			if r[0] < 0 || r[1] < r[0] || r[1] > DiffLimitAll {
+			if r[0] < 0 || r[1] < r[0] || r[1]-r[0] >= DiffLimitAll-len(o.Lines) {
 				return answer(nil, refused("those aren't lines of the change"))
 			}
 			for n := r[0]; n <= r[1]; n++ {

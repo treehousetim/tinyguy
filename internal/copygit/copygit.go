@@ -117,6 +117,9 @@ func StatusOf(copy string) (Status, error) {
 			return Status{}, err
 		}
 		up = pystr.Strip(cleanup.Text(b))
+		if up != "" && !cleanup.HasCommit(copy, branch+"@{upstream}") {
+			up = "" // its branch on GitHub is gone
+		}
 		if up != "" {
 			b, err := cleanup.Git(copy, []int{0, 128}, 0, "rev-list", "--left-right", "--count", branch+"..."+up)
 			if err != nil {

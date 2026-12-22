@@ -153,3 +153,37 @@ func TestSendSaysWhenGitHubHasMore(t *testing.T) {
 		t.Fatal(str(r), err)
 	}
 }
+
+func TestAFailedFetchIsRemembered(t *testing.T) {
+	noAgents(t)
+	home, _ := setup(t)
+	origin := filepath.Join(home, "projects", ".origins", "app.git")
+	os.Rename(origin, origin+"-away")
+	fetch := func(maxAge int) string {
+		r, err := copygit.UFetch(home, map[string]string{"app": ""}, maxAge)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r["app"]
+	}
+	first := fetch(0)
+	if first == "" || fetch(600) != first {
+		t.Fatal(first, fetch(600))
+	}
+	os.Rename(origin+"-away", origin)
+	if again := fetch(0) + fetch(600); again != "" {
+		t.Fatal(again)
+	}
+}
+
+func TestUpdateSaysWhenTheBranchIsGoneFromGitHub(t *testing.T) {
+	noAgents(t)
+	home, c := setup(t)
+	cleanuptest.Git(t, c, "switch", "-qc", "side")
+	cleanuptest.Git(t, c, "push", "-qu", "origin", "side")
+	cleanuptest.Git(t, filepath.Join(home, "projects", ".origins", "app.git"), "branch", "-D", "side")
+	cleanuptest.Git(t, c, "fetch", "-q", "--prune")
+	if r := update(t, home); !strings.Contains(r, "its branch side isn't on GitHub") {
+		t.Fatal(r)
+	}
+}

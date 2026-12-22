@@ -5,6 +5,7 @@ package dashboard
 import (
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -106,7 +107,7 @@ func TestChangesPage(t *testing.T) {
 	var got map[string]any
 	runNode(t, string(dom)+page+`
 const location = { search: "?name=web" };
-const H = (c) => c.repeat(40), posts = [];
+const H = (c) => c.repeat(40), posts = [], asks = [];
 let files = [{ path: "src/a.js", x: "", y: "M" }, { path: "new.txt", x: "", y: "?" }], ahead = 1;
 const state = () => ({ ok: true, branch: "main", head: H("a"), upstream: "origin/main", ahead, behind: 2, files, changed: files.length,
   refs: [{ name: "main", kind: "branch", hash: H("a") }, { name: "origin/main", kind: "remote", hash: H("b") }] });
@@ -118,6 +119,7 @@ const answers = {
 };
 async function fetch(path, opts) {
   const b = JSON.parse(opts.body);
+  if (path === "/api/changes/read" && b.what === "log") asks.push(b.ask);
   if (path === "/api/changes/read") return { ok: true, json: async () => answers[b.what]() };
   posts.push([path, b.do || b.name, b.ask]);
   if (b.do === "stage") files = [{ path: "src/a.js", x: "M", y: "M" }, files[1]];
@@ -143,6 +145,10 @@ async function fetch(path, opts) {
   const ten = all('[data-at="9"]')[1].querySelector(".ch-sign");
   ten.fire("pointerdown");
   out.lines = !!named("button", "Stage 1 line");
+  named("button", "Stage block").click();   // the block's own lines, whatever is chosen
+  await settle();
+  out.other = posts.shift();
+  all('[data-at="9"]')[1].querySelector(".ch-sign").fire("pointerdown");
   key("s");
   await settle();
   out.line = posts.shift();
@@ -159,12 +165,19 @@ async function fetch(path, opts) {
   await settle();
   out.commit = posts.shift();
   out.clean = !body.querySelector(".ch-clean").hidden;
+  const pick = all("select")[0];
+  pick.value = "remote:origin/main";
+  pick.fire("change");
+  await settle();
+  out.ref = [asks[asks.length - 1].ref, pick.value];
+  pick.value = ""; pick.fire("change");
+  await settle();
   key("ArrowDown");
   await settle();
   out.detail = [body.querySelector(".ch-about h2").textContent, body.querySelector(".ch-body").textContent, all(".ch-line").length];
   key("t");
   out.two = all(".ch-two").length;
-  key("U");
+  key("U", { shiftKey: true });
   await settle();
   out.pull = body.querySelector("#ch-msg").textContent;
   key("?");
@@ -177,6 +190,8 @@ async function fetch(path, opts) {
 	sameJSON(t, "files", got["files"], `["src/a.js","new.txt"]`)
 	sameJSON(t, "changed words", got["words"], `["2","3"]`)
 	sameJSON(t, "stage a block", got["block"], `["/api/changes/do","stage",{"kind":"unstaged","path":"src/a.js","context":3,"digest":"d1","ranges":[[4,5]]}]`)
+	sameJSON(t, "a block beside a chosen line", got["other"], `["/api/changes/do","stage",{"kind":"unstaged","path":"src/a.js","context":3,"digest":"d1","ranges":[[4,5]]}]`)
+	sameJSON(t, "a branch's commits", got["ref"], `["`+strings.Repeat("b", 40)+`","remote:origin/main"]`)
 	sameJSON(t, "sections", got["sections"], `["Staged (1)","Not staged (2)"]`)
 	sameJSON(t, "stage a line", []any{got["lines"], got["line"]}, `[true,["/api/changes/do","stage",{"kind":"unstaged","path":"src/a.js","context":3,"digest":"d1","ranges":[[9,9]]}]]`)
 	sameJSON(t, "discard asks first", []any{got["asked"], got["kept"]}, `["Discard the changes in src/a.js?This can't be undone.CancelDiscard",0]`)
