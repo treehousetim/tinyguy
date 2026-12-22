@@ -110,7 +110,7 @@
     loadLog();
   } });
   const refKey = (r) => `${r.kind}:${r.kind === "stash" ? r.hash : r.name}`;
-  const refAt = (key) => (S.state.refs || []).find((r) => refKey(r) === key);
+  const refAt = (key) => (S.state ? S.state.refs : []).find((r) => refKey(r) === key);
   let finding = 0;
   const findBox = el("input", { type: "search", placeholder: "Search commit messages", "aria-label": "Search commit messages", oninput: () => {
     clearTimeout(finding);
@@ -139,7 +139,7 @@
 
   async function loadLog() {
     const turn = ++S.log;
-    S.at = S.ref ? refAt(S.ref).hash : "";
+    S.at = (refAt(S.ref) || { hash: "" }).hash;
     const r = await read("log", { ref: S.at, find: S.find, skip: 0, limit: PAGE });
     if (turn !== S.log) return;
     if (!r.ok) { tell(r.error, "bad"); return; }
@@ -245,6 +245,7 @@
     p.set = (f) => {
       p.file = f;
       const cut = f.path.lastIndexOf("/") + 1, s = f.conflict ? "U" : f.status || (kind === "staged" ? f.x : f.y);
+      p.whole = ["A", "D", "?"].includes(s);     // the diff has every line of the file
       label.replaceChildren(el("span", { class: "muted", text: (f.old ? `${f.old} → ` : "") + f.path.slice(0, cut) }), el("b", { text: f.path.slice(cut) }));
       state.textContent = STATUS[s] || "";
       state.className = `ch-status${f.conflict ? " bad" : ""}`;
@@ -280,13 +281,14 @@
       p.diff = null;
     };
     p.reload = async (quiet) => {
-      const turn = ++p.turn;
+      const turn = ++p.turn, context = p.context;
       if (!p.diff) body.replaceChildren(el("p", { class: "muted ch-note", text: "Loading…" }));
-      const r = await read("diff", { kind, ref: kind === "commit" ? where : "", path: p.path, old: p.file.old || "", context: p.context, space, all: p.all });
+      const r = await read("diff", { kind, ref: kind === "commit" ? where : "", path: p.path, old: p.file.old || "", context, space, all: p.all });
       if (turn !== p.turn || !p.node.isConnected && !p.open) return;
       if (!r.ok) { if (!quiet) { p.diff = null; body.replaceChildren(el("p", { class: "msg bad ch-note", text: r.error })); } return; }
       if (quiet && r.digest === p.digest) return;
       p.digest = r.digest;
+      p.shown = { context, digest: r.digest };
       p.size = r.size;
       p.truncated = r.truncated;
       p.diff = parseDiff(r.diff);
@@ -322,9 +324,10 @@
     // act stages, unstages or discards one block's lines (places), the chosen ones, or the file.
     p.act = async (what, places) => {
       const lines = places || (p.picked.size ? [...p.picked] : null);
+      const seen = p.shown;                  // the diff the places are in: it may be read again while the person is asked
       if (what === "discard" && !(await sure(lines ? `Discard ${lines === places ? "this block" : plural(lines.length, "line")} in ${p.path}?` : `Discard the changes in ${p.path}?`,
         p.file.y === "?" && !lines ? "The file isn't in any commit: it is deleted. This can't be undone." : "This can't be undone."))) return;
-      await change(what, lines ? { kind, path: p.path, context: p.context, digest: p.digest, ranges: ranges(lines) } : { paths: [p.path] }, p.path);
+      await change(what, lines ? { kind, path: p.path, ...seen, ranges: ranges(lines) } : { paths: [p.path] }, p.path);
     };
     p.show(open);
     p.set(file);
@@ -336,7 +339,7 @@
     const can = p.kind !== "commit" && !space && !p.diff.combined;
     const head = el("div", { class: "ch-hunk-head ch-stop", tabindex: "-1" },
       el("span", { class: "ch-hunk-name", text: h.head || (h.lines[0] && !p.diff.combined ? `Line ${h.lines[0].no || h.lines[0].old}` : "") }),
-      i === 0 && p.context < 1000000 && !p.diff.combined && p.file.y !== "?" ? button(p.context < 25 ? "More lines" : "Whole file", () => p.wider(), { title: "Show more of the file around the changes (E)" }) : null,
+      i === 0 && p.context < 1000000 && !p.diff.combined && !p.whole ? button(p.context < 25 ? "More lines" : "Whole file", () => p.wider(), { title: "Show more of the file around the changes (E)" }) : null,
       ...(can ? (p.kind === "staged" ? [button("Unstage block", () => p.act("unstage", places))]
         : [button("Discard block", () => p.act("discard", places), { class: "danger" }), button("Stage block", () => p.act("stage", places))]) : []));
     head.places = places;
@@ -460,9 +463,25 @@
     }
   }
 
+  // place is where the keyboard is, as a function that goes back there: the same place in the
+  // same file, else in the file that took its place in the list.
+  function place() {
+    const stop = current(), node = stop && stop.closest(".ch-file");
+    if (!node) return () => {};
+    const list = () => shownPanels().filter((p) => p.where === node.panel.where).map((p) => p.node);
+    const own = (n) => stopsNow().filter((s) => n.contains(s));
+    const file = list().indexOf(node), at = own(node).indexOf(stop);
+    return () => {
+      if (document.activeElement === message || document.activeElement === findBox) return;
+      const left = list(), n = left.includes(node) ? node : left[Math.min(file, left.length - 1)];
+      const stops = n ? own(n) : stopsNow();
+      if (stops.length) go(stops[Math.max(0, Math.min(stops.length - 1, n === node ? at : Math.min(at, 1)))]);
+    };
+  }
+
   // change runs one change, then shows the state it leaves; the keyboard stays at its place.
   async function change(what, ask, path) {
-    const stops = stopsNow(), at = stops.indexOf(current());
+    const back = place();
     const r = await busily(null, "", () => api("/api/changes/do", { name, do: what, ask }));
     if (!r) return null;
     if (!r.ok) {
@@ -477,16 +496,17 @@
     const same = [...panels.values()].filter((p) => (!path || p.path === path) && p.diff);
     for (const p of same) p.pick([]);
     await Promise.all(same.map((p) => p.reload(true)));
-    if (at >= 0) { const left = stopsNow(); if (left.length) go(left[Math.min(at, left.length - 1)]); }
+    back();
     return r;
   }
 
   async function commit() {
     if (commitBtn.disabled) return;
-    const r = await busily(commitBtn, "Committing…", () => api("/api/changes/do", { name, do: "commit", ask: { message: message.value, amend: amend.checked } }));
+    const text = message.value;
+    const r = await busily(commitBtn, "Committing…", () => api("/api/changes/do", { name, do: "commit", ask: { message: text, amend: amend.checked } }));
     if (!r) return;
     if (!r.ok) { tell(r.error, "bad"); drawCommit(); return; }
-    message.value = "";
+    if (message.value === text) message.value = "";      // (not what was written meanwhile)
     amend.checked = false;
     S.state = r;
     shown = refsOf(r);
@@ -540,10 +560,15 @@
     stop.focus({ preventScroll: true });
     stop.scrollIntoView({ block: "nearest" });
   }
-  detail.addEventListener("focusin", (e) => {
-    const stop = e.target.closest(".ch-stop");
-    if (stop && !stop.classList.contains("cur")) { const was = current(); if (was) was.classList.remove("cur"); stop.classList.add("cur"); }
-  });
+  // The keyboard's place follows the pointer: the block or name pressed, else that file's name.
+  function follow(e) {
+    const was = current(), file = e.target.closest(".ch-file");
+    const stop = e.target.closest(".ch-stop") || (file && !file.contains(was) && file.querySelector(".ch-stop"));
+    if (!stop || stop === was) return;
+    if (was) was.classList.remove("cur");
+    stop.classList.add("cur");
+  }
+  for (const on of ["focusin", "pointerdown"]) detail.addEventListener(on, follow);
   function jump(by) {
     const stops = stopsNow(), at = stops.indexOf(current());
     if (!stops.length) return;
@@ -565,7 +590,7 @@
     ["Enter", "Open or close a file", null], ["S", "Stage or unstage the lines, block or file", () => onCurrent("stage")],
     ["Shift+S", "Stage every file", () => S.sel === WORK && change("stage", { all: true })],
     ["X", "Discard the lines, block or file", () => onCurrent("discard")],
-    ["E", "More lines around a file's changes", () => { const c = current(), f = c && c.closest(".ch-file"); if (f && f.panel.context < 1000000) f.panel.wider(); }],
+    ["E", "More lines around a file's changes", () => { const c = current(), f = c && c.closest(".ch-file"); if (f && !f.panel.whole && f.panel.context < 1000000) f.panel.wider(); }],
     ["C", "Write the commit message", () => { select(WORK); message.focus(); }], ["Ctrl+Enter", "Commit", null],
     ["T", "One or two columns", () => setColumns(columns === 2 ? 1 : 2)], ["W", "Hide or show space changes", () => setSpace(!space)],
     ["0", "The changed files", () => select(WORK)], ["/", "Search commit messages", () => { findBox.focus(); findBox.select(); }],
@@ -611,9 +636,14 @@
   // An agent may be at work in the copy: look again every few seconds while the page is seen.
   let looking = false;
   async function look() {
-    if (document.hidden || S.acting || looking || !S.state) return;
+    if (document.hidden || S.acting || looking) return;
     looking = true;
     try {
+      if (!S.state) {                        // the page couldn't be read when it opened
+        await refresh(true);
+        if (S.state) { tell(""); first(); }
+        return;
+      }
       await refresh(true);
       if (S.sel !== WORK) return;
       const open = shownPanels().filter((p) => p.open && p.near && p.diff && !p.picked.size).slice(0, 6);
@@ -621,17 +651,15 @@
     } finally { looking = false; }
   }
 
+  // Nothing changed: the page opens with the last commit shown.
+  function first() {
+    if (S.sel === WORK && !S.state.changed && S.commits.length && !narrow()) select(S.commits[0].hash);
+  }
   async function start() {
     if (!name) { tell("Open this page from a copy on the dashboard.", "warn"); return; }
     $("#ch-title").textContent = name;
-    if (!(await refresh())) return;
-    if (S.sel === WORK && !S.state.changed && S.commits.length && !narrow()) select(S.commits[0].hash);
-    const f = await api("/api/projects/fetch", { name });     // for Pull's count; at most every 10 minutes
-    const why = f.ok ? (f.errors || {})[name] : f.error;
-    if (why) tell(`GitHub couldn't be asked for changes: ${why}`, "warn");
-    await refresh(true);
-    setInterval(look, 5000);
-    addEventListener("focus", look);
+    await refresh();
+    if (S.state) first();
     let was = narrow();
     addEventListener("resize", () => {
       if (was === narrow()) return;
@@ -639,6 +667,13 @@
       loadLog();
       for (const p of allPanels()) p.draw();
     });
+    setInterval(look, 5000);
+    addEventListener("focus", look);
+    if (!S.state) return;
+    const f = await api("/api/projects/fetch", { name });     // for Pull's count; at most every 10 minutes
+    const why = f.ok ? (f.errors || {})[name] : f.error;
+    if (why) tell(`GitHub couldn't be asked for changes: ${why}`, "warn");
+    await refresh(true);
   }
   start();
 })();

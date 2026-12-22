@@ -41,11 +41,18 @@ func plural(n int, one string) string {
 	return fmt.Sprintf("%d %ss", n, one)
 }
 
-// remote runs a git command that talks to GitHub, with access through gh's credential
+// CallTime is how long one of the U functions here may take in all: a little less than the
+// account helper waits for its answer (850 s), so that a slow one still says what happened.
+var CallTime = 840 * time.Second
+
+// left is how long the next git command may take in a call begun at start.
+func left(start time.Time) time.Duration { return min(PullTimeout, CallTime-time.Since(start)) }
+
+// remote runs a git command that talks to GitHub, for at most limit, with access through gh's credential
 // helper (token as GH_TOKEN when one was given): the last lines it printed and its exit
 // status.
-func remote(copy, token string, args ...string) (string, int, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), PullTimeout)
+func remote(copy, token string, limit time.Duration, args ...string) (string, int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := cleanup.GitCmd(ctx, copy, nil, append([]string{"-c", "credential.helper=",
 		"-c", "credential.helper=!gh auth git-credential"}, args...)...)
@@ -56,7 +63,7 @@ func remote(copy, token string, args ...string) (string, int, error) {
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		return "", 0, gitErr("%s", cleanup.TimedOut(cmd.Args, PullTimeout))
+		return "", 0, gitErr("%s", cleanup.TimedOut(cmd.Args, limit))
 	}
 	code := 0
 	if err != nil {
@@ -78,8 +85,8 @@ const FailedMaxAge = time.Minute
 
 // Fetch gets origin's branches into the copy's refs/remotes. FETCH_HEAD is left alone: an
 // agent in the copy may be about to use its own. maxAge: not when one was tried within it (a
-// failed one, within FailedMaxAge): what that one came to.
-func Fetch(copy, token string, maxAge time.Duration) error {
+// failed one, within FailedMaxAge): what that one came to. limit: how long it may take.
+func Fetch(copy, token string, maxAge, limit time.Duration) error {
 	b, err := git(copy, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return err
@@ -97,7 +104,7 @@ func Fetch(copy, token string, maxAge time.Duration) error {
 	if err := os.WriteFile(mark, nil, 0o644); err != nil {
 		return gitErr("%s", err)
 	}
-	tail, code, err := remote(copy, token, "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--quiet", "--no-write-fetch-head", "origin")
+	tail, code, err := remote(copy, token, limit, "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--quiet", "--no-write-fetch-head", "origin")
 	if err == nil && code != 0 {
 		err = gitErr("git fetch: %s", pystr.Tail(or(tail, "failed"), 300))
 	}
@@ -111,9 +118,10 @@ func Fetch(copy, token string, maxAge time.Duration) error {
 const FetchAtOnce = 4
 
 // UFetch fetches each copy in tokens ({name: its GitHub token or ""}) not fetched in the
-// last maxAge seconds: {name: what went wrong} for those that couldn't be.
+// last maxAge seconds: {name: what went wrong} for those that couldn't be. When the others
+// took nearly all of the time a call has, a copy is left for the next call.
 func UFetch(home string, tokens map[string]string, maxAge int) (map[string]string, error) {
-	out := map[string]string{}
+	start, out := time.Now(), map[string]string{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, FetchAtOnce)
@@ -123,9 +131,13 @@ func UFetch(home string, tokens map[string]string, maxAge int) (map[string]strin
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
+			limit := left(start)
+			if limit < CallTime/10 {
+				return
+			}
 			copy, err := open(home, name)
 			if err == nil {
-				err = Fetch(copy, token, time.Duration(maxAge)*time.Second)
+				err = Fetch(copy, token, time.Duration(maxAge)*time.Second, limit)
 			}
 			if err != nil {
 				mu.Lock()
@@ -147,6 +159,7 @@ func skipped(why string) (any, error) {
 // copy with changed files, with commits of its own, or with an agent at work in session
 // (the copy's or its group's name). agents: the other agents' ids and names.
 func UUpdate(home, name, token, session string, agents map[string]string) (any, error) {
+	start := time.Now()
 	copy, err := open(home, name)
 	if err != nil {
 		return errorAnswer(err)
@@ -174,7 +187,7 @@ func UUpdate(home, name, token, session string, agents map[string]string) (any, 
 		}
 		return skipped(who + " is working in it")
 	}
-	if err := Fetch(copy, token, 0); err != nil {
+	if err := Fetch(copy, token, 0, left(start)); err != nil {
 		return errorAnswer(err)
 	}
 	if st, err = StatusOf(copy); err != nil {
@@ -187,7 +200,7 @@ func UUpdate(home, name, token, session string, agents map[string]string) (any, 
 		return skipped("it has " + plural(st.Ahead, "commit") + " that GitHub doesn't have")
 	}
 	if st.Behind > 0 {
-		if _, err := cleanup.Git(copy, nil, PullTimeout, "merge", "--ff-only", "--quiet", "@{upstream}"); err != nil {
+		if _, err := cleanup.Git(copy, nil, left(start), "merge", "--ff-only", "--quiet", "@{upstream}"); err != nil {
 			return errorAnswer(err)
 		}
 	}
@@ -195,8 +208,8 @@ func UUpdate(home, name, token, session string, agents map[string]string) (any, 
 }
 
 // Push sends the copy's branch to the branch of the same name on its remote, which becomes
-// its upstream.
-func Push(copy, token string) (string, error) {
+// its upstream. limit: how long that may take.
+func Push(copy, token string, limit time.Duration) (string, error) {
 	br, err := current(copy)
 	if err != nil {
 		return "", err
@@ -215,7 +228,7 @@ func Push(copy, token string) (string, error) {
 	if to == "" || to == "." || strings.HasPrefix(to, "-") {
 		to = "origin"
 	}
-	tail, code, err := remote(copy, token, "push", "--set-upstream", to, "refs/heads/"+br+":refs/heads/"+br)
+	tail, code, err := remote(copy, token, limit, "push", "--set-upstream", to, "refs/heads/"+br+":refs/heads/"+br)
 	if err != nil {
 		return "", err
 	}
@@ -234,7 +247,7 @@ func UPush(home, name, token string) (any, error) {
 	if err != nil {
 		return errorAnswer(err)
 	}
-	br, err := Push(copy, token)
+	br, err := Push(copy, token, PullTimeout)
 	if err != nil {
 		return errorAnswer(err)
 	}
@@ -256,6 +269,7 @@ func CommitMessage(message string) (string, error) {
 // USend commits every changed file with message (none changed: no commit) and pushes the
 // branch: {branch, committed}. The files stay committed when the push fails.
 func USend(home, name, token, message string) (any, error) {
+	start := time.Now()
 	copy, err := open(home, name)
 	if err != nil {
 		return errorAnswer(err)
@@ -286,11 +300,11 @@ func USend(home, name, token, message string) (any, error) {
 		if _, err := git(copy, "add", "--all"); err != nil {
 			return errorAnswer(err)
 		}
-		if _, err := cleanup.Git(copy, nil, PullTimeout, "commit", "--quiet", "--cleanup=whitespace", "-m", m); err != nil {
+		if _, err := cleanup.Git(copy, nil, left(start), "commit", "--quiet", "--cleanup=whitespace", "-m", m); err != nil {
 			return errorAnswer(err)
 		}
 	}
-	if br, err = Push(copy, token); err != nil {
+	if br, err = Push(copy, token, left(start)); err != nil {
 		if len(st) > 0 && cleanup.IsGitError(err) {
 			return fail(plural(len(st), "file") + " committed in this copy, but not sent. " + err.Error())
 		}

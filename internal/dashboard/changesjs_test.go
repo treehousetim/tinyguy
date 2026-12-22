@@ -107,6 +107,7 @@ func TestChangesPage(t *testing.T) {
 	var got map[string]any
 	runNode(t, string(dom)+page+`
 const location = { search: "?name=web" };
+let typing = null;
 const H = (c) => c.repeat(40), posts = [], asks = [];
 let files = [{ path: "src/a.js", x: "", y: "M" }, { path: "new.txt", x: "", y: "?" }], ahead = 1;
 const state = () => ({ ok: true, branch: "main", head: H("a"), upstream: "origin/main", ahead, behind: 2, files, changed: files.length,
@@ -121,6 +122,7 @@ async function fetch(path, opts) {
   const b = JSON.parse(opts.body);
   if (path === "/api/changes/read" && b.what === "log") asks.push(b.ask);
   if (path === "/api/changes/read") return { ok: true, json: async () => answers[b.what]() };
+  if (typing && b.do === "commit") { typing.value = "Written meanwhile"; typing = null; }
   posts.push([path, b.do || b.name, b.ask]);
   if (b.do === "stage") files = [{ path: "src/a.js", x: "M", y: "M" }, files[1]];
   if (b.do === "commit") { files = []; ahead = 2; }
@@ -161,9 +163,11 @@ async function fetch(path, opts) {
   const box = body.querySelector("textarea");
   out.shut = body.querySelector(".ch-commit").querySelector(".primary").disabled;
   box.value = "Third"; box.fire("input");
+  typing = box;
   box.fire("keydown", { key: "Enter", ctrlKey: true });
   await settle();
   out.commit = posts.shift();
+  out.typed = box.value;
   out.clean = !body.querySelector(".ch-clean").hidden;
   const pick = all("select")[0];
   pick.value = "remote:origin/main";
@@ -196,6 +200,7 @@ async function fetch(path, opts) {
 	sameJSON(t, "stage a line", []any{got["lines"], got["line"]}, `[true,["/api/changes/do","stage",{"kind":"unstaged","path":"src/a.js","context":3,"digest":"d1","ranges":[[9,9]]}]]`)
 	sameJSON(t, "discard asks first", []any{got["asked"], got["kept"]}, `["Discard the changes in src/a.js?This can't be undone.CancelDiscard",0]`)
 	sameJSON(t, "commit", []any{got["shut"], got["commit"], got["clean"]}, `[true,["/api/changes/do","commit",{"message":"Third","amend":false}],true]`)
+	sameJSON(t, "a message written while the commit ran", got["typed"], `"Written meanwhile"`)
 	sameJSON(t, "a commit", got["detail"], `["Second","why",6]`)
 	sameJSON(t, "two columns", got["two"], `5`)
 	sameJSON(t, "a pull that was skipped", got["pull"], `"This copy was left alone: an agent is running."`)

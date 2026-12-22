@@ -312,7 +312,7 @@ func UPull(home, name, token string) (any, error) {
 	if err != nil {
 		return errorAnswer(err)
 	}
-	tail, code, err := remote(copy, token, "pull", "--ff-only", "--no-rebase")
+	tail, code, err := remote(copy, token, PullTimeout, "pull", "--ff-only", "--no-rebase")
 	if err != nil {
 		return errorAnswer(err)
 	}

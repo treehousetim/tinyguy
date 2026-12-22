@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/treehousetim/tinyguy/internal/cleanup/cleanuptest"
 	"github.com/treehousetim/tinyguy/internal/copygit"
@@ -185,5 +186,24 @@ func TestUpdateSaysWhenTheBranchIsGoneFromGitHub(t *testing.T) {
 	cleanuptest.Git(t, c, "fetch", "-q", "--prune")
 	if r := update(t, home); !strings.Contains(r, "its branch side isn't on GitHub") {
 		t.Fatal(r)
+	}
+}
+
+func TestACallKeepsToItsTime(t *testing.T) {
+	home, _ := setup(t)
+	elsewhere(t, home, "2\n")
+	was := copygit.CallTime
+	t.Cleanup(func() { copygit.CallTime = was })
+	copygit.CallTime = time.Nanosecond
+	if r, err := copygit.UFetch(home, map[string]string{"app": ""}, 0); err != nil || len(r) != 0 {
+		t.Fatal(r, err)
+	}
+	if s := status(t, home, "app"); s.Behind != 0 {
+		t.Fatal("fetched with no time left")
+	}
+	copygit.CallTime = was
+	copygit.UFetch(home, map[string]string{"app": ""}, 600)
+	if s := status(t, home, "app"); s.Behind != 1 {
+		t.Fatal("a copy left for the next call wasn't fetched by it")
 	}
 }

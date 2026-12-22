@@ -218,6 +218,7 @@ function tgDropMenu(button, menu) {
     if (on) tgCloseMenus(set);
     menu.hidden = !on;
     button.setAttribute("aria-expanded", String(on));
+    if (on) menu.scrollIntoView({ block: "nearest" });     // one low in a list goes past the window
     if (on && focusFirst) items()[0]?.focus();
     tgShowShade();
   };
