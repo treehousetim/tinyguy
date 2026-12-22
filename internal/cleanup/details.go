@@ -151,6 +151,8 @@ type Details struct {
 	Branches []BranchDetail `json:"branches"`
 	Stash    []StashEntry   `json:"stash"`
 	Blocked  bool           `json:"blocked"`
+	// Worktrees: the copy's git worktrees that have work in them, with their changed files.
+	Worktrees []Worktree `json:"worktrees,omitempty"`
 }
 
 // DetailsOf is what removing the copy would lose, for the dialog: BlockersOf, and
@@ -189,6 +191,16 @@ func DetailsOf(copy string) (Details, error) {
 	}
 	if out.Stash, err = Stash(copy); err != nil {
 		return Details{}, err
+	}
+	for _, t := range b.Worktrees {
+		if t.Working != 0 {
+			w, err := working(t.Path)
+			if err != nil {
+				return Details{}, err
+			}
+			t.Files = w.Files
+		}
+		out.Worktrees = append(out.Worktrees, t)
 	}
 	return out, nil
 }

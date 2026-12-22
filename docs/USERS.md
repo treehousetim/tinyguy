@@ -135,12 +135,15 @@ copy, as you, for work that isn't on GitHub. Any of these blocks removing it:
   ignores don't count);
 - commits on any local branch that aren't on a remote, branches you never pushed included,
   and commits on a detached HEAD;
-- any stash entry.
+- any stash entry;
+- changed files in the copy's git worktrees, wherever their folders are, and commits made in
+  one that are on no branch.
 
 When something blocks it, the dialog shows what would be lost, and nothing is removed. There
 is no way to remove it anyway. The dialog lists the **Working folder** (each changed file with
 its status and lines added and removed), **each branch** (its commits that aren't on a remote,
-with "never pushed" or "N ahead of origin/<branch>") and the **Stash**, each with a count.
+with "never pushed" or "N ahead of origin/<branch>") and the **Stash**, each with a count, then each **Worktree** with its
+changed files.
 Open a commit or a stash entry to see its files, and a file to see its diff (a binary file
 shows its size). **Open terminal** and **Open Claude** work in the copy; **Check again** reads
 it again, and once nothing blocks, the dialog asks to remove it. What the dialog shows is read

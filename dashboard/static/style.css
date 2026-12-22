@@ -1310,7 +1310,8 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .rm-group > :not(summary) { margin-left: 14px; }
 .rm-entry > summary, .rm-file > summary { cursor: pointer; padding: 3px 0; overflow-wrap: anywhere; }
 .rm-entry > div { margin-left: 16px; }
-.rm-file > summary { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; list-style: none; }
+.rm-file > summary, .rm-plain { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; list-style: none; }
+.rm-plain { padding: 3px 0; }
 .rm-file > summary::-webkit-details-marker { display: none; }
 .rm-file > summary::before { content: "▸"; color: var(--muted); }
 .rm-file[open] > summary::before { content: "▾"; }

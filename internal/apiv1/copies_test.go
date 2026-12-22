@@ -234,6 +234,21 @@ func TestCopiesDeleteBlockedIsCountsOnly(t *testing.T) {
 	}
 }
 
+func TestCopiesDeleteBlockedByAWorktree(t *testing.T) {
+	socketHelper(t, map[string]string{
+		"api_token_check": `{"ok": true, "login": "a@example.com", "account": "a", "role": "member",
+		  "token": {"id": "t1", "name": "laptop", "scopes": ["read", "control"], "expires": 0}}`,
+		"copy_blockers": `{"ok": true, "exists": true, "git": true, "working": 0, "branches": {}, "stash": 0, ` +
+			`"worktrees": [{"path": "/home/pat/secret", "working": 2, "commits": 0}, {"path": "x", "working": 1, "commits": 3}], "blocked": true}`,
+	})
+	h := apiv1test.Bearer("tg_" + strings.Repeat("a", 43))
+	st, b := apiv1.Dispatch("DELETE", "/api/v1/copies/app", h, nil)
+	text := string(pyjson.MustDumps(b, pyjson.Default))
+	if st != 409 || !strings.Contains(text, `"worktrees": {"working": 3, "commits": 3}`) || strings.Contains(text, "secret") {
+		t.Fatal(st, text)
+	}
+}
+
 func TestCopiesDeleteActingAsAsksNothingPersonOnly(t *testing.T) {
 	a := newCopiesAPI(t)
 	a.tb.AddPerson("a@x.com", "", "", "")

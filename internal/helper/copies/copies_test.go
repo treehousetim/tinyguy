@@ -704,6 +704,10 @@ func TestBlockedText(t *testing.T) {
 	if s := BlockedText(b); s != "work appeared: 2 changed files, 1 commits on main not on GitHub, 1 stash entries" {
 		t.Fatal(s)
 	}
+	b = cleanup.Blockers{Git: true, Worktrees: []cleanup.Worktree{{Working: 2}, {Working: 1, Commits: 3}}}
+	if s := BlockedText(b); s != "work appeared: 3 changed files in its git worktrees, 3 commits in its git worktrees not on GitHub" {
+		t.Fatal(s)
+	}
 	if s := BlockedText(cleanup.Blockers{Exists: true}); s != "work appeared: its folder isn't a git repository" {
 		t.Fatal(s)
 	}

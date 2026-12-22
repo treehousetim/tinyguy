@@ -1632,6 +1632,16 @@ function rmCopyBox(x) {
     group("Stash", plural(x.stash.length, "entry", "entries"), x.stash.map((s) => rmEntry(x.name, "stash", s.ref,
       [el("code", { text: s.ref }), " ", el("span", { class: "rm-subject", text: s.subject }), el("span", { class: "muted", text: ` · ${shortDate(s.date)}` })])));
   }
+  // a git worktree has its own changed files, and commits that may be on no branch
+  for (const t of x.worktrees || []) {
+    const files = t.files || [];
+    const kids = files.length ? [el("div", { class: "rm-files" }, ...files.map((f) => el("div", { class: "rm-file rm-plain" },
+      el("span", { class: `rm-status rm-${f.status}`, text: f.status }), el("code", { class: "rm-path", text: f.path }),
+      el("span", { class: "muted rm-lines", text: changeText(f) }))))] : [];
+    if (t.working > files.length) kids.push(el("p", { class: "muted", text: `And ${t.working - files.length} more files.` }));
+    const counts = [t.working && plural(t.working, "file", "files"), t.commits && `${plural(t.commits, "commit", "commits")} on no branch`];
+    group(`Worktree ${t.path}`, counts.filter(Boolean).join(", "), kids);
+  }
   return box;
 }
 async function removeMyCopy(m) {

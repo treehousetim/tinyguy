@@ -431,10 +431,12 @@ type Blockers struct {
 	Branches Counts `json:"branches"`
 	Stash    int    `json:"stash"`
 	Blocked  bool   `json:"blocked"`
+	// Worktrees: the copy's git worktrees that have work in them.
+	Worktrees []Worktree `json:"worktrees,omitempty"`
 }
 
 // BlockersOf is what blocks removing the copy at copy, counted: {exists, git, working,
-// branches ({branch: commits not on a remote}), stash, blocked}. A folder that isn't a git
+// branches ({branch: commits not on a remote}), stash, blocked, worktrees?}. A folder that isn't a git
 // repository is blocked (nothing can tell what would be lost).
 func BlockersOf(copy string) (Blockers, error) {
 	if !exists(copy) {
@@ -474,7 +476,11 @@ func BlockersOf(copy string) (Blockers, error) {
 	if err != nil {
 		return Blockers{}, err
 	}
+	trees, err := worktreesWithWork(copy)
+	if err != nil {
+		return Blockers{}, err
+	}
 	w := len(st)
-	return Blockers{Exists: true, Git: true, Working: w, Branches: branches, Stash: len(stash),
-		Blocked: w != 0 || len(branches) != 0 || len(stash) != 0}, nil
+	return Blockers{Exists: true, Git: true, Working: w, Branches: branches, Stash: len(stash), Worktrees: trees,
+		Blocked: w != 0 || len(branches) != 0 || len(stash) != 0 || len(trees) != 0}, nil
 }

@@ -426,6 +426,16 @@ func BlockedText(b cleanup.Blockers) string {
 	if b.Stash != 0 {
 		parts = append(parts, fmt.Sprintf("%d stash entries", b.Stash))
 	}
+	files, commits := 0, 0
+	for _, t := range b.Worktrees {
+		files, commits = files+t.Working, commits+t.Commits
+	}
+	if files != 0 {
+		parts = append(parts, fmt.Sprintf("%d changed files in its git worktrees", files))
+	}
+	if commits != 0 {
+		parts = append(parts, fmt.Sprintf("%d commits in its git worktrees not on GitHub", commits))
+	}
 	if len(parts) == 0 {
 		return "work appeared"
 	}

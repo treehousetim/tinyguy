@@ -244,8 +244,17 @@ func blockers(b map[string]any) *pyjson.Ordered {
 	if v := b["stash"]; pystr.Truthy(v) {
 		stash = pyInt(v)
 	}
-	return pyjson.NewOrdered("git", pystr.Truthy(getOr(b, "git", true)), "working", working,
+	out := pyjson.NewOrdered("git", pystr.Truthy(getOr(b, "git", true)), "working", working,
 		"unpushed", unpushed, "stash", stash)
+	if trees := asList(b["worktrees"]); len(trees) > 0 { // its git worktrees' own work, together
+		var files, commits int64
+		for _, t := range trees {
+			files += pyInt(getOr(asMap(t), "working", 0))
+			commits += pyInt(getOr(asMap(t), "commits", 0))
+		}
+		out.Set("worktrees", pyjson.NewOrdered("working", files, "commits", commits))
+	}
+	return out
 }
 
 func blocked(b *pyjson.Ordered) *ApiError {
