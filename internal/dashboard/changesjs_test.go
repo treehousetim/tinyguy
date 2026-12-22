@@ -160,6 +160,14 @@ async function fetch(path, opts) {
   body.querySelector("dialog").querySelector("button").click();
   await settle();
   out.kept = posts.length;
+  key("w");                                 // spaces left out: S on a block isn't for the whole file
+  await settle();
+  all(".ch-hunk-head")[0].fire("focusin");
+  key("s");
+  await settle();
+  out.spaces = [posts.length, body.querySelector("#ch-msg").textContent];
+  key("w");
+  await settle();
   const box = body.querySelector("textarea");
   out.shut = body.querySelector(".ch-commit").querySelector(".primary").disabled;
   box.value = "Third"; box.fire("input");
@@ -199,6 +207,7 @@ async function fetch(path, opts) {
 	sameJSON(t, "sections", got["sections"], `["Staged (1)","Not staged (2)"]`)
 	sameJSON(t, "stage a line", []any{got["lines"], got["line"]}, `[true,["/api/changes/do","stage",{"kind":"unstaged","path":"src/a.js","context":3,"digest":"d1","ranges":[[9,9]]}]]`)
 	sameJSON(t, "discard asks first", []any{got["asked"], got["kept"]}, `["Discard the changes in src/a.js?This can't be undone.CancelDiscard",0]`)
+	sameJSON(t, "S on a block without its spaces", got["spaces"], `[0,"Blocks can't be staged or discarded while space changes are hidden."]`)
 	sameJSON(t, "commit", []any{got["shut"], got["commit"], got["clean"]}, `[true,["/api/changes/do","commit",{"message":"Third","amend":false}],true]`)
 	sameJSON(t, "a message written while the commit ran", got["typed"], `"Written meanwhile"`)
 	sameJSON(t, "a commit", got["detail"], `["Second","why",6]`)

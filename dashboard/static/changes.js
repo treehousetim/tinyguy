@@ -85,6 +85,7 @@
     if (btn) busy(btn, true, label);
     try { return await run(); } finally {
       S.acting--;
+      S.turn++;                           // and one begun while it ran
       if (btn) busy(btn, false);
       drawTools();
     }
@@ -282,6 +283,7 @@
     };
     p.reload = async (quiet) => {
       const turn = ++p.turn, context = p.context;
+      if (!quiet) p.digest = "";             // drawn whatever it is, also when a quiet read overtakes it
       if (!p.diff) body.replaceChildren(el("p", { class: "muted ch-note", text: "Loading…" }));
       const r = await read("diff", { kind, ref: kind === "commit" ? where : "", path: p.path, old: p.file.old || "", context, space, all: p.all });
       if (turn !== p.turn || !p.node.isConnected && !p.open) return;
@@ -313,7 +315,7 @@
         button("Show all of it", (b) => { busy(b, true, "Loading…"); p.all = true; p.reload(); })));
       body.replaceChildren(...kids);
     };
-    p.wider = () => { p.context = p.context < 25 ? 25 : 1000000; p.digest = ""; p.reload(); };
+    p.wider = () => { p.context = p.context < 25 ? 25 : 1000000; p.reload(); };
 
     // pick chooses lines by their places in the diff.
     p.pick = (places) => {
@@ -424,7 +426,10 @@
   function drawCommit() {
     const s = S.state, n = s ? s.files.filter((f) => f.x).length : 0;
     amendRow.hidden = !s || !s.head || !s.ahead;
-    if (amendRow.hidden) amend.checked = false;
+    if (amendRow.hidden && amend.checked) {
+      amend.checked = false;
+      if (last && message.value === last) message.value = "";
+    }
     if (S.acting) return;
     commitBtn.textContent = n ? `Commit ${plural(n, "file")}` : "Commit";
     commitBtn.disabled = !message.value.trim() || !(n || amend.checked || (s && s.merging));
@@ -581,7 +586,9 @@
     if (!p || p.kind === "commit") return;
     if (what === "stage" && p.kind === "staged") what = "unstage";
     if (what === "discard" && p.kind === "staged") return;
-    const block = !p.picked.size && stop.places && !space && p.diff && !p.diff.combined;
+    const block = !p.picked.size && stop.places && !(p.diff && p.diff.combined);
+    if (block && space) { tell("Blocks can't be staged or discarded while space changes are hidden.", "warn"); return; }
+    if (block && !p.diff) return;            // it is being read again
     p.act(what, block ? stop.places : undefined);
   }
 
