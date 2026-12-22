@@ -409,6 +409,8 @@ func (r *Routes) getRoutes() {
 	s.GET("/settings/", settingsPage)
 	s.GET("/printers", static("/printers.html"))
 	s.GET("/printers/", static("/printers.html"))
+	s.GET("/changes", static("/changes.html"))
+	s.GET("/changes/", static("/changes.html"))
 	s.GET("/api/version", func(c *Ctx) {
 		// This checkout's version, worked out once: an upgrade restarts the dashboard, so it
 		// stays right.

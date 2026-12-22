@@ -22,7 +22,7 @@ func TestPathRules(t *testing.T) {
 	no := [][2]string{{"member", "/admin/users"}, {"member", "/term-admin/"}, {"member", "/api/admin/users"},
 		{"invited", "/"}, {"invited", "/term/"}, {"invited", "/api/state"}, {"invited", "/administrator"},
 		{"invited", "/api/printers"}, {"invited", "/api/upgrade"}}
-	for _, path := range []string{"/settings", "/settings/", "/SETTINGS", "/%73ettings", "/settings.html", "/printers", "/%70rinters"} {
+	for _, path := range []string{"/settings", "/settings/", "/SETTINGS", "/%73ettings", "/settings.html", "/printers", "/%70rinters", "/changes"} {
 		yes = append(yes, [2]string{"admin", path}, [2]string{"member", path})
 		no = append(no, [2]string{"invited", path})
 	}

@@ -1,0 +1,129 @@
+/* The Changes page (changes.html, changes.js). Its colors are style.css's, plus the code's
+   and the commit lines', which tell things apart. */
+.changes-page {
+  --x-k: #8250df; --x-s: #0a6640; --x-n: #0550ae; --x-f: #953800;
+  --l0: #2563eb; --l1: #b45309; --l2: #0f766e; --l3: #a21caf; --l4: #4d7c0f; --l5: #be123c;
+  --add-bg: color-mix(in srgb, var(--ok) 11%, var(--panel)); --add-word: color-mix(in srgb, var(--ok) 32%, var(--panel));
+  --del-bg: color-mix(in srgb, var(--bad) 10%, var(--panel)); --del-word: color-mix(in srgb, var(--bad) 30%, var(--panel));
+  overflow: hidden;
+}
+@media (prefers-color-scheme: dark) {
+  .changes-page {
+    --x-k: #c4a7ff; --x-s: #8fd6a8; --x-n: #8cc2ff; --x-f: #f5b97f;
+    --l0: #60a5fa; --l1: #fbbf24; --l2: #2dd4bf; --l3: #e879f9; --l4: #a3e635; --l5: #fb7185;
+  }
+}
+.changes-page .add { color: var(--ok); }
+.changes-page .del { color: var(--bad); }
+.ch-title { display: flex; gap: 8px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+.ch-title .muted { font-size: 13px; font-weight: 400; }
+.ch-tools { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.ch-tools [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.ch-tools button { font-variant-numeric: tabular-nums; }
+.ch-msg { margin: 0; padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.ch-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 38%) minmax(0, 1fr); }
+
+.ch-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--panel); }
+.ch-find { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); }
+.ch-find select, .ch-find input { font: inherit; font-size: 13px; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--panel); color: var(--text); }
+.ch-find select { flex: 0 1 42%; }
+.ch-find input { flex: 1 1 0; }
+.ch-rows { flex: 1; overflow-y: auto; }
+.ch-rows:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ch-row { height: 30px; display: flex; align-items: center; gap: 6px; padding-right: 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.ch-row:hover { background: var(--chip); }
+.ch-row[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+.ch-work { height: 38px; padding-left: 12px; font-weight: 600; border-bottom: 1px solid var(--border); }
+.ch-graph { flex: none; }
+.ch-graph .lane { fill: none; stroke-width: 2; }
+.ch-graph .l0 { stroke: var(--l0); } .ch-graph .l1 { stroke: var(--l1); } .ch-graph .l2 { stroke: var(--l2); }
+.ch-graph .l3 { stroke: var(--l3); } .ch-graph .l4 { stroke: var(--l4); } .ch-graph .l5 { stroke: var(--l5); }
+.ch-graph .node { fill: var(--panel); stroke-width: 2.5; }
+.ch-ref { flex: 0 1 auto; max-width: 150px; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; padding: 1px 6px; border-radius: 5px; background: var(--chip); }
+.ch-ref.remote, .ch-ref.tag { color: var(--muted); }
+.ch-ref.here { font-weight: 700; }
+.ch-subject { flex: 1 1 0; min-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+.ch-author { flex: 0 1 auto; max-width: 110px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
+.ch-when { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ch-none { padding: 8px 12px; }
+
+.ch-detail { overflow-y: auto; min-width: 0; padding: 0 16px 40px; }
+.ch-back { display: none; margin: 10px 0 0; }
+.ch-commit { display: grid; gap: 8px; padding: 14px 0 2px; }
+.ch-commit textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); resize: vertical; }
+.ch-commit-row { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.ch-amend { margin-right: auto; display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.ch-about { padding: 16px 0 4px; }
+.ch-about h2 { overflow-wrap: anywhere; }
+.ch-about p { margin: 6px 0 0; font-size: 13px; }
+.ch-about .ch-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.ch-hashes { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.ch-hashes code { overflow: hidden; text-overflow: ellipsis; }
+button.ch-link { border: 0; padding: 0; background: none; color: var(--accent); font-size: 13px; }
+.ch-section { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 8px; }
+.ch-section h2 { font-size: 14px; }
+.ch-section button { margin-left: auto; font-size: 12.5px; padding: 3px 10px; }
+.ch-clean { padding-top: 16px; }
+.ch-note { margin: 0; padding: 8px 12px; }
+
+.ch-files { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.ch-file { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.ch-file-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: var(--panel); border-radius: 8px; }
+.ch-toggle { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; text-align: left; border: 0; background: none; padding: 3px 4px; font-size: 13px; }
+.ch-toggle::before { content: "▸"; color: var(--muted); font-size: 11px; }
+.ch-toggle[aria-expanded="true"]::before { content: "▾"; }
+.ch-path { overflow-wrap: anywhere; min-width: 0; }
+.ch-status { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ch-status.bad { color: var(--bad); }
+.ch-acts { display: flex; gap: 6px; flex: none; }
+.ch-acts button, .ch-hunk-head button { font-size: 12px; padding: 2px 9px; white-space: nowrap; }
+.ch-file button.danger { border-color: var(--border); }
+.ch-stop { scroll-margin: 44px 0 80px; }
+.ch-stop.cur:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.ch-hunk { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+.ch-hunk-head { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 8px 3px 12px; background: var(--chip); font: 12px var(--mono); color: var(--muted); }
+.ch-hunk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-hunk-head button { font-family: var(--font); }
+.ch-lines { font: 12.5px/1.5 var(--mono); tab-size: 4; }
+.ch-line { display: flex; min-width: 0; }
+.ch-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.ch-two > :last-child { border-left: 1px solid var(--border); }
+.ch-line.none { background: var(--bg); }
+.ch-no { flex: none; width: 46px; padding-right: 8px; text-align: right; color: var(--muted); font-size: 11.5px; user-select: none; -webkit-user-select: none; }
+.ch-sign { flex: none; width: 16px; text-align: center; color: var(--muted); user-select: none; -webkit-user-select: none; }
+.ch-code { flex: 1; min-width: 0; min-height: 1.5em; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
+.ch-line.add { background: var(--add-bg); }
+.ch-line.del { background: var(--del-bg); }
+.changes-page .ch-line.add, .changes-page .ch-line.del { color: inherit; }
+.ch-line.add .ch-word { background: var(--add-word); border-radius: 3px; }
+.ch-line.del .ch-word { background: var(--del-word); border-radius: 3px; }
+.can .ch-line[data-at] :is(.ch-no, .ch-sign) { cursor: pointer; touch-action: none; }
+.can .ch-line[data-at] :is(.ch-no, .ch-sign):hover { color: var(--text); }
+.ch-line.picked { box-shadow: inset 4px 0 0 var(--accent); }
+.ch-line.picked :is(.ch-no, .ch-sign) { background: var(--accent); color: var(--accent-text); }
+.ch-end { margin-left: 10px; color: var(--muted); font: 11.5px var(--font); }
+.xk { color: var(--x-k); } .xs { color: var(--x-s); } .xc { color: var(--muted); } .xn { color: var(--x-n); } .xf { color: var(--x-f); }
+
+.ch-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.ch-keys dd { margin: 0; }
+.ch-keys kbd { font: 12px var(--mono); background: var(--chip); border-radius: 5px; padding: 1px 6px; }
+
+/* A phone shows the commits or one commit's files. */
+@media (max-width: 760px) {
+  .ch-main { grid-template-columns: minmax(0, 1fr); }
+  .ch-main.show-detail .ch-list, .ch-main:not(.show-detail) .ch-detail { display: none; }
+  .ch-list { border-right: 0; }
+  .ch-row { height: 40px; }
+  .ch-row .ch-graph { align-self: center; }
+  .ch-author, .ch-wide-only { display: none; }
+  .ch-back { display: inline-block; }
+  .ch-detail { padding: 0 10px 40px; }
+  .ch-file-head { flex-wrap: wrap; }
+  .ch-acts { margin-left: auto; }
+  .ch-acts button, .ch-hunk-head button { padding: 7px 11px; }
+  .ch-no { width: 34px; padding-right: 5px; }
+  .ch-line > .ch-no:first-child:not(:nth-last-child(3)) { display: none; }
+  .ch-commit textarea, .ch-find input, .ch-find select { font-size: 16px; }
+}

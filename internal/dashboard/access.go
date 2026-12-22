@@ -48,6 +48,7 @@ var PathRules = []PathRule{
 	{"/term-watch", []string{"admin"}}, // watching someone's terminal (read-only attach)
 	{"/api/impersonate", []string{"admin"}},
 	{"/printers", []string{"admin", "member"}}, // the Printers page
+	{"/changes", []string{"admin", "member"}},  // a copy's Changes page
 	{"/settings", []string{"admin", "member"}}, // Settings: Personal for everyone, the System tabs for admins
 	{"/plugins", []string{"admin", "member"}},  // plugins' panel files and copies' files (sandboxed), a panel's own page
 	{"/welcome", []string{"invited", "admin", "member"}},

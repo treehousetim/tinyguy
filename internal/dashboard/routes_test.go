@@ -165,7 +165,8 @@ func TestAdminPages(t *testing.T) {
 	s, _ := dashServer(t)
 	refRE := regexp.MustCompile(`(?:src|href)="([^"]+\.(?:js|css|svg))"`)
 	for path, title := range map[string]string{"/admin": "<title>Users", "/admin/users": "<title>Users",
-		"/settings": "<title>Settings", "/settings/": "<title>Settings", "/printers": "<title>Printers", "/printers/": "<title>Printers"} {
+		"/settings": "<title>Settings", "/settings/": "<title>Settings", "/printers": "<title>Printers", "/printers/": "<title>Printers",
+		"/changes": "<title>Changes", "/changes/": "<title>Changes"} {
 		w := get(s, path, admin)
 		if w.Code != 200 || !strings.Contains(w.Body.String(), title) {
 			t.Fatal(path, w.Code)
