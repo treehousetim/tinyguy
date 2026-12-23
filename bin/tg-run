@@ -1,0 +1,4 @@
+#!/bin/bash
+# tg-run: run a heavy command (tests, a build) when it's its turn in your account's queue,
+# with a memory and a time limit. `tg-run --help` lists the options (internal/jobqueue).
+exec "$(dirname "$(readlink -f "$0")")/tinyguy" jobqueue "$@"

@@ -163,6 +163,7 @@ fails; invitations from the Users page. `dev mail status`, `dev mail test`. See
 |---|---|
 | `config/TEMPLATE.toml.example` | The starting point for a machine's config, `/etc/tinyguy/config.toml`. |
 | `bin/dev` | The terminal command: your copies' sites as yourself; upgrades, people, mail, DNS, printers as the machine account. |
+| `bin/tg-run` | Runs heavy commands (tests, builds) one at a time in each account, with a memory and a time limit ([docs/USERS.md](docs/USERS.md#heavy-commands-tg-run)). |
 | `bin/claude-term`, `bin/claude-shell`, `bin/agent-window` | What the web terminals run: tmux, with a window per coding agent (Claude and the others turned on) in your copy. |
 | `dashboard/` | Dashboard and access check. Python standard library only, no build step. |
 | `edge/` | The front Caddy: Dockerfile (Caddy + the DNS provider's module), compose file, Caddyfile. |

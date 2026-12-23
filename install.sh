@@ -21,11 +21,12 @@
 #      provider's credentials file, /etc/edge/dns.env (or /etc/edge/do.env on a
 #      DigitalOcean machine); the credentials are never in this repository
 #   4. installs the systemd units from systemd/, filling in your user and paths
-#   5. links bin/dev as ~/.local/bin/dev and /usr/local/bin/dev (for everyone), and
+#   5. links bin/dev as ~/.local/bin/dev and /usr/local/bin/dev, and bin/tg-run as
+#      /usr/local/bin/tg-run (both for everyone), and
 #      /opt/tinyguy/core to this checkout (where plugins find tinyguy.pluginapi, in lib/); makes
 #      /opt/tinyguy/bin (plugins' commands) and puts it at the end of people's PATH
 #      (/etc/profile.d/tinyguy-plugins.sh; never root's or the machine account's); removes
-#      links in /usr/local/bin to bin/tg-* or into /opt/tinyguy/plugins
+#      other links in /usr/local/bin to bin/tg-* or into /opt/tinyguy/plugins
 #   6. `dev sync`: the dashboard's HTTPS route from this machine's config file
 #   7. (re)starts the edge Caddy, the dashboard, the admin terminal and the account helper
 #   8. checks the dashboard answers on the tailnet
@@ -264,6 +265,9 @@ else ln -sfn "$REPO/bin/dev" "$HOME/.local/bin/dev"; ok "linked ~/.local/bin/dev
 if [ "$(readlink -f /usr/local/bin/dev 2>/dev/null)" = "$REPO/bin/dev" ]; then ok "/usr/local/bin/dev → bin/dev (for everyone)"
 elif [ $CHECK = 1 ]; then note "would link /usr/local/bin/dev → bin/dev"
 else sudo ln -sfn "$REPO/bin/dev" /usr/local/bin/dev; ok "linked /usr/local/bin/dev → bin/dev (for everyone)"; fi
+if [ "$(readlink -f /usr/local/bin/tg-run 2>/dev/null)" = "$REPO/bin/tg-run" ]; then ok "/usr/local/bin/tg-run → bin/tg-run (for everyone)"
+elif [ $CHECK = 1 ]; then note "would link /usr/local/bin/tg-run → bin/tg-run"
+else sudo ln -sfn "$REPO/bin/tg-run" /usr/local/bin/tg-run; ok "linked /usr/local/bin/tg-run → bin/tg-run (for everyone)"; fi
 # Plugins (internal/plugins): installed in /opt/tinyguy/plugins (root's); their programs
 # find Tiny Guy's plugin API (lib/tinyguy/pluginapi.py) through /opt/tinyguy/core -> this checkout.
 if [ "$(readlink /opt/tinyguy/core 2>/dev/null)" = "$REPO" ]; then ok "/opt/tinyguy/core → $REPO"
@@ -295,6 +299,7 @@ for l in /usr/local/bin/*; do
   [ -L "$l" ] || continue
   target=$(readlink "$l")
   case $target in
+    "$REPO/bin/tg-run") ;;  # Tiny Guy's own (above)
     "$REPO/bin/tg-"*|/opt/tinyguy/plugins/*)
       if [ $CHECK = 1 ]; then note "would remove $l (→ $target)"
       else sudo rm -f "$l"; ok "removed $l (→ $target): plugins' commands are in /opt/tinyguy/bin"; fi ;;

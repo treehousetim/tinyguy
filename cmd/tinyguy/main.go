@@ -44,6 +44,7 @@ import (
 	_ "github.com/treehousetim/tinyguy/internal/helper/sshapi"
 	_ "github.com/treehousetim/tinyguy/internal/helper/system"
 	_ "github.com/treehousetim/tinyguy/internal/helperclient"
+	_ "github.com/treehousetim/tinyguy/internal/jobqueue"
 	_ "github.com/treehousetim/tinyguy/internal/lists"
 	_ "github.com/treehousetim/tinyguy/internal/mail"
 	_ "github.com/treehousetim/tinyguy/internal/markdown"

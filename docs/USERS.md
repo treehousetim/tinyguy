@@ -588,6 +588,44 @@ under the home drive with the kept originals, with **Delete the original** besid
 Limits: one home drive at a time; a drive with people on it can't be erased or replaced
 from the page.
 
+## Heavy commands: tg-run
+
+Several agents in one account can each start a test run or a build at the same moment, and
+together use all the memory the account may have. `tg-run` runs such commands in turn, each
+with a memory limit and a time limit:
+
+```
+tg-run make test
+tg-run --short -- node --test test/orders.test.js
+tg-run --lock mysql --memory 2G --time 20m go test ./...
+tg-run --list
+```
+
+- Each account has two slots, and each slot runs one command at a time, first come, first
+  served. The **full** slot gives a command 3G of memory and 45 minutes; the **short** slot
+  (`--short`) 1G and 5 minutes. `--memory` and `--time` change that for one command. The
+  time counts from when the command starts.
+- `--lock NAME`: of the commands that name the same lock, one runs at a time, in both slots
+  (for example those that use the one test database).
+- While it waits, `tg-run` says what is ahead of it and for how long that has run. `--wait
+  30m` gives up after 30 minutes in line.
+- A command that goes over its memory limit is stopped with everything it started, and so is
+  one that reaches its time limit. `tg-run` says which limit it was, the peak memory and the
+  command. The memory limit includes no swap. When the command ends, whatever it left running
+  is stopped too.
+- Exit status: the command's own; 75 when it never started; 124 when it was stopped at the
+  time limit; 137 when it was stopped at the memory limit.
+- `docker run`: the container gets the memory limit (unless the command has its own
+  `--memory`) and a name, and is stopped with the job. `docker run --detach` is refused.
+  `docker build` and `docker compose` wait their turn and have the time limit; the memory
+  limit doesn't cover what they run in containers, and a container they started can keep
+  running after the time limit.
+- `tg-run` inside a `tg-run` job runs its command in that job.
+
+Nothing goes through `tg-run` by itself. To have agents use it, put it in the project's own
+commands (its Makefile or scripts) and name it in the project's instructions for agents. An
+agent should start it in the background, as it may wait.
+
 ## Other commands
 
 | | |
