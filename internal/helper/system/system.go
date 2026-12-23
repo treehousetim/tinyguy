@@ -37,6 +37,7 @@ func init() {
 	helper.Register("reboot_now", helper.Changes, opRebootNow)
 	helper.Register("reboot_cancel", helper.Changes, opRebootCancel)
 	helper.Register("system_get", helper.ReadOnly, opSystemGet)
+	helper.Register("setup_get", helper.ReadOnly, opSetupGet)
 }
 
 // merge is {"ok": true, **d}.

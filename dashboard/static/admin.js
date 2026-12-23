@@ -3,6 +3,7 @@
 "use strict";
 
 let canMail = false;
+let me = {};
 
 function fmtTime(t) { return t ? new Date(t * 1000).toLocaleString() : ""; }
 
@@ -17,13 +18,15 @@ function confirmButton(label, armedLabel, run) {
 }
 
 async function load() {
-  const w = await api("/api/whoami");
+  const w = me = await api("/api/whoami");
   const r = await api("/api/admin/users");
   if (r.ok === false) { say($("#top-msg"), r.error, "bad"); return; }
   canMail = !!r.mail; $("#l-email").hidden = !canMail;
   const body = $("#t-users tbody"); body.replaceChildren();
   const users = (r.users || []).sort((a, b) => (a.status !== "active") - (b.status !== "active") || a.login.localeCompare(b.login));
-  if (!users.length) body.append(el("tr", {}, el("td", { colspan: "5", class: "muted", text: "The list is empty. Invite yourself first (as admin), so you have your own account." })));
+  if (!users.length) body.append(el("tr", {}, el("td", { colspan: "5", class: "muted", text: "The list is empty. Invite yourself first, as an admin: your login is filled in above." })));
+  const login = $("#f-invite [name=login]");
+  if (!users.length && w.login && !login.value) { login.value = w.login; $("#f-invite [name=admin]").checked = true; }
   for (const u of users) {
     const status = u.status === "invited" ? `invited, until ${fmtTime(u.invite_expires)}` : u.status;
     const actions = el("td", { class: "actions" });
@@ -62,7 +65,13 @@ async function invite(login, admin, email) {
   say($("#m-invite"), `Invitation for ${r.login} (account ${r.account}, ${r.role}). Valid until ${fmtTime(r.expires)}.${sent}`,
       r.mail_error ? "bad" : "ok");
   $("#inv-text").value = r.invitation;
+  // Your own invitation: a link to open here, instead of a text to send.
+  const url = /https:\/\/\S+\/welcome\?code=\S+/.exec(r.invitation);
+  const mine = !!url && r.login.toLowerCase() === (me.login || "").toLowerCase();
+  $("#inv-mine").hidden = !mine; $("#inv-send").hidden = mine;
+  if (mine) $("#inv-open").href = url[0];
   $("#invitation").hidden = false;
+  if (mine) { $("#inv-open").focus(); load(); return; }
   $("#inv-text").focus(); $("#inv-text").select();
   load();
 }

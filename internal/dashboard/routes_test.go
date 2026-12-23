@@ -1310,7 +1310,7 @@ func TestSystemPostsMapToHelperOps(t *testing.T) {
 		t.Fatal(pyjson.String((*seen)[1]))
 	}
 	// The System tabs' calls are admins' only (members load Settings without the tabs' scripts).
-	for _, path := range []string{"/admin/system", "/admin/system/", "/api/admin/system", "/api/admin/mail",
+	for _, path := range []string{"/admin/system", "/admin/system/", "/api/admin/system", "/api/admin/setup", "/api/admin/mail",
 		"/api/admin/upgrade/settings", "/ADMIN/System", "/%61dmin/system", "/api/admin/dns",
 		"/api/admin/agents", "/api/admin/plugins", "/api/admin/reboot", "/api/admin/upgrade/check"} {
 		if !PathAllowed("admin", path) || PathAllowed("member", path) || PathAllowed("invited", path) {

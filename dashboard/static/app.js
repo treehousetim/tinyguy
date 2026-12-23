@@ -204,6 +204,42 @@ function renderStopped(s) {
   box.replaceChildren(el("span", { text: stoppedText(s) }), close);
 }
 
+// What is left to do after the installation, for admins, until it is done or hidden (in this
+// browser). The machine says what is done.
+async function loadSetup() {
+  if (store.get("setupHidden", false)) return;
+  const r = await api("/api/admin/setup");
+  if (!r.ok) return;
+  const steps = [];
+  if (!r.admin) {
+    steps.push(["/admin", "Create your own account",
+      "You are signed in as the machine's owner, which works only until someone is an admin. Invite yourself as an admin and open the invitation."]);
+  }
+  if (r.key_expires) {
+    const day = new Date(r.key_expires).toLocaleDateString([], { year: "numeric", month: "long", day: "numeric" });
+    steps.push(["https://login.tailscale.com/admin/machines", "Turn off key expiry in Tailscale",
+      `Otherwise nobody can open this dashboard after ${day}, until someone signs in to Tailscale at the machine. In this machine's ⋯ menu there, choose Disable key expiry.`]);
+  }
+  if (!r.catalog) {
+    steps.push(["/settings#catalog", "Add a repository to the catalog",
+      "The catalog is the list of projects people on this machine can add."]);
+  }
+  if (!r.mail) {
+    steps.push(["/settings#mail", "Set up email",
+      "This machine can then email you its alerts, and send invitations."]);
+  }
+  const box = $("#setup-list");
+  box.hidden = !steps.length;
+  if (!steps.length) return;
+  const hide = el("button", { type: "button", text: "Hide", title: "Hide this list in this browser" });
+  hide.addEventListener("click", () => { store.set("setupHidden", true); box.hidden = true; });
+  box.replaceChildren(
+    el("header", {}, el("h2", { id: "setup-title", text: "Finish setting up this machine" }), hide),
+    el("ol", {}, ...steps.map(([href, name, why]) => el("li", {},
+      el("a", href.startsWith("/") ? { href, text: name } : { href, text: name, target: "_blank", rel: "noopener" }),
+      el("p", { text: why })))));
+}
+
 // A person's copy (account helper): its git state, for the copy's row.
 function copyAsGit(c) {
   if (!c || !c.exists) return { exists: false };
@@ -328,6 +364,7 @@ async function whoami() {
   $("#new-group").hidden = false;
   loadCopies();
   fetchCopies();
+  if (w.role === "admin") loadSetup();
   const bar = $("#account-buttons");
   bar.replaceChildren();
   bar.append(terminalMenu(w));

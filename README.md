@@ -122,7 +122,7 @@ only, and no messaging). Then it:
 `setup/new-machine.sh <address>` runs the same installer over SSH. docs/NEW-SERVER.md is
 the full checklist: firmware settings, the USB stick and every step after it.
 
-Then:
+Then (the dashboard's front page lists what is left, for admins):
 
 - In the Tailscale admin console, turn off key expiry for the machine.
 - Open `https://<dashboard_host>` from a device on the tailnet. While no admin is listed,

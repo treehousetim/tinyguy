@@ -34,9 +34,15 @@
       </form>
       <div class="msg" id="m-invite" hidden></div>
       <div id="invitation" hidden>
-        <textarea id="inv-text" rows="22" readonly></textarea>
-        <button class="primary" id="b-copy" type="button">Copy invitation</button>
-        <span class="muted">It contains a one-time code; send it only to that person.</span>
+        <div id="inv-mine" hidden>
+          <p>This invitation is yours. Open it to set up your account: your name for commits, GitHub and your coding agent.</p>
+          <a class="button primary" id="inv-open" href="/welcome">Set up my account</a>
+        </div>
+        <div id="inv-send">
+          <textarea id="inv-text" rows="22" readonly></textarea>
+          <button class="primary" id="b-copy" type="button">Copy invitation</button>
+          <span class="muted">It contains a one-time code; send it only to that person.</span>
+        </div>
       </div>
     </section>
 
