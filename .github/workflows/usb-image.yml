@@ -1,0 +1,44 @@
+# The USB installer image: built and tried in a virtual machine for each release, then attached
+# to it (docs/NEW-SERVER.md, Install stick). Started by hand, it does the same for a release
+# named by its tag, or, without a tag, only builds and tests.
+name: usb-image
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release to attach the image to (empty: build and test only)"
+        required: false
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write   # attaches the files to the release
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xorriso qemu-system-x86 ovmf sshpass >/dev/null
+          sudo chmod 666 /dev/kvm
+      - name: Build
+        run: |
+          name=tinyguy-${TAG:-test}-usb-amd64.iso
+          setup/usb/build-usb.sh --out "$PWD/$name"
+          sha512sum "$name" > "$name.sha512"
+          echo "IMAGE=$name" >> "$GITHUB_ENV"
+      - name: Install from it in a virtual machine
+        run: tests/usb/run.sh "$IMAGE"
+      - name: Attach it to the release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$IMAGE" "$IMAGE.sha512" --clobber --repo "$GITHUB_REPOSITORY"

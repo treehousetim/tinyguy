@@ -80,6 +80,11 @@ Optional:
 
 ## Set up a machine
 
+**With a USB stick:** each [release](https://github.com/treehousetim/tinyguy/releases/latest)
+has an image, `tinyguy-<version>-usb-amd64.iso`, that installs Debian and then Tiny Guy on a
+PC. It erases the PC's disk, and asks first. [docs/NEW-SERVER.md](docs/NEW-SERVER.md) goes
+through it step by step.
+
 On a machine with a fresh Debian 13 install (SSH server and standard utilities only), as
 root:
 
@@ -107,19 +112,19 @@ only, and no messaging). Then it:
    and kernel hardening and automatic security updates;
 4. prints the Tailscale login link and waits until you approve the machine, then turns the
    firewall on (only the tailnet gets in);
-5. installs the dashboard, the web terminals, the account helper and the edge web server
+5. creates the DNS records: a wildcard `*.<domain>` and the dashboard's name, at the
+   tailnet addresses (for a provider without a records client it prints the records to
+   create). A name that points somewhere else is changed only after you say so;
+6. installs the dashboard, the web terminals, the account helper and the edge web server
    with its HTTPS certificate.
 
 `--help` lists options to answer the questions in advance. From a Mac,
 `setup/new-machine.sh <address>` runs the same installer over SSH. docs/NEW-SERVER.md is
-the full checklist: firmware settings and an automated-install USB stick.
+the full checklist: firmware settings, the USB stick and every step after it.
 
 Then:
 
 - In the Tailscale admin console, turn off key expiry for the machine.
-- Create the DNS records, as `tinyguy`: `dev dns --apply` (a wildcard `*.<domain>` and the
-  dashboard's name, at the tailnet addresses; for providers without a records client it
-  prints the records to create), or **Create records** in the Settings page's DNS section.
 - Open `https://<dashboard_host>` from a device on the tailnet. While no admin is listed,
   only the machine's Tailscale owner gets in. Invite yourself as an admin (the Users page,
   or `dev users invite <your login> --admin`) and follow the welcome wizard: your account,

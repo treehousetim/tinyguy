@@ -19,9 +19,12 @@
 #   5. runs setup/base.sh: packages (Docker, Tailscale, GitHub CLI, Node), SSH and kernel
 #      hardening, automatic security updates, the firewall once Tailscale is up;
 #   6. connects the machine to your tailnet (prints a login link, or uses --tailscale-authkey);
-#   7. runs install.sh as the machine account: the dashboard, terminals, account helper,
+#   7. creates the domain's DNS records, at this machine's tailnet addresses (or prints them,
+#      for a provider where they are created by hand); a record that points somewhere else
+#      is changed only when you say so;
+#   8. runs install.sh as the machine account: the dashboard, terminals, account helper,
 #      the edge web server and its HTTPS certificate;
-#   8. prints the dashboard's address and the first thing to do there.
+#   9. prints what to do next: the dashboard's address, and your own account there.
 #
 # Options (each answers a question, for installing without prompts):
 #   --domain <name>               the domain for the dev sites (*.<domain>), e.g. example.com
@@ -44,7 +47,7 @@
 #                                 checked, and the installer stops when they don't work;
 #                                 Claude Code only, no messaging between agents)
 #   --check                       report what it would do; change nothing
-#   --no-tailscale                skip steps 6 and 7 (for testing in a container)
+#   --no-tailscale                stop after step 5 (for testing in a container)
 #   --skip-dns-check              don't try the DNS credentials against the provider (for
 #                                 testing offline, or with credentials made up for a test)
 set -euo pipefail
@@ -69,7 +72,7 @@ while [ $# -gt 0 ]; do
     --check) CHECK=1 ;;
     --no-tailscale) NO_TS=1 ;;
     --skip-dns-check) SKIP_DNS_CHECK=1 ;;
-    -h|--help) sed -n '2,48p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,51p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -96,11 +99,44 @@ ask() {  # ask <var> <question> <default>: a value from the terminal, or the def
   printf -v "$var" '%s' "${ans:-$def}"
 }
 
+# What to have at hand, before the questions of a first install.
+if [ $YES = 0 ] && [ $CHECK = 0 ] && [ -r /dev/tty ] && [ ! -f /etc/tinyguy/config.toml ]; then
+  cat <<'EOF'
+
+This sets up Tiny Guy on this machine. Have these ready:
+
+  1. A domain you own. Sites get names under it, such as shop.example.com. A subdomain
+     works too (dev.example.com), so an existing website can stay where it is.
+  2. The sign-in for the company that runs the domain's DNS. You create an API token
+     there; this installer says where.
+  3. A Tailscale account (https://tailscale.com). Only devices on your Tailscale network
+     can reach this machine once it is set up.
+
+The questions come first, then the packages install, then you approve the machine in
+Tailscale. If something stops it, run it again: it continues where it left off.
+EOF
+fi
+
 step "1. This machine"
 [ "$(id -u)" = 0 ] || die "run it as root: sudo bash $0"
 . /etc/os-release 2>/dev/null || die "can't read /etc/os-release"
 [ "${ID:-}" = debian ] && [ "${VERSION_ID:-}" = 13 ] || die "Tiny Guy needs Debian 13 (this is ${PRETTY_NAME:-unknown})"
 ok "$PRETTY_NAME, as root"
+
+valid_domain() { [[ $1 =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]]; }
+choose_domain() {  # the domain: --domain, or a question without a default (3 tries)
+  local try
+  if [ -z "$DOMAIN" ] && [ $CHECK = 1 ]; then DOMAIN=example.com; fi
+  if [ -n "$DOMAIN" ]; then valid_domain "$DOMAIN" || die "$DOMAIN isn't a domain name"; return; fi
+  if [ $YES = 1 ] || [ ! -r /dev/tty ]; then die "give the domain: --domain <name>"; fi
+  for try in 1 2 3; do
+    read -r -p "  Your domain (sites get names under it): " DOMAIN </dev/tty || true
+    DOMAIN=$(tr 'A-Z' 'a-z' <<<"${DOMAIN// /}")
+    if valid_domain "$DOMAIN"; then return; fi
+    [ "$try" = 3 ] || echo "  Enter a domain name, for example dev.yourcompany.com, without https:// or a slash."
+  done
+  die "no domain name given"
+}
 
 step "2. Basics and the machine account ($ACCOUNT)"
 # golang-go: Tiny Guy's program is built on the machine, from the clone (step 3).
@@ -166,11 +202,11 @@ choose_provider() {  # the provider question: a numbered menu, digitalocean the 
   local i=0 def=1 n l r ans
   if [ -n "$DNS_PROVIDER" ]; then return; fi
   if [ $YES = 1 ] || [ ! -r /dev/tty ] || [ ${#PROVIDERS[@]} = 0 ]; then DNS_PROVIDER=digitalocean; return; fi
-  echo "  DNS provider for $DOMAIN (it serves the domain's DNS; the certificate comes through it):"
+  echo "  Which company runs the DNS for $DOMAIN? (Often the one the domain was bought from.)"
   for line in "${PROVIDERS[@]}"; do
     i=$((i + 1)); IFS=$'\t' read -r n l r <<<"$line"
     [ "$n" = digitalocean ] && def=$i
-    if [ "$r" = api ]; then r="certificates and records"; else r="certificates; records by hand"; fi
+    if [ "$r" = api ]; then r="the DNS records are created for you"; else r="you create the DNS records by hand"; fi
     printf '    %d) %s: %s\n' "$i" "$l" "$r"
   done
   while :; do
@@ -183,9 +219,8 @@ choose_provider() {  # the provider question: a numbered menu, digitalocean the 
 }
 if [ -f /etc/tinyguy/config.toml ]; then ok "/etc/tinyguy/config.toml (kept as it is)"
 else
-  ask DOMAIN "Domain for the dev sites (*.<domain>)" "example.com"
-  [[ $DOMAIN =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "$DOMAIN isn't a domain name"
-  ask DASH "The dashboard's name" "tinyguy.$DOMAIN"
+  choose_domain
+  ask DASH "Address for the dashboard" "tinyguy.$DOMAIN"
   choose_provider
   if [ $CHECK = 1 ]; then note "would write /etc/tinyguy/config.toml (domain $DOMAIN, dashboard $DASH, DNS $DNS_PROVIDER)"
   else
@@ -204,6 +239,25 @@ else
     ok "wrote /etc/tinyguy/config.toml"
   fi
 fi
+# Where each provider's credentials are created (docs/NEW-SERVER.md, Secrets).
+token_help() {
+  case $1 in
+    digitalocean) echo "  DigitalOcean: in the team that has the domain, API > Generate New Token, no expiry, Custom"
+                  echo "  Scopes: domain (create, read, update, delete)." ;;
+    cloudflare)   echo "  Cloudflare: My Profile > API Tokens > Create Token > the \"Edit zone DNS\" template. Add the"
+                  echo "  permission Zone > Zone > Read, and choose only this domain's zone." ;;
+    hetzner)      echo "  Hetzner Console: the project that has the zone > Security > API Tokens > Generate API token,"
+                  echo "  Read & Write." ;;
+    porkbun)      echo "  Porkbun: Account > API Access > Create API Key. Then Domain Management > the domain > Details:"
+                  echo "  turn API Access on." ;;
+    gandi)        echo "  Gandi: in your account settings, create a personal access token for this domain, with the"
+                  echo "  permission to manage its technical configuration." ;;
+    *)            echo "  What each value is: https://github.com/treehousetim/tinyguy#dns-providers" ;;
+  esac
+}
+# The credentials didn't work out: without the config this run wrote, the next run asks
+# everything again (a wrong domain or provider can be the cause).
+forget_answers() { if [ $WROTE_CONFIG = 1 ]; then rm -f /etc/tinyguy/config.toml; fi; }
 # Try the credentials in a file against the domain's zone (tinyguy dns check).
 # Sets DNS_CHECK_MSG to its answer; fails when the provider refuses them. Providers without
 # a records client can't be tried before the certificate is requested: those pass.
@@ -235,11 +289,14 @@ elif [ $CHECK = 0 ] && [ $YES = 0 ] && [ -r /dev/tty ] && [ -f /etc/tinyguy/conf
   # a command line. Credentials that don't work are asked for again, up to 3 times.
   read -ra need_vars < <(TINYGUY_CONFIG=/etc/tinyguy/config.toml "$TG" render dns-env-vars)
   install -d -m 755 /etc/edge
+  echo "  Tiny Guy needs access to the domain's DNS, for the HTTPS certificate."
+  token_help "$(TINYGUY_CONFIG=/etc/tinyguy/config.toml "$TG" render dns-provider)"
+  echo "  Paste each value and press Enter. Nothing shows while you paste or type."
   for try in 1 2 3; do
     ( umask 077; : > /etc/edge/dns.env.new )
     for v in "${need_vars[@]}"; do
-      read -rsp "  $v (typing is hidden): " val </dev/tty; echo
-      [ -n "$val" ] || { rm -f /etc/edge/dns.env.new; die "$v is needed (README, DNS providers)"; }
+      read -rsp "  $v: " val </dev/tty; echo
+      [ -n "$val" ] || { rm -f /etc/edge/dns.env.new; forget_answers; die "$v is needed; run the installer again when you have it"; }
       printf '%s=%s\n' "$v" "$val" >> /etc/edge/dns.env.new
     done
     unset val
@@ -250,7 +307,7 @@ elif [ $CHECK = 0 ] && [ $YES = 0 ] && [ -r /dev/tty ] && [ -f /etc/tinyguy/conf
       break
     fi
     rm -f /etc/edge/dns.env.new
-    [ "$try" = 3 ] && die "the DNS credentials don't work: ${DNS_CHECK_MSG#* }"
+    [ "$try" = 3 ] && { forget_answers; die "the DNS credentials don't work: ${DNS_CHECK_MSG#* }"; }
     note "those don't work: ${DNS_CHECK_MSG#* }"
     note "enter them again (try $((try + 1)) of 3)"
   done
@@ -336,19 +393,63 @@ else
   if [ -n "$AUTHKEY" ]; then                # from a root-only file, so it isn't in the process list
     kf=$(umask 077; mktemp); printf '%s' "$AUTHKEY" > "$kf"
     tailscale up --auth-key "file:$kf" || { rm -f "$kf"; die "tailscale up failed"; }; rm -f "$kf"
-  else echo "  Open the link below to add this machine to your tailnet:"; tailscale up; fi
+  else
+    echo "  Open the link below on any device and sign in to Tailscale, to add this machine to your"
+    echo "  network. Sign in with the account you will use Tiny Guy with. This waits until you have."
+    tailscale up
+  fi
   ok "on the tailnet: $(tailscale ip -4 | head -1)"
   bash "$DEST/setup/base.sh" --admin "$ACCOUNT" >/dev/null 2>&1 || true    # the firewall step needs Tailscale up
 fi
 
-step "7. Tiny Guy (install.sh, as $ACCOUNT)"
+step "7. DNS records"
+# Before install.sh, so the names have an address by the time it is done. (The certificate
+# doesn't need these; opening the dashboard does.)
+dns_later="later, as $ACCOUNT: dev dns --apply"
+dns_records() {
+  local plan ans=
+  if ! plan=$("$TG" dns 2>&1); then
+    sed 's/^/  /' <<<"$plan"; note "the DNS records aren't done; $dns_later"; return
+  fi
+  if ! grep -q '^• would ' <<<"$plan"; then sed '/^(report only/d; s/^/  /' <<<"$plan"; return; fi
+  if grep '^• would update' <<<"$plan" | sed 's/^/  /' | grep .; then
+    if [ $YES = 0 ] && [ -r /dev/tty ]; then
+      echo "  These names point somewhere else at the moment. If something uses them, answer n."
+      read -r -p "  Point them at this machine? [y/N]: " ans </dev/tty || true
+    fi
+    [[ $ans =~ ^[Yy] ]] || { note "DNS records not changed; $dns_later"; return; }
+  fi
+  "$TG" dns --apply 2>&1 | sed 's/^/  /' || note "the DNS records aren't done; $dns_later"
+}
+if [ $SKIP_DNS_CHECK = 1 ]; then note "DNS records left alone (--skip-dns-check); $dns_later"
+elif [ ! -f /etc/edge/dns.env ]; then note "no DNS credentials yet, so no DNS records; $dns_later"
+elif [ $CHECK = 1 ]; then { "$TG" dns 2>&1 || true; } | sed 's/^/  /'
+else dns_records; fi
+
+step "8. Tiny Guy (install.sh, as $ACCOUNT)"
 loginctl enable-linger "$ACCOUNT" 2>/dev/null || true
 if [ $CHECK = 1 ]; then as_acct bash -lc "cd '$DEST' && ./install.sh --check" || true
 else as_acct bash -lc "cd '$DEST' && ./install.sh"; fi
 
-step "8. Next"
+step "9. Next"
+# A machine installed from the USB image offers this installer at login until it is done
+# (setup/usb/late.sh).
+if [ $CHECK = 0 ]; then
+  rm -f /etc/profile.d/tinyguy-setup.sh /etc/issue.d/tinyguy-setup.issue /usr/local/sbin/tinyguy-setup
+fi
 DASH=${DASH:-$("$TG" render dashboard-host 2>/dev/null || echo "the dashboard")}
-echo "  Open https://$DASH from a device on your tailnet, signed in to Tailscale as the"
-echo "  tailnet's owner. Users → invite your own Tailscale login as an admin, then open the"
 CLAUDE_ON=$("$TG" __agent-on claude 2>/dev/null && echo y || true)
-echo "  invitation link: it sets up your account and GitHub token${CLAUDE_ON:+, and Claude}."
+cat <<EOF
+  1. On your computer or phone, install Tailscale (https://tailscale.com/download) and sign in
+     with the account you added this machine with.
+  2. There, open https://$DASH
+     If it doesn't open, wait a few minutes: DNS records take a while to spread.
+  3. Open Users, invite yourself as an admin, and open the invitation's link. It sets up your
+     own account and GitHub token${CLAUDE_ON:+, and Claude}.
+  4. In https://login.tailscale.com/admin/machines, open this machine's menu and choose
+     Disable key expiry. Otherwise it leaves your network after about 180 days.
+EOF
+if [ -f /root/ROOT-PASSWORD.txt ]; then
+  echo "  5. Save root's password in a password manager: with a screen and keyboard, it is the way in"
+  echo "     when the network fails. Show it: sudo cat /root/ROOT-PASSWORD.txt   Then delete that file."
+fi
