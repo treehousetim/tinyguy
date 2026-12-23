@@ -261,6 +261,7 @@ type AgentsConfig struct {
 	Grok         bool
 	Agy          bool
 	AutoUpdate   bool
+	NoGuide      bool // guide = false: no page about this machine for the agents (agents.Guide)
 	CodexVersion string
 	GrokVersion  string
 	AgyVersion   string
@@ -279,7 +280,7 @@ func (a AgentsConfig) Equal(o AgentsConfig) bool {
 	return reflect.DeepEqual(a, o)
 }
 
-// Switch returns the on/off key's value (claude, codex, grok, agy, auto_update).
+// Switch returns the on/off key's value (claude, codex, grok, agy, auto_update, guide).
 func (a AgentsConfig) Switch(key string) bool {
 	switch key {
 	case "claude":
@@ -292,6 +293,8 @@ func (a AgentsConfig) Switch(key string) bool {
 		return a.Agy
 	case "auto_update":
 		return a.AutoUpdate
+	case "guide":
+		return !a.NoGuide
 	}
 	return false
 }
@@ -309,6 +312,8 @@ func (a *AgentsConfig) SetSwitch(key string, v bool) bool {
 		a.Agy = v
 	case "auto_update":
 		a.AutoUpdate = v
+	case "guide":
+		a.NoGuide = !v
 	default:
 		return false
 	}

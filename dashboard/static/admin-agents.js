@@ -86,6 +86,12 @@
         versionsBlock(a, vs[a.id] || {}));
     }));
     $("#ag-auto-update").checked = !!info.auto_update;
+    $("#ag-guide").checked = !!info.guide;
+    $("#ag-guide-text").textContent = info.guide_text || "";
+    if (info.guide_foreign) {
+      $("#ag-guide-note").textContent = "This machine has its own /etc/claude-code/CLAUDE.md, which Tiny Guy leaves as " +
+        "it is. Claude Code reads that file and not this page.";
+    }
     if (info.legacy_keys && info.legacy_keys.length) {
       say($("#m-agents"), `The config still uses ${info.legacy_keys.join(" and ")} in [agents], earlier names: gemini = true is read as agy turned on. install.sh renames them at the end of an upgrade (Save does too).`, "");
     }
@@ -180,7 +186,7 @@
 
   $("#b-agents-save").addEventListener("click", async (e) => {
     if (!info) return;
-    const body = { auto_update: $("#ag-auto-update").checked };
+    const body = { auto_update: $("#ag-auto-update").checked, guide: $("#ag-guide").checked };
     for (const a of info.agents) body[a.id] = $(`#ag-${a.id}`).checked;
     busy(e.target, true, "Saving…");
     const before = (await jobState() || {}).started ?? 0;

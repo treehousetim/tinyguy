@@ -134,7 +134,7 @@ func lastWords(r CmdResult) string {
 }
 
 // Machine installs the turned-on machine-wide agents at their wanted versions (Wanted) and
-// removes the turned-off ones. It returns the number that failed.
+// removes the turned-off ones, and writes the page about this machine (guide.go). It returns the number that failed.
 func Machine(c *config.Config, check bool, say func(string)) int {
 	failed := 0
 	for _, pkg := range RetiredNPM {
@@ -155,6 +155,10 @@ func Machine(c *config.Config, check bool, say func(string)) int {
 		} else {
 			say(fmt.Sprintf("removed %s (an agent earlier releases installed)", pkg))
 		}
+	}
+	if err := applyGuide(c, check, say); err != nil {
+		failed++
+		say(fmt.Sprintf("NOT OK: the agents' page about this machine: %s", err))
 	}
 	for _, step := range MachinePlan(c, "") {
 		a, action := step.Agent, step.Action

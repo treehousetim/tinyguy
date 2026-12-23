@@ -116,7 +116,7 @@ var (
 	// AgentSwitches are every agent's on/off key.
 	AgentSwitches = []string{"claude", "codex", "grok", "agy"}
 	// AgentsOrder is the [agents] switches in the order they are written.
-	AgentsOrder       = []string{"claude", "codex", "grok", "agy", "auto_update"}
+	AgentsOrder       = []string{"claude", "codex", "grok", "agy", "auto_update", "guide"}
 	AgentsVersionKeys = []string{"codex_version", "grok_version", "agy_version"}
 	// AgentsRetired: read only by migration 0001 (agent messaging is a plugin): accepted
 	// here and ignored, so the release that moves it loads a config the migration hasn't
@@ -211,7 +211,7 @@ func ParseAgents(raw any) (AgentsConfig, error) {
 func AgentsTOML(a AgentsConfig) string {
 	var b strings.Builder
 	for _, k := range AgentsOrder {
-		if k == "claude" && a.Claude {
+		if (k == "claude" || k == "guide") && a.Switch(k) {
 			continue
 		}
 		v := "false"

@@ -28,6 +28,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("TINYGUY_UPGRADE_STATE", filepath.Join(testenv.Root, "upgrade.json"))
 	agents.NPMPrefix = filepath.Join(testenv.Root, "npm")
 	agents.VersionsPath = filepath.Join(testenv.Root, "agents-versions.json")
+	agents.GuidePath = filepath.Join(testenv.Root, "claude-code", "CLAUDE.md")
 	agentjob.State = filepath.Join(testenv.Root, "agents-apply.json")
 	agentjob.Pending = filepath.Join(testenv.Root, "agents-apply.pending")
 	agentjob.AccountExists = func(string) bool { return true }
@@ -184,7 +185,7 @@ func TestAgentsSetValidation(t *testing.T) {
 func TestAgentsSetWritesTheTableAndKeepsACopy(t *testing.T) {
 	f := newFix(t)
 	r := f.ok(req(helper.Request{"op": "agents_set"}, admin, set))
-	want := map[string]any{"ok": true, "claude": true, "codex": false, "grok": true, "agy": true, "auto_update": false, "changed": true}
+	want := map[string]any{"ok": true, "claude": true, "codex": false, "grok": true, "agy": true, "auto_update": false, "guide": true, "changed": true}
 	if !reflect.DeepEqual(r, want) {
 		t.Fatal(r)
 	}
@@ -213,6 +214,28 @@ func TestAgentsSetWritesTheTableAndKeepsACopy(t *testing.T) {
 	if _, ok := g["messaging"]; ok {
 		t.Fatal(g)
 	}
+}
+
+func TestAgentsSetTheMachinePage(t *testing.T) {
+	f := newFix(t)
+	f.ok(req(helper.Request{"op": "agents_set"}, admin, set, helper.Request{"guide": false}))
+	if !strings.Contains(f.read(), "guide = false\n") {
+		t.Fatal(f.read())
+	}
+	g := f.ok(req(helper.Request{"op": "agents_get"}, admin))
+	if g["guide"] != false || !strings.HasPrefix(g["guide_text"].(string), "# This machine runs Tiny Guy") || g["guide_foreign"] != false {
+		t.Fatal(g)
+	}
+	// a request that doesn't name it leaves it as it is; on is the default and isn't written
+	f.ok(req(helper.Request{"op": "agents_set"}, admin, set))
+	if !strings.Contains(f.read(), "guide = false\n") {
+		t.Fatal(f.read())
+	}
+	f.ok(req(helper.Request{"op": "agents_set"}, admin, set, helper.Request{"guide": true}))
+	if strings.Contains(f.read(), "guide") {
+		t.Fatal(f.read())
+	}
+	f.refusedBy(req(helper.Request{"op": "agents_set"}, admin, set, helper.Request{"guide": "yes"}))
 }
 
 func TestAgentsSetRefusedWhileAJobRuns(t *testing.T) {

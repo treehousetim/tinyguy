@@ -39,6 +39,12 @@ func orderedDict(d map[string]any) *pyjson.Ordered {
 	return o
 }
 
+// guideText is the agents' page about this machine without the comment at its top.
+func guideText() string {
+	_, text, _ := strings.Cut(agents.Guide, "-->\n")
+	return text
+}
+
 func opAgentsGet(h *helper.Helper, req helper.Request) (any, error) {
 	if _, err := h.Admin(req); err != nil {
 		return nil, err
@@ -68,6 +74,7 @@ func opAgentsGet(h *helper.Helper, req helper.Request) (any, error) {
 		busy = upgrade.Running() || dnsjob.Running(h.DNSState, nil)
 	}
 	return helper.Ok("agents", out, "auto_update", c.Agents.AutoUpdate, "legacy_keys", legacy,
+		"guide", c.Agents.Switch("guide"), "guide_text", guideText(), "guide_foreign", !h.DryRun && agents.GuideForeign(),
 		"versions", agents.ReadVersions(agentsVersions(h)),
 		"job", agentjob.ReadState(agentsState(h)),
 		"busy", busy), nil
@@ -160,7 +167,7 @@ func startAgentJob(h *helper.Helper, actor, kind string) error {
 }
 
 // opAgentsSet is [agents] in the machine's config, then the background job that applies
-// it. The chosen versions stay; auto_update and claude stay when the request doesn't name
+// it. The chosen versions stay; auto_update, claude and guide stay when the request doesn't name
 // them.
 func opAgentsSet(h *helper.Helper, req helper.Request) (any, error) {
 	actor, err := h.Admin(req)
@@ -169,7 +176,7 @@ func opAgentsSet(h *helper.Helper, req helper.Request) (any, error) {
 	}
 	vals := map[string]any{}
 	for _, k := range config.AgentsOrder {
-		if (k != "auto_update" && k != "claude") || req[k] != nil {
+		if (k != "auto_update" && k != "claude" && k != "guide") || req[k] != nil {
 			vals[k] = req[k]
 		}
 	}

@@ -622,9 +622,10 @@ tg-run --list
   running after the time limit.
 - `tg-run` inside a `tg-run` job runs its command in that job.
 
-Nothing goes through `tg-run` by itself. To have agents use it, put it in the project's own
-commands (its Makefile or scripts) and name it in the project's instructions for agents. An
-agent should start it in the background, as it may wait.
+Nothing goes through `tg-run` by itself. Claude Code is told about it on every machine
+(README, Agents: the page an admin can turn off in Settings → Agents). To have every agent use
+it, put it in the project's own commands (its Makefile or scripts) and name it in the
+project's `AGENTS.md`. An agent should start it in the background, as it may wait.
 
 ## Other commands
 

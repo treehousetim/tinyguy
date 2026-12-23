@@ -232,7 +232,7 @@ func posts() map[string]postMake {
 		"/api/admin/dns/apply": admin("dns_apply"),
 		"/api/admin/agents/set": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "agents_set", "codex", bnil(b, "codex"), "grok", bnil(b, "grok"), "agy", bnil(b, "agy"),
-				"auto_update", bnil(b, "auto_update"))
+				"auto_update", bnil(b, "auto_update"), "guide", bnil(b, "guide"))
 		},
 		"/api/admin/agents/check":  admin("agents_check"),
 		"/api/admin/agents/update": admin("agents_update", "agent", "version"),

@@ -568,6 +568,15 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
   same time as an upgrade, a DNS change or another agents job). These updates install
   without anyone reviewing them first (SECURITY.md). What the job installed is in
   `/var/lib/tinyguy/agents-apply.json` (`installed`) and on the Agents tab.
+- **Tell Claude Code how to work on this machine** (`[agents] guide`, on by default). Tiny
+  Guy writes one page to `/etc/claude-code/CLAUDE.md`, which Claude Code reads when it starts,
+  for every person and in every project, together with their own and the project's
+  instructions. It says to run tests and builds through `tg-run`, how a copy's site is
+  restarted and where its log is, and what to ask the person first. Nothing is written in a
+  repository or a home folder. The Agents tab shows the text; each upgrade writes that
+  release's version. An `/etc/claude-code/CLAUDE.md` that Tiny Guy didn't write is left as it
+  is. The other agents have no documented file for a whole machine: name `tg-run` in a
+  project's own `AGENTS.md` for them.
 - **The agents' own update checks.** Tiny Guy installs these agents' versions, so while
   an agent is on, its own update check is turned off for each person: written as the
   person, merged into their settings file (other settings stay), and removed again when

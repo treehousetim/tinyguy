@@ -23,6 +23,7 @@ func TestMain(m *testing.M) {
 	done := testenv.Isolate()
 	NPMPrefix = filepath.Join(testenv.Root, "npm")
 	VersionsPath = filepath.Join(testenv.Root, "agents-versions.json")
+	GuidePath = filepath.Join(testenv.Root, "claude-code", "CLAUDE.md")
 	code := m.Run()
 	done()
 	os.Exit(code)
@@ -494,12 +495,12 @@ func TestMachineRunsNpm(t *testing.T) {
 	var said []string
 	c := conf(t, "\n[agents]\ncodex = true\n")
 	if n := Machine(c, true, func(s string) { said = append(said, s) }); n != 0 || len(ran) != 0 ||
-		!reflect.DeepEqual(said, []string{"would install Codex CLI " + Agents["codex"].Version}) {
+		!reflect.DeepEqual(said, []string{"would write " + GuidePath, "would install Codex CLI " + Agents["codex"].Version}) {
 		t.Fatal(n, ran, said)
 	}
 	said = nil
 	if n := Machine(c, false, func(s string) { said = append(said, s) }); n != 1 ||
-		!reflect.DeepEqual(said, []string{"NOT OK: Codex CLI didn't install: b | c | npm ERR! no network"}) {
+		!reflect.DeepEqual(said, []string{"wrote " + GuidePath, "NOT OK: Codex CLI didn't install: b | c | npm ERR! no network"}) {
 		t.Fatal(n, said)
 	}
 }

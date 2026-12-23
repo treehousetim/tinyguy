@@ -461,6 +461,13 @@
           <label class="check"><input type="checkbox" role="switch" name="auto_update" id="ag-auto-update"> Keep agents up to date automatically</label>
           <p class="muted dns-help">Updates install without anyone reviewing them first.</p>
         </fieldset>
+        <fieldset>
+          <legend>Instructions</legend>
+          <label class="check"><input type="checkbox" role="switch" name="guide" id="ag-guide"> Tell Claude Code how to work on this machine</label>
+          <p class="muted dns-help" id="ag-guide-note">Every person's Claude reads this page when it starts, in every
+            project. A project's own instructions come first. The other agents don't read it.</p>
+          <details><summary>Show the page</summary><pre class="upgrade-output" id="ag-guide-text"></pre></details>
+        </fieldset>
         <div class="dns-actions"><button type="button" class="primary" id="b-agents-save">Save</button></div>
         <div class="msg" id="m-agents" hidden></div>
       </form>
