@@ -51,8 +51,8 @@ dashboard_host = "tinyguy.example.com"
 #   token {env.DESEC_TOKEN}
 # }"""
 
-# Coding agents besides Claude Code (which is always installed): Codex CLI, Grok Build and
-# Antigravity CLI (Google's `agy`), each true or false (default false). auto_update: the
+# Coding agents: claude (Claude Code, default true), codex (Codex CLI), grok (Grok Build) and
+# agy (Google's Antigravity CLI) (default false), each true or false. auto_update: the
 # daily check installs their newer published versions (default false). guide: Claude Code
 # reads a page about working on this machine (default true). <agent>_version:
 # the version the Agents tab's Update installed (the newer of it and the version pinned in

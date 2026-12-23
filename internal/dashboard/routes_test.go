@@ -1188,6 +1188,21 @@ func TestStateCopyNamedTwice(t *testing.T) {
 
 // ------------------------------------------------ tests/test_dns.py DnsRouteTests
 
+func TestAgentsSetPassesEverySwitch(t *testing.T) {
+	s, _ := dashServer(t)
+	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return helperclient.Answer{"ok": true} })
+	body := map[string]any{}
+	for _, k := range config.AgentsOrder {
+		body[k] = false
+	}
+	postJSON(s, "/api/admin/agents/set", admin, body)
+	for _, k := range config.AgentsOrder {
+		if (*seen)[0][k] != false {
+			t.Error(k, pyjson.String((*seen)[0]))
+		}
+	}
+}
+
 func TestDNSRoutesMapToHelperOps(t *testing.T) {
 	s, _ := dashServer(t)
 	seen := fakeHelper(t, func(p map[string]any) helperclient.Answer { return helperclient.Answer{"ok": true} })

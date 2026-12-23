@@ -1,4 +1,4 @@
-// Admin → System → Agents: which coding agents are installed besides Claude Code, their
+// Admin → System → Agents: which coding agents are installed, their
 // versions and updates ([agents] in /etc/tinyguy/config.toml). Save writes the table and
 // starts a background job (lib/tinyguy/agentjob.py) that installs and removes the agents
 // and writes each person's plugin files for them; Update records a version
@@ -184,19 +184,29 @@
     await load();
   });
 
-  $("#b-agents-save").addEventListener("click", async (e) => {
+  // Turning Claude Code off is asked about first: it removes it for everyone.
+  $("#b-agents-save").addEventListener("click", (e) => {
     if (!info) return;
+    const claude = info.agents.find((a) => a.id === "claude");
+    if (claude && claude.on && !$("#ag-claude").checked) { $("#agents-confirm").hidden = false; return; }
+    $("#agents-confirm").hidden = true;
+    save(e.target);
+  });
+  $("#b-agents-back").addEventListener("click", () => { $("#agents-confirm").hidden = true; });
+  $("#b-agents-go").addEventListener("click", () => { $("#agents-confirm").hidden = true; save($("#b-agents-save")); });
+
+  async function save(button) {
     const body = { auto_update: $("#ag-auto-update").checked, guide: $("#ag-guide").checked };
     for (const a of info.agents) body[a.id] = $(`#ag-${a.id}`).checked;
-    busy(e.target, true, "Saving…");
+    busy(button, true, "Saving…");
     const before = (await jobState() || {}).started ?? 0;
     const r = await api("/api/admin/agents/set", body);
-    busy(e.target, false);
+    busy(button, false);
     if (!r.ok) { say($("#m-agents"), r.error, "bad"); return; }
     const on = info.agents.filter((a) => r[a.id]).map((a) => a.label);
     say($("#m-agents"), `Saved: ${on.length ? on.join(", ") : "no coding agents"}; automatic updates ${r.auto_update ? "on" : "off"}.`, "ok");
     follow(before);
-  });
+  }
 
   load();
 })();
