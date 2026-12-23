@@ -780,6 +780,9 @@ button.errors-link { border: 0; background: none; padding: 0; font: inherit; col
 .mirror-placeholder { display: grid; place-items: center; background: var(--chip); color: var(--muted); font-size: 13px; border-radius: 8px; }
 [data-mirror-focus] { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+/* the program stopped for memory */
+.memory-stopped { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.memory-stopped span { flex: 1 1 260px; }
 /* the upgrade banner (admins) */
 .upgrade-banner { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .upgrade-notes { flex-basis: 100%; display: grid; gap: 10px; max-height: 50vh; overflow: auto; }
@@ -949,7 +952,7 @@ td[data-label]::before { content: none; }
   .icon-btn svg { width: 22px; height: 22px; }
   .avatar-btn { font-size: 17px; }
   .repo-card .collapse { width: 36px; height: 44px; }
-  button.rc-switch, .card button, .narrow button, .narrow a.button, .dns-actions button, .upgrade-banner button,
+  button.rc-switch, .card button, .narrow button, .narrow a.button, .dns-actions button, .upgrade-banner button, .memory-stopped button,
   .confirm-dialog button, .watch-bar button, .watch-panel a.button, .admin-nav a, .opt-ctl select, .opt-add input, .opt-add select,
   .printers select, .printers input, .add-panel input:not([type=hidden]) { min-height: 44px; }
   button.rc-switch { padding: 4px 14px; font-size: 14px; }

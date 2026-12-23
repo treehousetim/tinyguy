@@ -48,6 +48,7 @@ import (
 	_ "github.com/treehousetim/tinyguy/internal/mail"
 	_ "github.com/treehousetim/tinyguy/internal/markdown"
 	_ "github.com/treehousetim/tinyguy/internal/mcp"
+	_ "github.com/treehousetim/tinyguy/internal/memstop"
 	_ "github.com/treehousetim/tinyguy/internal/migrations"
 	_ "github.com/treehousetim/tinyguy/internal/openapi"
 	_ "github.com/treehousetim/tinyguy/internal/person"

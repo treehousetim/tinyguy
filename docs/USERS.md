@@ -638,7 +638,9 @@ Every change is logged with who made it: `journalctl -t tinyguy-users`.
 - Memory: each person's processes, their rootless Docker's containers included, share one
   limit (Settings → Machine → Memory per person; `[limits]` in the README's Machine config).
   Past the slow-down point their processes are slowed; at the hard limit the kernel stops
-  processes of that person only. CPU and disk aren't limited per person. The dashboard's
+  processes of that person only. When everything in an account has been waiting for memory
+  for about 2 minutes, Tiny Guy stops the program that uses the most, never a coding agent,
+  a terminal or a database server, and the person's dashboard says which one it was. CPU and disk aren't limited per person. The dashboard's
   header shows each person their own use: CPU as a share of one core between two updates
   (above 100% when more than one core is busy), and memory against their slow-down point,
   in the warning color from 80% of it.

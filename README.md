@@ -217,6 +217,18 @@ running terminal whose file is written is restarted; a tmux server it started be
 outside the limits until it exits or the machine restarts. A size above the machine's
 memory is lowered to it, and `memory_high` to `memory_max` when it is above it.
 
+An account can get stuck at `memory_high`: a program keeps asking for memory, the person's
+swap is full, and everything in the account waits for memory while use stays under
+`memory_max`, so the kernel stops nothing. The helper looks at each person's slice every 15
+seconds. When use has been within 5% of `memory_high` and everything in the slice has been
+waiting for memory at least 80% of the time (`memory.pressure`, full, 60 seconds) for 2
+minutes, it stops the program that holds the most memory: SIGTERM, then SIGKILL after 10
+seconds. It never stops a coding agent, a shell, tmux, the web terminal, the Docker daemon
+or a database server (MySQL, MariaDB, PostgreSQL, MongoDB), and it stops nothing that holds less than a tenth of `memory_high`. The person's
+dashboard says what was stopped, in which project folder and how much memory it used, for a
+day or until they close the notice. `journalctl -t tinyguy-users` has it as
+`memory_stopped`, or `memory_stuck` when nothing could be stopped.
+
 When the dashboard's name isn't under the dev sites' wildcard (for example dev sites at
 `*.tinyguy.example.com` and the dashboard at `tinyguy.example.com`), `dev sync` writes it its
 own HTTPS site block in `~/.local/state/tinyguy/dashboard.caddy`. Otherwise that file is

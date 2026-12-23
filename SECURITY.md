@@ -207,7 +207,13 @@ protections assume that, and are these:
   person's processes can't take the memory and swap the rest of the machine needs. The
   limits are set by the root helper only (`limits_settings`, refused for anyone who isn't an
   admin, recorded in its audit log), written as root-owned drop-ins (644) through a
-  temporary file and a rename, never through a symbolic link.
+  temporary file and a rename, never through a symbolic link. When an account is stuck at its
+  slow-down point for 2 minutes, the helper stops the largest program in that person's slice
+  (never one that runs as root). It signals the process through a handle (pidfd) taken before
+  its start time is checked, so another process that gets the same number is never signaled.
+  What it stopped is in its audit log and in `/run/tinyguy/memory/<uid>.json` (folder
+  root:machine account, 750), which the dashboard shows to that person only: the program's
+  name, its project folder and its size, never its arguments, which can hold passwords.
 - **Disk detail: a person's own home, or the whole machine for admins.** The machine
   monitor's Disk ring lists the largest folders and files (the root helper's `disk_top`).
   For a member it scans their home folder as them. For an admin it scans the root file

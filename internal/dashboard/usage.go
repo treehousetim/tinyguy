@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/treehousetim/tinyguy/internal/config"
+	"github.com/treehousetim/tinyguy/internal/memstop"
 	"github.com/treehousetim/tinyguy/internal/pwd"
 	"github.com/treehousetim/tinyguy/internal/pyjson"
 	"github.com/treehousetim/tinyguy/internal/sysmon"
@@ -19,6 +20,8 @@ import (
 // itself. Memory is shown against the person's slow-down point ([limits] memory_high).
 // CPU is the slice's CPU time between two reads, as a share of one core: the dashboard
 // keeps each person's previous read, so the first answer after a start has no CPU figure.
+// "stopped" is the program the account helper stopped because their account was stuck at
+// that point (package memstop), for a day.
 
 const (
 	// cpuMinGap is the shortest time between two reads a CPU figure is worked out from; a
@@ -154,7 +157,15 @@ func (u *Usage) Person(c *config.Config, unix string) *pyjson.Ordered {
 	if usec, ok := sysmon.SliceCPU(u.Root, p.UID); ok {
 		pct, secs = u.cpu(p.UID, usec)
 	}
-	return usageLine(use, limits, pct, secs)
+	o := usageLine(use, limits, pct, secs)
+	if rec, ok := memstop.Read(p.UID, u.Now()); ok {
+		size := ""
+		if rec.Program != "" {
+			size = FormatSize(rec.Size)
+		}
+		o.Set("stopped", pyjson.NewOrdered("at", rec.At, "program", rec.Program, "folder", rec.Folder, "size", size))
+	}
+	return o
 }
 
 // usageLine is the header's figures and words.

@@ -167,12 +167,41 @@ function renderHost(h) {
 function renderUsage(u) {
   const box = $("#usage");
   box.hidden = !u;
+  renderStopped(u?.stopped);
   if (!u) return;
   box.replaceChildren(
     "You: ",
     el("span", { title: u.cpu_title }, "CPU ", el("b", { text: u.cpu })),
     " · ",
     el("span", { title: u.memory_title, class: u.memory_warn ? "warn" : null }, "Memory ", el("b", { text: u.memory })));
+}
+
+// The program Tiny Guy stopped because your account was stuck at its memory limit, until you
+// close the notice (in this browser) or a day later.
+let stoppedClosed = store.get("memoryStopped", 0);
+function stoppedText(s) {
+  const at = new Date(s.at * 1000).toLocaleTimeString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  if (!s.program) {
+    return `Your account has used all the memory it may use (${at}), and everything in it is very slow. `
+      + "Tiny Guy found no single program to stop. Close terminals or stop sites you aren't using.";
+  }
+  return `Tiny Guy stopped ${s.program}${s.folder ? ` in ${s.folder}` : ""} (${at}). It was using ${s.size} of memory, `
+    + "and your account was too slow to use. If you start it again, watch Memory at the top of this page.";
+}
+let stoppedShown = 0;
+function renderStopped(s) {
+  const box = $("#memory-stopped"), at = s && s.at > stoppedClosed ? s.at : 0;
+  if (at === stoppedShown) return;
+  stoppedShown = at;
+  box.hidden = !at;
+  if (!at) return;
+  const close = el("button", { type: "button", text: "Close" });
+  close.addEventListener("click", () => {
+    stoppedClosed = at;
+    store.set("memoryStopped", at);
+    renderStopped(s);
+  });
+  box.replaceChildren(el("span", { text: stoppedText(s) }), close);
 }
 
 // A person's copy (account helper): its git state, for the copy's row.
