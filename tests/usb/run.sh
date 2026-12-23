@@ -35,8 +35,10 @@ answers+=" netcfg/get_hostname=tgtest netcfg/get_domain=example.com"
 answers+=" passwd/user-password=$PASS passwd/user-password-again=$PASS"
 
 DISK=$work/disk.img
-printf 'the data that was here' > "$DISK"
-truncate -s 24G "$DISK"
+truncate -s 24G "$DISK"          # a disk in use: one partition with a file system
+echo 'type=linux, start=2048, size=2G' | sfdisk -q --label gpt "$DISK"
+mkfs.ext4 -q -E offset=$((2048 * 512)) "$DISK" 2G
+before=$(sha256sum "$DISK")
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$work/vars.fd"
 start() {  # start <log> <more qemu options>: the machine, in the background, its console in the log
   local log=$1; shift
@@ -69,11 +71,10 @@ sleep 5
 kill "$VM"; wait "$VM" 2>/dev/null || true
 grep -a -B14 "configure LVM?" "$work/ask.log" | tail -15
 grep -q nvme "$work/ask.log" || fail "the question doesn't name the disk"
-[ "$(head -c 22 "$DISK")" = "the data that was here" ] && [ "$(du -k "$DISK" | cut -f1)" -lt 1024 ] \
-  || fail "the disk was changed before the question was answered"
+[ "$(sha256sum "$DISK")" = "$before" ] || fail "the disk was changed before the question was answered"
 
 echo "==> 2. the install"
-install_vm "$work/install.log" "partman-lvm/confirm=true"
+install_vm "$work/install.log" "partman-lvm/confirm=true partman-lvm/confirm_nooverwrite=true"
 ( sleep 2400; kill "$VM" 2>/dev/null ) & limit=$!
 wait "$VM" || fail "the install didn't finish"
 kill $limit 2>/dev/null || true
