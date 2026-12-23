@@ -195,28 +195,37 @@ func TestSystemPageRedirectsToSettings(t *testing.T) {
 
 func TestSettingsForAnAdminAndForAMember(t *testing.T) {
 	s, _ := dashServer(t)
-	tabs := regexp.MustCompile(`role="tab"[^>]*data-hash="([a-z]+)">([^<]+)<`)
+	links := regexp.MustCompile(`(?m)^ {8}<a href="#([a-z]+)">([^<]+)</a>$`)
+	pages := regexp.MustCompile(`<div class="settings-page[^>]* data-page="([a-z]+)" data-label="([^"]+)" hidden>`)
+	listed := func(re *regexp.Regexp, body string) string {
+		var got []string
+		for _, m := range re.FindAllStringSubmatch(body, -1) {
+			got = append(got, m[1]+"="+m[2])
+		}
+		return strings.Join(got, " ")
+	}
+	personal := "commits=Git and Claude github=GitHub secrets=Secrets access=SSH keys and API tokens mcp=MCP"
 	w := get(s, "/settings", admin)
 	body := w.Body.String()
 	if w.Code != 200 || !strings.Contains(body, "<h1>Settings</h1>") {
 		t.Fatal(w.Code)
 	}
-	var got []string
-	for _, m := range tabs.FindAllStringSubmatch(body, -1) {
-		got = append(got, m[1]+"="+m[2])
+	want := personal + " machine=Overview catalog=Catalog capacity=Memory and disk restarts=Updates and restarts upgrades=Tiny Guy upgrades" +
+		" dns=DNS and certificates mail=Email logins=SSH logins agents=Agents plugins=Plugins"
+	if got := listed(links, body); got != want {
+		t.Fatal("the menu:", got)
 	}
-	want := "personal=Personal catalog=Catalog machine=Machine dns=DNS and certificates upgrades=Upgrades mail=Email agents=Agents plugins=Plugins"
-	if strings.Join(got, " ") != want {
-		t.Fatal(got)
+	if got := listed(pages, body); got != want {
+		t.Fatal("the pages:", got)
 	}
-	for _, part := range []string{`id="personal-card"`, `id="github"`, `id="doppler"`, `id="secrets"`, `id="git"`, `id="claude"`, `id="ptab-commits"`, `id="ptab-github"`, `id="ptab-secrets"`, `id="ptab-access"`,
-		`id="machine-card"`, `id="plugins-card"`, "/system.js", "/admin-plugins.js", "/personal.js", `id="catalog-card"`, "/catalog.js"} {
+	for _, part := range []string{`id="settings-nav"`, `id="github"`, `id="doppler"`, `id="secrets"`, `id="git"`, `id="claude"`, `id="ptab-commits"`, `id="ptab-github"`, `id="ptab-secrets"`, `id="ptab-access"`,
+		`id="machine-card"`, `id="plugins-card"`, "/system.js", "/settings.js", "/admin-plugins.js", "/personal.js", `id="catalog-card"`, "/catalog.js"} {
 		if !strings.Contains(body, part) {
 			t.Fatal("admin page without", part)
 		}
 	}
 	// A member (and anyone the role header doesn't name an admin): the Personal sections
-	// alone, without the tabs, the System sections or their scripts, whatever the address.
+	// alone, without the Machine pages, their menu or their scripts, whatever the address.
 	for _, c := range [][2]string{{"/settings", "member"}, {"/settings", ""}, {"/settings.html", "member"}, {"/SETTINGS.html", "member"}} {
 		w := get(s, c[0], map[string]string{"X-Tinyguy-Role": c[1]})
 		if w.Code == 404 { // /SETTINGS.html: only where the file system ignores case
@@ -226,13 +235,16 @@ func TestSettingsForAnAdminAndForAMember(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatal(c, w.Code)
 		}
-		for _, part := range []string{`id="personal-card"`, `id="github"`, `id="doppler"`, `id="secrets"`, `id="git"`, `id="claude"`, `id="ptab-commits"`, `id="ptab-github"`, `id="ptab-secrets"`, `id="ptab-access"`,
-			"/github.js", "/doppler.js", "/secrets.js", "/personal.js", "/accounts.js", "/nav.js"} {
+		for _, part := range []string{`id="settings-nav"`, `id="github"`, `id="doppler"`, `id="secrets"`, `id="git"`, `id="claude"`, `id="ptab-commits"`, `id="ptab-github"`, `id="ptab-secrets"`, `id="ptab-access"`,
+			"/github.js", "/doppler.js", "/secrets.js", "/settings.js", "/personal.js", "/accounts.js", "/nav.js"} {
 			if !strings.Contains(body, part) {
 				t.Fatal(c, "without", part)
 			}
 		}
-		for _, part := range []string{"sys-tabs", `role="tab"`, "machine-card", "plugins-card", "system.js", "admin-",
+		if got := listed(links, body); got != personal || listed(pages, body) != personal {
+			t.Fatal(c, got)
+		}
+		for _, part := range []string{"settings-nav-machine", "machine-card", "plugins-card", "system.js", "admin-",
 			"catalog-card", "catalog.js", "plugins.js", "reboot.js", "<!-- admin", "<!-- /admin"} {
 			if strings.Contains(body, part) {
 				t.Fatal(c, "with", part)

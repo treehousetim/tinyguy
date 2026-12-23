@@ -31,7 +31,7 @@
             box.append(h, p, fix);
             if (typeof me !== "undefined" && me && me.role === "admin") {
               const a = document.createElement("a");
-              a.href = "/settings?tab=machine#usb";
+              a.href = "/settings#usb";
               a.textContent = "USB drives in Settings";
               const q = document.createElement("p");
               q.append(a);
@@ -45,7 +45,7 @@
             box.append(h, p);
             if (typeof me !== "undefined" && me && me.role === "admin") {
               const a = document.createElement("a"), q = document.createElement("p");
-              a.href = "/settings?tab=machine#usb";
+              a.href = "/settings#usb";
               a.textContent = "Progress: USB drives in Settings";
               q.append(a);
               box.append(q);

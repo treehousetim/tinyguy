@@ -26,7 +26,7 @@ sources = ["https://github.com/treehousetim/tinyguy-plugins.git"]
 on = ["messaging"]
 ```
 
-The Settings page's Plugins tab writes this table (keeping `config.toml.bak`). Without the
+The Settings page's Plugins page writes this table (keeping `config.toml.bak`). Without the
 table, the built-in source is the only one and nothing is on.
 
 ## Settings → Plugins
@@ -78,7 +78,7 @@ A turned-on plugin's panels appear on the dashboard:
   the panel beside the terminal, the whole screen on a phone. A number on the button counts
   what waits for you there (for messaging: asks not answered yet).
 - **On a copy's card**: a button under the agent buttons opens the panel over the page.
-- **Settings**: a tab of its own, for admins.
+- **Settings**: a page of its own, for admins.
 
 A panel's page is the plugin's, shown in a sandboxed frame: it can't read the dashboard or
 reach the network, and it acts only through Tiny Guy (its plugin's handler runs as you, for at

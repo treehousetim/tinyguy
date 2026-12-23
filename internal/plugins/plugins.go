@@ -385,7 +385,7 @@ func (m *Manifest) ExtensionPoints() []string {
 			" to each turned-on coding agent, in each person's home folder, written as the person.")
 	}
 	where := map[string]string{"agent-terminal": "beside each agent terminal", "card": "from a button on each copy's card",
-		"system-tab": "as a tab in Settings, for admins"}
+		"system-tab": "as a page in Settings, for admins"}
 	for _, pn := range m.Panels {
 		out = append(out, fmt.Sprintf("Shows the panel \"%s\" %s: a page in a sandboxed frame.", pn.Label, where[pn.Location]))
 	}

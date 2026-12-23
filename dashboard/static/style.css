@@ -797,7 +797,7 @@ button.errors-link { border: 0; background: none; padding: 0; font: inherit; col
 .dns-help { margin: 0; font-size: 12.5px; }
 .dns-fields { display: flex; flex-direction: column; gap: 10px; }
 .dns-confirm p { margin: 0 0 8px; }
-/* Admin pages: Users / System links, and the Settings page's System tabs */
+/* Admin pages: Users / System links, and the Settings page's forms */
 .admin-nav { display: flex; gap: 6px; }
 .admin-nav a { text-decoration: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; background: var(--panel); }
 .admin-nav a[aria-current="page"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
@@ -805,7 +805,7 @@ button.errors-link { border: 0; background: none; padding: 0; font: inherit; col
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .sys-settings { display: flex; flex-direction: column; gap: 8px; }
-/* Settings' tabs: one row, scrolling sideways when it doesn't fit (a phone). */
+/* Tabs in one row, scrolling sideways when they don't fit (a phone). */
 .sys-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border); margin: 0 0 14px; contain: inline-size;
   scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
 .sys-tabs [role="tab"] { flex: 0 0 auto; white-space: nowrap; border: 0; border-radius: 8px 8px 0 0; background: transparent;
@@ -1343,7 +1343,7 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .rm-diff pre.diff .hunk { color: var(--muted); }
 .copy-row.removed .copy-line { margin-top: 2px; }
 .cleanup-report ul { margin: 0; }
-#machine-card h4 { margin: 14px 0 4px; font-size: 14px; }
+.settings h4 { margin: 14px 0 4px; font-size: 14px; }
 #cleanup-last > p:first-child { margin-top: 0; }
 #cleanup-waiting { margin-bottom: 8px; }
 @media (max-width: 760px) {
@@ -1352,10 +1352,6 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
   .rm-status { min-width: 0; }
   .remove-dialog .row button { flex: 1 1 40%; }
 }
-/* Settings → Personal: its groups of sections as tabs (personal.js); one group shown at a time */
-.settings-personal > .ptab { display: flex; flex-direction: column; gap: 16px; }
-.settings-personal > .ptab[hidden] { display: none; }
-.settings-personal > .ptabs { margin-bottom: 0; }
 
 /* Install updates' dialog (apt-updates.js): the package list and the run's output scroll */
 .updates-dialog { max-width: min(640px, calc(100vw - 32px)); }
@@ -1571,3 +1567,41 @@ html.upgrade-covered, html.upgrade-covered body { overflow: hidden; }
 .home-alarm a { color: #fff; font-weight: 700; text-decoration: underline; }
 .usb-notice { margin: 8px 0 0; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .usb-notice.bad { color: var(--bad); }
+
+/* Settings (settings.js): the menu beside the page; on a phone, the menu or one page */
+.settings { max-width: 1020px; }
+.settings-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: start; }
+.settings-pages { min-width: 0; }
+.settings-page { display: flex; flex-direction: column; gap: 16px; outline: none; }
+.settings-page[hidden] { display: none; }
+.settings-page h2, .settings-page h3, .settings-page section { scroll-margin-top: 72px; }
+.settings-page details > summary { cursor: pointer; color: var(--accent); width: fit-content; }
+.settings-page details[open] > summary { margin-bottom: 6px; }
+.settings-page details ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.settings-nav { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.settings-nav h2 { margin: 0 10px 4px; font-size: 13px; color: var(--muted); }
+.settings-nav div { display: grid; gap: 1px; margin-bottom: 16px; }
+.settings-nav a { padding: 7px 10px; border-radius: 8px; color: var(--text); }
+.settings-nav a:hover { background: var(--chip); text-decoration: none; }
+.settings-nav a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+.settings-mark { display: block; font-size: 12px; font-weight: 400; color: var(--accent); }
+.settings-back { display: none; }
+@media (pointer: coarse) { .settings-nav { top: 72px; max-height: calc(100vh - 88px); } }
+/* on or off, applied together with the section's Save */
+.settings input[type="checkbox"][role="switch"] { appearance: none; border: 0; padding: 0; flex: 0 0 auto; width: 36px; height: 20px; margin: 0; border-radius: 10px;
+  background: var(--muted); position: relative; cursor: pointer; }
+.settings input[type="checkbox"][role="switch"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; }
+.settings input[type="checkbox"][role="switch"]:checked { background: var(--accent); }
+.settings input[type="checkbox"][role="switch"]:checked::after { left: 18px; }
+.settings input[type="checkbox"][role="switch"]:disabled { opacity: .5; cursor: not-allowed; }
+.settings input[type="checkbox"][role="switch"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .settings-body { grid-template-columns: minmax(0, 1fr); }
+  .settings-nav { position: static; max-height: none; }
+  .settings-nav h2 { margin-left: 0; font-size: 14px; }
+  .settings-nav div { gap: 0; }
+  .settings-nav a { padding: 13px 0; font-size: 16px; border-radius: 0; border-bottom: 1px solid var(--border); }
+  .settings:not(.at-index) .settings-nav, .settings:not(.at-index) h1 { display: none; }
+  .settings:not(.at-index) .settings-back { display: block; padding: 10px 0; font-size: 16px; }
+}

@@ -1,79 +1,8 @@
-// Settings' System tabs, for admins (settings.html loads this file for admins only): the
-// machine's names and version, upgrades (check, upgrade, the [upgrade] settings, the last
-// upgrade) and alert mail. The DNS and certificates tab is admin-dns.js, the Agents tab
-// admin-agents.js, the Plugins tab admin-plugins.js; the Personal tab is personal.js.
+// Settings' Machine pages, for admins (settings.html loads this file for admins only): the
+// machine's names and version, memory per person, Remote Control names, upgrades (check,
+// upgrade, the [upgrade] settings, the last upgrade) and alert mail. DNS and certificates is
+// admin-dns.js, Agents admin-agents.js, Plugins admin-plugins.js; the menu is settings.js.
 "use strict";
-
-// The page's tabs (the WAI-ARIA tabs pattern): one tab per section, each with its own
-// address (/settings#personal, #catalog, #machine, #dns, #upgrades, #mail, #agents, #plugins, and
-// #plugin-<id> for a plugin's system-tab panel), so the back button goes to the tab before.
-// An address naming something inside a tab (/settings#doppler) shows that tab and scrolls to
-// it. /admin/system redirects here with ?tab=machine (its first tab), kept only when the
-// address has no #tab. Left / Right / Home / End move between the tabs and show each.
-// tgAddSystemTab() adds a tab and its section (a plugin's panel; admin-plugins.js).
-let tgAddSystemTab = null;
-(() => {
-  const list = () => [...document.querySelectorAll('#sys-tabs [role="tab"]')];
-  if (!list().length) return;
-  const panel = (t) => document.getElementById(t.getAttribute("aria-controls"));
-  for (const t of list()) {
-    const p = panel(t);
-    p.setAttribute("role", "tabpanel");
-    p.setAttribute("aria-labelledby", t.id);
-    p.tabIndex = 0;
-  }
-  const asked = new URLSearchParams(location.search).get("tab");
-  if (location.search) history.replaceState(null, "", `${location.pathname}${location.hash || (asked ? `#${asked}` : "")}`);
-  function show(hash, focus) {
-    const tabs = list();
-    // a tab's own address, else the tab holding the element of that id, else the first tab
-    const inside = hash && !tabs.some((t) => t.dataset.hash === hash) ? document.getElementById(hash) : null;
-    const tab = tabs.find((t) => t.dataset.hash === hash)
-      || (inside && tabs.find((t) => panel(t).contains(inside))) || tabs[0];
-    for (const t of tabs) {
-      const on = t === tab;
-      t.setAttribute("aria-selected", String(on));
-      t.tabIndex = on ? 0 : -1;
-      panel(t).hidden = !on;
-    }
-    if (focus) tab.focus();
-    tab.scrollIntoView({ block: "nearest", inline: "nearest" });
-    if (inside && panel(tab).contains(inside)) inside.scrollIntoView({ block: "start" });
-  }
-  function go(tab, focus) {
-    if (location.hash !== `#${tab.dataset.hash}`) history.pushState(null, "", `#${tab.dataset.hash}`);
-    show(tab.dataset.hash, focus);
-  }
-  for (const t of list()) t.addEventListener("click", () => go(t, false));
-  document.getElementById("sys-tabs").addEventListener("keydown", (e) => {
-    const tabs = list();
-    const i = tabs.indexOf(document.activeElement);
-    if (i < 0) return;
-    let j = null;
-    if (e.key === "ArrowRight") j = (i + 1) % tabs.length;
-    else if (e.key === "ArrowLeft") j = (i - 1 + tabs.length) % tabs.length;
-    else if (e.key === "Home") j = 0;
-    else if (e.key === "End") j = tabs.length - 1;
-    if (j === null) return;
-    e.preventDefault();
-    go(tabs[j], true);
-  });
-  window.addEventListener("popstate", () => show(location.hash.slice(1), false));
-  window.addEventListener("hashchange", () => show(location.hash.slice(1), false));
-  show(location.hash.slice(1), false);
-  // A tab and its (hidden) section, after the others; returns the section.
-  tgAddSystemTab = (hash, label) => {
-    const tab = el("button", { type: "button", role: "tab", id: `tab-${hash}`, "aria-controls": `${hash}-card`,
-      "aria-selected": "false", tabindex: "-1", "data-hash": hash, text: label });
-    const section = el("section", { class: "card", id: `${hash}-card`, role: "tabpanel", "aria-labelledby": `tab-${hash}`,
-      tabindex: "0", hidden: true });
-    document.getElementById("sys-tabs").append(tab);
-    document.querySelector("main").append(section);
-    tab.addEventListener("click", () => go(tab, false));
-    if (location.hash === `#${hash}`) show(hash, false);
-    return section;
-  };
-})();
 
 (() => {
   const fmtTime = (t) => (t ? new Date(t * 1000).toLocaleString() : "");

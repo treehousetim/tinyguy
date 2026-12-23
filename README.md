@@ -133,17 +133,23 @@ and `install.sh`, and goes back to the previous version if a step fails. With
 `channel = "main"` follows the main branch instead of releases.
 
 **The Settings page** (`/settings`, the ☰ menu at the top left → **Settings**, or the profile
-menu → **Settings**) has a **Personal** tab for everyone: their GitHub tokens, Doppler tokens,
-the values of the secrets repositories declare, the name and email for their commits, and
-whether Claude is logged in. Members see only that.
-Admins also see these tabs (`/admin/system#<tab>` goes to `/settings#<tab>`):
-- **Machine**: the domain for dev sites, the dashboard's name, the machine's tailnet name,
+menu → **Settings**) has a menu in two groups, each entry a page with its own address; on a
+phone the menu comes first and each page has a link back to it. **Personal** is for everyone:
+Git and Claude, GitHub (tokens), Secrets (Doppler tokens and the values repositories ask for),
+SSH keys and API tokens, and MCP. Members see only that. Admins also see **Machine**
+(`/admin/system#<page>` goes to `/settings#<page>`); an entry says when something is waiting
+there, such as a newer release:
+- **Overview**: the domain for dev sites, the dashboard's name, the machine's tailnet name,
   the Tiny Guy version and the config file. They are read here, not edited: to change the
   domain or the dashboard's name, edit `/etc/tinyguy/config.toml`, run `dev upgrade`, then
   create the DNS records (`dev dns --apply`, or **Create records**).
+- **Catalog**: the repositories anyone can add, their groups, and seed files.
+- **Memory and disk**: memory per person, USB drives and the home drive, cleanup.
+- **Updates and restarts**: Debian's pending updates, the kernel, Reboot now and automatic
+  restarts.
 - **DNS and certificates** ([below](#dns-providers)).
-- **Upgrades**: this machine's version, the newest release and when it was last checked
-  (the tab checks when it is opened, then every 30 seconds while it is shown and the page is
+- **Tiny Guy upgrades**: this machine's version, the newest release and when it was last checked
+  (the page checks when it is opened, then every 30 seconds while it is shown and the page is
   visible); **Upgrade to vX.Y.Z** when a newer release is available; the `[upgrade]`
   settings (**Install new releases automatically** is `auto`, **Follow** is `channel`),
   saved to the config file with the previous file kept as `config.toml.bak` (root, 600);
@@ -151,6 +157,10 @@ Admins also see these tabs (`/admin/system#<tab>` goes to `/settings#<tab>`):
   notes of the last three versions installed on this machine.
 - **Email**: whether alert mail is set up, the sending address and the recipients (never
   the key), and **Send a test**. Setting it up stays in the terminal: `dev mail setup`.
+- **SSH logins**: whether people can log in over SSH, and their keys.
+- **Agents**: which coding agents are on, their versions, and the machine prefix of Remote
+  Control names.
+- **Plugins** ([docs/PLUGINS.md](docs/PLUGINS.md)).
 
 **Email:** `dev mail setup` once per machine (needs `mail_domain` in its config): alerts
 to the admins when a service fails, a disk or the certificate is in trouble, or an update
@@ -190,7 +200,7 @@ kept in `/etc/tinyguy/catalog.d/`), and each person's list is in
 `/var/lib/tinyguy/lists/<account>.json`. `$TINYGUY_CONFIG` (a path) overrides the file, for
 testing. `[remote_control]` has one key, `prefix`: the machine prefix of Remote Control
 session names (empty or left out: the default, the dashboard address without a leading
-`tinyguy` label and its suffix). Settings → Machine writes it.
+`tinyguy` label and its suffix). Settings → Agents writes it.
 
 `[limits]` sets how much memory each person's processes may use together: everything in
 their account (terminal, coding agents, sites, their rootless Docker's containers) runs in
@@ -280,7 +290,7 @@ each record (name, type, value, TTL) to create in the provider's control panel,
 `dev dns --apply` changes nothing, and the credentials are first tried when Caddy requests
 the certificate.
 
-**On the Settings page.** The Settings page (`/settings#dns`) has a **DNS and certificates** tab (admins only).
+**On the Settings page.** The Settings page (`/settings#dns`) has a **DNS and certificates** page (admins only).
 It shows the provider, which of its variables are set (names only: a saved value is never
 shown again) and when the certificate expires. **Change provider or credentials** picks a
 built-in provider and takes its credentials in password fields; **Check** tries them against
@@ -367,7 +377,7 @@ pause gives a shell instead.
 Debian's security updates install by themselves every day (unattended-upgrades). The other
 updates, from Debian and from the other apt sources (Docker, Tailscale, NodeSource, GitHub),
 install when an admin clicks **Install updates…**: beside the machine monitor's updates chip,
-or in Settings → Machine under Pending updates. The dialog lists the packages (the security
+or in Settings → Updates and restarts under Pending updates. The dialog lists the packages (the security
 ones marked) and what installing them restarts, then runs `apt-get update` and
 `apt-get upgrade` (keeping changed config files, 30 minutes at most) as its own systemd unit
 (`tinyguy-apt-upgrade`), so it finishes when Tailscale, the dashboard or the account helper
@@ -383,7 +393,7 @@ runs, and a Tiny Guy upgrade doesn't start while it runs. Each run is in the aud
 
 Tiny Guy restarts the machine in two ways, both admins only:
 
-- **Reboot now**: Settings → Machine → **Reboot now…**, or **Reboot…** beside the
+- **Reboot now**: Settings → Updates and restarts → **Reboot now…**, or **Reboot…** beside the
   machine monitor's "reboot needed" chip. The dialog shows the kernel the machine will
   start, any check that stops it, and who is working (an attached terminal, or the dashboard
   open in the last 5 minutes). The machine restarts one minute later; every dashboard shows
@@ -418,7 +428,7 @@ Each restart is safe to leave unattended:
    site can fail for its own reasons, so it isn't a reason to go back. The schedule doesn't
    try a kernel again after going back from it (Reboot now can); a newer kernel is tried
    when it arrives.
-4. **The record.** Settings → Machine shows the running and the waiting kernel,
+4. **The record.** Settings → Updates and restarts shows the running and the waiting kernel,
    whether a restart is needed, the watchdog and panic settings, the result of the recent
    restarts (kept or reverted, why, when, who), and the schedule. Each restart, refusal,
    result, cancel and settings change is in the audit log (`journalctl -t tinyguy-users`).
@@ -622,7 +632,7 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
   a leading `tinyguy` label and without its suffix (`tinyguy.example.com` gives `example`;
   `tinyguy.dev.example.com` gives `dev`); the repository prefix is the repository's name
   (`Org/web` gives `web`); the copy name is the copy's checked-out branch; the group
-  prefix is the group's name. An admin sets the machine prefix in **Settings → Machine**
+  prefix is the group's name. An admin sets the machine prefix in **Settings → Agents**
   (`prefix` under `[remote_control]` in `/etc/tinyguy/config.toml`). Each person sets the
   repository prefix (for every copy of that repository on their list), the copy name and
   the group prefix from the card's Remote Control **⋯** menu → **Name…**; an empty field

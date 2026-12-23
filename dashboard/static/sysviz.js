@@ -175,7 +175,7 @@
     usbShown = key;
     box.replaceChildren();
     box.classList.toggle("bad", !!(hd.drive && (!hd.mounted || missing.length)));
-    const link = () => { const a = document.createElement("a"); a.href = "/settings?tab=machine"; a.textContent = "USB drives"; return a; };
+    const link = () => { const a = document.createElement("a"); a.href = "/settings#usb"; a.textContent = "USB drives"; return a; };
     if (hd.drive && (!hd.mounted || missing.length)) {
       box.append(missing.length
         ? `The home drive isn't in use: ${missing.join(", ")} can't reach the home folder on it until the drive is plugged in and the machine has restarted.`

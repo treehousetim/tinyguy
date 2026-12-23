@@ -255,7 +255,7 @@ claude.ai has the session open isn't known on the machine.
 left out. Defaults: the machine prefix comes from the dashboard address (`tinyguy.example.com`
 gives `example`), the repository prefix is the repository's name, the copy name is the
 copy's checked-out branch, the group prefix is the group's name. An admin sets the machine
-prefix in Settings → Machine; you set the others from the card's Remote Control menu →
+prefix in Settings → Agents; you set the others from the card's Remote Control menu →
 **Name…**. When two of your sessions would have the same name, each gets its copy or group
 name added at the end. Claude takes the name when it starts, and keeps it: saving a setting changes
 the name of a session that starts after it. `session_name` is the running Claude's name, read

@@ -1646,7 +1646,7 @@ async function rcNameDialog(name, shown, button) {
     : field("This copy", info.copy_name, info.copy_default, "Empty: the checked-out branch.");
   const machine = el("p", { class: "muted" }, "Machine prefix: ",
     info.machine ? el("code", { text: info.machine }) : "none");
-  if (me.role === "admin") machine.append(" (", el("a", { href: "/settings#rc-names", text: "Settings → Machine" }), ")");
+  if (me.role === "admin") machine.append(" (", el("a", { href: "/settings#rc-names", text: "Settings → Agents" }), ")");
   else machine.append(" (set by an admin)");
   const whole = el("input", { type: "text", maxlength: String(info.full_max || RC_NAME_MAX), spellcheck: "false",
     autocomplete: "off", value: info.full_name || info.now || info.title || "", placeholder: info.title || "" });

@@ -14,20 +14,21 @@ overrides it. A person's account is always named from their Tailscale login
 | Invited | their Tailscale login | (no account yet) | only the welcome wizard and the documentation |
 | Anyone else on the tailnet | | | a refusal that names their login, so they can ask for an invite |
 
-The **Settings** page is at `/settings`. Its **Personal** tab is everyone's: GitHub tokens, Doppler
-tokens, SSH keys, the name and email for your commits, and whether Claude is logged in. They are in four
-groups, shown one at a time: **Git and Claude**, **GitHub**, **Secrets** (Doppler tokens and secrets), **SSH keys and API tokens** and **MCP**.
-The address names the group (`/settings#github`) or a section in it (`#doppler`, `#ssh-keys`, `#git`, `#claude`). A member sees only that, without the System tabs. Admins also get
-the **Catalog** tab (the repositories anyone can add: below) and the System tabs: **Machine** (its
-names and version), **DNS and certificates**, **Upgrades**,
-**Email**, **Agents** (the coding agents besides Claude Code) and **Plugins** (docs/PLUGINS.md). Each
-tab has its own address (`/settings#agents`); the addresses of the System page before it,
-`/admin/system` and `/admin/system#<tab>`, go to the same tab (`/admin/system` alone to Machine).
+The **Settings** page is at `/settings`. Its menu has two groups. **Personal** is everyone's:
+**Git and Claude** (the name and email for your commits, and whether Claude is logged in),
+**GitHub** (tokens), **Secrets** (Doppler tokens and secrets), **SSH keys and API tokens** and
+**MCP**. A member sees only that. Admins also get **Machine**: **Overview** (its names and
+version), **Catalog** (the repositories anyone can add: below; and seed files), **Memory and
+disk**, **Updates and restarts**, **Tiny Guy upgrades**, **DNS and certificates**, **Email**,
+**SSH logins**, **Agents** and **Plugins** (docs/PLUGINS.md). Each page has its own address
+(`/settings#github`, `/settings#agents`), and so has a section in one (`#doppler`, `#ssh-keys`,
+`#git`, `#claude`); the addresses of the System page before it, `/admin/system` and
+`/admin/system#<page>`, go to the same page (`/admin/system` alone to Overview).
 `/welcome` goes to `/settings#personal` (and `/welcome#doppler` to `/settings#doppler`) for
 anyone whose welcome steps are done. Open Settings from the ☰ menu (top left of every page) →
-**Settings**: for an admin it opens on Upgrades when a newer release is available, on Agents or
-Plugins when only their updates or requested plugins are waiting, and otherwise on Personal. The
-profile menu (top right) has **Settings** (Personal) and **Doppler tokens**.
+**Settings**: for an admin it opens on Tiny Guy upgrades when a newer release is available, on Agents or
+Plugins when only their updates or requested plugins are waiting, and otherwise on its first page (on a phone, its menu). The
+profile menu (top right) has **Settings** and **Doppler tokens**.
 
 The ☰ menu lists the pages each person can use: Dashboard, Printers, Settings and
 Documentation for everyone (Settings marked, for admins, when a newer release, an agent or
@@ -280,7 +281,7 @@ A Remote Control session's name is `<machine prefix> · <repository prefix> · <
 (a group's: `<machine prefix> · <group prefix>`), at most 64 characters, an empty part left
 out. The machine prefix defaults to the dashboard address without a leading `tinyguy` label
 and its suffix (`tinyguy.example.com` gives `example`); an admin sets it in **Settings →
-Machine** (`[remote_control] prefix` in `/etc/tinyguy/config.toml`). The repository prefix
+Agents** (`[remote_control] prefix` in `/etc/tinyguy/config.toml`). The repository prefix
 (default: the repository's name) applies to every copy of that repository on your list; the
 copy name defaults to the copy's checked-out branch. Set them from the card's Remote Control
 **⋯** menu → **Name…**; an empty field is the default. **Name…** has two modes. **Prefixes**

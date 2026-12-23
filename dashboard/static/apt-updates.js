@@ -45,7 +45,7 @@ const tgUpdates = (() => {
       typeof tgReboot !== "undefined"
         ? mk("button", { type: "button", text: "Reboot…", onclick: () => { close(); tgReboot.open(); } })
         : null,
-      " ", mk("a", { href: "/settings?tab=machine", text: "Restart settings" }));
+      " ", mk("a", { href: "/settings#restarts", text: "Restart settings" }));
   }
 
   function lastRun(s) {

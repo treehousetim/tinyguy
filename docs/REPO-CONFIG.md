@@ -589,7 +589,7 @@ reset = 'docker compose rm -s -f db && docker volume rm "${COMPOSE_PROJECT_NAME}
   `/var/lib/tinyguy/seed/<owner>__<repo>/` (in lower case), readable by everyone with an
   account (the `dev` group) and by their containers, and written only by Tiny Guy's account
   helper.
-- **Admins upload them** on the Settings page, **Machine** tab, under **Seed files**: each
+- **Admins upload them** on the Settings page, under **Catalog → Seed files**: each
   repository whose `.tinyguy.toml` (in anyone's copy) has `[seed_files]`, each file with its
   description and whether it is on the machine (its size and date), with **Upload**,
   **Replace** and **Remove**. A file can be up to 5 GB, and an upload must leave 1 GB of disk

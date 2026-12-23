@@ -270,7 +270,7 @@ function tgProfile(who, w) {
   const item = (href, text) => tgMake("a", { role: "menuitem", href, text });
   const setUp = ["admin", "member"].includes(w.role);
   menu.append(card, tgMake("div", { class: "menu-sep", role: "separator" }),
-    ...(setUp ? [item("/settings#personal", "Settings"), item("/settings#doppler", "Doppler tokens")]
+    ...(setUp ? [item("/settings", "Settings"), item("/settings#doppler", "Doppler tokens")]
       : [item("/welcome", "My setup")]));
   if (setUp) {
     const box = tgMake("div", { class: "agents-menu", role: "none" });
@@ -350,7 +350,7 @@ function tgNavCurrent(href) {
 
   let me = { role: "invited" };
   const badges = {};               // badge name -> text ("v0.18.0 available · 2 agent updates")
-  let settingsTab = "personal";    // Settings opens on this tab: the one its badge (admins) is about
+  let settingsTab = "";            // Settings opens on this page: the one its badge (admins) is about
   const ACTIONS = {
     async stopImpersonating() { await json("/api/impersonate/stop", {}); location.href = "/"; },
     reload() { tgReloadWhenReady(); },
@@ -380,15 +380,15 @@ function tgNavCurrent(href) {
       kids.push(tgMake("span", { class: "nav-badge" }, tgMake("span", { class: "nav-dot", "aria-hidden": "true" }),
         badges[entry.badge]));
     }
-    // Settings opens on the tab its badge is about: Upgrades, or Agents or Plugins when only
-    // theirs are waiting; on Personal when nothing is.
-    const href = entry.href === "/settings" ? `/settings#${settingsTab}` : entry.href;
+    // Settings opens on the page its badge is about: Upgrades, or Agents or Plugins when only
+    // theirs are waiting; on its first page (a phone: its menu) when nothing is.
+    const href = entry.href === "/settings" && settingsTab ? `/settings#${settingsTab}` : entry.href;
     const a = entry.href
       ? tgMake("a", { class: "nav-item", href, "aria-current": current ? "page" : null }, ...kids)
       : tgMake("button", { type: "button", class: entry.action === "stopImpersonating" ? "nav-item nav-action" : "nav-item" }, ...kids);
     a.addEventListener("click", (e) => {
       if (entry.action) { e.preventDefault(); setOpen(false); ACTIONS[entry.action](); }
-      else { if (current && href === entry.href) e.preventDefault(); setOpen(false); }
+      else { if (current && href === entry.href && !location.hash) e.preventDefault(); setOpen(false); }
     });
     return a;
   }
@@ -503,6 +503,11 @@ function tgNavCurrent(href) {
         badges.upgrade = parts.join(" · ");
         settingsTab = avail.length ? "upgrades" : agents.length && !requested.length ? "agents" : "plugins";
         dotNote.textContent = badges.upgrade;
+        if (typeof tgSettingsMark === "function") {
+          if (avail.length) tgSettingsMark("upgrades", `${avail[0].tag} available`);
+          if (agents.length) tgSettingsMark("agents", agents.length === 1 ? "1 update" : `${agents.length} updates`);
+          if (plugins.length + requested.length) tgSettingsMark("plugins", `${plugins.length + requested.length} waiting`);
+        }
         opener.append(dot, dotNote);
         opener.setAttribute("aria-describedby", "nav-btn-note");
       }

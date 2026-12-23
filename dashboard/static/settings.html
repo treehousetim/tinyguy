@@ -8,6 +8,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <script src="/accounts.js" defer></script>
+  <script src="/settings.js" defer></script>
   <script src="/nav.js" defer></script>
   <script src="/github.js" defer></script>
   <script src="/doppler.js" defer></script>
@@ -38,25 +39,40 @@
     <a class="brand" href="/" title="Dashboard" aria-label="tinyguy: dashboard"><span>tinyguy</span></a>
     <div class="who" id="who"></div>
   </header>
-  <main class="narrow">
+  <main class="narrow settings at-index">
     <h1>Settings</h1>
     <div class="msg bad" id="top-msg" hidden></div>
 
-    <!-- admin -->
-    <div class="sys-tabs" role="tablist" aria-label="Settings" id="sys-tabs">
-      <button type="button" role="tab" id="tab-personal" aria-controls="personal-card" aria-selected="true" data-hash="personal">Personal</button>
-      <button type="button" role="tab" id="tab-catalog" aria-controls="catalog-card" aria-selected="false" tabindex="-1" data-hash="catalog">Catalog</button>
-      <button type="button" role="tab" id="tab-machine" aria-controls="machine-card" aria-selected="false" tabindex="-1" data-hash="machine">Machine</button>
-      <button type="button" role="tab" id="tab-dns" aria-controls="dns-card" aria-selected="false" tabindex="-1" data-hash="dns">DNS and certificates</button>
-      <button type="button" role="tab" id="tab-upgrades" aria-controls="upgrade-card" aria-selected="false" tabindex="-1" data-hash="upgrades">Upgrades</button>
-      <button type="button" role="tab" id="tab-mail" aria-controls="mail-card" aria-selected="false" tabindex="-1" data-hash="mail">Email</button>
-      <button type="button" role="tab" id="tab-agents" aria-controls="agents-card" aria-selected="false" tabindex="-1" data-hash="agents">Agents</button>
-      <button type="button" role="tab" id="tab-plugins" aria-controls="plugins-card" aria-selected="false" tabindex="-1" data-hash="plugins">Plugins</button>
-    </div>
-    <!-- /admin -->
+    <a class="settings-back" href="#">‹ All settings</a>
+    <div class="settings-body">
+    <nav class="settings-nav" id="settings-nav" aria-label="Settings">
+      <h2>Personal</h2>
+      <div>
+        <a href="#commits">Git and Claude</a>
+        <a href="#github">GitHub</a>
+        <a href="#secrets">Secrets</a>
+        <a href="#access">SSH keys and API tokens</a>
+        <a href="#mcp">MCP</a>
+      </div>
+      <!-- admin -->
+      <h2>Machine</h2>
+      <div id="settings-nav-machine">
+        <a href="#machine">Overview</a>
+        <a href="#catalog">Catalog</a>
+        <a href="#capacity">Memory and disk</a>
+        <a href="#restarts">Updates and restarts</a>
+        <a href="#upgrades">Tiny Guy upgrades</a>
+        <a href="#dns">DNS and certificates</a>
+        <a href="#mail">Email</a>
+        <a href="#logins">SSH logins</a>
+        <a href="#agents">Agents</a>
+        <a href="#plugins">Plugins</a>
+      </div>
+      <!-- /admin -->
+    </nav>
 
-    <div class="settings-personal" id="personal-card">
-      <div class="ptab" id="ptab-commits" data-label="Git and Claude">
+    <div class="settings-pages" id="settings-pages">
+      <div class="settings-page settings-personal" id="ptab-commits" data-page="commits" data-label="Git and Claude" hidden>
         <section class="card" id="git">
           <h2>Name and email for your commits</h2>
           <p class="muted">Git records these as the author of your commits. To keep your address private, use your
@@ -82,7 +98,7 @@
         </section>
       </div>
 
-      <div class="ptab" id="ptab-github" data-label="GitHub">
+      <div class="settings-page settings-personal" id="ptab-github" data-page="github" data-label="GitHub" hidden>
         <section class="card doppler-tokens" id="github">
           <h2>GitHub tokens</h2>
           <p class="muted">A fine-grained token covers one owner's repositories (an organization's, or a person's own), so
@@ -115,7 +131,7 @@
         </section>
       </div>
 
-      <div class="ptab" id="ptab-secrets" data-label="Secrets">
+      <div class="settings-page settings-personal" id="ptab-secrets" data-page="secrets" data-label="Secrets" hidden>
         <section class="card doppler-tokens" id="doppler">
           <h2>Doppler tokens</h2>
           <p class="muted"><span id="dop-intro">…</span> Add a token, apply it to the repositories it's for, and decide
@@ -147,14 +163,14 @@
         </section>
       </div>
 
-      <div class="ptab" id="ptab-access" data-label="SSH keys and API tokens">
+      <div class="settings-page settings-personal" id="ptab-access" data-page="access" data-label="SSH keys and API tokens" hidden>
         <section class="card doppler-tokens" id="ssh-keys">
           <h2>SSH keys</h2>
           <p class="muted">The public keys that log in to this machine over SSH as your account,
             <code id="ssh-account">…</code>. SSH here takes keys only, never a password. Add one key for each computer or
             phone you log in from.</p>
           <p id="ssh-off" hidden>SSH logins are off on this machine. An admin turns them on in
-            <a id="ssh-off-link" href="#ssh-people-head">Settings → Machine</a>. Keys you add here work once it's on.</p>
+            <a id="ssh-off-link" href="#ssh-people-head">Settings → SSH logins</a>. Keys you add here work once it's on.</p>
           <h3>Your keys</h3>
           <div id="ssh-list"><p class="muted">Loading…</p></div>
           <form class="form" id="f-ssh-add" autocomplete="off">
@@ -201,7 +217,7 @@
         </section>
       </div>
 
-      <div class="ptab" id="ptab-mcp" data-label="MCP">
+      <div class="settings-page settings-personal" id="ptab-mcp" data-page="mcp" data-label="MCP" hidden>
         <section class="card doppler-tokens" id="mcp">
           <h2>MCP server</h2>
           <p class="muted">A coding agent on your computer can use this Tiny Guy through its MCP server: make and remove
@@ -214,304 +230,360 @@
           <div id="mcp-guides"></div>
         </section>
       </div>
-    </div>
 
     <!-- admin -->
-    <section class="card" id="catalog-card" role="tabpanel" aria-labelledby="tab-catalog" tabindex="0" hidden>
-      <h2>Catalog</h2>
-      <p class="muted">The repositories anyone with an account here can add to their own list (Add project on the
-        dashboard). Each person's copy is cloned with their own GitHub access, or a shared token that covers it.
-        <b>Give to…</b> puts a copy on the lists of the people you pick and clones it for them.</p>
-      <div id="cat-list"><span class="muted">Loading…</span></div>
-      <form class="form" id="f-cat-add" autocomplete="off">
-        <h3>Add a repository</h3>
-        <label>Repository <input name="repo" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
-          placeholder="owner/name or https://github.com/owner/name"></label>
-        <label>Label <input name="label" maxlength="60" placeholder="its name" autocomplete="off"></label>
-        <label>Branch copies start on <input name="branch" placeholder="its default branch" autocomplete="off" autocapitalize="off"
-          autocorrect="off" spellcheck="false"></label>
-        <p class="muted">Your own GitHub access (Personal → GitHub tokens) must be able to read it.</p>
-        <button class="primary" type="submit">Add</button>
-      </form>
-      <h3>Groups</h3>
-      <p class="muted">Repositories worked on together. <b>Give to…</b> on a group puts a copy of each of its repositories
-        on a person's list, in a group of their own; after that the group is theirs, and changing this one doesn't change it.</p>
-      <div id="cat-groups"><span class="muted">Loading…</span></div>
-      <p><button type="button" id="cat-group-new">New group</button></p>
-      <div class="msg" id="m-cat" hidden></div>
-    </section>
+    <div class="settings-page" id="machine-card" data-page="machine" data-label="Overview" hidden>
+      <section class="card">
+        <h2>This machine</h2>
+        <dl class="facts" id="machine-facts"><dt>Loading…</dt><dd></dd></dl>
+        <details>
+          <summary>Change the domain or the dashboard's name</summary>
+          <ol>
+            <li>In the Admin terminal, edit <code>domain</code> or <code>dashboard_host</code> in
+              <code id="machine-config">/etc/tinyguy/config.toml</code>.</li>
+            <li>Run <code>dev upgrade</code>. The web server requests a certificate for the changed names.</li>
+            <li>Create their DNS records: <b>Create records</b> in <a href="#dns">DNS and certificates</a>.</li>
+          </ol>
+        </details>
+      </section>
+    </div>
 
-    <section class="card" id="machine-card" role="tabpanel" aria-labelledby="tab-machine" tabindex="0">
-      <h2>Machine</h2>
-      <dl class="facts" id="machine-facts"><dt>Loading…</dt><dd></dd></dl>
-      <p class="muted">The domain and the dashboard's name are set in <code id="machine-config">/etc/tinyguy/config.toml</code>
-        (<code>domain</code> and <code>dashboard_host</code>). To change them, edit that file in the Admin terminal,
-        then run <code>dev upgrade</code>. The web server then requests a certificate for the new names, and
-        <code>dev dns --apply</code> (or <b>Create records</b> below) creates their DNS records.</p>
+    <div class="settings-page" id="catalog-card" data-page="catalog" data-label="Catalog" hidden>
+      <section class="card">
+        <h2>Catalog</h2>
+        <p class="muted">The repositories anyone with an account here can add to their own list (Add project on the
+          dashboard). Each person's copy is cloned with their own GitHub access, or a shared token that covers it.
+          <b>Give to…</b> puts a copy on the lists of the people you pick and clones it for them.</p>
+        <div id="cat-list"><span class="muted">Loading…</span></div>
+        <form class="form" id="f-cat-add" autocomplete="off">
+          <h3>Add a repository</h3>
+          <label>Repository <input name="repo" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="owner/name or https://github.com/owner/name"></label>
+          <label>Label <input name="label" maxlength="60" placeholder="its name" autocomplete="off"></label>
+          <label>Branch copies start on <input name="branch" placeholder="its default branch" autocomplete="off" autocapitalize="off"
+            autocorrect="off" spellcheck="false"></label>
+          <p class="muted">Your own GitHub access (<a href="#github">GitHub</a>) must be able to read it.</p>
+          <button class="primary" type="submit">Add</button>
+        </form>
+        <div class="msg" id="m-cat" hidden></div>
+      </section>
 
-      <h3 id="rc-names">Remote Control names</h3>
-      <p class="muted">Each Remote Control session's name in the Claude app and on claude.ai/code starts with this,
-        then the repository and the copy, or the group (each person sets those on the copy's or group's card). A
-        session takes the name when it starts: a running session keeps its name.</p>
-      <form class="form sys-settings" id="f-rc-prefix" autocomplete="off">
-        <div class="form row">
-          <label>Remote Control names start with <input type="text" id="rc-prefix" maxlength="40" spellcheck="false"></label>
-        </div>
-        <p class="muted dns-help" id="rc-prefix-help"></p>
-        <div class="dns-actions"><button type="button" class="primary" id="b-rc-prefix-save">Save</button></div>
-        <div class="msg" id="m-rc-prefix-save" hidden></div>
-      </form>
+      <section class="card">
+        <h2>Groups</h2>
+        <p class="muted">Repositories worked on together. <b>Give to…</b> on a group puts a copy of each of its repositories
+          on a person's list, in a group of their own; after that the group is theirs, and changing this one doesn't change it.</p>
+        <div id="cat-groups"><span class="muted">Loading…</span></div>
+        <p><button type="button" id="cat-group-new">New group</button></p>
+      </section>
 
-      <h3 id="memory">Memory per person</h3>
-      <p class="muted">Each person's processes, their Docker containers included, share these limits. Past the
-        slow-down point, that person's processes run slower while the kernel reclaims their memory. At the hard limit,
-        the kernel stops some of that person's processes, and nobody else's. The swap limit is the most swap one
-        person's processes may use. Each value is a percentage of this machine's memory or a size such as
-        <code>8G</code>; empty means the default shown in the field. Saving applies the limits to everyone at once.</p>
-      <form class="form sys-settings" id="f-limits" autocomplete="off">
-        <div class="form row">
-          <label>Slow-down point <input type="text" id="lim-memory_high" maxlength="16" spellcheck="false"></label>
-          <label>Hard limit <input type="text" id="lim-memory_max" maxlength="16" spellcheck="false"></label>
-          <label>Swap limit <input type="text" id="lim-memory_swap_max" maxlength="16" spellcheck="false"></label>
-        </div>
-        <p class="muted dns-help" id="lim-help"></p>
-        <dl class="facts" id="lim-use" hidden></dl>
-        <div class="dns-actions"><button type="button" class="primary" id="b-limits-save">Save</button></div>
-        <div class="msg" id="m-limits-save" hidden></div>
-      </form>
+      <section class="card">
+        <h2 id="seed">Seed files</h2>
+        <p class="muted">Files a repository's <code>.tinyguy.toml</code> lists under <code>[seed_files]</code>, such as a
+          database dump that isn't committed. Every copy of the repository reads the same files, on its first start and
+          when someone resets its data. Each file can be up to <span id="seed-max">5 GB</span>; everyone with an account
+          here can read them (<a href="/docs/repo-config#seed-data-seed-reset-and-seed-files">Seed data</a>).</p>
+        <div id="seed-files"><span class="muted">Loading…</span></div>
+        <div class="msg" id="m-seed" hidden></div>
+      </section>
+    </div>
 
-      <h3>Kernel and restarts</h3>
-      <dl class="facts" id="reboot-facts"><dt>Loading…</dt><dd></dd></dl>
-      <div class="msg" id="m-reboot" hidden></div>
-      <div class="dns-actions">
-        <button type="button" class="primary" id="b-reboot-now">Reboot now…</button>
-        <button type="button" id="b-reboot-cancel" hidden>Cancel the next scheduled restart</button>
-      </div>
+    <div class="settings-page" id="capacity-card" data-page="capacity" data-label="Memory and disk" hidden>
+      <section class="card">
+        <h2 id="memory">Memory per person</h2>
+        <p class="muted">The most memory one person's programs and Docker containers may use together, so one person can't slow
+          down everyone else. Each value is a percentage of this machine's memory or a size such as <code>8G</code>;
+          empty means the default shown in the field.</p>
+        <details>
+          <summary>What each limit does</summary>
+          <dl class="facts">
+            <dt>Slow-down point</dt><dd>Past it, that person's programs run slower.</dd>
+            <dt>Hard limit</dt><dd>At it, some of that person's programs are stopped, and nobody else's.</dd>
+            <dt>Swap limit</dt><dd>The most disk space that person's programs may use as extra memory.</dd>
+          </dl>
+        </details>
+        <form class="form sys-settings" id="f-limits" autocomplete="off">
+          <div class="form row">
+            <label>Slow-down point <input type="text" id="lim-memory_high" maxlength="16" spellcheck="false"></label>
+            <label>Hard limit <input type="text" id="lim-memory_max" maxlength="16" spellcheck="false"></label>
+            <label>Swap limit <input type="text" id="lim-memory_swap_max" maxlength="16" spellcheck="false"></label>
+          </div>
+          <p class="muted dns-help" id="lim-help"></p>
+          <dl class="facts" id="lim-use" hidden></dl>
+          <div class="dns-actions"><button type="button" class="primary" id="b-limits-save">Save</button></div>
+          <div class="msg" id="m-limits-save" hidden></div>
+        </form>
+      </section>
 
-      <h3>Automatic restarts</h3>
-      <form class="form sys-settings" id="f-reboot" autocomplete="off">
-        <label class="check"><input type="checkbox" role="switch" id="rb-auto"> Restart by itself when a newer kernel is installed</label>
-        <div class="form row">
-          <label>Day <select id="rb-day">
-            <option value="any">Every day</option><option value="mon">Monday</option><option value="tue">Tuesday</option>
-            <option value="wed">Wednesday</option><option value="thu">Thursday</option><option value="fri">Friday</option>
-            <option value="sat">Saturday</option><option value="sun">Sunday</option></select></label>
-          <label>Time <input type="time" id="rb-time" step="60" required></label>
-        </div>
-        <p class="muted dns-help" id="rb-schedule"></p>
-        <p class="muted dns-help">The machine restarts at that time only when Debian says a restart is needed and a newer
-          kernel than the running one is installed. Everyone's dashboard says so from three hours before, and the admins
-          get an email before and after (when email is set up).</p>
-        <div class="dns-actions"><button type="button" class="primary" id="b-reboot-save">Save</button></div>
-        <div class="msg" id="m-reboot-save" hidden></div>
-      </form>
+      <section class="card">
+        <h2 id="usb">USB drives</h2>
+        <p class="muted">A USB drive plugged in to this machine shows here, with what it holds. One drive can be the
+          <b>home drive</b>: the people you pick have their home folder on it, which leaves the internal disk for everyone
+          else (<a href="/docs/users#usb-drives-and-the-home-drive">USB drives and the home drive</a>).</p>
+        <div id="usb-drives"><span class="muted">Loading…</span></div>
+        <div class="msg" id="m-usb" hidden></div>
+      </section>
 
-      <h3>Recent restarts</h3>
-      <div id="reboot-history"><span class="muted">Loading…</span></div>
+      <section class="card">
+        <h2 id="cleanup">Cleanup</h2>
+        <p class="muted">A copy someone removes is deleted after the grace period, with its containers and their data. A copy
+          with work that isn't on GitHub is kept.</p>
+        <details>
+          <summary>What cleanup deletes</summary>
+          <p class="muted">It runs every day at about 04:40, machine time. It deletes a removed copy's folder, its containers
+            and their data, and its settings, after checking again for work that isn't on GitHub. It also deletes what is left
+            of copies whose folder was deleted by hand, and the settings of removed catalog entries no copy is left of.</p>
+        </details>
+        <form class="form sys-settings" id="f-cleanup" autocomplete="off">
+          <label class="check"><input type="checkbox" role="switch" id="cl-on"> Delete removed copies every day</label>
+          <div class="form row">
+            <label>Grace period, in days <input type="number" id="cl-days" min="1" max="365" step="1" required></label>
+          </div>
+          <div class="dns-actions"><button type="button" class="primary" id="b-cleanup-save">Save</button></div>
+          <div class="msg" id="m-cleanup-save" hidden></div>
+        </form>
+        <h3>Waiting</h3>
+        <div id="cleanup-waiting"><span class="muted">Loading…</span></div>
+        <div class="dns-actions"><button type="button" id="b-cleanup-run">Run cleanup now</button></div>
+        <div class="msg" id="m-cleanup-run" hidden></div>
+        <h3>Last run</h3>
+        <div id="cleanup-last"><span class="muted">Loading…</span></div>
+      </section>
+    </div>
 
-      <h3 id="usb">USB drives</h3>
-      <p class="muted">A USB drive plugged in to this machine shows here, with what it holds. One drive can be the
-        <b>home drive</b>: the people you pick have their home folder on it, which leaves the internal disk for everyone
-        else (<a href="/docs/users#usb-drives-and-the-home-drive">USB drives and the home drive</a>).</p>
-      <div id="usb-drives"><span class="muted">Loading…</span></div>
-      <div class="msg" id="m-usb" hidden></div>
-
-      <h3 id="seed">Seed files</h3>
-      <p class="muted">Files a repository's <code>.tinyguy.toml</code> lists under <code>[seed_files]</code>, such as a
-        database dump that isn't committed. Every copy of the repository reads the same files, on its first start and
-        when someone resets its data. Each file can be up to <span id="seed-max">5 GB</span>; everyone with an account
-        here can read them (<a href="/docs/repo-config#seed-data-seed-reset-and-seed-files">Seed data</a>).</p>
-      <div id="seed-files"><span class="muted">Loading…</span></div>
-      <div class="msg" id="m-seed" hidden></div>
-
-      <h3 id="cleanup">Cleanup</h3>
-      <p class="muted">When someone removes their copy (<b>Remove my copy</b>), its site stops and the copy waits for
-        the grace period. Then cleanup checks it again and deletes it: its folder, its containers and their data, and
-        its settings. A copy with work that isn't on GitHub by then is kept. Cleanup also deletes what is left of copies
-        whose folder was deleted by hand, and the settings of removed catalog entries no copy is left of. It runs every
-        day at about 04:40, machine time.</p>
-      <form class="form sys-settings" id="f-cleanup" autocomplete="off">
-        <label class="check"><input type="checkbox" role="switch" id="cl-on"> Delete removed copies every day</label>
-        <div class="form row">
-          <label>Grace period, in days <input type="number" id="cl-days" min="1" max="365" step="1" required></label>
-        </div>
-        <div class="dns-actions"><button type="button" class="primary" id="b-cleanup-save">Save</button></div>
-        <div class="msg" id="m-cleanup-save" hidden></div>
-      </form>
-      <h4>Waiting</h4>
-      <div id="cleanup-waiting"><span class="muted">Loading…</span></div>
-      <div class="dns-actions"><button type="button" id="b-cleanup-run">Run cleanup now</button></div>
-      <div class="msg" id="m-cleanup-run" hidden></div>
-      <h4>Last run</h4>
-      <div id="cleanup-last"><span class="muted">Loading…</span></div>
-
-      <h3 id="ssh-people-head">SSH for people</h3>
-      <p class="muted">When this is on, each person logs in over SSH as their own account with the keys they add on
-        Personal → SSH keys. Keys only: SSH refuses passwords. When it's off, people's keys are kept and don't log
-        anyone in. The machine account's and root's own keys (their <code>~/.ssh/authorized_keys</code>) are separate,
-        and this doesn't change them.</p>
-      <form class="form sys-settings" id="f-ssh" autocomplete="off">
-        <label class="check"><input type="checkbox" role="switch" id="ssh-on"> Let people log in over SSH with their keys</label>
-        <p class="muted dns-help" id="ssh-changed"></p>
-        <div class="dns-actions"><button type="button" class="primary" id="b-ssh-save">Save</button></div>
-        <div class="msg" id="m-ssh-save" hidden></div>
-      </form>
-      <div class="msg bad" id="m-ssh-problem" hidden></div>
-      <h4>Everyone's keys</h4>
-      <div id="ssh-people"><span class="muted">Loading…</span></div>
-      <div class="msg" id="m-ssh-people" hidden></div>
-    </section>
-
-    <section class="card" id="dns-card" role="tabpanel" aria-labelledby="tab-dns" tabindex="0" hidden>
-      <h2>DNS and certificates</h2>
-      <p class="muted">The DNS provider that serves this machine's domain. The web server gets its HTTPS
-        certificate through it (a DNS challenge), and the dev sites' and the dashboard's records are kept there.</p>
-      <div id="dns-now"><span class="muted">Loading…</span></div>
-      <div class="msg" id="m-dns" hidden></div>
-      <div class="dns-actions">
-        <button type="button" id="b-dns-change">Change provider or credentials</button>
-        <button type="button" id="b-dns-records">Create records</button>
-      </div>
-      <form class="form dns-form" id="f-dns" hidden autocomplete="off">
-        <label>Provider <select name="provider" id="dns-provider"></select></label>
-        <p class="muted dns-help" id="dns-help"></p>
-        <div class="dns-fields" id="dns-fields"></div>
-        <p class="muted dns-help">Before switching providers, move the domain's nameservers to the new provider
-          (at the domain's registrar), and wait until they answer for it. A Caddy DNS module that isn't in this
-          list is set by editing <code>[dns]</code> in <code>/etc/tinyguy/config.toml</code> (README, DNS providers).</p>
+    <div class="settings-page" id="restarts-card" data-page="restarts" data-label="Updates and restarts" hidden>
+      <section class="card">
+        <h2>Updates and restarts</h2>
+        <dl class="facts" id="reboot-facts"><dt>Loading…</dt><dd></dd></dl>
+        <div class="msg" id="m-reboot" hidden></div>
         <div class="dns-actions">
-          <button type="button" id="b-dns-check">Check</button>
-          <button type="button" class="primary" id="b-dns-save">Save and apply</button>
-          <button type="button" id="b-dns-cancel">Cancel</button>
+          <button type="button" class="primary" id="b-reboot-now">Reboot now…</button>
+          <button type="button" id="b-reboot-cancel" hidden>Cancel the next scheduled restart</button>
         </div>
-        <div class="msg bad dns-confirm" id="dns-confirm" hidden>
-          <p>Saving rebuilds the web server with this provider's module. HTTPS stops for every site on this
-            machine, this page included, for about a minute while it rebuilds. This page keeps asking until it
-            has finished.</p>
-          <div class="dns-actions">
-            <button type="button" class="danger" id="b-dns-go">Yes, save and apply</button>
-            <button type="button" id="b-dns-back">Back</button>
+      </section>
+
+      <section class="card">
+        <h2>Automatic restarts</h2>
+        <form class="form sys-settings" id="f-reboot" autocomplete="off">
+          <label class="check"><input type="checkbox" role="switch" id="rb-auto"> Restart by itself when a newer kernel is installed</label>
+          <div class="form row">
+            <label>Day <select id="rb-day">
+              <option value="any">Every day</option><option value="mon">Monday</option><option value="tue">Tuesday</option>
+              <option value="wed">Wednesday</option><option value="thu">Thursday</option><option value="fri">Friday</option>
+              <option value="sat">Saturday</option><option value="sun">Sunday</option></select></label>
+            <label>Time <input type="time" id="rb-time" step="60" required></label>
           </div>
+          <p class="muted dns-help" id="rb-schedule"></p>
+          <p class="muted dns-help">The machine restarts at that time only when Debian says a restart is needed and a newer
+            kernel than the running one is installed. Everyone's dashboard says so from three hours before, and the admins
+            get an email before and after (when email is set up).</p>
+          <div class="dns-actions"><button type="button" class="primary" id="b-reboot-save">Save</button></div>
+          <div class="msg" id="m-reboot-save" hidden></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Recent restarts</h2>
+        <div id="reboot-history"><span class="muted">Loading…</span></div>
+      </section>
+    </div>
+
+    <div class="settings-page" id="upgrade-card" data-page="upgrades" data-label="Tiny Guy upgrades" hidden>
+      <section class="card">
+        <h2>Tiny Guy upgrades</h2>
+        <dl class="facts" id="upgrade-facts"><dt>Loading…</dt><dd></dd></dl>
+        <div class="msg" id="m-upgrade" hidden></div>
+        <div class="dns-actions">
+          <button type="button" class="primary" id="b-upgrade-go" hidden></button>
         </div>
-      </form>
-      <div id="dns-job" hidden></div>
-      <pre class="upgrade-output" id="dns-records-out" hidden></pre>
-    </section>
+        <div id="upgrade-notes"></div>
+        <form class="form sys-settings" id="f-upgrade" autocomplete="off">
+          <label class="check"><input type="checkbox" role="switch" name="auto" id="up-auto"> Install new releases automatically</label>
+          <p class="muted dns-help">The daily check installs each newer release it finds, without anyone reviewing it
+            first. Release tags aren't signed (SECURITY.md): a release published from the repository's GitHub
+            account is installed as it is.</p>
+          <fieldset>
+            <legend>Follow</legend>
+            <label class="check"><input type="radio" name="channel" value="release"> Releases (vX.Y.Z tags)</label>
+            <label class="check"><input type="radio" name="channel" value="main"> The main branch</label>
+          </fieldset>
+          <p class="msg bad dns-help" id="up-main-warn" hidden>Following main installs every commit on main, including
+            ones no release has included yet. They have no release notes, and an upgrade can stop at a change that
+            isn't finished.</p>
+          <div class="dns-actions"><button type="button" class="primary" id="b-upgrade-save">Save</button></div>
+          <div class="msg" id="m-upgrade-save" hidden></div>
+        </form>
+        <h3>Last upgrade</h3>
+        <div id="upgrade-last"><span class="muted">Loading…</span></div>
+        <div id="upgrade-installed" hidden>
+          <h3>Installed versions</h3>
+          <div class="upgrade-notes" id="upgrade-installed-notes"></div>
+        </div>
+      </section>
+    </div>
 
-    <section class="card" id="upgrade-card" role="tabpanel" aria-labelledby="tab-upgrades" tabindex="0" hidden>
-      <h2>Upgrades</h2>
-      <dl class="facts" id="upgrade-facts"><dt>Loading…</dt><dd></dd></dl>
-      <div class="msg" id="m-upgrade" hidden></div>
-      <div class="dns-actions">
-        <button type="button" class="primary" id="b-upgrade-go" hidden></button>
-      </div>
-      <div id="upgrade-notes"></div>
-      <form class="form sys-settings" id="f-upgrade" autocomplete="off">
-        <label class="check"><input type="checkbox" name="auto" id="up-auto"> Install new releases automatically</label>
-        <p class="muted dns-help">The daily check installs each newer release it finds, without anyone reviewing it
-          first. Release tags aren't signed (SECURITY.md): a release published from the repository's GitHub
-          account is installed as it is.</p>
-        <fieldset>
-          <legend>Follow</legend>
-          <label class="check"><input type="radio" name="channel" value="release"> Releases (vX.Y.Z tags)</label>
-          <label class="check"><input type="radio" name="channel" value="main"> The main branch</label>
-        </fieldset>
-        <p class="msg bad dns-help" id="up-main-warn" hidden>Following main installs every commit on main, including
-          ones no release has included yet. They have no release notes, and an upgrade can stop at a change that
-          isn't finished.</p>
-        <div class="dns-actions"><button type="button" class="primary" id="b-upgrade-save">Save</button></div>
-        <div class="msg" id="m-upgrade-save" hidden></div>
-      </form>
-      <h3>Last upgrade</h3>
-      <div id="upgrade-last"><span class="muted">Loading…</span></div>
-      <div id="upgrade-installed" hidden>
-        <h3>Installed versions</h3>
-        <div class="upgrade-notes" id="upgrade-installed-notes"></div>
-      </div>
-    </section>
-
-    <section class="card" id="mail-card" role="tabpanel" aria-labelledby="tab-mail" tabindex="0" hidden>
-      <h2>Email</h2>
-      <div id="mail-now"><span class="muted">Loading…</span></div>
-      <div class="dns-actions" id="mail-actions" hidden>
-        <button type="button" id="b-mail-test">Send a test</button>
-      </div>
-      <div class="msg" id="m-mail" hidden></div>
-    </section>
-
-    <section class="card" id="agents-card" role="tabpanel" aria-labelledby="tab-agents" tabindex="0" hidden>
-      <h2>Agents</h2>
-      <p class="muted">The coding agents people can run in a copy's agent terminal (the agent buttons under each copy's
-        and group's name), each on their own account. Codex CLI is installed for the whole
-        machine; Claude Code, Grok Build and agy (Antigravity CLI) are installed in each person's home folder. Each person signs in to each agent
-        themselves, from the profile menu's <b>Agents</b>.</p>
-      <p class="msg dns-help">Codex CLI is untested on real accounts.</p>
-      <div class="dns-actions">
-        <button type="button" id="b-agents-check">Check now</button>
-        <span class="muted dns-help" id="agents-checked"></span>
-      </div>
-      <form class="form sys-settings" id="f-agents" autocomplete="off">
-        <fieldset>
-          <legend>Agents</legend>
-          <div id="agents-list"><span class="muted">Loading…</span></div>
-        </fieldset>
-        <p class="muted dns-help">Messaging between agents is the messaging plugin (the <a href="#plugins">Plugins</a> tab).</p>
-        <fieldset>
-          <legend>Updates</legend>
-          <label class="check"><input type="checkbox" role="switch" name="auto_update" id="ag-auto-update"> Keep agents up to date automatically</label>
-          <p class="muted dns-help">Updates install without anyone reviewing them first.</p>
-        </fieldset>
-        <fieldset>
-          <legend>Instructions</legend>
-          <label class="check"><input type="checkbox" role="switch" name="guide" id="ag-guide"> Tell Claude Code how to work on this machine</label>
-          <p class="muted dns-help" id="ag-guide-note">Every person's Claude reads this page when it starts, in every
-            project. A project's own instructions come first. When Tiny Guy stops one of a project's programs for
-            using too much memory, that project's Claude is told. The other agents get neither.</p>
-          <details><summary>Show the page</summary><pre class="upgrade-output" id="ag-guide-text"></pre></details>
-        </fieldset>
-        <div class="dns-actions"><button type="button" class="primary" id="b-agents-save">Save</button></div>
-        <div class="msg bad dns-confirm" id="agents-confirm" hidden>
-          <p>Saving removes Claude Code from every person's home folder, closes the Claude sessions that are running,
-            and turns Remote Control off for every copy. Each person's Claude settings and conversations stay.</p>
+    <div class="settings-page" id="dns-card" data-page="dns" data-label="DNS and certificates" hidden>
+      <section class="card">
+        <h2>DNS and certificates</h2>
+        <p class="muted">The DNS provider that serves this machine's domain. The web server gets its HTTPS
+          certificate through it (a DNS challenge), and the dev sites' and the dashboard's records are kept there.</p>
+        <div id="dns-now"><span class="muted">Loading…</span></div>
+        <div class="msg" id="m-dns" hidden></div>
+        <div class="dns-actions">
+          <button type="button" id="b-dns-change">Change provider or credentials</button>
+          <button type="button" id="b-dns-records">Create records</button>
+        </div>
+        <form class="form dns-form" id="f-dns" hidden autocomplete="off">
+          <label>Provider <select name="provider" id="dns-provider"></select></label>
+          <p class="muted dns-help" id="dns-help"></p>
+          <div class="dns-fields" id="dns-fields"></div>
+          <p class="muted dns-help">Before switching providers, move the domain's nameservers to the new provider
+            (at the domain's registrar), and wait until they answer for it. A Caddy DNS module that isn't in this
+            list is set by editing <code>[dns]</code> in <code>/etc/tinyguy/config.toml</code> (README, DNS providers).</p>
           <div class="dns-actions">
-            <button type="button" class="danger" id="b-agents-go">Yes, remove Claude Code</button>
-            <button type="button" id="b-agents-back">Back</button>
+            <button type="button" id="b-dns-check">Check</button>
+            <button type="button" class="primary" id="b-dns-save">Save and apply</button>
+            <button type="button" id="b-dns-cancel">Cancel</button>
           </div>
-        </div>
-        <div class="msg" id="m-agents" hidden></div>
-      </form>
-      <div id="agents-job" hidden></div>
-    </section>
+          <div class="msg bad dns-confirm" id="dns-confirm" hidden>
+            <p>Saving rebuilds the web server with this provider's module. HTTPS stops for every site on this
+              machine, this page included, for about a minute while it rebuilds. This page keeps asking until it
+              has finished.</p>
+            <div class="dns-actions">
+              <button type="button" class="danger" id="b-dns-go">Yes, save and apply</button>
+              <button type="button" id="b-dns-back">Back</button>
+            </div>
+          </div>
+        </form>
+        <div id="dns-job" hidden></div>
+        <pre class="upgrade-output" id="dns-records-out" hidden></pre>
+      </section>
+    </div>
 
-    <section class="card" id="plugins-card" role="tabpanel" aria-labelledby="tab-plugins" tabindex="0" hidden>
-      <h2>Plugins</h2>
-      <p class="muted">Plugins add commands, agent skills and panels to this machine, for everyone. Each comes from a
-        plugin source (a git repository), at the commit its version's tag pointed to when this machine first saw it.
-        A plugin's programs run as the person using them, never as root. Install only plugins you trust: what each
-        one can do is listed before it is installed (<a href="/docs/plugins">Plugins</a>).</p>
-      <div class="msg" id="plugins-upgrade" hidden></div>
-      <div class="msg" id="m-plugins" hidden></div>
-      <div id="plugins-requested"></div>
-      <h3>Installed</h3>
-      <div id="plugins-installed" class="plugin-grid"><span class="muted">Loading…</span></div>
-      <h3>Available</h3>
-      <div class="dns-actions">
-        <button type="button" id="b-plugins-check">Check now</button>
-        <span class="muted dns-help" id="plugins-checked"></span>
-      </div>
-      <div id="plugins-available" class="plugin-grid"><span class="muted">Loading…</span></div>
-      <h3>Sources</h3>
-      <ul class="plugin-sources" id="plugins-sources"></ul>
-      <form class="form sys-settings" id="f-plugin-source" autocomplete="off">
-        <label>Add a source <input type="text" id="plugin-source" placeholder="https://github.com/owner/repository.git"
-          autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
-        <p class="muted dns-help">A git repository laid out as treehousetim/tinyguy-plugins: a <code>catalog.toml</code>, one
-          folder per plugin, and tags <code>&lt;plugin&gt;/vX.Y.Z</code>. https:// or file:// addresses only.</p>
-        <div class="dns-actions"><button type="submit" id="b-plugin-source-add">Add</button></div>
-      </form>
-      <div id="plugins-job" hidden></div>
-    </section>
+    <div class="settings-page" id="mail-card" data-page="mail" data-label="Email" hidden>
+      <section class="card">
+        <h2>Email</h2>
+        <div id="mail-now"><span class="muted">Loading…</span></div>
+        <div class="dns-actions" id="mail-actions" hidden>
+          <button type="button" id="b-mail-test">Send a test</button>
+        </div>
+        <div class="msg" id="m-mail" hidden></div>
+      </section>
+    </div>
+
+    <div class="settings-page" id="logins-card" data-page="logins" data-label="SSH logins" hidden>
+      <section class="card">
+        <h2 id="ssh-people-head">SSH for people</h2>
+        <p class="muted">When this is on, each person logs in over SSH as their own account with the keys they add on
+          <a href="#ssh-keys">SSH keys</a>. Keys only: SSH refuses passwords. When it's off, people's keys are kept and don't log
+          anyone in. The machine account's and root's own keys (their <code>~/.ssh/authorized_keys</code>) are separate,
+          and this doesn't change them.</p>
+        <form class="form sys-settings" id="f-ssh" autocomplete="off">
+          <label class="check"><input type="checkbox" role="switch" id="ssh-on"> Let people log in over SSH with their keys</label>
+          <p class="muted dns-help" id="ssh-changed"></p>
+          <div class="dns-actions"><button type="button" class="primary" id="b-ssh-save">Save</button></div>
+          <div class="msg" id="m-ssh-save" hidden></div>
+        </form>
+        <div class="msg bad" id="m-ssh-problem" hidden></div>
+        <h3>Everyone's keys</h3>
+        <div id="ssh-people"><span class="muted">Loading…</span></div>
+        <div class="msg" id="m-ssh-people" hidden></div>
+      </section>
+    </div>
+
+    <div class="settings-page" id="agents-card" data-page="agents" data-label="Agents" hidden>
+      <section class="card">
+        <h2>Agents</h2>
+        <p class="muted">The coding agents people can run in a copy's agent terminal (the agent buttons under each copy's
+          and group's name), each on their own account. Codex CLI is installed for the whole
+          machine; Claude Code, Grok Build and agy (Antigravity CLI) are installed in each person's home folder. Each person signs in to each agent
+          themselves, from the profile menu's <b>Agents</b>.</p>
+        <p class="msg dns-help">Codex CLI is untested on real accounts.</p>
+        <div class="dns-actions">
+          <button type="button" id="b-agents-check">Check now</button>
+          <span class="muted dns-help" id="agents-checked"></span>
+        </div>
+        <form class="form sys-settings" id="f-agents" autocomplete="off">
+          <fieldset>
+            <legend>Agents</legend>
+            <div id="agents-list"><span class="muted">Loading…</span></div>
+          </fieldset>
+          <p class="muted dns-help">Messaging between agents is the messaging plugin (<a href="#plugins">Plugins</a>).</p>
+          <fieldset>
+            <legend>Updates</legend>
+            <label class="check"><input type="checkbox" role="switch" name="auto_update" id="ag-auto-update"> Keep agents up to date automatically</label>
+            <p class="muted dns-help">Updates install without anyone reviewing them first.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Instructions</legend>
+            <label class="check"><input type="checkbox" role="switch" name="guide" id="ag-guide"> Tell Claude Code how to work on this machine</label>
+            <p class="muted dns-help" id="ag-guide-note">Every person's Claude reads this page when it starts, in every
+              project. A project's own instructions come first. When Tiny Guy stops one of a project's programs for
+              using too much memory, that project's Claude is told. The other agents get neither.</p>
+            <details><summary>Show the page</summary><pre class="upgrade-output" id="ag-guide-text"></pre></details>
+          </fieldset>
+          <div class="dns-actions"><button type="button" class="primary" id="b-agents-save">Save</button></div>
+          <div class="msg bad dns-confirm" id="agents-confirm" hidden>
+            <p>Saving removes Claude Code from every person's home folder, closes the Claude sessions that are running,
+              and turns Remote Control off for every copy. Each person's Claude settings and conversations stay.</p>
+            <div class="dns-actions">
+              <button type="button" class="danger" id="b-agents-go">Yes, remove Claude Code</button>
+              <button type="button" id="b-agents-back">Back</button>
+            </div>
+          </div>
+          <div class="msg" id="m-agents" hidden></div>
+        </form>
+        <div id="agents-job" hidden></div>
+      </section>
+
+      <section class="card">
+        <h2 id="rc-names">Remote Control names</h2>
+        <p class="muted">Each Remote Control session's name in the Claude app and on claude.ai/code starts with this,
+          then the repository and the copy, or the group (each person sets those on the copy's or group's card). A
+          session takes the name when it starts: a running session keeps its name.</p>
+        <form class="form sys-settings" id="f-rc-prefix" autocomplete="off">
+          <div class="form row">
+            <label>Remote Control names start with <input type="text" id="rc-prefix" maxlength="40" spellcheck="false"></label>
+          </div>
+          <p class="muted dns-help" id="rc-prefix-help"></p>
+          <div class="dns-actions"><button type="button" class="primary" id="b-rc-prefix-save">Save</button></div>
+          <div class="msg" id="m-rc-prefix-save" hidden></div>
+        </form>
+      </section>
+    </div>
+
+    <div class="settings-page" id="plugins-card" data-page="plugins" data-label="Plugins" hidden>
+      <section class="card">
+        <h2>Plugins</h2>
+        <p class="muted">Plugins add commands, agent skills and panels to this machine, for everyone. Each comes from a
+          plugin source (a git repository), at the commit its version's tag pointed to when this machine first saw it.
+          A plugin's programs run as the person using them, never as root. Install only plugins you trust: what each
+          one can do is listed before it is installed (<a href="/docs/plugins">Plugins</a>).</p>
+        <div class="msg" id="plugins-upgrade" hidden></div>
+        <div class="msg" id="m-plugins" hidden></div>
+        <div id="plugins-requested"></div>
+        <h3>Installed</h3>
+        <div id="plugins-installed" class="plugin-grid"><span class="muted">Loading…</span></div>
+        <h3>Available</h3>
+        <div class="dns-actions">
+          <button type="button" id="b-plugins-check">Check now</button>
+          <span class="muted dns-help" id="plugins-checked"></span>
+        </div>
+        <div id="plugins-available" class="plugin-grid"><span class="muted">Loading…</span></div>
+        <h3>Sources</h3>
+        <ul class="plugin-sources" id="plugins-sources"></ul>
+        <form class="form sys-settings" id="f-plugin-source" autocomplete="off">
+          <label>Add a source <input type="text" id="plugin-source" placeholder="https://github.com/owner/repository.git"
+            autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
+          <p class="muted dns-help">A git repository laid out as treehousetim/tinyguy-plugins: a <code>catalog.toml</code>, one
+            folder per plugin, and tags <code>&lt;plugin&gt;/vX.Y.Z</code>. https:// or file:// addresses only.</p>
+          <div class="dns-actions"><button type="submit" id="b-plugin-source-add">Add</button></div>
+        </form>
+        <div id="plugins-job" hidden></div>
+      </section>
+    </div>
     <!-- /admin -->
+    </div>
+    </div>
   </main>
 </body>
 </html>
