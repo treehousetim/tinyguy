@@ -577,6 +577,13 @@ account is made. `dev upgrade` installs the machine-wide ones at their versions 
   release's version. An `/etc/claude-code/CLAUDE.md` that Tiny Guy didn't write is left as it
   is. The other agents have no documented file for a whole machine: name `tg-run` in a
   project's own `AGENTS.md` for them.
+
+  With the same switch, a project's Claude is told when Tiny Guy stops one of its programs
+  because the account was stuck at its memory slow-down point: what was stopped, how much
+  memory it used, and to use `tg-run`. Each session is told once, within the hour. Tiny Guy
+  writes `/etc/claude-code/managed-settings.d/50-tinyguy.json` for this. It holds three
+  hooks, which run beside each person's own, and no other setting. Where an organization
+  manages Claude Code's settings from its own server, Claude Code may ignore this file.
 - **The agents' own update checks.** Tiny Guy installs these agents' versions, so while
   an agent is on, its own update check is turned off for each person: written as the
   person, merged into their settings file (other settings stay), and removed again when

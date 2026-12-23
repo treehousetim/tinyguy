@@ -16,6 +16,8 @@ and what the person asks for come before this page.
   Run fewer tests at a time, or find what uses the memory.
 - Everything in this account shares one memory limit, the agents and containers included.
   At the limit everything in the account slows down or stops.
+- When Tiny Guy stops one of your project's programs for memory, a message after your next
+  command says so.
 
 ## A project's site
 

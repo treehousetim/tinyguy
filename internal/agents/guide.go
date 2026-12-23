@@ -58,35 +58,42 @@ func applyGuide(c *config.Config, check bool, say func(string)) error {
 	if c.Agents.On("claude") && c.Agents.Switch("guide") {
 		want = Guide
 	}
-	switch {
-	case !ours:
+	if !ours {
 		say(fmt.Sprintf("ok %s isn't Tiny Guy's: left as it is", GuidePath))
+		return nil
+	}
+	return applyText(GuidePath, have, want, "the agents' page about this machine", check, say)
+}
+
+// applyText makes the file at path, which holds have, hold want ("": no file).
+func applyText(path, have, want, what string, check bool, say func(string)) error {
+	switch {
 	case have == want && want == "":
-		say("ok the agents' page about this machine (off)")
+		say("ok " + what + " (off)")
 	case have == want:
-		say("ok the agents' page about this machine")
+		say("ok " + what)
 	case check && want == "":
-		say("would remove " + GuidePath)
+		say("would remove " + path)
 	case check:
-		say("would write " + GuidePath)
+		say("would write " + path)
 	case want == "":
-		if err := os.Remove(GuidePath); err != nil {
+		if err := os.Remove(path); err != nil {
 			return err
 		}
-		say("removed " + GuidePath)
+		say("removed " + path)
 	default:
-		if err := os.MkdirAll(filepath.Dir(GuidePath), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
 		}
-		tmp := GuidePath + ".tinyguy-tmp"
+		tmp := path + ".tinyguy-tmp"
 		if err := os.WriteFile(tmp, []byte(want), 0o644); err != nil {
 			return err
 		}
-		if err := errors.Join(os.Chmod(tmp, 0o644), os.Rename(tmp, GuidePath)); err != nil {
+		if err := errors.Join(os.Chmod(tmp, 0o644), os.Rename(tmp, path)); err != nil {
 			os.Remove(tmp)
 			return err
 		}
-		say("wrote " + GuidePath)
+		say("wrote " + path)
 	}
 	return nil
 }

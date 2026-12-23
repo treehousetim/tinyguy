@@ -122,11 +122,17 @@ func isStuck(uid int) (high int64, stuck bool) {
 func (w *stuckWatch) relieve(c *config.Config, p limitedPerson, high int64) {
 	rec := memstop.Record{At: w.now().Unix()}
 	if big, ok := largest(w.procs(p.uid)); ok && big.Mem >= high/10 {
+		stopped := memstop.Record{At: rec.At, Program: programName(big), Size: big.Mem, Folder: projectFolder(p.unix, big.Cwd)}
+		// The agent's note is written first: the agent reads it as soon as its command ends.
+		writeNote(p, stopped)
 		if err := w.stop(big); err != nil {
 			slog.Error(fmt.Sprintf("stopping %s (%d) of %s: %s", big.Comm, big.PID, p.unix, err))
 		} else {
-			rec.Program, rec.Size, rec.Folder = programName(big), big.Mem, projectFolder(p.unix, big.Cwd)
+			rec = stopped
 		}
+	}
+	if rec.Program == "" {
+		writeNote(p, rec)
 	}
 	if rec.Program != "" {
 		audit.Log("memory_stopped", fmt.Sprintf("%s program=%q folder=%q size=%s", p.login, rec.Program, rec.Folder,
@@ -136,6 +142,13 @@ func (w *stuckWatch) relieve(c *config.Config, p limitedPerson, high int64) {
 	}
 	if err := writeStopped(c, p.uid, rec); err != nil {
 		slog.Error("recording what was stopped for " + p.unix + ": " + err.Error())
+	}
+}
+
+// writeNote writes the note for the person's coding agents (package agentnote).
+func writeNote(p limitedPerson, rec memstop.Record) {
+	if err := memstop.WriteNote(p.uid, rec); err != nil {
+		slog.Error("the note for " + p.unix + "'s agents: " + err.Error())
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 
 	_ "github.com/treehousetim/tinyguy/cmd/tinyguy/scripts"
 	_ "github.com/treehousetim/tinyguy/internal/agentjob"
+	_ "github.com/treehousetim/tinyguy/internal/agentnote"
 	_ "github.com/treehousetim/tinyguy/internal/agents"
 	_ "github.com/treehousetim/tinyguy/internal/apitokens"
 	_ "github.com/treehousetim/tinyguy/internal/apiv1"

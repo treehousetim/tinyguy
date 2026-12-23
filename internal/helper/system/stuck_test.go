@@ -27,9 +27,9 @@ type stuckTest struct {
 func stuckSetup(t *testing.T) (*stuckTest, func(), func(use int64, stalled float64)) {
 	t.Helper()
 	h, _, _, _ := limitsSetup(t, CONF)
-	old := memstop.Dir
-	memstop.Dir = filepath.Join(t.TempDir(), "memory")
-	t.Cleanup(func() { memstop.Dir = old })
+	old, oldNotes := memstop.Dir, memstop.NoteDir
+	memstop.Dir, memstop.NoteDir = filepath.Join(t.TempDir(), "memory"), filepath.Join(t.TempDir(), "notes")
+	t.Cleanup(func() { memstop.Dir, memstop.NoteDir = old, oldNotes })
 	s := &stuckTest{now: time.Unix(1_700_000_000, 0)}
 	s.w = &stuckWatch{now: func() time.Time { return s.now }, since: map[int]time.Time{},
 		procs: func(uid int) []sysmon.SliceProc {
@@ -39,6 +39,9 @@ func stuckSetup(t *testing.T) (*stuckTest, func(), func(use int64, stalled float
 			return s.procs
 		},
 		stop: func(p sysmon.SliceProc) error {
+			if rec, ok := memstop.ReadNote(1002, s.now); !ok || rec.Program != "node" {
+				t.Error("the agent's note is written before the program ends:", rec, ok)
+			}
 			if s.err == nil {
 				s.stopped = append(s.stopped, p.PID)
 			}
@@ -133,6 +136,9 @@ func TestStuckWithNothingToStop(t *testing.T) {
 	s.times(8, look)
 	if rec, _ := memstop.Read(1002, s.now); rec.Program != "" {
 		t.Fatal(rec)
+	}
+	if rec, ok := memstop.ReadNote(1002, s.now); !ok || rec.Program != "" {
+		t.Fatal(rec, ok)
 	}
 }
 

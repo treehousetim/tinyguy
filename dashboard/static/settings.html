@@ -465,7 +465,8 @@
           <legend>Instructions</legend>
           <label class="check"><input type="checkbox" role="switch" name="guide" id="ag-guide"> Tell Claude Code how to work on this machine</label>
           <p class="muted dns-help" id="ag-guide-note">Every person's Claude reads this page when it starts, in every
-            project. A project's own instructions come first. The other agents don't read it.</p>
+            project. A project's own instructions come first. When Tiny Guy stops one of a project's programs for
+            using too much memory, that project's Claude is told. The other agents get neither.</p>
           <details><summary>Show the page</summary><pre class="upgrade-output" id="ag-guide-text"></pre></details>
         </fieldset>
         <div class="dns-actions"><button type="button" class="primary" id="b-agents-save">Save</button></div>

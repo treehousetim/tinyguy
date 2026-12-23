@@ -213,7 +213,10 @@ protections assume that, and are these:
   its start time is checked, so another process that gets the same number is never signaled.
   What it stopped is in its audit log and in `/run/tinyguy/memory/<uid>.json` (folder
   root:machine account, 750), which the dashboard shows to that person only: the program's
-  name, its project folder and its size, never its arguments, which can hold passwords.
+  name, its project folder and its size, never its arguments, which can hold passwords. The
+  same record is in `/run/tinyguy/notes/<uid>.json`, which only that person can read, for
+  their Claude Code: root-owned settings in `/etc/claude-code/managed-settings.d` have it run
+  `tinyguy agentnote` as the person, which prints the record as a sentence.
 - **Disk detail: a person's own home, or the whole machine for admins.** The machine
   monitor's Disk ring lists the largest folders and files (the root helper's `disk_top`).
   For a member it scans their home folder as them. For an admin it scans the root file
