@@ -32,7 +32,7 @@ You need a USB stick of 2 GB or more. **Writing the image erases the stick.**
 
 Download `tinyguy-<version>-usb-amd64.iso` from the
 [newest release](https://github.com/treehousetim/tinyguy/releases/latest) (it is added about
-half an hour after the release itself). It is Debian's own installer with Tiny Guy's answers
+ten minutes after the release itself). It is Debian's own installer with Tiny Guy's answers
 added. Then write it to the stick:
 
 - **Windows**: with [Rufus](https://rufus.ie). Choose the stick, choose the file, Start;
