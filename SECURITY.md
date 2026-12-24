@@ -20,6 +20,8 @@ protections assume that, and are these:
 - **Only the tailnet reaches it.** The web server listens only on the machine's Tailscale
   addresses, refuses connections from any other address, and the firewall (ufw) lets in
   nothing except Tailscale. The dev site names point at tailnet addresses.
+  The exception is AirPrint, which is off until an admin turns it on for a printer (see
+  *AirPrint on the local network* below).
 - **Only invited people get in.** Every request is identified by Tailscale (`tailscale
   whois` of the connecting address) and checked against `/etc/tinyguy/users.json`.
   Identity headers from the browser are replaced by the web server, never trusted.
@@ -380,6 +382,16 @@ What it doesn't protect against:
   reaches whatever listens on the machine's tailnet address: SSH (keys only), the
   printers (CUPS, port 631), and any program a person starts on `0.0.0.0`. Use
   Tailscale's access rules (ACLs) to decide which devices may reach the machine.
+- **AirPrint on the local network.** While an admin has AirPrint on for a printer, anyone
+  on the machine's local network can find that printer, print to it and see its name,
+  model and location, without signing in. The firewall then accepts port 8631 from private
+  addresses. The service on that port (`tinyguy-airprint`) runs without root, closes
+  connections from outside the machine's local networks, and passes on only print requests
+  for the printers AirPrint is on for, as PDF, JPEG or the AirPrint raster formats. CUPS
+  itself stays closed to the local network. The connection isn't encrypted, so someone who
+  can watch the local network's traffic can read what is printed. A device says itself who
+  it is: another device that gives the same name can cancel its jobs. The Printers page
+  shows everyone which printers AirPrint is on for.
 - **What people on the machine can see of each other.** Everyone with an account has a
   shell: process names, print jobs, and the list of invited logins
   (`/etc/tinyguy/users.json`) are visible to all of them, as on any shared Linux machine.

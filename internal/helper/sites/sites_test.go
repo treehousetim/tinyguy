@@ -1053,6 +1053,8 @@ func TestWhoMayChangePrinters(t *testing.T) {
 	f.h.DryRun = true
 	_, err := f.handle(helper.Request{"op": "printers", "actor": "pat@x", "role": "member", "action": "add", "name": "P", "uri": "ipp://x/p"})
 	refusedWith(t, err, "admins only") // members can't add or remove
+	_, err = f.handle(helper.Request{"op": "printers", "actor": "pat@x", "role": "member", "action": "airprint-on", "name": "P"})
+	refusedWith(t, err, "admins only")
 	if f.must(helper.Request{"op": "printers", "actor": "alice@x", "role": "admin", "action": "add", "name": "P", "uri": "ipp://x/p"})["ok"] != true {
 		t.Fatal()
 	}
@@ -1075,14 +1077,19 @@ func TestWhoMayChangePrinters(t *testing.T) {
 func TestPrintersRun(t *testing.T) {
 	f := newFixture(t, [][3]string{{"alice@x", "alice", "admin"}}, nil)
 	var calls []string
-	olds := []any{printerAdd, printerRemove, printerSetDefault, printerTestPage, printerCancel}
+	olds := []any{printerAdd, printerRemove, printerSetDefault, printerTestPage, printerCancel, printerAirPrint}
 	defer func() {
 		printerAdd = olds[0].(func(string, string, bool, string, string) error)
 		printerRemove = olds[1].(func(string) error)
 		printerSetDefault = olds[2].(func(string) error)
 		printerTestPage = olds[3].(func(string) (string, error))
 		printerCancel = olds[4].(func(string) error)
+		printerAirPrint = olds[5].(func(string, bool, string) error)
 	}()
+	printerAirPrint = func(n string, on bool, by string) error {
+		calls = append(calls, "airprint "+n+" "+pyjson.String(on)+" "+by)
+		return nil
+	}
 	printerAdd = func(n, uri string, d bool, info, loc string) error {
 		calls = append(calls, "add "+n+" "+uri+" "+pyjson.String(d)+" "+info+" "+loc)
 		return nil
@@ -1102,6 +1109,12 @@ func TestPrintersRun(t *testing.T) {
 	}
 	f.must(with("action", "add", "name", "P", "uri", "ipp://x/p", "default", 1, "info", "Office"))
 	if !reflect.DeepEqual(calls, []string{"add P ipp://x/p true Office "}) {
+		t.Fatal(calls)
+	}
+	calls = nil
+	f.must(with("action", "airprint-on", "name", "P"))
+	f.must(with("action", "airprint-off", "name", "P"))
+	if !reflect.DeepEqual(calls, []string{"airprint P true alice@x", "airprint P false alice@x"}) {
 		t.Fatal(calls)
 	}
 	if r := f.must(with("action", "test", "name", "P")); r["job"] != "request id is P-7 (1 file(s))" {

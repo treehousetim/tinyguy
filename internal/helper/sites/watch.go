@@ -260,6 +260,7 @@ var (
 	printerRemove     = printers.Remove
 	printerSetDefault = printers.SetDefault
 	printerTestPage   = printers.TestPage
+	printerAirPrint   = printers.SetAirPrint
 )
 
 // printErr turns a printers.PrintError into a refusal with its message.
@@ -315,6 +316,8 @@ func opPrinters(h *helper.Helper, req helper.Request) (any, error) {
 		err = printerRemove(name)
 	case "default":
 		err = printerSetDefault(name)
+	case "airprint-on", "airprint-off": // anyone on the local network can print to it
+		err = printerAirPrint(name, action == "airprint-on", actor)
 	case "test":
 		out, err := printerTestPage(name)
 		if err != nil {

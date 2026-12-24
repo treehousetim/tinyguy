@@ -3,6 +3,7 @@ package printers
 import (
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
@@ -11,16 +12,22 @@ import (
 )
 
 func init() {
-	cli.Register(cli.Command{Name: "printers", Help: "print queues and scanners: queues | jobs | discover | scanners | add | remove | default | test | cancel | scan", Run: Main})
+	cli.Register(cli.Command{Name: "printers", Help: "print queues and scanners: queues | jobs | discover | scanners | add | remove | default | test | cancel | airprint | scan", Run: Main})
+	cli.Register(cli.Command{Name: "airprint-bridge", Help: "the AirPrint service (tinyguy-airprint.service)", Hidden: true, Run: bridgeMain})
+}
+
+func bridgeMain(_ []string, _, stderr io.Writer) int {
+	fmt.Fprintf(stderr, "airprint: %v\n", ServeBridge())
+	return 1
 }
 
 const prog = "tinyguy-printers"
 
-var whats = []string{"queues", "jobs", "discover", "scanners", "add", "remove", "default", "test", "cancel", "scan"}
+var whats = []string{"queues", "jobs", "discover", "scanners", "add", "remove", "default", "test", "cancel", "airprint", "scan"}
 
 const usage = "usage: tinyguy-printers [-h] [--default] [--info INFO] [--location LOCATION] [--mode MODE]\n" +
 	"                        [--resolution RESOLUTION] [--format FORMAT]\n" +
-	"                        {queues,jobs,discover,scanners,add,remove,default,test,cancel,scan} [args ...]\n"
+	"                        {queues,jobs,discover,scanners,add,remove,default,test,cancel,airprint,scan} [args ...]\n"
 
 // errIndex is the Python's IndexError when an argument is missing (its message is what
 // the Python prints).
@@ -126,6 +133,31 @@ func Main(args []string, stdout, stderr io.Writer) int {
 					return err
 				}
 				fmt.Fprintf(stdout, "canceled %s\n", name)
+			}
+		case "airprint":
+			if len(rest) == 0 {
+				on, err := AirPrintOn()
+				if err != nil {
+					return err
+				}
+				for _, n := range on {
+					fmt.Fprintln(stdout, n)
+				}
+				return nil
+			}
+			to, err := arg(1)
+			if err != nil {
+				return err
+			}
+			if to != "on" && to != "off" {
+				return fail("say on or off: printers airprint <name> on")
+			}
+			if err := SetAirPrint(rest[0], to == "on", os.Getenv("SUDO_USER")); err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "AirPrint is %s for %s\n", to, rest[0])
+			if to == "on" {
+				fmt.Fprintln(stdout, "Anyone on this machine's local network can find it and print to it, without signing in.")
 			}
 		default: // scan
 			device, err := arg(0)

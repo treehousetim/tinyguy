@@ -338,7 +338,12 @@ func (r *Routes) getRoutes() {
 			c.JSON(map[string]any{"ok": false, "error": err.Error()}, 500)
 			return
 		}
-		c.JSON(orderedOK("queues", qs, "jobs", jobs, "manage", c.admin(), "me", c.person()), 200)
+		airprint, err := printers.AirPrintOn()
+		if err != nil {
+			c.JSON(map[string]any{"ok": false, "error": err.Error()}, 500)
+			return
+		}
+		c.JSON(orderedOK("queues", qs, "jobs", jobs, "airprint", airprint, "manage", c.admin(), "me", c.person()), 200)
 	})
 	s.GET("/api/printers/discover", func(c *Ctx) {
 		found, err := printers.Discover(5)

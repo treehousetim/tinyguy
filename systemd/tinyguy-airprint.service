@@ -1,0 +1,30 @@
+# AirPrint on the local network, for the printers an admin turned it on for (Printers page,
+# docs/PRINTERS.md): passes print requests on to CUPS. See internal/printers/bridge.go.
+# install.sh installs this unit; the account helper enables it with the first printer and
+# disables it with the last.
+[Unit]
+Description=tinyguy AirPrint bridge
+After=network-online.target cups.service
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+ExecStart=@REPO@/bin/tinyguy airprint-bridge
+Restart=on-failure
+RestartSec=5
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

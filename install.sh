@@ -363,6 +363,8 @@ if [ $CHECK = 0 ]; then
     ok "removed bridge-inbox (not part of tinyguy)"
   fi
   ok "tinyguy-dashboard and tinyguy-term running"
+  # Runs only while AirPrint is on for a printer (docs/PRINTERS.md).
+  sudo systemctl try-restart tinyguy-airprint.service >/dev/null 2>&1 || true
   [ "$USER" = "$ADMIN_ACCOUNT" ] || note "admin_account is $ADMIN_ACCOUNT but you're $USER: run install.sh as $ADMIN_ACCOUNT"
   sudo groupadd -f dev
   # People's terminals run bin/claude-term from this repository: let them pass

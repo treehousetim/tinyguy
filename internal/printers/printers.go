@@ -11,6 +11,7 @@ package printers
 //	tinyguy printers add <name> <uri> [--default] [--info TEXT] [--location TEXT]   (root)
 //	tinyguy printers remove|default|test <name>                                   (root)
 //	tinyguy printers cancel <job-id>                                              (root)
+//	tinyguy printers airprint [<name> on|off]     AirPrint on the local network   (on, off: root)
 //	tinyguy printers scan <device> [--mode Color|Gray] [--resolution 300] [--format pdf] > file
 
 import (
@@ -24,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -394,7 +396,15 @@ func Discover(seconds int) ([]Found, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := ParseIppfind(r.Out())
+	on, err := AirPrintOn()
+	if err != nil {
+		return nil, err
+	}
+	// Not the printers this machine announces itself (airprint.go).
+	found := slices.DeleteFunc(ParseIppfind(r.Out()), func(p Found) bool {
+		_, name, ok := strings.Cut(p.URI, fmt.Sprintf(":%d/printers/", BridgePort))
+		return ok && slices.Contains(on, name)
+	})
 	have, err := Queues()
 	if err != nil {
 		return nil, err
@@ -612,13 +622,19 @@ func Add(name, uri string, isDefault bool, info, location string) error {
 	return nil
 }
 
-// Remove deletes a queue.
+// Remove deletes a queue, and turns AirPrint off for it.
 func Remove(name string) error {
 	if _, err := queue(name); err != nil {
 		return err
 	}
-	_, err := run([]string{"lpadmin", "-x", name}, 15*time.Second, true)
-	return err
+	if _, err := run([]string{"lpadmin", "-x", name}, 15*time.Second, true); err != nil {
+		return err
+	}
+	on, err := AirPrintOn()
+	if err != nil || !slices.Contains(on, name) {
+		return err
+	}
+	return SetAirPrint(name, false, "")
 }
 
 // SetDefault makes a queue the default.

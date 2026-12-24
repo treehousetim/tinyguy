@@ -695,7 +695,8 @@ What a plugin can and can't do: [SECURITY.md](SECURITY.md).
 
 - **Tailnet only.**
   - Caddy binds only to the machine's tailnet IPv4/IPv6 addresses.
-  - ufw admits only `tailscale0`.
+  - ufw admits only `tailscale0`, and port 8631 from private addresses while an admin has
+    AirPrint on for a printer ([docs/PRINTERS.md](docs/PRINTERS.md)).
   - Every site also refuses any client outside Tailscale's address ranges
     (`100.64.0.0/10` and `fd7a:115c:a1e0::/48`).
   - A copy's containers publish only on `127.0.0.1` (its own ports; docs/REPO-CONFIG.md).

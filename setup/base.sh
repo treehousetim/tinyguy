@@ -395,7 +395,9 @@ else
   want="tailscale0 41641/udp"
   st=$(ufw status verbose 2>/dev/null || true)
   if grep -q "Status: active" <<<"$st" && grep -q "deny (incoming)" <<<"$st" && grep -q "on tailscale0" <<<"$st" && grep -q "41641/udp" <<<"$st"; then
-    ok "ufw: only tailscale0 (+41641/udp) gets in"
+    if grep -q "8631/tcp" <<<"$st"; then
+      ok "ufw: only tailscale0 (+41641/udp) gets in, and AirPrint (8631/tcp) from private addresses (docs/PRINTERS.md)"
+    else ok "ufw: only tailscale0 (+41641/udp) gets in"; fi
   elif [ $CHECK = 1 ]; then note "would enable ufw: deny incoming, allow $want"
   else
     ufw default deny incoming >/dev/null; ufw default allow outgoing >/dev/null
