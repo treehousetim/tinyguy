@@ -32,7 +32,11 @@ unless an admin turns on AirPrint for it.
 
 An admin can turn on AirPrint for any print queue, including one whose printer has no AirPrint
 of its own. The printer then appears in the print dialog of iPhones, iPads and Macs on the
-machine's local network, as *printer @ machine*. It is off until an admin turns it on.
+machine's local network. It is off until an admin turns it on.
+
+The name it appears under is *printer @ machine* unless you type another when you turn it on.
+**Rename on AirPrint** changes it later. The name is kept while AirPrint is off, and removed
+with the queue. A phone or computer that already added the printer may keep the earlier name.
 
 **Anyone on that network can then print to it, without signing in to Tiny Guy or being on
 the tailnet.** That includes guests on the same Wi-Fi. The Printers page says so before you
@@ -74,7 +78,9 @@ dev printers                 # queues        (also: jobs, discover, scanners)
 sudo dev printers add Office ipp://192.0.2.20/ipp/print --default
 dev printers test Office     # one test page (root)
 dev printers remove Office
-sudo dev printers airprint Office on    # or off; without a name: the printers it is on for
+sudo dev printers airprint Office on "Den printer"   # turn AirPrint on, or rename it; the name is optional
+sudo dev printers airprint Office off
+dev printers airprint        # the queues AirPrint is on for
 dev printers scan 'airscan:e0:Office' --format pdf > scan.pdf
 ```
 

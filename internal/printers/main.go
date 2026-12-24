@@ -152,7 +152,11 @@ func Main(args []string, stdout, stderr io.Writer) int {
 			if to != "on" && to != "off" {
 				return fail("say on or off: printers airprint <name> on")
 			}
-			if err := SetAirPrint(rest[0], to == "on", os.Getenv("SUDO_USER")); err != nil {
+			as := ""
+			if len(rest) > 2 {
+				as = rest[2]
+			}
+			if err := SetAirPrint(rest[0], to == "on", as, os.Getenv("SUDO_USER")); err != nil {
 				return err
 			}
 			fmt.Fprintf(stdout, "AirPrint is %s for %s\n", to, rest[0])

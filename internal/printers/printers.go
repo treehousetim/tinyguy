@@ -11,7 +11,7 @@ package printers
 //	tinyguy printers add <name> <uri> [--default] [--info TEXT] [--location TEXT]   (root)
 //	tinyguy printers remove|default|test <name>                                   (root)
 //	tinyguy printers cancel <job-id>                                              (root)
-//	tinyguy printers airprint [<name> on|off]     AirPrint on the local network   (on, off: root)
+//	tinyguy printers airprint [<name> on|off [<AirPrint name>]]   AirPrint on the local network (root)
 //	tinyguy printers scan <device> [--mode Color|Gray] [--resolution 300] [--format pdf] > file
 
 import (
@@ -630,11 +630,7 @@ func Remove(name string) error {
 	if _, err := run([]string{"lpadmin", "-x", name}, 15*time.Second, true); err != nil {
 		return err
 	}
-	on, err := AirPrintOn()
-	if err != nil || !slices.Contains(on, name) {
-		return err
-	}
-	return SetAirPrint(name, false, "")
+	return forgetAirPrint(name)
 }
 
 // SetDefault makes a queue the default.

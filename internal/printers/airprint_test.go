@@ -73,7 +73,8 @@ func newBridge(t *testing.T) (*fakeCUPS, func(path string, m *ippMessage, doc st
 	c := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return net.Dial("tcp", cups.Listener.Addr().String())
 	}}}
-	b := httptest.NewServer(&Bridge{CUPS: c, Enabled: func() ([]string, error) { return []string{"Office"}, nil }})
+	b := httptest.NewServer(&Bridge{CUPS: c, Enabled: func() ([]string, error) { return []string{"Office"}, nil },
+		Named: func(string) string { return "Den printer" }})
 	t.Cleanup(b.Close)
 	return f, func(path string, m *ippMessage, doc string) *ippMessage {
 		t.Helper()
@@ -168,6 +169,9 @@ func TestBridgeAnswer(t *testing.T) {
 	if u := ans.text("printer-uri-supported"); u != "ipp://box.local:8631/printers/Office" {
 		t.Error(u)
 	}
+	if n := ans.text("printer-info"); n != "Den printer" {
+		t.Error(n)
+	}
 	if u := ans.text("printer-icons"); u != "http://box.local:8631/icons/Office.png" {
 		t.Error(u)
 	}
@@ -241,14 +245,14 @@ func TestSetAirPrint(t *testing.T) {
 	}
 
 	// The service doesn't start: nothing is left on.
-	if err := SetAirPrint("Office", true, "alice"); err == nil || len(on()) != 0 {
+	if err := SetAirPrint("Office", true, "", "alice"); err == nil || len(on()) != 0 {
 		t.Fatal(err, on())
 	}
 	if _, err := os.Stat(file); err == nil || !strings.Contains(ran[len(ran)-1], "disable --now tinyguy-airprint.service") {
 		t.Fatal("still announced", ran)
 	}
 	up, ran = true, nil
-	if err := SetAirPrint("Office", true, "alice"); err != nil || !slices.Equal(on(), []string{"Office"}) {
+	if err := SetAirPrint("Office", true, "", "alice"); err != nil || !slices.Equal(on(), []string{"Office"}) {
 		t.Fatal(err, on())
 	}
 	all := strings.Join(ran, "\n")
@@ -278,13 +282,38 @@ func TestSetAirPrint(t *testing.T) {
 			t.Error(want, svc.Service.TXT)
 		}
 	}
+	// Names: kept while off, one printer each, checked, and gone with the queue.
+	if err := SetAirPrint("Office", true, " Den & printer ", "alice"); err != nil || announcedName("Office") != "Den & printer" {
+		t.Fatal(err, announcedName("Office"))
+	}
+	if err := SetAirPrint("Lab", true, "den & PRINTER", "alice"); err == nil || !slices.Equal(on(), []string{"Office"}) {
+		t.Fatal(err, on())
+	}
+	for _, bad := range []string{strings.Repeat("x", 64), "two\nlines"} {
+		if _, ok := SetAirPrint("Office", true, bad, "alice").(*PrintError); !ok || announcedName("Office") != "Den & printer" {
+			t.Error(bad)
+		}
+	}
 	ran = nil
-	if err := SetAirPrint("Office", false, "alice"); err != nil || len(on()) != 0 {
+	if err := SetAirPrint("Office", false, "", "alice"); err != nil || len(on()) != 0 {
 		t.Fatal(err, on())
 	}
 	all = strings.Join(ran, "\n")
 	if _, err := os.Stat(file); err == nil || !strings.Contains(all, "ufw delete allow proto tcp from fc00::/7 to any port 8631") ||
 		!strings.Contains(all, "disable --now tinyguy-airprint.service") {
 		t.Fatal(all)
+	}
+	qs := []Queue{{Name: "Office", Info: "R&D"}, {Name: "Lab"}}
+	if n, err := AirPrintNames(qs); err != nil || n["Office"] != "Den & printer" || n["Lab"] != "Lab @ box" {
+		t.Fatal(n, err)
+	}
+	if err := SetAirPrint("Office", true, "", "alice"); err != nil || announcedName("Office") != "Den & printer" {
+		t.Fatal(err, announcedName("Office"))
+	}
+	if err := Remove("Office"); err != nil || len(on()) != 0 || announcedName("Office") != "" {
+		t.Fatal(err, on())
+	}
+	if n, _ := AirPrintNames(qs); n["Office"] != "R&D @ box" {
+		t.Fatal(n)
 	}
 }

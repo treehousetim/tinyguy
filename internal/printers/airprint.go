@@ -2,7 +2,7 @@ package printers
 
 // AirPrint on the local network, a switch for each printer, off until an admin turns it on.
 //
-// AirPrintFile (root, 644) lists the printers it is on for; no file is none. It isn't
+// AirPrintFile (root, 644) lists the printers it is on for and their names; no file is none. It isn't
 // config.toml, so turning it on never gives config.toml a key the release before doesn't
 // know. While the list has a printer, the machine has:
 //
@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -29,6 +30,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -60,31 +62,85 @@ var lanRanges = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fe80:
 var airPrintMu sync.Mutex
 
 type airPrintState struct {
-	Printers  []string `json:"printers"`
-	ChangedBy string   `json:"changed_by,omitempty"`
-	ChangedAt int64    `json:"changed_at,omitempty"`
+	Printers  []string          `json:"printers"`
+	Names     map[string]string `json:"names,omitempty"` // the AirPrint names admins chose, kept while it is off
+	ChangedBy string            `json:"changed_by,omitempty"`
+	ChangedAt int64             `json:"changed_at,omitempty"`
+}
+
+func readAirPrint() (airPrintState, error) {
+	st := airPrintState{Printers: []string{}, Names: map[string]string{}}
+	b, err := os.ReadFile(AirPrintFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return st, nil
+	}
+	if err != nil {
+		return st, err
+	}
+	var in airPrintState
+	if err := json.Unmarshal(b, &in); err != nil {
+		return st, fmt.Errorf("%s: %w", AirPrintFile, err)
+	}
+	for _, n := range in.Printers {
+		if QueueRE.MatchString(n) {
+			st.Printers = append(st.Printers, n)
+		}
+	}
+	for q, as := range in.Names {
+		st.Names[q] = as
+	}
+	return st, nil
 }
 
 // AirPrintOn is the printers AirPrint is on for.
 func AirPrintOn() ([]string, error) {
-	b, err := os.ReadFile(AirPrintFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return []string{}, nil
-	}
+	st, err := readAirPrint()
+	return st.Printers, err
+}
+
+// AirPrintNames is the name each queue has, or would have, on AirPrint.
+func AirPrintNames(qs []Queue) (map[string]string, error) {
+	st, err := readAirPrint()
 	if err != nil {
 		return nil, err
 	}
-	var st airPrintState
-	if err := json.Unmarshal(b, &st); err != nil {
-		return nil, fmt.Errorf("%s: %w", AirPrintFile, err)
-	}
-	out := []string{}
-	for _, n := range st.Printers {
-		if QueueRE.MatchString(n) {
-			out = append(out, n)
+	out := map[string]string{}
+	for _, q := range qs {
+		if out[q.Name] = st.Names[q.Name]; out[q.Name] == "" {
+			if out[q.Name], err = defaultAirPrintName(q.Name, q.Info); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return out, nil
+}
+
+// airPrintNameMax is the most bytes Bonjour takes in a name.
+const airPrintNameMax = 63
+
+// defaultAirPrintName is a printer's name until an admin gives it another: its description
+// and the machine.
+func defaultAirPrintName(name, info string) (string, error) {
+	if info == "" {
+		info = name
+	}
+	host, err := Hostname()
+	if err != nil {
+		return "", err
+	}
+	host, _, _ = strings.Cut(host, ".")
+	at := clip(" @ "+host, airPrintNameMax)
+	return clip(info, airPrintNameMax-len(at)) + at, nil
+}
+
+func checkAirPrintName(as string) error {
+	if len(as) > airPrintNameMax {
+		return fail("an AirPrint name is at most 63 characters (fewer with accents or emoji)")
+	}
+	if !utf8.ValidString(as) || strings.ContainsFunc(as, unicode.IsControl) {
+		return fail("an AirPrint name is one line of text")
+	}
+	return nil
 }
 
 // writeRoot writes a file others can read, in one step.
@@ -99,72 +155,132 @@ func writeRoot(path string, data []byte) error {
 	return os.Rename(tmp, path)
 }
 
-func writeAirPrint(names []string, by string) error {
-	b, err := json.Marshal(airPrintState{Printers: names, ChangedBy: by, ChangedAt: time.Now().Unix()})
+func writeAirPrint(st airPrintState) error {
+	b, err := json.Marshal(st)
 	if err != nil {
 		return err
 	}
 	return writeRoot(AirPrintFile, append(b, '\n'))
 }
 
-// SetAirPrint turns AirPrint on or off for a printer (root). A printer that can't be turned
-// on leaves everything as it was.
-func SetAirPrint(name string, on bool, by string) error {
+// SetAirPrint turns AirPrint on or off for a printer (root). as is the name it is announced
+// under; "" keeps the one it has. Turning it on again changes the name. A printer that can't
+// be turned on leaves everything as it was.
+func SetAirPrint(name string, on bool, as, by string) error {
 	if _, err := queue(name); err != nil {
+		return err
+	}
+	as = strings.TrimSpace(as)
+	if err := checkAirPrintName(as); err != nil {
 		return err
 	}
 	airPrintMu.Lock()
 	defer airPrintMu.Unlock()
-	was, err := AirPrintOn()
+	was, err := readAirPrint()
 	if err != nil {
 		return err
 	}
-	names := slices.DeleteFunc(slices.Clone(was), func(n string) bool { return n == name })
+	st := airPrintState{Names: maps.Clone(was.Names), ChangedBy: by, ChangedAt: time.Now().Unix(),
+		Printers: slices.DeleteFunc(slices.Clone(was.Printers), func(n string) bool { return n == name })}
 	if !on {
-		if err := writeAirPrint(names, by); err != nil {
-			return err
-		}
-		if err := os.Remove(avahiFile(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if len(names) == 0 {
-			return closeBridge()
-		}
-		return nil
+		return airPrintOff(name, st)
 	}
 	info, err := printerAttrs(name)
 	if err != nil {
 		return err
 	}
-	text, err := avahiService(name, info)
+	def, err := defaultAirPrintName(name, info.text("printer-info"))
+	if err != nil {
+		return err
+	}
+	if as == "" {
+		as = st.Names[name]
+	}
+	if as == "" || as == def {
+		as = def
+		delete(st.Names, name)
+	} else {
+		st.Names[name] = as
+	}
+	for _, n := range st.Printers {
+		if strings.EqualFold(announcedName(n), as) {
+			return fail("AirPrint is already on for another printer with that name (" + n + ")")
+		}
+	}
+	text, err := avahiService(name, as, info)
 	if err != nil {
 		return err
 	}
 	if st, err := os.Stat(AvahiDir); err != nil || !st.IsDir() {
 		return fail("Avahi isn't installed (dev upgrade installs it)")
 	}
-	names = append(names, name)
-	slices.Sort(names)
-	if err := writeAirPrint(names, by); err != nil {
+	st.Printers = append(st.Printers, name)
+	slices.Sort(st.Printers)
+	if err := writeAirPrint(st); err != nil {
 		return err
 	}
 	if err = openBridge(); err == nil {
 		err = writeRoot(avahiFile(name), text) // announced once it can be reached
 	}
 	if err != nil {
-		if undo := undoAirPrint(was, by); undo != nil {
+		undo := writeAirPrint(was)
+		if len(was.Printers) == 0 {
+			undo = errors.Join(undo, closeBridge())
+		}
+		if undo != nil {
 			slog.Error("airprint: " + undo.Error())
 		}
 	}
 	return err
 }
 
-func undoAirPrint(was []string, by string) error {
-	err := writeAirPrint(was, by)
-	if len(was) == 0 {
-		err = errors.Join(err, closeBridge())
+// airPrintOff stops announcing a printer; st is the list without it.
+func airPrintOff(name string, st airPrintState) error {
+	if err := writeAirPrint(st); err != nil {
+		return err
 	}
-	return err
+	if err := os.Remove(avahiFile(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if len(st.Printers) == 0 {
+		return closeBridge()
+	}
+	return nil
+}
+
+// forgetAirPrint turns AirPrint off for a queue that was removed, and drops its name.
+func forgetAirPrint(name string) error {
+	airPrintMu.Lock()
+	defer airPrintMu.Unlock()
+	st, err := readAirPrint()
+	if err != nil {
+		return err
+	}
+	on := slices.Contains(st.Printers, name)
+	if !on && st.Names[name] == "" {
+		return nil
+	}
+	delete(st.Names, name)
+	if !on {
+		return writeAirPrint(st)
+	}
+	st.Printers = slices.DeleteFunc(st.Printers, func(n string) bool { return n == name })
+	return airPrintOff(name, st)
+}
+
+// announcedName is the name a printer is announced under, or "" when it isn't.
+func announcedName(name string) string {
+	b, err := os.ReadFile(avahiFile(name))
+	if err != nil {
+		return ""
+	}
+	var svc struct {
+		Name string `xml:"name"`
+	}
+	if xml.Unmarshal(b, &svc) != nil {
+		return ""
+	}
+	return svc.Name
 }
 
 func avahiFile(name string) string { return filepath.Join(AvahiDir, avahiPrefix+name+".service") }
@@ -240,33 +356,24 @@ var printerAttrs = func(name string) (*ippMessage, error) {
 // Hostname is this machine's name (tests: a fake).
 var Hostname = os.Hostname
 
-// avahiService is the file that announces a printer as an AirPrint printer: Bonjour's
+// avahiService is the file that announces a printer as an AirPrint printer called as: Bonjour's
 // _ipp._tcp with the _universal subtype phones look for.
-func avahiService(name string, p *ippMessage) ([]byte, error) {
+func avahiService(name, as string, p *ippMessage) ([]byte, error) {
 	urf := strings.Join(p.texts("urf-supported"), ",")
 	if urf == "" || !slices.Contains(p.texts("document-format-supported"), "image/urf") {
 		return nil, fail("CUPS can't convert AirPrint documents for this printer")
 	}
 	model := p.text("printer-make-and-model")
-	title := p.text("printer-info")
-	if title == "" {
-		title = name
-	}
 	tf := func(b bool) string {
 		if b {
 			return "T"
 		}
 		return "F"
 	}
-	txt := []string{"txtvers=1", "qtotal=1", "rp=printers/" + name, "ty=" + title, "note=" + p.text("printer-location"),
+	txt := []string{"txtvers=1", "qtotal=1", "rp=printers/" + name, "ty=" + as, "note=" + p.text("printer-location"),
 		"product=(" + model + ")", "pdl=" + strings.Join(bridgeFormats, ","), "URF=" + urf,
 		"Color=" + tf(p.yes("color-supported")), "Duplex=" + tf(slices.Contains(p.texts("sides-supported"), "two-sided-long-edge")),
 		"UUID=" + strings.TrimPrefix(p.text("printer-uuid"), "urn:uuid:")}
-	host, err := Hostname()
-	if err != nil {
-		return nil, err
-	}
-	host, _, _ = strings.Cut(host, ".")
 	var b bytes.Buffer
 	esc := func(s string, most int) string {
 		var e bytes.Buffer
@@ -275,8 +382,7 @@ func avahiService(name string, p *ippMessage) ([]byte, error) {
 	}
 	b.WriteString("<?xml version=\"1.0\" standalone=\"no\"?>\n<!DOCTYPE service-group SYSTEM \"avahi-service.dtd\">\n")
 	b.WriteString("<!-- Written by Tiny Guy while AirPrint is on for this printer (docs/PRINTERS.md). -->\n<service-group>\n")
-	at := " @ " + host
-	fmt.Fprintf(&b, "  <name>%s%s</name>\n", esc(title, max(63-len(at), 0)), esc(at, 63))
+	fmt.Fprintf(&b, "  <name>%s</name>\n", esc(as, airPrintNameMax))
 	fmt.Fprintf(&b, "  <service>\n    <type>_ipp._tcp</type>\n    <subtype>_universal._sub._ipp._tcp</subtype>\n    <port>%d</port>\n", BridgePort)
 	for _, t := range txt {
 		fmt.Fprintf(&b, "    <txt-record>%s</txt-record>\n", esc(t, 255))

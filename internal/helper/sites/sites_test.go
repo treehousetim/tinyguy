@@ -1084,10 +1084,10 @@ func TestPrintersRun(t *testing.T) {
 		printerSetDefault = olds[2].(func(string) error)
 		printerTestPage = olds[3].(func(string) (string, error))
 		printerCancel = olds[4].(func(string) error)
-		printerAirPrint = olds[5].(func(string, bool, string) error)
+		printerAirPrint = olds[5].(func(string, bool, string, string) error)
 	}()
-	printerAirPrint = func(n string, on bool, by string) error {
-		calls = append(calls, "airprint "+n+" "+pyjson.String(on)+" "+by)
+	printerAirPrint = func(n string, on bool, as, by string) error {
+		calls = append(calls, "airprint "+n+" "+pyjson.String(on)+" "+as+" "+by)
 		return nil
 	}
 	printerAdd = func(n, uri string, d bool, info, loc string) error {
@@ -1112,9 +1112,9 @@ func TestPrintersRun(t *testing.T) {
 		t.Fatal(calls)
 	}
 	calls = nil
-	f.must(with("action", "airprint-on", "name", "P"))
+	f.must(with("action", "airprint-on", "name", "P", "as", "Den"))
 	f.must(with("action", "airprint-off", "name", "P"))
-	if !reflect.DeepEqual(calls, []string{"airprint P true alice@x", "airprint P false alice@x"}) {
+	if !reflect.DeepEqual(calls, []string{"airprint P true Den alice@x", "airprint P false  alice@x"}) {
 		t.Fatal(calls)
 	}
 	if r := f.must(with("action", "test", "name", "P")); r["job"] != "request id is P-7 (1 file(s))" {

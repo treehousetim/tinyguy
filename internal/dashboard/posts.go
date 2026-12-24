@@ -257,8 +257,12 @@ func posts() map[string]postMake {
 		"/api/agents/close":      mine("agents_close", "name", "agent"),
 		"/api/admin/dns/records": admin("dns_records"),
 		"/api/admin/printers": func(c *Ctx, b map[string]any) map[string]any {
-			return with(c.Actor(), "op", "printers", "action", bs(b, "action"), "name", bs(b, "name"), "uri", bs(b, "uri"),
+			req := with(c.Actor(), "op", "printers", "action", bs(b, "action"), "name", bs(b, "name"), "uri", bs(b, "uri"),
 				"default", bbool(b, "default"), "info", bs(b, "info"), "location", bs(b, "location"))
+			if as := bs(b, "as"); as != "" { // the AirPrint name
+				req["as"] = as
+			}
+			return req
 		},
 		"/api/printers/cancel": func(c *Ctx, b map[string]any) map[string]any {
 			return with(c.Actor(), "op", "printers", "login", c.Login(), "action", "cancel", "job", bs(b, "job"))

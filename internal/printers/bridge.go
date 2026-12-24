@@ -61,6 +61,7 @@ var (
 type Bridge struct {
 	CUPS    *http.Client             // reaches CUPS whatever the address (cupsClient)
 	Enabled func() ([]string, error) // the printers AirPrint is on for
+	Named   func(string) string      // the name one is announced under
 }
 
 // cupsClient talks to CUPS over its socket on this machine.
@@ -190,7 +191,7 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		slog.Info("airprint", "printer", name, "operation", fmt.Sprintf("0x%04x", m.Code), "status", fmt.Sprintf("0x%04x", ans.Code),
 			"from", r.RemoteAddr, "sender", sender)
 	}
-	bridgeAnswer(ans, bridgeHost(r))
+	bridgeAnswer(ans, bridgeHost(r), b.Named(name))
 	writeIPP(w, ans, rest)
 }
 
@@ -301,9 +302,9 @@ func bridgeHost(r *http.Request) string {
 	return r.Host
 }
 
-// bridgeAnswer makes CUPS's answer the bridge's: its addresses point at the bridge, and it
-// lists the operations and formats the bridge takes.
-func bridgeAnswer(m *ippMessage, host string) {
+// bridgeAnswer makes CUPS's answer the bridge's: its addresses point at the bridge, the
+// printer has its AirPrint name, and it lists the operations and formats the bridge takes.
+func bridgeAnswer(m *ippMessage, host, as string) {
 	for g := range m.Groups {
 		attrs := m.Groups[g].Attrs
 		for i := range attrs {
@@ -316,6 +317,10 @@ func bridgeAnswer(m *ippMessage, host string) {
 				}
 			}
 			switch a.Name {
+			case "printer-info", "printer-dns-sd-name":
+				if as != "" {
+					a.Values = []ippValue{{a.Values[0].Tag, []byte(as)}}
+				}
 			case "document-format-supported":
 				keep(a, func(v ippValue) bool { return slices.Contains(bridgeFormats, string(v.Data)) })
 			case "operations-supported":
@@ -413,7 +418,7 @@ func ServeBridge() error {
 	if err != nil {
 		return err
 	}
-	s := &http.Server{Handler: &Bridge{CUPS: cupsClient(), Enabled: AirPrintOn}, ReadHeaderTimeout: 15 * time.Second,
+	s := &http.Server{Handler: &Bridge{CUPS: cupsClient(), Enabled: AirPrintOn, Named: announcedName}, ReadHeaderTimeout: 15 * time.Second,
 		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
 	return s.Serve(localListener{l})
 }

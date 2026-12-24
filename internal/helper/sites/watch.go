@@ -317,7 +317,7 @@ func opPrinters(h *helper.Helper, req helper.Request) (any, error) {
 	case "default":
 		err = printerSetDefault(name)
 	case "airprint-on", "airprint-off": // anyone on the local network can print to it
-		err = printerAirPrint(name, action == "airprint-on", actor)
+		err = printerAirPrint(name, action == "airprint-on", req.Str("as"), actor)
 	case "test":
 		out, err := printerTestPage(name)
 		if err != nil {

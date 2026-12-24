@@ -22,12 +22,14 @@
     const r = await api("/api/admin/printers", { action, ...body });
     busy(b, false);
     if (!r.ok) say(r.error, "bad"); else { say(action === "test" ? "Test page sent." : "Done.", "ok"); load(); }
+    return r.ok;
   }
 
   // The page is built once; the refresh redraws only the queues and the jobs, so a search
   // for printers or a scan being set up stays as it is.
   let latest = { manage: false, queues: [] };
-  let asking = "";   // the queue AirPrint is about to be turned on for
+  let asking = "";   // the queue whose AirPrint form is open
+  let form = null;   // that form; a refresh keeps it
   const qbox = wide(box("Print queues"));
   const jbox = wide(box("Jobs"));
   const qbody = el("div");
@@ -38,27 +40,45 @@
 
   // What AirPrint lets others do: shown before it is turned on, and to everyone while it is on.
   function airprint(q, r) {
-    if (r.airprint.includes(q.name)) return el("p", { text: "AirPrint is on: anyone on this machine's local network can print to it without signing in." });
-    if (!r.manage || asking !== q.name) return null;
-    return el("div", {},
-      el("p", { text: "Anyone on this machine's local network will be able to find this printer and print to it, without signing in to Tiny Guy or being on the tailnet." }),
-      el("div", { class: "pr-actions" },
-        btn("Turn on", "", async (b) => { await admin("airprint-on", { name: q.name }, b, "Turning on…"); asking = ""; load(); }),
-        btn("Cancel", "", () => { asking = ""; load(); })));
+    const on = r.airprint.includes(q.name);
+    return [on ? el("p", { text: `AirPrint is on, as “${r.airprint_names[q.name]}”: anyone on this machine's local network can print to it without signing in.` }) : null,
+      r.manage && asking === q.name ? form : null].filter(Boolean);
+  }
+
+  // The form to turn AirPrint on for a queue or, when it is on, to change its name.
+  function ask(q, r) {
+    const on = r.airprint.includes(q.name);
+    const close = () => { asking = ""; form = null; load(); };
+    const name = el("input", { value: r.airprint_names[q.name], size: "30", maxlength: "63", required: true, autocomplete: "off", spellcheck: "false" });
+    const go = el("button", { type: "submit", class: "rc-switch", text: on ? "Save" : "Turn on" });
+    asking = q.name;
+    form = el("form", {},
+      on ? null : el("p", { text: "Anyone on this machine's local network will be able to find this printer and print to it, without signing in to Tiny Guy or being on the tailnet." }),
+      el("label", {}, "AirPrint name ", name), go, btn("Cancel", "", close));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (await admin("airprint-on", { name: q.name, as: name.value }, go, on ? "Saving…" : "Turning on…")) close();
+    });
+    load().then(() => name.focus());
   }
 
   async function load() {
     const r = await api("/api/printers");
     if (!r.ok) { qbody.replaceChildren(el("p", { class: "msg bad", text: r.error })); if (!built) build(); return; }
     latest = r;
+    const typing = form && form.contains(document.activeElement);   // redrawing would take the focus away
     const queues = el("table", {}, el("tr", {}, el("th", { text: "Queue" }), el("th", { text: "State" }), el("th", { text: "" })));
     for (const q of r.queues) {
       const acts = el("div", { class: "pr-actions" });
       if (r.manage) {
         acts.append(btn("Test page", "Print one test page", (b) => admin("test", { name: q.name }, b, "Sending…")));
         if (!q.default) acts.append(btn("Make default", "", (b) => admin("default", { name: q.name }, b, "…")));
-        if (r.airprint.includes(q.name)) acts.append(btn("Turn off AirPrint", "", (b) => admin("airprint-off", { name: q.name }, b, "Turning off…")));
-        else if (asking !== q.name) acts.append(btn("Turn on AirPrint", "", () => { asking = q.name; load(); }));
+        const on = r.airprint.includes(q.name);
+        if (asking !== q.name) acts.append(btn(on ? "Rename on AirPrint" : "Turn on AirPrint", "", () => ask(q, r)));
+        if (on) acts.append(btn("Turn off AirPrint", "", (b) => {
+          if (asking === q.name) { asking = ""; form = null; }   // saving it would turn AirPrint on again
+          return admin("airprint-off", { name: q.name }, b, "Turning off…");
+        }));
         acts.append(btn("Remove", "Remove this queue (the printer itself is not changed)", (b) => {
           if (b.dataset.armed) return admin("remove", { name: q.name }, b, "Removing…");
           b.dataset.armed = "1"; b.textContent = "Really remove?"; b.classList.add("danger");
@@ -69,12 +89,14 @@
         el("td", {}, el("b", { text: q.info || q.name }), q.default ? el("span", { class: "badge", text: " default" }) : null,
           el("div", { class: "muted", text: `${q.name}${q.location ? ` · ${q.location}` : ""}${q.shared ? " · shared on the tailnet" : ""}` }),
           el("div", { class: "muted" }, el("code", { text: q.device })),
-          airprint(q, r)),
+          ...airprint(q, r)),
         el("td", { class: "short", text: q.state, "data-label": "State" }), el("td", { class: "pr-acts" }, acts)));
     }
-    qbody.replaceChildren(r.queues.length ? el("div", { class: "pr-table" }, queues) : el("p", { class: "muted", text: "No printers are set up." }));
-    if (r.queues.length) qbody.append(el("p", { class: "muted" }, "Print from any device on your tailnet to ",
-      el("code", { text: `ipp://${location.hostname.split(".")[0]}:631/printers/<queue>` }), "."));
+    if (!typing) {
+      qbody.replaceChildren(r.queues.length ? el("div", { class: "pr-table" }, queues) : el("p", { class: "muted", text: "No printers are set up." }));
+      if (r.queues.length) qbody.append(el("p", { class: "muted" }, "Print from any device on your tailnet to ",
+        el("code", { text: `ipp://${location.hostname.split(".")[0]}:631/printers/<queue>` }), "."));
+    }
     // jobs
     const jl = el("table", {}, el("tr", {}, ...["Job", "Sent by", "Time", "State"].map((t) => el("th", { text: t }))));
     const all = [...r.jobs.active.map((j) => ({ ...j, active: true })), ...r.jobs.recent];
