@@ -17,7 +17,11 @@
   const msg = el("div", { class: "msg", hidden: true });
   const say = (text, cls) => { msg.textContent = text; msg.className = `msg ${cls || ""}`; msg.hidden = !text; };
 
+  // The message goes beside what it is about: the form or the box the button is in.
+  const sayAt = (b) => { say(""); (b.closest("form") || b.closest(".pr-box") || panel).append(msg); };
+
   async function admin(action, body, b, label) {
+    sayAt(b);
     busy(b, true, label);
     const r = await api("/api/admin/printers", { action, ...body });
     busy(b, false);
@@ -64,9 +68,16 @@
 
   async function load() {
     const r = await api("/api/printers");
+    if (!r.ok && form) return;   // the open form stays; the next refresh tries again
     if (!r.ok) { qbody.replaceChildren(el("p", { class: "msg bad", text: r.error })); if (!built) build(); return; }
     latest = r;
-    const typing = form && form.contains(document.activeElement);   // redrawing would take the focus away
+    // Building the table moves the open form into it, so not while someone types in the form.
+    if (!form || !form.contains(document.activeElement)) drawQueues(r);
+    drawJobs(r);
+    if (!built) build();
+  }
+
+  function drawQueues(r) {
     const queues = el("table", {}, el("tr", {}, el("th", { text: "Queue" }), el("th", { text: "State" }), el("th", { text: "" })));
     for (const q of r.queues) {
       const acts = el("div", { class: "pr-actions" });
@@ -92,12 +103,12 @@
           ...airprint(q, r)),
         el("td", { class: "short", text: q.state, "data-label": "State" }), el("td", { class: "pr-acts" }, acts)));
     }
-    if (!typing) {
-      qbody.replaceChildren(r.queues.length ? el("div", { class: "pr-table" }, queues) : el("p", { class: "muted", text: "No printers are set up." }));
-      if (r.queues.length) qbody.append(el("p", { class: "muted" }, "Print from any device on your tailnet to ",
-        el("code", { text: `ipp://${location.hostname.split(".")[0]}:631/printers/<queue>` }), "."));
-    }
-    // jobs
+    qbody.replaceChildren(r.queues.length ? el("div", { class: "pr-table" }, queues) : el("p", { class: "muted", text: "No printers are set up." }));
+    if (r.queues.length) qbody.append(el("p", { class: "muted" }, "Print from any device on your tailnet to ",
+      el("code", { text: `ipp://${location.hostname.split(".")[0]}:631/printers/<queue>` }), "."));
+  }
+
+  function drawJobs(r) {
     const jl = el("table", {}, el("tr", {}, ...["Job", "Sent by", "Time", "State"].map((t) => el("th", { text: t }))));
     const all = [...r.jobs.active.map((j) => ({ ...j, active: true })), ...r.jobs.recent];
     for (const j of all) {
@@ -106,12 +117,11 @@
         el("td", { class: "short", text: j.user === "unknown" ? "not recorded" : j.user, title: j.user === "unknown" ? "The device that sent it didn't say who it was" : "", "data-label": "Sent by" }),
         el("td", { class: "muted", text: j.when, "data-label": "Time" }),
         el("td", { class: "short", "data-label": "State" }, j.active ? (canCancel ? btn("Cancel", "", async (b) => {
-          busy(b, true, "…"); const x = await api("/api/printers/cancel", { job: j.id }); busy(b, false);
+          sayAt(b); busy(b, true, "…"); const x = await api("/api/printers/cancel", { job: j.id }); busy(b, false);
           if (!x.ok) say(x.error, "bad"); else load();
         }) : el("span", { text: "printing" })) : el("span", { class: "muted", text: "done" }))));
     }
     jbody.replaceChildren(all.length ? el("div", { class: "pr-table" }, jl) : el("p", { class: "muted", text: "No jobs." }));
-    if (!built) build();
   }
 
   function build() {
@@ -132,7 +142,7 @@
           else if (latest.manage) {
             const name = el("input", { value: p.suggested_name, size: "16", pattern: "[A-Za-z0-9][A-Za-z0-9_-]*", title: "Queue name", "aria-label": "Queue name",
               autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
-            row.append(name, btn("Add", "Add it as a driverless queue, shared on the tailnet", (bb) =>
+            row.append(name, btn("Add", "Set it up on this machine, shared on the tailnet", (bb) =>
               admin("add", { name: name.value, uri: p.uri, info: p.model, default: !latest.queues.length }, bb, "Adding…")));
           }
           found.append(row);
@@ -140,7 +150,7 @@
       }));
     // scan
     const sbox = box("Scan", el("p", { class: "muted", text: "Looking for scanners…" }));
-    panel.replaceChildren(qbox, jbox, fbox, sbox, msg);
+    panel.replaceChildren(qbox, jbox, fbox, sbox);
     loadScanners(sbox);
   }
 
@@ -160,7 +170,7 @@
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       busy(go, true, "Scanning…");
-      say("");
+      sayAt(go);
       try {
         const resp = await fetch("/api/scan", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ device: dev.value, mode: mode.value, resolution: Number(res.value), format: fmt.value }) });
@@ -197,6 +207,7 @@
           setTimeout(() => { delete b.dataset.armed; b.textContent = "Delete"; b.classList.remove("danger"); }, 4000);
           return;
         }
+        sayAt(b);
         busy(b, true, "Deleting…");
         const x = await api("/api/scans/delete", all ? { name: s.name, folder: s.folder } : { name: s.name });
         busy(b, false);

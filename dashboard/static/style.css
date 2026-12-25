@@ -743,6 +743,7 @@ button.errors-link { border: 0; background: none; padding: 0; font: inherit; col
 .printers .pr-box > button { justify-self: start; }
 .printers .pr-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .printers form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.printers form .msg { flex-basis: 100%; }
 .printers select, .printers input { font: inherit; font-size: 12.5px; max-width: 100%; }
 .printers .pr-table { overflow-x: auto; max-width: 100%; }   /* a wide table scrolls inside its box, never the page */
 @media (max-width: 560px) {

@@ -1,10 +1,10 @@
 # Printers and scanners
 
 A Tiny Guy can print to and scan from the printers on its local network, and share
-them with everyone on its tailnet. No drivers are installed: printers and scanners that
-support AirPrint / IPP Everywhere or eSCL (most models from about the last ten years) work
-without them. The packages
-(CUPS, Avahi, SANE with sane-airscan) come with `dev upgrade`.
+them with everyone on its tailnet. Printers and scanners that support AirPrint / IPP
+Everywhere or eSCL (most models from about the last ten years) work without drivers. Older
+laser printers that take PCL work with a driver that comes with CUPS. The packages (CUPS,
+Avahi, SANE with sane-airscan) come with `dev upgrade`.
 
 ## The Printers page
 
@@ -24,8 +24,12 @@ The machine keeps the last 5 scans of each person, for the person who scanned (a
 viewing the dashboard as someone scans as themselves). Only that person and admins can see,
 download and delete them. Revoking a person deletes their kept scans.
 
-**Add** sets up a driverless queue (`lpadmin -m everywhere`), shared on the tailnet. The
-firewall accepts connections only from the tailnet, so the queue is reachable only there,
+**Add** sets up a driverless queue (`lpadmin -m everywhere`), shared on the tailnet. When CUPS
+can't, and the printer announces that it takes PCL and none of the driverless formats, Add uses
+CUPS's *Generic PCL Laser Printer* driver, which prints in black and white, and sends to the
+printer's raw port (usually 9100). If neither works, Add says why and leaves no queue behind.
+
+The firewall accepts connections only from the tailnet, so the queue is reachable only there,
 unless an admin turns on AirPrint for it.
 
 ## AirPrint on the local network

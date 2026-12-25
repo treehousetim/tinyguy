@@ -21,6 +21,9 @@ import (
 	"fmt"
 	"image/color"
 	"image/jpeg"
+	"log/slog"
+	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -591,8 +594,50 @@ func queue(name string) (string, error) {
 	return name, nil
 }
 
-// Add makes a driverless queue, shared (CUPS lets the tailnet print to it; the firewall
-// keeps everything else out).
+// pclDriver is CUPS's own driver for black and white PCL laser printers.
+const pclDriver = "drv:///sample.drv/generpcl.ppd"
+
+// ParsePCL is the address to send PCL to (socket://host:port) for the printer at host, from
+// `avahi-browse -rtp _pdl-datastream._tcp`, or "". A printer that also takes the driverless
+// formats doesn't count: it needs no driver.
+func ParsePCL(text, host string) string {
+	host = strings.TrimSuffix(host, ".")
+	for _, line := range pystr.SplitLines(text, false) {
+		// =;interface;protocol;name;type;domain;host;address;port;"key=value" "key=value"
+		f := strings.SplitN(line, ";", 10)
+		if len(f) < 10 || f[0] != "=" || host == "" || (!strings.EqualFold(f[6], host) && f[7] != host) {
+			continue
+		}
+		port, err := strconv.Atoi(f[8])
+		if err != nil || port < 1 || port > 65535 {
+			continue
+		}
+		_, pdl, _ := strings.Cut(f[9], `"pdl=`)
+		pdl, _, _ = strings.Cut(strings.ToLower(pdl), `"`)
+		takes := strings.Split(pdl, ",")
+		if slices.Contains(takes, "application/vnd.hp-pcl") && !slices.Contains(takes, "image/urf") && !slices.Contains(takes, "image/pwg-raster") {
+			return "socket://" + net.JoinHostPort(host, f[8])
+		}
+	}
+	return ""
+}
+
+// findPCL is ParsePCL for the printer at an ipp:// address.
+func findPCL(uri string) string {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return ""
+	}
+	r, err := run([]string{"avahi-browse", "-rtp", "_pdl-datastream._tcp"}, 20*time.Second, false)
+	if err != nil {
+		return ""
+	}
+	return ParsePCL(r.Out(), u.Hostname())
+}
+
+// Add makes a queue, shared (CUPS lets the tailnet print to it; the firewall keeps everything
+// else out, unless AirPrint is on for it). It is driverless, or uses pclDriver for a printer
+// that announces PCL and no driverless format.
 func Add(name, uri string, isDefault bool, info, location string) error {
 	if _, err := queue(name); err != nil {
 		return err
@@ -600,15 +645,39 @@ func Add(name, uri string, isDefault bool, info, location string) error {
 	if !URIRE.MatchString(uri) {
 		return fail("that isn't a printer address (ipp://, ipps:// or dnssd://)")
 	}
-	args := []string{"lpadmin", "-p", name, "-E", "-v", uri, "-m", "everywhere", "-o", "printer-is-shared=true"}
-	if info != "" {
-		args = append(args, "-D", pystr.Head(info, 120))
-	}
-	if location != "" {
-		args = append(args, "-L", pystr.Head(location, 120))
-	}
-	if _, err := run(args, 60*time.Second, true); err != nil {
+	have, err := Queues()
+	if err != nil {
 		return err
+	}
+	for _, q := range have {
+		if strings.EqualFold(q.Name, name) {
+			return fail("there is already a print queue called " + q.Name)
+		}
+	}
+	add := func(uri, driver string) error {
+		args := []string{"lpadmin", "-p", name, "-E", "-v", uri, "-m", driver, "-o", "printer-is-shared=true"}
+		if info != "" {
+			args = append(args, "-D", pystr.Head(info, 120))
+		}
+		if location != "" {
+			args = append(args, "-L", pystr.Head(location, 120))
+		}
+		_, err := run(args, 60*time.Second, true)
+		if err != nil { // lpadmin leaves a queue that can't print
+			if _, e := run([]string{"lpadmin", "-x", name}, 15*time.Second, false); e != nil {
+				slog.Error("printers: " + e.Error())
+			}
+		}
+		return err
+	}
+	if err := add(uri, "everywhere"); err != nil {
+		raw := findPCL(uri)
+		if raw == "" {
+			return err
+		}
+		if err := add(raw, pclDriver); err != nil {
+			return err
+		}
 	}
 	if _, err := run([]string{"cupsenable", name}, 15*time.Second, false); err != nil {
 		return err

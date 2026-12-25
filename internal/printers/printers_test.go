@@ -93,6 +93,9 @@ func TestAddRunsLpadmin(t *testing.T) {
 	defer func() { Exec, LookPath = oldExec, oldLook }()
 	LookPath = func(n string) (string, bool) { return "/usr/bin/" + n, true }
 	Exec = func(path string, args []string, timeout time.Duration) (Result, error) {
+		if strings.HasSuffix(path, "/lpstat") {
+			return Result{}, nil
+		}
 		ran = append(ran, append([]string{path}, args...))
 		if strings.HasSuffix(path, "/lp") {
 			return Result{Code: 1, Stderr: []byte("lp: one\nlp: The printer or class does not exist.\n")}, nil
@@ -111,6 +114,65 @@ func TestAddRunsLpadmin(t *testing.T) {
 	}
 	if _, err := TestPage("Office"); err == nil || err.Error() != "lp: The printer or class does not exist." {
 		t.Error(err)
+	}
+}
+
+// An older printer: no driverless format, PCL on port 9100.
+const pclPrinter = `+;eth0;IPv4;Example\032100;PDL Printer;local
+=;eth0;IPv4;Other;PDL Printer;local;other.local;192.0.2.31;9100;"pdl=application/vnd.hp-PCL,image/urf" "txtvers=1"
+=;eth0;IPv4;Example\032100;PDL Printer;local;example-100.local;192.0.2.30;9100;"ty=Example 100" "pdl=application/postscript,application/vnd.hp-PCL" "qtotal=1"
+=;eth0;IPv4;Laser;PDL Printer;local;ps.local;192.0.2.32;9100;"pdl=application/postscript"
+`
+
+func TestParsePCL(t *testing.T) {
+	for host, want := range map[string]string{"example-100.local": "socket://example-100.local:9100", "Example-100.local.": "socket://Example-100.local:9100",
+		"192.0.2.30": "socket://192.0.2.30:9100", "other.local": "", "ps.local": "", "none.local": "", "": ""} {
+		if got := ParsePCL(pclPrinter, host); got != want {
+			t.Error(host, got)
+		}
+	}
+}
+
+func TestAddWithoutDriverless(t *testing.T) {
+	oldExec, oldLook := Exec, LookPath
+	defer func() { Exec, LookPath = oldExec, oldLook }()
+	LookPath = func(n string) (string, bool) { return "/usr/bin/" + n, true }
+	var ran []string
+	Exec = func(path string, args []string, timeout time.Duration) (Result, error) {
+		cmd := strings.TrimPrefix(path, "/usr/bin/") + " " + strings.Join(args, " ")
+		switch {
+		case cmd == "lpstat -v":
+			return Result{Stdout: []byte("device for Lab: ipp://192.0.2.40/ipp/print\n")}, nil
+		case strings.HasPrefix(cmd, "lpstat"), strings.HasPrefix(cmd, "lpoptions"):
+			return Result{}, nil
+		case strings.HasPrefix(cmd, "avahi-browse"):
+			return Result{Stdout: []byte(pclPrinter)}, nil
+		}
+		ran = append(ran, cmd)
+		if strings.Contains(cmd, "everywhere") {
+			return Result{Code: 1, Stderr: []byte("lpadmin: Printer does not support required IPP attributes or document formats.\n")}, nil
+		}
+		return Result{}, nil
+	}
+	if err := Add("Old", "ipp://example-100.local:631/abc", false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"lpadmin -p Old -E -v ipp://example-100.local:631/abc -m everywhere -o printer-is-shared=true", "lpadmin -x Old",
+		"lpadmin -p Old -E -v socket://example-100.local:9100 -m drv:///sample.drv/generpcl.ppd -o printer-is-shared=true",
+		"cupsenable Old", "cupsaccept Old"}
+	if !reflect.DeepEqual(ran, want) {
+		t.Error(ran)
+	}
+	// Neither driverless nor PCL: CUPS's reason, and no queue left behind.
+	ran = nil
+	if err := Add("PS", "ipp://ps.local:631/abc", false, "", ""); err == nil || !strings.Contains(err.Error(), "does not support") ||
+		len(ran) != 2 || ran[1] != "lpadmin -x PS" {
+		t.Error(err, ran)
+	}
+	// A queue that is already there is left alone.
+	ran = nil
+	if err := Add("lab", "ipp://example-100.local:631/abc", false, "", ""); err == nil || len(ran) != 0 {
+		t.Error(err, ran)
 	}
 }
 
